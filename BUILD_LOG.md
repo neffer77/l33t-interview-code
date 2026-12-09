@@ -12,6 +12,16 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 ## December 9, 2026 · 2 shipped · 4 weighted
 
+### In review · A second coding job from your first block
+
+**Where:** New city → paid Housing Block or Recovery Park → next job on the city view.
+
+**Before:** The placement ended the first-build guide. Nothing on the block invited a second turn.
+
+**After:** The map outlines the actual new plot. Housing shows room for neighbors, while the park shows a place to gather. From that city view you can choose a short, normally scored Python job tied to the neighborhood, or keep building and come back later. No extra reward, save migration, forced navigation, or broader economy change.
+
+**Evidence and scope:** [Design](docs/superpowers/specs/2026-12-09-neighborhood-second-turn.md) · [Verification plan](docs/superpowers/plans/2026-12-09-neighborhood-second-turn.md). This changes the existing starter prompt and its test, not the art atlas or general quest system. Browser acceptance can establish that a second job works; only an uncoached playtest can establish that the offer makes anyone want another turn.
+
 ### M · The first correct answer buys a real city choice · PR #182
 
 **Where:** A new city → first coding job → reward card → city plot.

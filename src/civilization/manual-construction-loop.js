@@ -22,4 +22,91 @@ function onResource(state,payload={},world){
   if(judged&&r.manualStart)fundStarterChoice(state,world,r);
   C.events?.emit?.('r4:first-resource-earned',{starterChoice:!!r.starterSuppliesIssued});
   go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);return true
-}function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}function installUI(state,world){const host=C.phaserCity?.host;if(!host||document.querySelector('.r4-start-panel'))return;const panel=document.createElement('div');panel.className='r4-start-panel';panel.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 64px);transform:translateX(-50%);z-index:10050;width:min(calc(100vw - 24px),430px);box-sizing:border-box;padding:10px 12px;border-radius:12px;background:#10241ff2;border:1px solid #68b985;color:#edf9ef;font:12px system-ui;box-shadow:0 8px 28px #0008;pointer-events:auto;touch-action:manipulation';panel.innerHTML='<b>🌱 Empty land. Build Codeopolis yourself.</b><div data-r4-copy style="margin-top:4px;opacity:.82">Solve an interview problem to earn your first construction resources.</div><button data-r4-earn type="button" style="margin-top:8px;min-height:44px;border:0;border-radius:9px;padding:8px 12px;background:#f0c95a;color:#17222a;font-weight:900;touch-action:manipulation">💻 Earn starter resources</button>';document.body.appendChild(panel);panel.querySelector('[data-r4-earn]').onclick=()=>launchResourceMission(state);let visibilityTimer=null;function remove(){if(visibilityTimer)clearInterval(visibilityTimer);panel.remove()}function render(){const r=state.r4Construction||{},placed=world?.placedBuildings?.().length||0;if(placed>0){remove();return}const city=currentView()==='city';panel.style.display=city?'block':'none';if(!city)return;const b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');if(r.stage==='build'){copy.textContent=r.starterSuppliesIssued?'First job complete. Choose a Housing Block or Recovery Park, then pick its spot.':'Resources earned. Open Build, choose your first structure, then place it on the map.';b.textContent='🏗️ Open Build';b.onclick=()=>C.phaserCity?.catalog?.open?.()}else if(r.pendingMission){copy.textContent='Complete the coding mission, then return here to build.';b.textContent='💻 Return to coding';b.onclick=()=>{panel.style.display='none';go('challenge')}}else{copy.textContent='Solve an interview problem to earn your first construction resources.';b.textContent='💻 Earn starter resources';b.onclick=()=>launchResourceMission(state)}}render();visibilityTimer=setInterval(render,150);for(const e of['learning:resource-earned','world:building-placed'])C.events?.on?.(e,()=>setTimeout(render,0))}function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+}function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
+const neighborhoodTypes=Object.freeze({
+  house:{title:'🏠 Housing Block',effect:'Room for neighbors',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
+  park:{title:'🌳 Recovery Park',effect:'A green place to gather',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
+});
+function neighborhoodContract(state,world){
+  const r=state?.r4Construction,solved=state?.solved;
+  if(!r?.manualStart||!r.starterSuppliesIssued||!solved?.includes('two-sum')||solved.includes(NEIGHBORHOOD_CHALLENGE))return null;
+  const b=(world?.placedBuildings?.()||[]).find(tile=>(tile.id==='house'||tile.id==='park')&&Number.isInteger(tile.x)&&Number.isInteger(tile.y));
+  return b?{...neighborhoodTypes[b.id],buildingId:b.id,x:b.x,y:b.y,challengeId:NEIGHBORHOOD_CHALLENGE}:null;
+}
+function launchNeighborhoodJob(state,world){
+  const job=neighborhoodContract(state,world);
+  if(!job||typeof selectChallenge!=='function')return false;
+  selectChallenge(job.challengeId);
+  return state.current===job.challengeId;
+}
+function installUI(state,world){
+  const host=C.phaserCity?.host;
+  if(!host||document.querySelector('.r4-start-panel'))return;
+  const panel=document.createElement('div');
+  panel.className='r4-start-panel';
+  panel.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 64px);transform:translateX(-50%);z-index:10050;width:min(calc(100vw - 24px),430px);box-sizing:border-box;padding:10px 12px;border-radius:12px;background:#10241ff2;border:1px solid #68b985;color:#edf9ef;font:12px system-ui;box-shadow:0 8px 28px #0008;pointer-events:auto;touch-action:manipulation';
+  panel.innerHTML='<b data-r4-title>🌱 Empty land. Build Codeopolis yourself.</b><div data-r4-copy style="margin-top:4px;opacity:.88">Solve an interview problem to earn your first construction resources.</div><button data-r4-earn type="button" style="margin-top:8px;min-height:44px;border:0;border-radius:9px;padding:8px 12px;background:#f0c95a;color:#17222a;font-weight:900;touch-action:manipulation">💻 Earn starter resources</button>';
+  document.body.appendChild(panel);
+  const heading=panel.querySelector('[data-r4-title]'),b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');
+  let visibilityTimer=null,marker=null,markerKey='',markerScene=null,removed=false,last='';
+
+  function highlight(job){
+    const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+    const key=job&&scene?.tilePolygon?`${job.x},${job.y},${job.buildingId}`:'';
+    if(markerKey===key&&markerScene===scene)return;
+    marker?.destroy?.();marker=null;markerKey=key;markerScene=scene;
+    if(!key)return;
+    const polygon=scene.tilePolygon(job.x,job.y);
+    marker=scene.add.graphics().setDepth(39);
+    marker.lineStyle(5,0x14231f,.9).strokePoints(polygon,true,true);
+    marker.lineStyle(2,job.color,1).strokePoints(polygon,true,true);
+  }
+  function remove(){
+    if(visibilityTimer)clearInterval(visibilityTimer);
+    highlight(null);removed=true;panel.remove();
+  }
+  function render(){
+    if(removed)return;
+    const r=state.r4Construction||{},placed=world?.placedBuildings?.().length||0;
+    const job=placed?neighborhoodContract(state,world):null;
+    if(placed&&!job){remove();return;}
+    const city=currentView()==='city',inspection=!world.world?.tool?.mode||world.world.tool.mode==='inspect';
+    const visible=city&&(!job||inspection);
+    panel.style.display=visible?'block':'none';
+    highlight(visible?job:null);
+    if(!visible)return;
+    const key=job?job.buildingId:r.stage==='build'?'build':r.pendingMission?'solve':'earn';
+    if(last===key)return;
+    last=key;
+    heading.textContent=job?job.title:'🌱 Empty land. Build Codeopolis yourself.';
+    panel.style.borderColor=job?job.accent:'#68b985';
+    b.style.backgroundColor=job?job.accent:'#f0c95a';
+    if(job){
+      panel.dataset.starterBuilding=job.buildingId;
+      copy.textContent=`${job.effect}. ${job.brief}`;
+      b.textContent='Start next coding job';
+      b.onclick=()=>launchNeighborhoodJob(state,world);
+    }else{
+      delete panel.dataset.starterBuilding;
+      if(key==='build'){
+        copy.textContent=r.starterSuppliesIssued?'First job complete. Choose a Housing Block or Recovery Park, then pick its spot.':'Resources earned. Open Build, choose your first structure, then place it on the map.';
+        b.textContent='🏗️ Open Build';
+        b.onclick=()=>C.phaserCity?.catalog?.open?.();
+      }else if(key==='solve'){
+        copy.textContent='Complete the coding mission, then return here to build.';
+        b.textContent='💻 Return to coding';
+        b.onclick=()=>{panel.style.display='none';go('challenge');};
+      }else{
+        copy.textContent='Solve an interview problem to earn your first construction resources.';
+        b.textContent='💻 Earn starter resources';
+        b.onclick=()=>launchResourceMission(state);
+      }
+    }
+  }
+  render();
+  if(!removed)visibilityTimer=setInterval(render,150);
+  for(const e of ['learning:resource-earned','world:building-placed','world:building-unplaced','world:building-demolished','world:tool','challenge:solved']){
+    C.events?.on?.(e,()=>setTimeout(render,0));
+  }
+}
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,neighborhoodContract,launchNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

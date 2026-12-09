@@ -79,8 +79,10 @@ jobs:
           python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?source=scriptable' --width 390
       - name: Exercise five canonical player viewports
         run: python scripts/r14-browser-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
-      - name: Verify the first earned city choice without injected rewards
-        run: python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/
+      - name: Verify both real starter choices and an optional second job
+        run: |
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/neighborhood-house.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --building park --out artifacts/r14-clean-local/neighborhood-park.png
       - name: Exercise same-session browser reframing
         if: always()
         run: python scripts/r14-live-reframe-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-live-reframe
