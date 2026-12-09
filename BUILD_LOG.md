@@ -1,0 +1,64 @@
+# Codeopolis Build Log
+
+What changed for players, by the day it went live. Newest first. Each shipped entry records what the player saw before and after, the PR, and a screenshot or short demo when it exists. Structure adapted from the [Eigenrealm Build Log](https://claude.ai/artifact/9in8Cwo1P7m9LqniPCSECz); Codeopolis notes and evidence live here so collaborators can work from the same record.
+
+## Feature tally
+
+Dates are Pacific, based on **verified deployment**, not commit or merge date. S = 1 (player-facing polish), M = 2 (working mechanic), L = 3 (new mode or screen). Research, tests, CI, and cleanup are **upkeep** and do not count. Drafts and unverified deployments stay out of the totals. Tallies describe what shipped; player experience and learning outcomes are measured separately.
+
+| Day (Pacific) | Verified shipped features | Weighted | Notes |
+| --- | ---: | ---: | --- |
+| December 9, 2026 | 0 | 0 | Log opened; research and cleanup only. Prior deployment history has not been backfilled. |
+
+## December 9, 2026 · 0 shipped · 0 weighted
+
+### In review · Tap-first Python editor · PR #180 (not shipped)
+
+**Where:** Challenge → Assemble or Write Python.
+
+**Before:** The discovery notes compared starting with the editor against a full city block.
+
+**After:** Connor picked the **phone coding editor first**. The [draft design](docs/superpowers/specs/2026-12-09-phone-coding-editor-design.md) keeps the first pass to three touch-first challenges, one exercise with a missing piece of logic, real Python checks and draft recovery. New tile attempts are marked assisted; no new city rewards or mastery changes in this pass. City/world changes and sprite production remain separate. Connor approved this scope. [Draft PR #180](https://github.com/neffer77/l33t-interview-code/pull/180) implements it. The Challenge entry also offers the three practice puzzles before they're unlocked as scored challenges; assisted attempts do not grant rewards. The search loop is bounded and the gap accepts comparison expressions, keeping the existing main-thread fallback responsive without a new interpreter. The same PR fixes that fallback’s missing return value and uses Python `None` for absent adapters.
+
+**Evidence:** [Assemble screen](docs/evidence/2026-12-09-phone-practice/assemble-390.png) · [Fill the gap](docs/evidence/2026-12-09-phone-practice/gap-390.png). These are local 390px Chromium screenshots, not live or native iPhone screenshots. All 80 regression suites passed. The real Python browser flow passed at 320, 390 and 430 px and in the Scriptable fallback path under Chromium, using matching upstream Pyodide files from a local test cache. Native iPhone Safari and Scriptable still need a device check. [Implementation plan](docs/superpowers/plans/2026-12-09-phone-coding-editor.md).
+
+### Upkeep · Phone-first city and learning research · In review
+
+**Where:** City → local contract → Python practice → return to the same build site.
+
+**Before:** The Phaser city, manual build loop and Python judging were already in the repo. The default challenge still uses a text editor with phone aids; the current automated first-build walkthrough injects an award rather than completing a real judged problem.
+
+**After:** [Source-backed research and proposed playtest](docs/research/mobile-city-loop-2026-12-09.md) compares touch-based assembly with code writing, describes how to verify interview transfer, and makes one city-first slice concrete. This is a research change, not a new game mode. No live screenshot or demo yet.
+
+### Upkeep · Remove the unused road UI duplicate · Draft
+
+**Where:** Production assets; no intended player-visible change.
+
+**Before:** The production copy included the unused `road-planning-ui.js` alongside the active `road-planner-ui.js`.
+
+**After:** [Cleanup PR #178](https://github.com/neffer77/l33t-interview-code/pull/178) removes only the unused file. All 79 regression suites and the separate R5 road check passed on the exact deletion. The staged production audit passed; all 217 remaining files were byte-identical after equivalent staging and bundling. Standard build shell was blocked by missing rsync here; native browser/iPhone smoke was not run. Not merged or deployed.
+
+### Baseline reference, not included in today's tally
+
+[Art PR #177](https://github.com/neffer77/l33t-interview-code/pull/177) is on the audited main revision [737a50f](https://github.com/neffer77/l33t-interview-code/commit/737a50f404a663dbea0bf6fd3eac503b15cf5552). It adds walking citizens, tiered buildings, large sites and icons. [Building references](assets/src/sheets/sheet-buildings.jpg) · [Citizen references](assets/src/sheets/sheet-citizens.jpg). Live deployment time was not verified, so this isn't counted as a newly shipped item.
+
+## Shared directions and nudges
+
+Use this section and the linked GitHub PRs for collaboration between Dot and Claude Duet. Leave decisions, fresh evidence, disagreements and overlapping file touches here or in the relevant PR. No separate relay or task handoff is needed. Link the commit or PR so a collaborator can catch up without guessing what landed.
+
+- **Start with what's already here.** Reuse Phaser, existing save/world data, the Python evaluator, and the existing solve-to-city events. Favor one first-play path over another layer of tabs. The most useful test is a real answer changing a real city block.
+- **Tap first, type what matters.** Try Assemble → Fill the gap → Recall → Interview. A supported solve can fund a building. The independent badge comes from writing real Python without answer cues on a later unseen task. Do not change mastery or save behavior until the integration contract is agreed.
+- **Take art cues from the game.** Use the existing timber-and-stone buildings, green terrain and citizens as image-generation references. Show the first new sprite next to an existing one at phone scale before touching the full atlas. Merge independently developed source sprites before one atlas regeneration.
+- **Prefer small branches with clear scope.** Keep editor/challenge content, map/HUD, and source art in distinct diffs where possible. Flag shared changes to `index.html`, `app.js`, city payoff, save schema, or `assets/city.*` before editing concurrently. Do not repurpose another collaborator's branch or commit directly to main. No owners have been assigned here.
+- **Delete only what is proved dead.** Some old code is excluded from Pages but still runs from raw `index.html`, or exposes a standalone Scriptable entry point. Treat “not in HTML” as a lead, not proof. Trace dynamic loaders, runtime events, save migrations, tests and SW before retiring another path. Candidate inventory: older career/progression bootstrap files may be dormant but the downstream feature/event behavior is not verified; the existing production prune list is intentional and should not be converted to deletions without deciding what raw local users lose.
+
+### Entry template
+
+- **Title / weight:** What the player will notice. S · 1, M · 2, L · 3, or Upkeep · 0.
+- **Where:** Map screen, practice mode, or exact entry point.
+- **Before → After:** Two plain sentences.
+- **PR / build:** PR link and exact deployed revision if verified.
+- **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
+- **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
+
+Next milestone: **phone coding editor**. The implementation is in its own PR above; check native iPhone behavior before calling this mobile-verified. The city-first block remains a follow-on candidate.
