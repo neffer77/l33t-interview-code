@@ -12,6 +12,16 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 ## December 9, 2026 · 0 shipped · 0 weighted
 
+### In review · The first correct answer buys a real city choice
+
+**Where:** A new city → first coding job → reward card → city plot.
+
+**Before:** The first correct answer paid Trade but no Materials. The shop had no affordable building, and automatic growth chose the first structure for you.
+
+**After:** Your first genuinely judged solution earns enough starter supplies to choose a Housing Block or Recovery Park, not both. The reward card opens the actual build shop. You decide what to build and where it goes. Assisted drills still don't pay out or count as independent solves.
+
+**Evidence:** At 390px in Chromium, the real judge rejected a wrong answer, accepted a correct one, and the player used the resulting payout to buy and place one building. The probe injects no balances, inventory or buildings. The 81 regression suites passed; this is not an iPhone device test or evidence of replay interest or interview transfer. [Implementation and checks](docs/superpowers/plans/2026-12-09-first-earned-city-choice.md).
+
 ### Upkeep · Player goalposts and first-solve test audit
 
 Synthetic R14 checks stay as smoke coverage, not proof of the complete first-play loop. A new real-judge probe exposed two blockers: the first pass paid Trade but no Materials, leaving no build choice, and automatic growth placed a building before the player chose a lot. The audit also reproduced and fixed the missing solve event at the 60-attempt history limit. [Audit, test distinctions and next gates](docs/quality/2026-12-09-fun-learning-goalposts.md).

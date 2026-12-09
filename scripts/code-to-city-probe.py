@@ -97,17 +97,21 @@ def run(browser, url, cache, out):
     assert any(after['resources'][k] > before['resources'].get(k, 0) for k in after['resources']), after
     buildable = [r['id'] for r in after['catalog'] if r['available']]
     blockers = []
-    if not buildable:
-        blockers.append('the first pass did not fund a placeable building')
+    if not {'house', 'park'}.issubset(buildable):
+        blockers.append('the first pass did not fund a real choice of Housing Block or Recovery Park')
     if after['placed'] != before['placed']:
         blockers.append('the game placed a building before the player chose or tapped a lot')
     assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
     # Let the post-solve catalog open naturally; use the first genuinely affordable choice.
+    step = page.locator('#rewardOverlay').get_by_role('button', name='Choose your first building →', exact=True)
+    expect(step).to_be_visible(timeout=12000)
+    step.tap()
     R14.wait_city(page)
     catalog = page.locator('#p1BuildingCatalog')
     if not catalog.is_visible():
         page.locator('[data-r4-earn]').tap()
-    build = catalog.locator(f'[data-build-id="{buildable[0]}"]')
+    build = catalog.locator('[data-build-id="house"]')
+    expect(catalog.locator('[data-build-id="park"]')).to_be_enabled(timeout=12000)
     expect(build).to_be_enabled(timeout=12000)
     build.tap()
     expect(catalog).not_to_be_visible()
