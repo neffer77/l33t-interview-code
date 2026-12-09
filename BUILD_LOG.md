@@ -8,9 +8,9 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 9, 2026 | 0 | 0 | Log opened; research and cleanup only. Prior deployment history has not been backfilled. |
+| December 9, 2026 | 1 | 2 | Tap-first Python editor. Prior deployment history has not been backfilled. |
 
-## December 9, 2026 · 0 shipped · 0 weighted
+## December 9, 2026 · 1 shipped · 2 weighted
 
 ### In review · The first correct answer buys a real city choice · PR #182
 
@@ -26,17 +26,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 Synthetic R14 checks stay as smoke coverage, not proof of the complete first-play loop. A new real-judge probe exposed two blockers: the first pass paid Trade but no Materials, leaving no build choice, and automatic growth placed a building before the player chose a lot. The audit also reproduced and fixed the missing solve event at the 60-attempt history limit. [Audit, test distinctions and next gates](docs/quality/2026-12-09-fun-learning-goalposts.md).
 
-### In review · Tap-first Python editor · PR #180 (not shipped)
+### M · Tap-first Python editor · PR #180
 
 **Where:** Challenge → Assemble or Write Python.
 
-**Before:** The discovery notes compared starting with the editor against a full city block.
+**Before:** Phone players had to use the text editor, even when they just wanted to practice reading or ordering real Python.
 
-**After:** Connor picked the **phone coding editor first**. The [draft design](docs/superpowers/specs/2026-12-09-phone-coding-editor-design.md) keeps the first pass to three touch-first challenges, one exercise with a missing piece of logic, real Python checks and draft recovery. New tile attempts are marked assisted; no new city rewards or mastery changes in this pass. City/world changes and sprite production remain separate. Connor approved this scope. [Draft PR #180](https://github.com/neffer77/l33t-interview-code/pull/180) implements it. The Challenge entry also offers the three practice puzzles before they're unlocked as scored challenges; assisted attempts do not grant rewards. The search loop is bounded and the gap accepts comparison expressions, keeping the existing main-thread fallback responsive without a new interpreter. The same PR fixes that fallback’s missing return value and uses Python `None` for absent adapters.
+**After:** Connor picked the **phone coding editor first**. The [draft design](docs/superpowers/specs/2026-12-09-phone-coding-editor-design.md) keeps the first pass to three touch-first challenges, one exercise with a missing piece of logic, real Python checks and draft recovery. New tile attempts are marked assisted; no new city rewards or mastery changes in this pass. City/world changes and sprite production remain separate. [PR #180](https://github.com/neffer77/l33t-interview-code/pull/180) shipped in [Pages build `8da0670`](https://github.com/neffer77/l33t-interview-code/actions/runs/48369730781). The deployed edge and five-viewport player flow passed. The Challenge entry also offers the three practice puzzles before they're unlocked as scored challenges; assisted attempts do not grant rewards. The search loop is bounded and the gap accepts comparison expressions, keeping the existing main-thread fallback responsive without a new interpreter. The same PR fixes that fallback’s missing return value and uses Python `None` for absent adapters.
 
 **Evidence:** [Assemble screen](docs/evidence/2026-12-09-phone-practice/assemble-390.png) · [Fill the gap](docs/evidence/2026-12-09-phone-practice/gap-390.png). These are local 390px Chromium screenshots, not live or native iPhone screenshots. All 80 regression suites passed. The real Python browser flow passed at 320, 390 and 430 px and in the Scriptable fallback path under Chromium, using matching upstream Pyodide files from a local test cache. Native iPhone Safari and Scriptable still need a device check. [Implementation plan](docs/superpowers/plans/2026-12-09-phone-coding-editor.md).
 
-### Upkeep · Phone-first city and learning research · In review
+### Upkeep · Phone-first city and learning research
 
 **Where:** City → local contract → Python practice → return to the same build site.
 
@@ -44,13 +44,13 @@ Synthetic R14 checks stay as smoke coverage, not proof of the complete first-pla
 
 **After:** [Source-backed research and proposed playtest](docs/research/mobile-city-loop-2026-12-09.md) compares touch-based assembly with code writing, describes how to verify interview transfer, and makes one city-first slice concrete. This is a research change, not a new game mode. No live screenshot or demo yet.
 
-### Upkeep · Remove the unused road UI duplicate · Draft
+### Upkeep · Removed the unused road UI duplicate
 
 **Where:** Production assets; no intended player-visible change.
 
 **Before:** The production copy included the unused `road-planning-ui.js` alongside the active `road-planner-ui.js`.
 
-**After:** [Cleanup PR #178](https://github.com/neffer77/l33t-interview-code/pull/178) removes only the unused file. All 79 regression suites and the separate R5 road check passed on the exact deletion. The staged production audit passed; all 217 remaining files were byte-identical after equivalent staging and bundling. Standard build shell was blocked by missing rsync here; native browser/iPhone smoke was not run. Not merged or deployed.
+**After:** [Cleanup PR #178](https://github.com/neffer77/l33t-interview-code/pull/178) removes only the unused file. All 79 regression suites and the separate R5 road check passed on the exact deletion. The staged production audit passed; all 217 remaining files were byte-identical after equivalent staging and bundling. The production cleanup shipped in [Pages build `da0d971`](https://github.com/neffer77/l33t-interview-code/actions/runs/48368722184). No intended player-visible change.
 
 ### Baseline reference, not included in today's tally
 
@@ -75,4 +75,4 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-Next milestone: **phone coding editor**. The implementation is in its own PR above; check native iPhone behavior before calling this mobile-verified. The city-first block remains a follow-on candidate.
+Next milestone: **the first earned city choice**, then uncoached phone playtests. Check native iPhone behavior before calling the editor device-verified. Keep physical device results separate from interview transfer.
