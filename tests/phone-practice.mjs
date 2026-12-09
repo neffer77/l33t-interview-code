@@ -83,4 +83,38 @@ const testFailure = { results: [{ index: 0, ok: false, expected: 'secret expecte
 assert.match(JSON.stringify(M.verdict(testFailure, 1, false)), /secret expected/);
 assert.doesNotMatch(JSON.stringify(M.verdict(testFailure, 1, true)), /secret/);
 assert.doesNotMatch(JSON.stringify(M.verdict({fatal:'secret trace'}, 1, true)), /secret/);
+// Pyodide returns the value of a final top-level expression (not an expression
+// nested in try/except). Exercise the actual Scriptable fallback harness.
+const fallbackWindow = {};
+const runLastExpression = source => {
+  const program = [
+    'import ast, sys',
+    'tree = ast.parse(sys.stdin.read())',
+    'scope = {}',
+    'if tree.body and isinstance(tree.body[-1], ast.Expr):',
+    '    final = tree.body.pop()',
+    '    exec(compile(tree, "<fixture>", "exec"), scope)',
+    '    print(eval(compile(ast.Expression(final.value), "<fixture>", "eval"), scope))',
+    'else:',
+    '    exec(compile(tree, "<fixture>", "exec"), scope)',
+  ].join('\n');
+  const child = spawnSync('python3', ['-c', program], { input: source, encoding: 'utf8' });
+  assert.equal(child.status, 0, child.stderr || child.error?.message);
+  return child.stdout.trim() || undefined;
+};
+vm.runInNewContext(readFileSync('src/platform/phase43-p0-runtime.js', 'utf8'), {
+  window: fallbackWindow,
+  location: {search: '?source=scriptable'},
+  URLSearchParams,
+  document: { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [], body: {} },
+  matchMedia: () => ({ matches: false }),
+  MutationObserver: class { observe() {} },
+  loadPyodide: async () => ({ runPythonAsync: async source => runLastExpression(source) }),
+});
+const fallbackAccepted = await fallbackWindow.judge({fn:'contains_duplicate'}, goodDup, [['([1, 1],)', 'True']]);
+assert.equal(fallbackAccepted.fatal, null, 'Scriptable fallback must return its JSON result, not undefined');
+assert.equal(fallbackAccepted.results[0].ok, true, JSON.stringify(fallbackAccepted.results[0]));
+const fallbackRejected = await fallbackWindow.judge({fn:'contains_duplicate'}, 'def broken syntax', [['([],)', 'False']]);
+assert.match(fallbackRejected.fatal, /SyntaxError/);
+assert.equal(fallbackRejected.results.length, 0);
 console.log('Phone practice: model, executable Python, drafts and strict judge verdicts passed');

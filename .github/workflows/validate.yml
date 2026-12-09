@@ -74,7 +74,9 @@ jobs:
       - name: Verify worker-only Python boot
         run: python scripts/p0-debloat-acceptance.py --url http://127.0.0.1:4173/
       - name: Exercise assisted phone Python editor
-        run: python scripts/phone-practice-acceptance.py --url http://127.0.0.1:4173/
+        run: |
+          python scripts/phone-practice-acceptance.py --url http://127.0.0.1:4173/
+          python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?source=scriptable' --width 390
       - name: Exercise five canonical player viewports
         run: python scripts/r14-browser-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Exercise same-session browser reframing
