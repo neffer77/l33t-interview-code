@@ -1,0 +1,182 @@
+// Content and pure helpers for the assisted phone editor. No game-state writes.
+(function (window) {
+  'use strict';
+
+  const tile = (id, indent, lines) => ({ id, indent, lines });
+  const exercises = Object.freeze({
+    'contains-duplicate': {
+      id: 'contains-duplicate', version: 1, mode: 'tiles',
+      signature: 'def contains_duplicate(nums):',
+      think: 'Before moving a piece, think about what you need to remember from the numbers you have already seen.',
+      followUp: 'repeated-positive',
+      tiles: [
+        tile('no', 0, ['return False']),
+        tile('repeat', 1, ['if n in seen:']),
+        tile('seen', 0, ['seen = set()']),
+        tile('yes', 2, ['return True']),
+        tile('loop', 0, ['for n in nums:']),
+        tile('remember', 1, ['seen.add(n)']),
+      ],
+    },
+    'search-insert': {
+      id: 'search-insert', version: 1, mode: 'tiles',
+      signature: 'def search_insert(nums, target):',
+      think: 'What should your bounds mean if the target belongs at the very end?',
+      tiles: [
+        tile('mid', 1, ['mid = (lo + hi) // 2']),
+        tile('answer', 0, ['return lo']),
+        tile('bounds', 0, ['lo, hi = 0, len(nums)']),
+        tile('step', 1, ['if nums[mid] < target:', '    lo = mid + 1', 'else:', '    hi = mid']),
+        // Bound even an incorrectly arranged loop for Scriptable's main-thread fallback.
+        tile('loop', 0, ['for _ in range(len(nums).bit_length()):', '    if lo >= hi:', '        break']),
+      ],
+    },
+    'valid-anagram': {
+      id: 'valid-anagram', version: 1, mode: 'tiles',
+      signature: 'def is_anagram(s, t):',
+      think: 'Think about the difference between seeing the same letters and seeing the same number of each letter.',
+      tiles: [
+        tile('count-t', 0, ['for ch in t:', '    counts[ch] = counts.get(ch, 0) - 1']),
+        tile('answer', 0, ['return not any(counts.values())']),
+        tile('counts', 0, ['counts = {}']),
+        tile('count-s', 0, ['for ch in s:', '    counts[ch] = counts.get(ch, 0) + 1']),
+        tile('length', 0, ['if len(s) != len(t):', '    return False']),
+      ],
+    },
+    'repeated-positive': {
+      id: 'repeated-positive', version: 1, mode: 'gap', tiles: [],
+      signature: 'def repeated_positive(nums):',
+      prompt: 'Return True if a strictly positive number appears more than once. Zero and negative numbers never count.',
+      beforeGap: 'def repeated_positive(nums):\n    seen = set()\n    for n in nums:\n        if (',
+      afterGap: '):\n            continue\n        if n in seen:\n            return True\n        seen.add(n)\n    return False\n',
+      challenge: {
+        fn: 'repeated_positive',
+        public: [["([0, 0, -2, -2, 1],)", 'False'], ["([4, -2, 4],)", 'True']],
+        hidden: [['([],)', 'False'], ['([0, 0, 1, 1],)', 'True'], ['([-1, -1],)', 'False']],
+      },
+    },
+  });
+
+  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles'));
+  const get = id => Object.hasOwn(exercises, id) ? exercises[id] : null;
+  const tileFor = (exercise, id) => exercise.tiles.find(candidate => candidate.id === id);
+  const cleanGap = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120) : '';
+  // The gap is a comparison exercise, not another unrestricted Python entry point.
+  // Block calls, comprehensions and unbounded expressions before using the iOS fallback.
+  const validGap = value => Boolean(value) && !value.replace(/\bn\b|\b(?:not|and|or|True|False)\b|\d{1,9}|[<>=!()+\- ]/g, '');
+  const validIndent = (value, fallback) => Number.isInteger(value) && value >= 0 && value <= 4 ? value : fallback;
+
+  function fresh(exercise) {
+    return {
+      version: exercise.version,
+      order: [],
+      indents: Object.fromEntries(exercise.tiles.map(({ id, indent }) => [id, indent])),
+      gap: '',
+    };
+  }
+
+  function restore(exercise, value) {
+    const draft = fresh(exercise);
+    if (!value || value.version !== exercise.version) return draft;
+    if (Array.isArray(value.order)) {
+      draft.order = [...new Set(value.order.slice(0, 32).filter(id => tileFor(exercise, id)))];
+    }
+    for (const { id, indent } of exercise.tiles) {
+      draft.indents[id] = validIndent(value.indents?.[id], indent);
+    }
+    if (exercise.mode === 'gap') draft.gap = cleanGap(value.gap);
+    return draft;
+  }
+
+  function change(exercise, value, action) {
+    const draft = restore(exercise, value);
+    if (exercise.mode === 'gap') {
+      if (action.type === 'gap') draft.gap = cleanGap(action.value);
+      return draft;
+    }
+    if (!tileFor(exercise, action.id)) return draft;
+    const index = draft.order.indexOf(action.id);
+    switch (action.type) {
+      case 'put': {
+        if (!Number.isInteger(action.index)) break;
+        if (index !== -1) draft.order.splice(index, 1);
+        // Slots are measured against the list before moving the selection.
+        const position = action.index - (index !== -1 && index < action.index ? 1 : 0);
+        draft.order.splice(Math.min(draft.order.length, Math.max(0, position)), 0, action.id);
+        break;
+      }
+      case 'move': {
+        const to = index + action.delta;
+        if (index !== -1 && Number.isInteger(to) && to >= 0 && to < draft.order.length) {
+          draft.order.splice(index, 1);
+          draft.order.splice(to, 0, action.id);
+        }
+        break;
+      }
+      case 'remove':
+        if (index !== -1) draft.order.splice(index, 1);
+        break;
+      case 'indent':
+        if (index !== -1) draft.indents[action.id] = validIndent(draft.indents[action.id] + action.delta, draft.indents[action.id]);
+        break;
+    }
+    return draft;
+  }
+
+  function code(exercise, value) {
+    const draft = restore(exercise, value);
+    if (exercise.mode === 'gap') return exercise.beforeGap + (draft.gap || '...') + exercise.afterGap;
+    const lines = draft.order.flatMap(id => {
+      const prefix = '    '.repeat(1 + draft.indents[id]);
+      return tileFor(exercise, id).lines.map(line => prefix + line);
+    });
+    return [exercise.signature, ...(lines.length ? lines : ['    pass']), ''].join('\n');
+  }
+
+  function ready(exercise, value) {
+    const draft = restore(exercise, value);
+    return exercise.mode === 'gap' ? validGap(draft.gap) : draft.order.length === exercise.tiles.length;
+  }
+
+  const key = exercise => 'codeopolis.phonePractice.draft.' + exercise.id;
+  function load(storage, exercise) {
+    try { return restore(exercise, JSON.parse(storage.getItem(key(exercise)))); }
+    catch { return fresh(exercise); }
+  }
+  function save(storage, exercise, value) {
+    try { storage.setItem(key(exercise), JSON.stringify(restore(exercise, value))); return true; }
+    catch { return false; }
+  }
+  function clear(storage, exercise) {
+    try { storage.removeItem(key(exercise)); return true; }
+    catch { return false; }
+  }
+
+  const boundedText = value => typeof value === 'string' ? value.slice(0, 180) : '';
+  function verdict(result, expectedCount, privateCases) {
+    if (!Number.isInteger(expectedCount) || expectedCount < 1 || !result || result.timedOut || result.fatal) {
+      return {
+        kind: 'unavailable',
+        detail: result?.timedOut ? 'The run timed out. Shorten or check your loop and try again.'
+          : (privateCases ? '' : boundedText(result?.fatal)) || 'Python did not finish this run. Try again.',
+      };
+    }
+    if (!Array.isArray(result.results) || result.results.length !== expectedCount) return { kind: 'unavailable' };
+    const found = new Set();
+    const failed = [];
+    for (const row of result.results) {
+      if (!row || !Number.isInteger(row.index) || row.index < 0 || row.index >= expectedCount || found.has(row.index) || typeof row.ok !== 'boolean') {
+        return { kind: 'unavailable' };
+      }
+      found.add(row.index);
+      if (!row.ok) {
+        failed.push(privateCases ? { index: row.index } : {
+          index: row.index, expected: boundedText(row.expected), actual: boundedText(row.actual), error: boundedText(row.error),
+        });
+      }
+    }
+    return { kind: failed.length ? 'fail' : 'pass', failed, count: expectedCount };
+  }
+
+  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict });
+})(window);

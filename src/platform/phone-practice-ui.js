@@ -1,0 +1,442 @@
+// Attach optional tile practice to Challenge; never call submitCode or persist.
+(() => {
+  'use strict';
+  const M = window.CodeopolisPhonePractice;
+  if (!M) return;
+
+  const ROUTE = 'codeopolis.phonePractice.route';
+  let active;
+  let scheduled = false;
+
+  function storage(name) {
+    try { return window[name]; } catch { return null; }
+  }
+  function readRoute() {
+    try { return JSON.parse(storage('sessionStorage')?.getItem(ROUTE) || 'null'); }
+    catch { return null; }
+  }
+  function writeRoute(view) {
+    try {
+      const store = storage('sessionStorage');
+      if (view?.exercise) store?.setItem(ROUTE, JSON.stringify({ parent: view.parent.id, exercise: view.exercise.id }));
+      else store?.removeItem(ROUTE);
+    } catch { /* Drafts still work in the current session. */ }
+  }
+  function liveChallenge() {
+    return typeof current === 'function' ? current() : null;
+  }
+  function findChallenge(id) {
+    return typeof CHALLENGES !== 'undefined' ? CHALLENGES.find(item => item.id === id) : null;
+  }
+  function runtimeStatus() {
+    return typeof pyStatus !== 'undefined' ? pyStatus : 'loading';
+  }
+
+  function el(tag, cssClass, text) {
+    const node = document.createElement(tag);
+    if (cssClass) node.className = cssClass;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  function button(label, action, details = {}) {
+    const node = el('button', details.style || 'pp-button', label);
+    node.type = 'button';
+    node.dataset.ppAction = action;
+    if (details.id) node.dataset.ppId = details.id;
+    if (details.index != null) node.dataset.ppIndex = String(details.index);
+    if (details.label) node.setAttribute('aria-label', details.label);
+    if (details.pressed != null) node.setAttribute('aria-pressed', String(details.pressed));
+    if (details.disabled) node.disabled = true;
+    return node;
+  }
+  const text = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
+
+  function getPracticeChallenge(exercise) {
+    return exercise?.challenge || (exercise ? findChallenge(exercise.id) : null);
+  }
+  function updateButtons(view) {
+    if (!view.exercise) return;
+    const ready = M.ready(view.exercise, view.draft);
+    const status = runtimeStatus();
+    const disabled = view.busy || status !== 'ready' || !ready;
+    for (const node of view.panel.querySelectorAll('[data-pp-action="run"],[data-pp-action="check"]')) node.disabled = disabled;
+    if (view.preview) text(view.preview, M.code(view.exercise, view.draft));
+    const statusText = view.busy ? 'Running Python…'
+      : status === 'error' ? 'Python is unavailable. Reconnect and reload to run your code.'
+      : status !== 'ready' ? 'Python is loading. You can edit in the meantime.'
+      : !ready ? (view.exercise.mode === 'tiles' ? 'Place all the pieces to run.' : 'Enter a condition using n, numbers and comparison operators.')
+      : '';
+    text(view.runNote, statusText);
+  }
+
+  function setNotice(view, message, tone = '') {
+    view.noticeValue = message;
+    view.noticeTone = tone;
+    if (!view.notice) return;
+    view.notice.className = 'pp-notice' + (tone ? ' pp-notice--' + tone : '');
+    text(view.notice, message);
+  }
+  function invalidate(view) {
+    view.ticket += 1;
+    view.busy = false;
+    view.passed = false;
+    setNotice(view, '');
+  }
+  function commit(view, draft) {
+    if (JSON.stringify(view.draft) === JSON.stringify(draft)) return false;
+    view.history = [...view.history.slice(-19), view.draft];
+    view.draft = draft;
+    invalidate(view);
+    view.saveBlocked = !M.save(storage('localStorage'), view.exercise, draft);
+    return true;
+  }
+
+  function start(view, exercise) {
+    if (!exercise || !getPracticeChallenge(exercise)) return;
+    invalidate(view);
+    view.exercise = exercise;
+    view.draft = M.load(storage('localStorage'), exercise);
+    view.history = [];
+    view.selected = null;
+    view.saveBlocked = false;
+    view.panel.hidden = false;
+    view.switcher.hidden = true;
+    view.card.classList.add('pp-active');
+    writeRoute(view);
+    draw(view);
+  }
+  function close(view) {
+    invalidate(view);
+    view.exercise = null;
+    view.panel.hidden = true;
+    view.card.classList.remove('pp-active');
+    view.switcher.hidden = false;
+    writeRoute(null);
+    view.editor.focus({ preventScroll: true });
+  }
+  function slot(view, index, final) {
+    return button(final ? 'Place at end' : 'Place here', 'put', {
+      index, label: final ? undefined : 'Place before line group ' + (index + 1),
+      style: 'pp-button pp-slot',
+    });
+  }
+
+  function drawAssembly(view) {
+    const { exercise, draft } = view;
+    const tray = el('div', 'pp-tray');
+    tray.append(el('h4', null, 'Code pieces'));
+    const available = exercise.tiles.filter(tile => !draft.order.includes(tile.id));
+    for (const tile of available) {
+      const piece = button(null, 'select', {
+        id: tile.id, pressed: view.selected === tile.id, style: 'pp-button pp-tile',
+      });
+      piece.dataset.ppTile = tile.id;
+      piece.append(el('code', null, tile.lines.join('\n')));
+      tray.append(piece);
+    }
+    if (!available.length) tray.append(el('p', 'pp-subtle', 'All pieces are on the board.'));
+    if (available.some(tile => tile.id === view.selected)) {
+      tray.append(button('Add to end', 'put', { index: draft.order.length, style: 'pp-button pp-quick-add' }));
+    }
+
+    const board = el('div', 'pp-board');
+    const top = el('h4', null, 'Your code');
+    const changes = el('div', 'pp-row pp-board-heading');
+    changes.append(top, button('Undo', 'undo', { disabled: !view.history.length }));
+    board.append(changes, el('code', 'pp-signature', exercise.signature));
+    if (view.selected) board.append(el('p', 'pp-subtle', 'Tap where this piece should go.'));
+    else if (!draft.order.length) board.append(el('p', 'pp-subtle', 'Pick a piece to begin.'));
+    draft.order.forEach((id, index) => {
+      if (view.selected) board.append(slot(view, index, false));
+      const tile = M.tileFor(exercise, id);
+      const piece = button(null, 'select', {
+        id, pressed: view.selected === id, style: 'pp-button pp-piece',
+        label: 'Line group ' + (index + 1) + ', indent ' + (draft.indents[id] + 1) + ': ' + tile.lines.join(' '),
+      });
+      piece.dataset.ppPiece = id;
+      piece.style.setProperty('--pp-indent', String(draft.indents[id]));
+      piece.append(el('code', null, tile.lines.join('\n')));
+      board.append(piece);
+    });
+    if (view.selected) board.append(slot(view, draft.order.length, true));
+    if (view.selected && draft.order.includes(view.selected)) {
+      const edit = el('div', 'pp-row pp-edit');
+      const index = draft.order.indexOf(view.selected);
+      const indent = draft.indents[view.selected];
+      edit.append(
+        button('↑', 'up', { label: 'Move up', disabled: index < 1 }),
+        button('↓', 'down', { label: 'Move down', disabled: index >= draft.order.length - 1 }),
+        button('←', 'unindent', { label: 'Unindent', disabled: indent < 1 }),
+        button('→', 'indent', { label: 'Indent', disabled: indent >= 4 }),
+        button('Remove', 'remove')
+      );
+      board.append(edit);
+    }
+    const workspace = el('div', 'pp-workspace');
+    workspace.append(tray, board);
+    view.panel.append(workspace);
+  }
+
+  function drawGap(view) {
+    const { exercise, draft } = view;
+    const code = el('div', 'pp-gap-code');
+    code.append(el('pre', null, exercise.beforeGap));
+    const row = el('label', 'pp-gap-label', 'Missing condition');
+    const input = el('input', 'pp-gap');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.autocapitalize = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocorrect', 'off');
+    input.maxLength = 120;
+    input.placeholder = 'Write a comparison';
+    input.value = draft.gap;
+    input.addEventListener('input', () => {
+      commit(view, M.change(exercise, view.draft, { type: 'gap', value: input.value }));
+      text(view.saveNote, view.saveBlocked ? 'This device could not save the draft.' : '');
+      updateButtons(view);
+    });
+    row.append(input);
+    code.append(row, el('pre', null, '        ' + exercise.afterGap));
+    const help = el('div', 'pp-row pp-symbols');
+    for (const symbol of ['<', '>', '=', '!', '(', ')']) {
+      const key = button(symbol, 'symbol', { label: 'Insert ' + symbol, id: symbol });
+      // On touch, retain the cursor and software keyboard when tapping punctuation.
+      key.addEventListener('pointerdown', event => {
+        if (document.activeElement === input) event.preventDefault();
+      });
+      help.append(key);
+    }
+    view.input = input;
+    view.panel.append(code, help);
+  }
+
+  function draw(view, focusAction) {
+    const { exercise, panel } = view;
+    if (!exercise) return;
+    panel.replaceChildren();
+    view.input = null;
+
+    const bar = el('div', 'pp-top');
+    const heading = el('div');
+    heading.append(el('p', 'pp-eyebrow', 'Assisted practice'),
+      el('h3', null, exercise.mode === 'gap' ? 'Fill the gap' : getPracticeChallenge(exercise).title));
+    const write = button('Write Python', 'write');
+    heading.lastElementChild.tabIndex = -1;
+    heading.lastElementChild.dataset.ppTitle = '';
+    bar.append(heading, write);
+    panel.append(bar);
+    if (exercise.mode === 'tiles') {
+      const group = el('div', 'pp-row pp-exercises');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Practice challenges');
+      for (const id of M.challengeIds) {
+        const challenge = findChallenge(id);
+        if (challenge) group.append(button(challenge.title, 'exercise', { id, pressed: exercise.id === id }));
+      }
+      panel.append(group);
+    } else {
+      panel.append(button('Back to code pieces', 'exercise', { id: 'contains-duplicate' }));
+    }
+    panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
+    if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
+    if (exercise.mode === 'tiles') drawAssembly(view);
+    else drawGap(view);
+
+    const footer = el('div', 'pp-footer');
+    const actions = el('div', 'pp-row pp-run');
+    actions.append(button('Run examples', 'run'), button('Check solution', 'check', { style: 'pp-button pp-primary' }));
+    footer.append(actions);
+    view.runNote = el('p', 'pp-subtle pp-run-note');
+    view.saveNote = el('p', 'pp-subtle', view.saveBlocked ? 'This device could not save the draft.' : '');
+    view.notice = el('div', 'pp-notice');
+    view.notice.setAttribute('role', 'status');
+    view.notice.setAttribute('aria-atomic', 'true');
+    setNotice(view, view.noticeValue, view.noticeTone);
+    view.follow = button('Fill the gap', 'exercise', { id: exercise.followUp, style: 'pp-button pp-primary' });
+    view.follow.hidden = !(exercise.followUp && view.passed);
+    footer.append(view.runNote, view.notice, view.saveNote, view.follow);
+    const details = el('details', 'pp-preview');
+    details.append(el('summary', null, 'View assembled Python'));
+    view.preview = el('pre');
+    details.append(view.preview);
+    footer.append(details, button('Reset this exercise', 'confirm-reset', { style: 'pp-button pp-quiet' }));
+    panel.append(footer);
+    updateButtons(view);
+    if (focusAction) panel.querySelector('[data-pp-action="' + focusAction + '"]:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
+  async function run(view, includePrivate) {
+    if (!view.exercise || view.busy || runtimeStatus() !== 'ready' || !M.ready(view.exercise, view.draft)) return;
+    const challenge = getPracticeChallenge(view.exercise);
+    const source = M.code(view.exercise, view.draft);
+    if (!challenge || typeof judge !== 'function') return;
+    const ticket = ++view.ticket;
+    const currentRun = () => active === view && view.panel.isConnected && view.ticket === ticket && liveChallenge()?.id === view.parent.id;
+    view.busy = true;
+    view.passed = false;
+    if (view.follow) view.follow.hidden = true;
+    setNotice(view, 'Running Python…');
+    updateButtons(view);
+    try {
+      const visible = M.verdict(await judge(challenge, source, challenge.public), challenge.public.length, false);
+      if (!currentRun()) return;
+      if (visible.kind === 'fail') {
+        const failure = visible.failed[0];
+        setNotice(view, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
+      } else if (visible.kind !== 'pass') {
+        setNotice(view, visible.detail || 'Python did not finish the examples. Try again.', 'fail');
+      } else if (!includePrivate) {
+        setNotice(view, 'Examples passed. Check the solution when you’re ready.', 'pass');
+      } else {
+        const checked = M.verdict(await judge(challenge, source, challenge.hidden), challenge.hidden.length, true);
+        if (!currentRun()) return;
+        if (checked.kind === 'pass') {
+          view.passed = true;
+          setNotice(view, 'Assisted practice complete. All Python tests passed.', 'pass');
+          if (view.follow && view.exercise.followUp) view.follow.hidden = false;
+        } else {
+          setNotice(view, checked.kind === 'fail'
+            ? 'Examples passed, but another test failed. Check an edge case and try again.'
+            : checked.detail || 'Python did not finish all the tests. Try again.', 'fail');
+        }
+      }
+    } catch {
+      if (currentRun()) setNotice(view, 'Python could not complete this run. Try again.', 'fail');
+    } finally {
+      if (currentRun()) { view.busy = false; updateButtons(view); }
+    }
+  }
+
+  function handleClick(view, event) {
+    const control = event.target.closest('button[data-pp-action]');
+    if (!control || control.disabled) return;
+    const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
+    if (action === 'open') {
+      start(view, M.get(view.parent.id) || M.get(M.challengeIds[0]));
+      view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (!view.exercise) return;
+    if (action === 'write') return close(view);
+    if (action === 'exercise') {
+      start(view, M.get(id));
+      view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'run' || action === 'check') return void run(view, action === 'check');
+    if (action === 'symbol') {
+      const input = view.input;
+      if (!input) return;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? start;
+      if (input.value.length - (end - start) < input.maxLength) {
+        input.setRangeText(id, start, end, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      input.focus();
+      return;
+    }
+    if (action === 'select') {
+      view.selected = view.selected === id ? null : id;
+      draw(view);
+      const focused = [...view.panel.querySelectorAll('[data-pp-action="select"]')].find(button => button.dataset.ppId === id);
+      focused?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'confirm-reset') {
+      const prompt = el('div', 'pp-row pp-reset');
+      prompt.append(el('span', null, 'Clear only this practice draft?'), button('Clear draft', 'reset'), button('Keep it', 'cancel-reset'));
+      control.replaceWith(prompt);
+      prompt.querySelector('[data-pp-action="cancel-reset"]').focus();
+      return;
+    }
+    if (action === 'cancel-reset') return draw(view, 'confirm-reset');
+    if (action === 'reset' || action === 'undo') {
+      if (action === 'undo' && !view.history.length) return;
+      invalidate(view);
+      if (action === 'undo') {
+        view.draft = view.history.pop();
+        view.saveBlocked = !M.save(storage('localStorage'), view.exercise, view.draft);
+      } else {
+        view.draft = M.fresh(view.exercise);
+        view.history = [];
+        view.saveBlocked = !M.clear(storage('localStorage'), view.exercise);
+      }
+      view.selected = null;
+      return draw(view, action === 'undo' ? 'undo' : 'confirm-reset');
+    }
+    const tileId = view.selected;
+    if (!tileId) return;
+    const delta = ['up', 'unindent'].includes(action) ? -1 : 1;
+    const kind = action === 'up' || action === 'down' ? 'move' : action === 'unindent' ? 'indent' : action;
+    const changed = commit(view, M.change(view.exercise, view.draft, { type: kind, id: tileId, delta, index: Number(index) }));
+    if (changed) {
+      if (action === 'put' || action === 'remove') view.selected = null;
+      draw(view, action === 'put' || action === 'remove' ? null : action);
+      const focus = action === 'put'
+        ? view.panel.querySelector('[data-pp-tile], [data-pp-action="run"]:not(:disabled)')
+        : action === 'remove' ? view.panel.querySelector('[data-pp-tile="' + tileId + '"]')
+          : view.panel.querySelector('[data-pp-action="' + action + '"]:not(:disabled), [data-pp-piece="' + tileId + '"]');
+      focus?.focus({ preventScroll: true });
+    }
+  }
+
+  function mount() {
+    scheduled = false;
+    const editor = document.querySelector('#challengeTab #editor');
+    const card = editor?.closest('.challenge');
+    const parent = liveChallenge();
+    if (!card || !parent) return;
+    if (active?.editor === editor && active.parent.id === parent.id && active.panel.isConnected) {
+      updateButtons(active);
+      return;
+    }
+    const previous = active?.parent.id === parent.id && active.exercise ? active : null;
+    if (active?.editor === editor) {
+      active.panel.remove();
+      active.switcher.remove();
+      card.classList.remove('pp-active');
+    }
+    const panel = el('section', 'pp-panel');
+    panel.dataset.phonePractice = '';
+    panel.setAttribute('aria-label', 'Phone Python practice');
+    panel.hidden = true;
+    const switcher = el('div', 'pp-switch');
+    switcher.append(button('Assemble', 'open', { style: 'pp-button pp-primary' }),
+      el('span', 'pp-subtle', 'Practice with code pieces instead of typing every line.'));
+    const view = { parent, editor, card, panel, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
+    active = view;
+    panel.addEventListener('click', event => handleClick(view, event));
+    switcher.addEventListener('click', event => handleClick(view, event));
+    card.prepend(switcher, panel);
+    const route = readRoute();
+    if (previous) {
+      // A readiness or layout render can replace the card while storage is disabled.
+      start(view, previous.exercise);
+      view.draft = previous.draft;
+      view.history = previous.history;
+      view.selected = previous.selected;
+      view.passed = previous.passed;
+      view.saveBlocked = previous.saveBlocked;
+      if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
+      draw(view);
+    } else if (route?.parent === parent.id) start(view, M.get(route.exercise));
+  }
+
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(mount);
+  }
+  function boot() {
+    mount();
+    const challenge = document.querySelector('#challengeTab');
+    if (challenge) new MutationObserver(schedule).observe(challenge, { childList: true, subtree: true });
+    // Runtime messages outside Challenge can change availability without replacing the editor.
+    const runtime = document.querySelector('#pythonStatus');
+    if (runtime) new MutationObserver(schedule).observe(runtime, { childList: true, subtree: true, attributes: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
