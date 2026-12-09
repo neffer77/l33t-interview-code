@@ -8,17 +8,19 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 9, 2026 | 1 | 2 | Tap-first Python editor. Prior deployment history has not been backfilled. |
+| December 9, 2026 | 2 | 4 | Tap-first Python editor and first earned building choice. Prior deployment history has not been backfilled. |
 
-## December 9, 2026 · 1 shipped · 2 weighted
+## December 9, 2026 · 2 shipped · 4 weighted
 
-### In review · The first correct answer buys a real city choice · PR #182
+### M · The first correct answer buys a real city choice · PR #182
 
 **Where:** A new city → first coding job → reward card → city plot.
 
 **Before:** The first correct answer paid Trade but no Materials. The shop had no affordable building, and automatic growth chose the first structure for you.
 
 **After:** Your first genuinely judged solution earns enough starter supplies to choose a Housing Block or Recovery Park, not both. The reward card opens the actual build shop. You decide what to build and where it goes. Assisted drills still don't pay out or count as independent solves.
+
+**Release:** [PR #182](https://github.com/neffer77/l33t-interview-code/pull/182) shipped in [Pages build `d8a26ff`](https://github.com/neffer77/l33t-interview-code/actions/runs/48377215331). The public edge matched the exact build and passed deployed player acceptance at five viewports.
 
 **Evidence:** At 390px in Chromium, the real judge rejected a wrong answer, accepted a correct one, and the player used the resulting payout to buy and place one building. Refreshing preserved the exact building and plot. The probe injects no balances, inventory or buildings. The 81 regression suites passed; this is not an iPhone device test or evidence of replay interest or interview transfer. [Implementation and checks](docs/superpowers/plans/2026-12-09-first-earned-city-choice.md).
 
@@ -75,4 +77,4 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-Next milestone: **the first earned city choice**, then uncoached phone playtests. Check native iPhone behavior before calling the editor device-verified. Keep physical device results separate from interview transfer.
+Next milestone: **uncoached phone playtests**. Observe whether people make a first placement and freely choose a second contract. Check native iPhone behavior separately, and use delayed, unseen coding tasks to measure interview transfer.
