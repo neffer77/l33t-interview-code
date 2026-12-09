@@ -50,14 +50,14 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     page.add_init_script("""(params => {
         if (!localStorage.getItem('codeopolis-save')) {
           localStorage.setItem('codeopolis-save', JSON.stringify({
-            current: params.challenge, attempts: {[params.challenge]: params.typed}
+            current: params.challenge, attempts: {[params.challenge]: params.typed},
+            quality: {onboardingDone: true}
           }));
         }
       })(""" + json.dumps({'challenge': CHALLENGE, 'typed': TYPED_DRAFT}) + ')')
     page.goto(url, wait_until='domcontentloaded')
-    onboarding = page.get_by_role('button', name='Start building', exact=True)
-    if onboarding.is_visible():
-        onboarding.tap()
+    # This journey starts after onboarding; the existing R14 suite tests first-run city entry.
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     show_challenge(page)
     assemble = page.get_by_role('button', name='Assemble', exact=True)
     expect(assemble).to_be_visible(timeout=15000)
@@ -100,6 +100,7 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     gap = panel.get_by_role('textbox', name='Missing condition')
     gap.fill('n <= 0')
     page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     show_challenge(page)
     expect(gap).to_have_value('n <= 0', timeout=20000)
     expect(check).to_be_enabled(timeout=60000)
