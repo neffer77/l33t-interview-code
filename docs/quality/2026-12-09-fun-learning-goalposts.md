@@ -19,6 +19,10 @@ At 390×844 in Chromium, the probe started on an empty map. A wrong Two Sum subm
 
 The next slice should stop automatic placement before the player builds, and make the first practice payout fund a visible, voluntary home-or-park choice using the existing map and economy. Use one clear earned starter reward rather than multiple counters or extra grinding. Leave subsequent progression unchanged until the real probe and a small uncoached playtest support expanding it.
 
+### Follow-up tested in PR #182
+
+[The first earned city choice](https://github.com/neffer77/l33t-interview-code/pull/182) makes both starter options affordable after the real pass, waits for the player to open the shop and place a structure, and adds the real route to CI. The 390px Chromium production-bundle check spent the actual payout, placed a Housing Block, and verified the same plot after refresh. That answers the mechanics question, not whether players choose another turn or write better Python later.
+
 ## Review gates for the next city slice
 
 1. **Real loop:** A new player can earn at least one actually affordable starter build from one short judged job and can get back to the same map context. Prove with touch events, real Python and a real purchase: wrong answer no reward; correct answer one eligible payout; one visible placement; a refresh preserves it; attempts cannot double-pay. Keep the automated fixture values out of this test.
@@ -32,5 +36,5 @@ Use the existing local beta/learning data only where it matches these questions.
 ## Shared next work
 
 - The runtime history-cap fix is deliberately separate from the upcoming city economy decision.
-- The first-city probe is a complement to R14. Keep it manually runnable until the baseline route fares honestly; if it exposes a blocker, let it fail and document that result instead of inserting money or silently relaxing the expectation.
+- The first-city probe is a complement to R14. Now that the starter loop works in PR #182, keep it as a separate browser gate. If it exposes a blocker, fix the player path or document the exact regression instead of injecting funds or silently relaxing the expectation.
 - Next gameplay change should repair the shortest thing that blocks a satisfying, technically real first placement. The phone editor and delayed independent practice stay separate.

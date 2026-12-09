@@ -36,6 +36,7 @@ def snapshot(page):
          stage: save.r4Construction?.stage, solved: [...save.solved], xp: save.xp,
          cash: Math.floor(save.money), resources: C.ConceptResources.balances(save),
          placed: world.placedBuildings().length,
+         structures: world.placedBuildings().map(({id,x,y}) => ({id,x,y})),
          catalog: C.BuildingRegistry.catalog(world, save).map(r => ({
            id: r.def.id, available: !!(r.canAcquire || r.canPlace), locked: r.locked, missing: r.missing
          }))
@@ -84,6 +85,7 @@ def run(browser, url, cache, out):
     failed = snapshot(page)
     assert failed['stage'] == 'solve' and failed['solved'] == before['solved'], failed
     assert failed['resources'] == before['resources'] and failed['placed'] == 0, failed
+    assert failed['cash'] == before['cash'] and failed['xp'] == before['xp'], failed
 
     editor.fill(SOLUTION)
     submit.tap()
@@ -97,17 +99,21 @@ def run(browser, url, cache, out):
     assert any(after['resources'][k] > before['resources'].get(k, 0) for k in after['resources']), after
     buildable = [r['id'] for r in after['catalog'] if r['available']]
     blockers = []
-    if not buildable:
-        blockers.append('the first pass did not fund a placeable building')
+    if not {'house', 'park'}.issubset(buildable):
+        blockers.append('the first pass did not fund a real choice of Housing Block or Recovery Park')
     if after['placed'] != before['placed']:
         blockers.append('the game placed a building before the player chose or tapped a lot')
     assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
-    # Let the post-solve catalog open naturally; use the first genuinely affordable choice.
-    R14.wait_city(page)
+    # The reward button, not a fallback navigation or an automatic popup, must open the shop.
+    step = page.locator('#rewardOverlay').get_by_role('button', name='Choose your first building →', exact=True)
+    expect(step).to_be_visible(timeout=12000)
     catalog = page.locator('#p1BuildingCatalog')
-    if not catalog.is_visible():
-        page.locator('[data-r4-earn]').tap()
-    build = catalog.locator(f'[data-build-id="{buildable[0]}"]')
+    expect(catalog).not_to_be_visible()
+    step.tap()
+    R14.wait_city(page)
+    expect(catalog).to_be_visible(timeout=12000)
+    build = catalog.locator('[data-build-id="house"]')
+    expect(catalog.locator('[data-build-id="park"]')).to_be_enabled(timeout=12000)
     expect(build).to_be_enabled(timeout=12000)
     build.tap()
     expect(catalog).not_to_be_visible()
@@ -120,11 +126,17 @@ def run(browser, url, cache, out):
         except PlaywrightTimeoutError:
             pass
     final = snapshot(page)
-    assert final['placed'] == 1, final
+    assert final['placed'] == 1 and final['structures'][0]['id'] == 'house', final
+    assert final['resources']['materials'] < after['resources']['materials'], final
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    restored = snapshot(page)
+    assert restored['structures'] == final['structures'] and restored['solved'] == final['solved'], restored
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(out))
-    print('Real wrong answer → real judged pass → earned build → one city placement: OK', flush=True)
+    print('Real wrong answer → real judged pass → earned build → one saved city placement: OK', flush=True)
     context.close()
 
 
