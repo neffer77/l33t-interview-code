@@ -24,11 +24,12 @@
     }
     snapshot(challenge){
       const mastery=this.state.mastery?.[challenge.id]||{};
-      return{id:challenge.id,wasSolved:(this.state.solved||[]).includes(challenge.id),money:this.state.money||0,research:this.state.research||0,xp:this.state.xp||0,districtXP:this.state.districtXP?.[challenge.district]||0,history:(this.state.history||[]).length,passes:mastery.passes||0,hints:this.state.hints||0};
+      return{id:challenge.id,wasSolved:(this.state.solved||[]).includes(challenge.id),money:this.state.money||0,research:this.state.research||0,xp:this.state.xp||0,districtXP:this.state.districtXP?.[challenge.district]||0,history:(this.state.history||[]).length,historyHead:this.state.history?.[0]||null,passes:mastery.passes||0,hints:this.state.hints||0};
     }
     resolve(before,challenge){
       const history=this.state.history||[],latest=history[0];
-      const newHistory=history.length>before.history;
+      // A new attempt replaces the head even when recordHistory trims the list at 60.
+      const newHistory=!!latest&&latest!==before.historyHead;
       const passed=!!(newHistory&&latest?.id===challenge.id&&latest.passed);
       if(!passed){C.events.emit('learning:attempt',{challenge,passed:false});return null}
       const first=!before.wasSolved&&(this.state.solved||[]).includes(challenge.id),review=!first;
