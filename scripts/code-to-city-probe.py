@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Probe the first city build using the player's route and the real Python judge.
+
+Separate from seeded R14 coverage on purpose. No reward grant, money injection,
+inventory seeding or direct placement. Fails with a state snapshot if a valid
+submission cannot fund or place anything.
+"""
+import argparse
+import importlib.util
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+R14_PATH = Path(__file__).with_name('r14-browser-acceptance.py')
+SPEC = importlib.util.spec_from_file_location('r14', R14_PATH)
+R14 = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(R14)
+SOLUTION = """def two_sum(nums, target):
+    seen = {}
+    for i, n in enumerate(nums):
+        if target - n in seen:
+            return [seen[target - n], i]
+        seen[n] = i
+    return []
+"""
+
+
+def snapshot(page):
+    return page.evaluate("""() => {
+       const C = window.Codeopolis, world = C.game.world, save = C.game.state;
+       return {
+         stage: save.r4Construction?.stage, solved: [...save.solved], xp: save.xp,
+         cash: Math.floor(save.money), resources: C.ConceptResources.balances(save),
+         placed: world.placedBuildings().length,
+         catalog: C.BuildingRegistry.catalog(world, save).map(r => ({
+           id: r.def.id, available: !!(r.canAcquire || r.canPlace), locked: r.locked, missing: r.missing
+         }))
+       };
+    }""")
+
+
+def run(browser, url, cache, out):
+    context = browser.new_context(viewport={'width': 390, 'height': 844},
+                                  is_mobile=True, has_touch=True, service_workers='block')
+    if cache:
+        # Optional byte-identical upstream runtime assets for a restricted test network.
+        def local_asset(route):
+            name = Path(urlparse(route.request.url).path).name
+            file = cache / name
+            if not file.is_file():
+                route.continue_()
+                return
+            mime = {'.js': 'text/javascript', '.mjs': 'text/javascript',
+                    '.wasm': 'application/wasm', '.json': 'application/json'}.get(file.suffix, 'application/octet-stream')
+            route.fulfill(path=file, headers={'Content-Type': mime, 'Access-Control-Allow-Origin': '*'})
+        context.route('https://cdn.jsdelivr.net/pyodide/v314.0.3/full/**', local_asset)
+        context.route('https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js', local_asset)
+    # Phase 11 intro was already seen. Keep R4's actual empty-city flow.
+    context.add_init_script("""() => {
+      if (!localStorage.getItem('codeopolis-save')) {
+        localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
+      }
+    }""")
+    page = context.new_page()
+    page.goto(url + ('&' if '?' in url else '?') + 'r14qa=1', wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    before = snapshot(page)
+    assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before
+    page.locator('[data-r4-earn]').tap()
+    editor = page.locator('#challengeTab #editor')
+    expect(editor).to_be_visible(timeout=25000)
+    expect(editor).to_have_value(re.compile(r'^def two_sum\('))
+    submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
+    expect(submit).to_be_enabled(timeout=60000)
+
+    editor.fill('def two_sum(nums, target):\n    return [-1, -1]\n')
+    submit.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+    failed = snapshot(page)
+    assert failed['stage'] == 'solve' and failed['solved'] == before['solved'], failed
+    assert failed['resources'] == before['resources'] and failed['placed'] == 0, failed
+
+    editor.fill(SOLUTION)
+    submit.tap()
+    try:
+        page.wait_for_function("""() => Codeopolis.game.state.solved.includes('two-sum')
+          && Codeopolis.game.state.r4Construction?.stage === 'build'""", timeout=25000)
+    except PlaywrightTimeoutError as error:
+        raise AssertionError('Correct Python did not return to a build-ready city: ' + json.dumps(snapshot(page))) from error
+    after = snapshot(page)
+    print('First honest solve:', json.dumps(after), flush=True)
+    assert any(after['resources'][k] > before['resources'].get(k, 0) for k in after['resources']), after
+    buildable = [r['id'] for r in after['catalog'] if r['available']]
+    blockers = []
+    if not buildable:
+        blockers.append('the first pass did not fund a placeable building')
+    if after['placed'] != before['placed']:
+        blockers.append('the game placed a building before the player chose or tapped a lot')
+    assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
+    # Let the post-solve catalog open naturally; use the first genuinely affordable choice.
+    R14.wait_city(page)
+    catalog = page.locator('#p1BuildingCatalog')
+    if not catalog.is_visible():
+        page.locator('[data-r4-earn]').tap()
+    build = catalog.locator(f'[data-build-id="{buildable[0]}"]')
+    expect(build).to_be_enabled(timeout=12000)
+    build.tap()
+    expect(catalog).not_to_be_visible()
+    page.wait_for_function("""() => Codeopolis.game.world.world.tool?.mode === 'building'""")
+    for target in R14.aimed_map_points(page):
+        page.touchscreen.tap(target['px'], target['py'])
+        try:
+            page.wait_for_function('() => Codeopolis.game.world.placedBuildings().length === 1', timeout=700)
+            break
+        except PlaywrightTimeoutError:
+            pass
+    final = snapshot(page)
+    assert final['placed'] == 1, final
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out))
+    print('Real wrong answer → real judged pass → earned build → one city placement: OK', flush=True)
+    context.close()
+
+
+if __name__ == '__main__':
+    cli = argparse.ArgumentParser()
+    cli.add_argument('--url', required=True)
+    cli.add_argument('--runtime-cache', type=Path)
+    cli.add_argument('--chromium-path')
+    cli.add_argument('--out', type=Path)
+    args = cli.parse_args()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=args.chromium_path,
+                                              args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        run(browser, args.url, args.runtime_cache, args.out)
+        browser.close()

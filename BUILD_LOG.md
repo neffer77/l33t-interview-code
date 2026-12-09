@@ -12,6 +12,10 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 ## December 9, 2026 · 0 shipped · 0 weighted
 
+### Upkeep · Player goalposts and first-solve test audit
+
+Synthetic R14 checks stay as smoke coverage, not proof of the complete first-play loop. A new real-judge probe exposed two blockers: the first pass paid Trade but no Materials, leaving no build choice, and automatic growth placed a building before the player chose a lot. The audit also reproduced and fixed the missing solve event at the 60-attempt history limit. [Audit, test distinctions and next gates](docs/quality/2026-12-09-fun-learning-goalposts.md).
+
 ### In review · Tap-first Python editor · PR #180 (not shipped)
 
 **Where:** Challenge → Assemble or Write Python.
