@@ -1,6 +1,6 @@
 # Codeopolis: phone-first city building and interview transfer
 
-**Research and recommendations, December 9, 2026 (Pacific).** This is a discovery handoff, not an approved implementation spec. [Build log and work lanes](../../BUILD_LOG.md).
+**Research and recommendations, December 9, 2026 (Pacific).** This is a working research note, not an approved implementation spec. [Build log and collaboration notes](../../BUILD_LOG.md).
 
 ## What already works in the repository
 
