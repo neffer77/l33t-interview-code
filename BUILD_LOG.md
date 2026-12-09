@@ -12,13 +12,13 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 ## December 9, 2026 · 0 shipped · 0 weighted
 
-### Upkeep · Phone editor selected as the first milestone · Design in review
+### Upkeep · Phone coding editor approved · In development
 
 **Where:** Challenge → Assemble or Write Python.
 
 **Before:** The discovery notes compared starting with the editor against a full city block.
 
-**After:** Connor picked the **phone coding editor first**. The [draft design](docs/superpowers/specs/2026-12-09-phone-coding-editor-design.md) keeps the first pass to three touch-first challenges, one exercise with a missing piece of logic, real Python checks and draft recovery. New tile attempts are marked assisted; no new city rewards or mastery changes in this pass. City/world changes and sprite production remain separate. This is a scope decision, not a shipped feature.
+**After:** Connor picked the **phone coding editor first**. The [draft design](docs/superpowers/specs/2026-12-09-phone-coding-editor-design.md) keeps the first pass to three touch-first challenges, one exercise with a missing piece of logic, real Python checks and draft recovery. New tile attempts are marked assisted; no new city rewards or mastery changes in this pass. City/world changes and sprite production remain separate. Connor approved this scope. [Implementation plan](docs/superpowers/plans/2026-12-09-phone-coding-editor.md) · [isolated feature branch](https://github.com/neffer77/l33t-interview-code/tree/dot/phone-practice). No city, mastery or asset changes are part of this feature.
 
 ### Upkeep · Phone-first city and learning research · In review
 
@@ -59,4 +59,4 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-Next milestone: **phone coding editor**. Review the draft above before implementation. The city-first block remains a follow-on candidate.
+Next milestone: **phone coding editor**. Implementation is on the separate feature branch above. The city-first block remains a follow-on candidate.
