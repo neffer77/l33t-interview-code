@@ -8,11 +8,13 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 9, 2026 | 3 | 6 | Tap-first Python editor, first earned building choice, and an optional second job on the map. Prior deployment history has not been backfilled. |
+| December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 9, 2026 · 3 shipped · 6 weighted
+## December 9, 2026 · 4 shipped · 8 weighted
 
-### In review · Bring the second win back to the block
+### M · Bring the second win back to the block · PR #185
+
+**Release:** [PR #185](https://github.com/neffer77/l33t-interview-code/pull/185) shipped in [Pages build `b883850`](https://github.com/neffer77/l33t-interview-code/actions/runs/48440857562). The public edge matched the exact build and deployed five-viewport acceptance passed.
 
 **Where:** Neighborhood job → real second solve → Back to your block.
 
@@ -20,7 +22,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 **After:** An optional action on the first real neighborhood win returns to the exact placed house or park, focuses its tile, and gives a site-specific confirmation. Regular solves and replays keep their usual result actions. This adds no currency, timer, or reward multiplier.
 
-**Evidence and scope:** [Acceptance and implementation plan](docs/superpowers/plans/2026-12-09-neighborhood-win-payoff.md). The existing map and reward card are reused; no scene art or curriculum changes.
+**Evidence and scope:** [Acceptance and implementation plan](docs/superpowers/plans/2026-12-09-neighborhood-win-payoff.md). Both real house/park routes passed in Chromium CI and in a separate 390px Linux Playwright WebKit check. A shorter focused editor viewport required scrolling to reach Run; this was not a native iPhone or software keyboard test. The existing map and reward card are reused; no art or curriculum changes.
 
 ### M · A second coding job from your first block · PR #184
 
@@ -86,6 +88,7 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 
 - **Start with what's already here.** Reuse Phaser, existing save/world data, the Python evaluator, and the existing solve-to-city events. Favor one first-play path over another layer of tabs. The most useful test is a real answer changing a real city block.
 - **Tap first, type what matters.** Try Assemble → Fill the gap → Recall → Interview. A supported solve can fund a building. The independent badge comes from writing real Python without answer cues on a later unseen task. Do not change mastery or save behavior until the integration contract is agreed.
+- **Make Assemble part of the city job.** [First-player feedback and prioritized backlog #186](https://github.com/neffer77/l33t-interview-code/issues/186): Assemble should open the same Two Sum job, and a valid assisted pass should lead to a real starter build without counting as independent interview mastery. This is proposed, not shipped. The same issue records phone layout evidence and scope for parallel work.
 - **Take art cues from the game.** Use the existing timber-and-stone buildings, green terrain and citizens as image-generation references. Show the first new sprite next to an existing one at phone scale before touching the full atlas. Merge independently developed source sprites before one atlas regeneration.
 - **Prefer small branches with clear scope.** Keep editor/challenge content, map/HUD, and source art in distinct diffs where possible. Flag shared changes to `index.html`, `app.js`, city payoff, save schema, or `assets/city.*` before editing concurrently. Do not repurpose another collaborator's branch or commit directly to main. No owners have been assigned here.
 - **Delete only what is proved dead.** Some old code is excluded from Pages but still runs from raw `index.html`, or exposes a standalone Scriptable entry point. Treat “not in HTML” as a lead, not proof. Trace dynamic loaders, runtime events, save migrations, tests and SW before retiring another path. Candidate inventory: older career/progression bootstrap files may be dormant but the downstream feature/event behavior is not verified; the existing production prune list is intentional and should not be converted to deletions without deciding what raw local users lose.
