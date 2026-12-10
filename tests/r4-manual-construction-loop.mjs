@@ -72,3 +72,40 @@ assert.equal(flow.returnToNeighborhood(localCity,map,target)?.confirmation,'Addr
 assert.deepEqual(picked,[6,3]);
 assert.equal(localCity.r4Construction.neighborhoodJob,undefined,'an acknowledged job does not linger in the save');
 console.log('R4 judged neighborhood result routes only to the true job site: ok');
+
+const emptyWorld = field([]);
+const assistedState = () => ({
+  current:'two-sum',money:20,xp:0,solved:[],history:[],mastery:{},buildings:[],
+  r4Construction:{manualStart:true,stage:'earn'},
+  learningResources:{balances:{}},
+});
+const assisted = assistedState();
+const realTwoSum = {id:'two-sum'};
+const mark = grants.length;
+assert.equal(flow.completeAssistedStarter?.(assisted,emptyWorld,{id:'contains-duplicate'}),false,'practice library cannot claim the starter award');
+assert.equal(flow.completeAssistedStarter(assisted,emptyWorld,realTwoSum),true,'an assisted starter job reached directly from Code gets the real kit');
+assert.equal(assisted.money,100,'top up to the more expensive choice, not a separate solve payout');
+assert.equal(assisted.learningResources.balances.materials,4);
+assert.equal(assisted.learningResources.balances.trade,2);
+assert.equal(assisted.r4Construction.stage,'build');
+assert.equal(assisted.r4Construction.starterAssisted,true);
+assert.equal(assisted.xp,0);
+assert.equal(assisted.solved.length,0);
+assert.equal(Object.keys(assisted.mastery).length,0);
+assert.equal(assisted.history.length,0);
+const resumed = JSON.parse(JSON.stringify(assisted));
+assert.equal(flow.completeAssistedStarter(resumed,emptyWorld,realTwoSum),false,'reload cannot pay the kit twice');
+assert.equal(flow.onResource(resumed,{source:'judge',challengeId:'two-sum',amount:8},emptyWorld),false);
+assert.equal(grants.length-mark,2,'exactly one grant for each short city resource');
+assert.equal(flow.neighborhoodContract(resumed, field([{id:'house',x:2,y:4}]))?.challengeId,'valid-parens','city progression can continue after an assisted first job');
+const other = assistedState();
+other.current='valid-parens';
+assert.equal(flow.completeAssistedStarter(other,emptyWorld,realTwoSum),false,'stale result cannot cross mission');
+assert.equal(flow.completeAssistedStarter(assistedState(),field([{id:'house',x:3,y:5}]),realTwoSum),false,'an existing city cannot claim this kit');
+
+const typedDirect = assistedState();
+typedDirect.solved.push('two-sum');
+assert.equal(flow.onResource(typedDirect,{source:'judge',amount:9,challengeId:'two-sum'},emptyWorld),true,'the existing typed path also works directly from Code');
+assert.equal(flow.completeAssistedStarter(typedDirect,emptyWorld,realTwoSum),false,'the typed-first route consumes the same one-time starter award');
+assert.equal(typedDirect.r4Construction.starterAssisted,undefined,'a typed solve is not relabelled as assisted');
+console.log('R4 assisted and scored routes share one city kit without sharing mastery: ok');

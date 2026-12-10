@@ -14,15 +14,19 @@
     });
   }
   function cells(def,x,y){const out=[];for(let dy=0;dy<def.footprint.h;dy++)for(let dx=0;dx<def.footprint.w;dx++)out.push({x:x+dx,y:y+dy,anchor:dx===0&&dy===0});return out}
-  function lockReason(state,def){
-    try{if(typeof buildingLockedReason==='function'){const r=buildingLockedReason(baseFor({buildingDef:()=>def},def.id));if(r)return String(r)}}catch{}
+  function lockReason(state,def,{useStarterPrice=false}={}){
+    // The earned starter choices are funded at the catalog price. Keep legacy
+    // tech/era gates, but don't also charge admission at the old sticker price.
+    const legacy=useStarterPrice?{...def,cost:0}:def;
+    try{if(typeof buildingLockedReason==='function'){const r=buildingLockedReason(legacy);if(r)return String(r)}}catch{}
     if(def.requiresTech&&!(state.tech||[]).includes(def.requiresTech))return `Research ${def.requiresTech} first`;
     if(def.requiresEra&&(state.eraLevel||1)<def.requiresEra)return `Requires Age ${def.requiresEra}`;
     const mastery=C.MasteryBuildingGates?.status?.(state,def);if(mastery?.required&&!mastery.met)return mastery.text;
     return null;
   }
   function status(world,state,id){
-    const def=definition(world,id),masteryGate=C.MasteryBuildingGates?.status?.(state,def)||null,locked=lockReason(state,def),owned=world.inventory().find(v=>v.id===id)?.count||0,economyCost=C.MultiResourceEconomy?.buildCost?.(def)||{money:def.cost,resources:{}},affordable=C.MultiResourceEconomy?.canAfford?.(state,economyCost)??((state.money||0)>=def.cost),missing=C.MultiResourceEconomy?.missing?.(state,economyCost)||{};
+    const useStarterPrice=(id==='house'||id==='park')&&C.ManualConstructionLoop?.starterOffer?.(state,world);
+    const def=definition(world,id),masteryGate=C.MasteryBuildingGates?.status?.(state,def)||null,locked=lockReason(state,def,{useStarterPrice}),owned=world.inventory().find(v=>v.id===id)?.count||0,economyCost=C.MultiResourceEconomy?.buildCost?.(def)||{money:def.cost,resources:{}},affordable=C.MultiResourceEconomy?.canAfford?.(state,economyCost)??((state.money||0)>=def.cost),missing=C.MultiResourceEconomy?.missing?.(state,economyCost)||{};
     return{def,locked,masteryGate,owned,economyCost,missing,affordable,canAcquire:!locked&&affordable,canPlace:owned>0};
   }
   function catalog(world,state){return (typeof BUILDINGS==='undefined'?[]:BUILDINGS).map(b=>C.BuildingRegistry.status(world,state,b.id))}

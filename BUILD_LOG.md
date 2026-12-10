@@ -10,6 +10,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | --- | ---: | ---: | --- |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
+## December 10, 2026
+
+### In review · Assemble your first city job
+
+**Where:** Code → Two Sum → Assemble → Check solution → Choose your first building.
+
+**Before:** Assemble on the first code mission opened a different practice problem; finishing it had no effect on the map.
+
+**After:** Both modes stay on Two Sum, with separate drafts. A valid assisted submission can fund the same one-time house-or-park choice as a typed submission, without counting as an independent solve. The button opens the real build shop, and placing the structure can lead to the next scored neighborhood job. The separate practice library still does not pay out.
+
+**Scope:** [Player feedback and backlog](https://github.com/neffer77/l33t-interview-code/issues/186) · [Implementation plan](docs/superpowers/plans/2026-12-10-assemble-starter-city.md). No new currency, art, or curriculum path. The next check is keeping Run and Check reachable without hunting for them on a phone.
+
 ## December 9, 2026 · 4 shipped · 8 weighted
 
 ### M · Bring the second win back to the block · PR #185

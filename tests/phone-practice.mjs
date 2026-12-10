@@ -118,3 +118,10 @@ const fallbackRejected = await fallbackWindow.judge({fn:'contains_duplicate'}, '
 assert.match(fallbackRejected.fatal, /SyntaxError/);
 assert.equal(fallbackRejected.results.length, 0);
 console.log('Phone practice: model, executable Python, drafts and strict judge verdicts passed');
+
+const two = M.get('two-sum');
+assert.equal(two?.mode,'tiles','the main Code mission should have an Assemble board of its own');
+assert.match(two.signature,/two_sum\(nums, target\)/);
+const twoSumCode = M.code(two,full(two,['seen','loop','need','found','remember','no']));
+const testedTwoSum = spawnSync('python3',['-c',twoSumCode+'\nassert two_sum([3,3],6) == [0,1]\nassert two_sum([-1,-2,-3,-4,-5],-8)==[2,4]'],{encoding:'utf8'});
+assert.equal(testedTwoSum.status,0,testedTwoSum.stderr);

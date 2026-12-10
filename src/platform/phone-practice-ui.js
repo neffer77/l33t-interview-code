@@ -1,10 +1,17 @@
-// Attach optional tile practice to Challenge; never call submitCode or persist.
+// Use the real judge without calling scored submission. Only the starter city reward is shared.
 (() => {
   'use strict';
   const M = window.CodeopolisPhonePractice;
   if (!M) return;
 
   const ROUTE = 'codeopolis.phonePractice.route';
+  const STARTER = 'two-sum';
+  const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
+  const city = () => window.Codeopolis?.game;
+  const construction = () => window.Codeopolis?.ManualConstructionLoop;
+  const sameStarter = view => view.parent.id === STARTER && view.exercise?.id === STARTER;
+  const buildReady = view => sameStarter(view) && !!city()?.state?.r4Construction?.starterAssisted
+    && !!construction()?.starterOffer(city()?.state, city()?.world);
   let active;
   let scheduled = false;
 
@@ -56,6 +63,7 @@
   }
   function updateButtons(view) {
     if (!view.exercise) return;
+    if (view.build) view.build.hidden = !buildReady(view);
     const ready = M.ready(view.exercise, view.draft);
     const status = runtimeStatus();
     const disabled = view.busy || status !== 'ready' || !ready;
@@ -226,7 +234,7 @@
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
     panel.append(bar);
-    if (exercise.mode === 'tiles') {
+    if (exercise.mode === 'tiles' && !sameStarter(view)) {
       const group = el('div', 'pp-row pp-exercises');
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', 'Practice challenges');
@@ -235,9 +243,10 @@
         if (challenge) group.append(button(challenge.title, 'exercise', { id, pressed: exercise.id === id }));
       }
       panel.append(group);
-    } else {
+    } else if (exercise.mode === 'gap') {
       panel.append(button('Back to code pieces', 'exercise', { id: 'contains-duplicate' }));
     }
+    if (sameStarter(view)) panel.append(el('p', 'pp-subtle', CITY_BRIEF));
     panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
     if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
     if (exercise.mode === 'tiles') drawAssembly(view);
@@ -255,7 +264,9 @@
     setNotice(view, view.noticeValue, view.noticeTone);
     view.follow = button('Fill the gap', 'exercise', { id: exercise.followUp, style: 'pp-button pp-primary' });
     view.follow.hidden = !(exercise.followUp && view.passed);
-    footer.append(view.runNote, view.notice, view.saveNote, view.follow);
+    view.build = button('Choose your first building', 'build', { style: 'pp-button pp-primary' });
+    view.build.hidden = !buildReady(view);
+    footer.append(view.runNote, view.notice, view.saveNote, view.follow, view.build);
     const details = el('details', 'pp-preview');
     details.append(el('summary', null, 'View assembled Python'));
     view.preview = el('pre');
@@ -293,7 +304,15 @@
         if (!currentRun()) return;
         if (checked.kind === 'pass') {
           view.passed = true;
-          setNotice(view, 'Assisted practice complete. All Python tests passed.', 'pass');
+          const loop = construction();
+          if (sameStarter(view) && loop?.currentView() === 'challenge') {
+            loop.completeAssistedStarter(city()?.state, city()?.world, challenge);
+          }
+          const offered = buildReady(view);
+          view.build.hidden = !offered;
+          setNotice(view, offered
+            ? 'Supply order filled. Choose your first building. This was an assisted pass.'
+            : 'Assisted practice complete. All Python tests passed.', 'pass');
           if (view.follow && view.exercise.followUp) view.follow.hidden = false;
         } else {
           setNotice(view, checked.kind === 'fail'
@@ -319,6 +338,7 @@
     }
     if (!view.exercise) return;
     if (action === 'write') return close(view);
+    if (action === 'build') return construction()?.openStarterBuild(city()?.state, city()?.world);
     if (action === 'exercise') {
       start(view, M.get(id));
       view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
@@ -403,8 +423,11 @@
     panel.setAttribute('aria-label', 'Phone Python practice');
     panel.hidden = true;
     const switcher = el('div', 'pp-switch');
-    switcher.append(button('Assemble', 'open', { style: 'pp-button pp-primary' }),
-      el('span', 'pp-subtle', 'Practice with code pieces instead of typing every line.'));
+    const hasTiles = M.get(parent.id)?.mode === 'tiles';
+    switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),
+      el('span', 'pp-subtle', hasTiles
+        ? (parent.id === STARTER ? CITY_BRIEF : 'Practice with code pieces instead of typing every line.')
+        : 'Try code pieces on separate practice problems. This does not switch your current mission.'));
     const view = { parent, editor, card, panel, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;
     panel.addEventListener('click', event => handleClick(view, event));

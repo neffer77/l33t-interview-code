@@ -4,6 +4,19 @@
 
   const tile = (id, indent, lines) => ({ id, indent, lines });
   const exercises = Object.freeze({
+    'two-sum': {
+      id: 'two-sum', version: 1, mode: 'tiles',
+      signature: 'def two_sum(nums, target):',
+      think: 'Look for the missing value before saving the current index, so you never use the same crate twice.',
+      tiles: [
+        tile('remember', 1, ['seen[n] = i']),
+        tile('found', 1, ['if need in seen:', '    return [seen[need], i]']),
+        tile('seen', 0, ['seen = {}']),
+        tile('no', 0, ['return []']),
+        tile('loop', 0, ['for i, n in enumerate(nums):']),
+        tile('need', 1, ['need = target - n']),
+      ],
+    },
     'contains-duplicate': {
       id: 'contains-duplicate', version: 1, mode: 'tiles',
       signature: 'def contains_duplicate(nums):',
@@ -57,7 +70,7 @@
     },
   });
 
-  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles'));
+  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles' && id !== 'two-sum'));
   const get = id => Object.hasOwn(exercises, id) ? exercises[id] : null;
   const tileFor = (exercise, id) => exercise.tiles.find(candidate => candidate.id === id);
   const cleanGap = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120) : '';
