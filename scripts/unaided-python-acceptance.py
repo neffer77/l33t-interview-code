@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Exercise an actual delayed, unscored Python rep in the phone viewport."""
+import argparse
+import importlib.util
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+P = Path(__file__).with_name('approach-practice-acceptance.py')
+SPEC = importlib.util.spec_from_file_location('approach', P)
+APPROACH = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(APPROACH)
+
+STARTER = 'def first_ready(deliveries, target):\n    '
+EXAMPLES_ONLY = STARTER + 'return "Park" if len(deliveries) == 3 else None'
+SOLUTION = """def first_ready(deliveries, target):
+    totals = {}
+    for depot, delta in deliveries:
+        totals[depot] = totals.get(depot, 0) + delta
+        if totals[depot] >= target:
+            return depot
+    return None
+"""
+
+
+def run(browser, args):
+    now = datetime.now(timezone.utc)
+    with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        # Freeze Date only; rendering, worker startup, and host timers remain real.
+        page.clock.set_fixed_time(now)
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({quality: {onboardingDone: true}}));
+        }""")
+        APPROACH.boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        editor.fill(APPROACH.DRAFT)
+        editor.blur()
+        before = APPROACH.progress(page)
+        go = page.get_by_role('button', name='Try it from scratch', exact=True)
+        think = page.get_by_role('button', name='Think first', exact=True)
+        panel = page.locator('[data-approach-practice]')
+        back = panel.get_by_role('button', name='Back to Two Sum', exact=True)
+        expect(go).not_to_be_visible()
+        think.tap()
+        for _ in range(3):
+            panel.get_by_role('button', name='Skip', exact=True).tap()
+        expect(panel.get_by_role('heading', name='Round complete')).to_be_visible()
+        back.tap()
+        page.clock.set_fixed_time(now + timedelta(days=3))
+        APPROACH.boot(page, args.url)
+        expect(go).not_to_be_visible()
+
+        answered = now + timedelta(days=3)
+        think.tap()
+        panel.get_by_role('button', name='Show choices').tap()
+        panel.locator('[data-think-choice]').first.tap()
+        back.tap()
+        page.clock.set_fixed_time(answered + timedelta(days=2, seconds=-1))
+        APPROACH.boot(page, args.url)
+        expect(go).not_to_be_visible()
+        # A second answer must not move the first eligibility boundary.
+        think.tap()
+        panel.get_by_role('button', name='Show choices').tap()
+        panel.locator('[data-think-choice]').last.tap()
+        back.tap()
+        page.clock.set_fixed_time(answered + timedelta(days=2))
+        APPROACH.boot(page, args.url)
+        expect(go).to_be_visible()
+        go.tap()
+        expect(panel.get_by_role('heading', name='Depot deliveries', exact=True)).to_be_visible()
+        expect(editor).not_to_be_visible()
+        expect(page.get_by_role('button', name='Assemble', exact=True)).not_to_be_visible()
+        expect(page.get_by_role('button', name='Hint', exact=True)).not_to_be_visible()
+        expect(panel).not_to_contain_text('Hash Map')
+        expect(panel.locator('[data-approach-choice], [data-think-choice]')).to_have_count(0)
+        field = panel.get_by_role('textbox', name='Your Python', exact=True)
+        submit = panel.get_by_role('button', name='Check Python', exact=True)
+        status = panel.get_by_role('status')
+        expect(field).to_have_value(STARTER)
+        expect(submit).to_be_disabled()
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'depot-unaided-390x500.png'))
+        field.evaluate("(node) => node.setSelectionRange(node.value.length, node.value.length)")
+        panel.get_by_role('button', name='⇥', exact=True).tap()
+        expect(field).to_have_value(STARTER + '    ')
+        field.fill(EXAMPLES_ONLY)
+        field.blur()
+        expect(submit).to_be_enabled(timeout=60000)
+        submit.tap()
+        expect(status).to_contain_text('Examples passed, but another test failed', timeout=22000)
+        back.tap()
+        expect(editor).to_have_value(APPROACH.DRAFT)
+        APPROACH.boot(page, args.url)
+        go.tap()
+        expect(field).to_have_value(EXAMPLES_ONLY)
+        field.fill(SOLUTION)
+        field.blur()
+        expect(submit).to_be_enabled(timeout=60000)
+        submit.tap()
+        expect(status).to_contain_text('All Python tests passed', timeout=22000)
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+        back.tap()
+        expect(editor).to_have_value(APPROACH.DRAFT)
+        assert APPROACH.progress(page) == before, 'Unaided practice changed the live mission or earned a reward'
+        assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
+        print('390x500 touch: 48-hour boundary, all-skip, no cues, actual hidden-case fail and pass, separate saved draft and first result: OK', flush=True)
+
+
+if __name__ == '__main__':
+    cli = argparse.ArgumentParser()
+    cli.add_argument('--url', required=True)
+    cli.add_argument('--runtime-cache', type=Path)
+    cli.add_argument('--out', type=Path)
+    cli.add_argument('--executable')
+    cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
+    args = cli.parse_args()
+    with sync_playwright() as p:
+        browser = getattr(p, args.engine).launch(executable_path=args.executable)
+        run(browser, args)
