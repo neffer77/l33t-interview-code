@@ -24,8 +24,8 @@ function onResource(state,payload={},world){
   go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);return true
 }function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
 const neighborhoodTypes=Object.freeze({
-  house:{title:'🏠 Housing Block',effect:'Room for neighbors',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
-  park:{title:'🌳 Recovery Park',effect:'A green place to gather',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
+  house:{title:'🏠 Housing Block',effect:'Room for neighbors',confirmation:'Address records checked',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
+  park:{title:'🌳 Recovery Park',effect:'A green place to gather',confirmation:'Park route signs checked',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
 });
 function neighborhoodContract(state,world){
   const r=state?.r4Construction,solved=state?.solved;
@@ -37,7 +37,42 @@ function launchNeighborhoodJob(state,world){
   const job=neighborhoodContract(state,world);
   if(!job||typeof selectChallenge!=='function')return false;
   selectChallenge(job.challengeId);
-  return state.current===job.challengeId;
+  if(state.current!==job.challengeId)return false;
+  // Remember only the existing plot. Resuming the editor after a refresh still returns here.
+  state.r4Construction.neighborhoodJob={buildingId:job.buildingId,x:job.x,y:job.y};
+  if(typeof persist==='function')persist(false);
+  return true;
+}
+function liveJobPlot(state,world,expected){
+  const r=state?.r4Construction,origin=r?.neighborhoodJob,copy=origin&&(origin.buildingId==='house'||origin.buildingId==='park')&&neighborhoodTypes[origin.buildingId];
+  if(!r?.manualStart||!r.starterSuppliesIssued||!copy)return null;
+  if(expected&&(origin.x!==expected.x||origin.y!==expected.y||origin.buildingId!==expected.buildingId))return null;
+  const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===origin.buildingId&&b.x===origin.x&&b.y===origin.y);
+  return existing?{...origin,confirmation:copy.confirmation}:null;
+}
+function neighborhoodWin(state,world,event){
+  if(!event?.first||event.challenge?.id!==NEIGHBORHOOD_CHALLENGE||!state?.solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
+  return liveJobPlot(state,world);
+}
+function returnToNeighborhood(state,world,expected){
+  if(!go('city'))return null;
+  const target=expected&&liveJobPlot(state,world,expected);
+  if(!target)return null;
+  const {x,y}=target;
+  world.select?.(x,y);
+  delete state.r4Construction.neighborhoodJob;
+  if(typeof persist==='function')persist(false);
+  function focus(){
+    if(currentView()!=='city')return;
+    const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),point=scene?.toWorld?.(x,y);
+    if(!point)return;
+    const camera=scene.cameras?.main;
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)camera?.centerOn?.(point.x,point.y);
+    else camera?.pan?.(point.x,point.y,380,'Sine.easeInOut');
+  }
+  // Ionic reparents and activates the live renderer when changing tabs.
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(focus));
+  return target;
 }
 function installUI(state,world){
   const host=C.phaserCity?.host;
@@ -109,4 +144,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,neighborhoodContract,launchNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,neighborhoodContract,launchNeighborhoodJob,neighborhoodWin,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
