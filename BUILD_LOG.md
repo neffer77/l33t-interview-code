@@ -8,12 +8,14 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 10, 2026 | 1 | 2 | Same-mission Assemble now earns the first build. |
+| December 10, 2026 | 3 | 5 | Same-mission Assemble earns the first build, phone coding actions stay in reach, and one optional Two Sum drill checks an edge case. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 10, 2026 · 1 shipped · 2 weighted
+## December 10, 2026 · 3 shipped · 5 weighted
 
-### In review · Try one missing Two Sum step
+### M · Try one missing Two Sum step · PR #190
+
+**Release:** [PR #190](https://github.com/neffer77/l33t-interview-code/pull/190) shipped in [Pages build `ab987f8`](https://github.com/neffer77/l33t-interview-code/actions/runs/48627249720). The public version matched the build and all five deployed viewports passed.
 
 **Where:** Code → Two Sum → pass Assemble → Try one missing step.
 
@@ -23,7 +25,9 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 **Scope:** [Plan and checks](docs/superpowers/plans/2026-12-10-two-sum-logic-drill.md). This is a scaffolded retrieval rep, not proof of later interview performance.
 
-### In review · Put Run and Check above the code
+### S · Put Run and Check above the code · PR #189
+
+**Release:** [PR #189](https://github.com/neffer77/l33t-interview-code/pull/189) shipped in [Pages build `8c41e9f`](https://github.com/neffer77/l33t-interview-code/actions/runs/48623190156). The public version matched the build and all five deployed viewports passed.
 
 **Where:** Code → Write Python or Assemble on a narrow screen.
 
@@ -31,7 +35,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 **After:** Run and Submit/Check sit above the work area and stay within reach as it scrolls. The actions still use the existing Python checks and are still disabled when the code or runtime is not ready. The same city reward rules apply.
 
-**Evidence:** [Phone action test plan](docs/superpowers/plans/2026-12-10-phone-action-reach.md). Real touch actions and Python checks at 390×500 and 390×844 in Chromium emulation, not a native keyboard or iPhone test.
+**Evidence:** [Phone action test plan](docs/superpowers/plans/2026-12-10-phone-action-reach.md). Real touch actions and Python checks at 390×500 and 390×844 in Chromium and Linux WebKit emulation, not a native keyboard or iPhone test.
 
 ### M · Assemble your first city job · PR #188
 
