@@ -30,7 +30,7 @@ def game_progress(page):
     })""")
 
 
-def run(browser, url, width, height, out, pyodide_dir=None):
+def mobile_context(browser, width, height, pyodide_dir=None):
     context = browser.new_context(viewport={'width': width, 'height': height},
                                   is_mobile=True, has_touch=True, service_workers='block')
     if pyodide_dir is not None:
@@ -40,10 +40,16 @@ def run(browser, url, width, height, out, pyodide_dir=None):
             if not file.is_file():
                 route.continue_()
                 return
-            mime = {'.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json',
+            mime = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json',
                     '.zip': 'application/zip'}.get(file.suffix, 'application/octet-stream')
             route.fulfill(path=file, headers={'Content-Type': mime, 'Access-Control-Allow-Origin': '*'})
         context.route('https://cdn.jsdelivr.net/pyodide/v314.0.3/full/**', mirror)
+        context.route('https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js', mirror)
+    return context
+
+
+def run(browser, url, width, height, out, pyodide_dir=None):
+    context = mobile_context(browser, width, height, pyodide_dir)
     page = context.new_page()
     page.on('pageerror', lambda error: print(f'PAGEERROR {width}: {error}', flush=True))
     page.on('console', lambda msg: print(f'CONSOLE {width}: {msg.text[:350]}', flush=True) if msg.type == 'error' else None)
@@ -141,12 +147,82 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     print(f'Phone practice passed at {width}x{height}: real judge, undo, gap reload, stale-result isolation, typed draft and progress preserved', flush=True)
 
 
+def assert_reachable(buttons):
+    for b in buttons:
+        expect(b).to_have_count(1)
+        evidence = b.evaluate("""node => {
+          const r = node.getBoundingClientRect(), v = window.visualViewport;
+          const x = r.left+r.width/2, y = r.top+r.height/2;
+          const vv = {left:v?.offsetLeft||0,top:v?.offsetTop||0,width:v?.width||innerWidth,height:v?.height||innerHeight};
+          return {label:node.textContent, top:r.top, bottom:r.bottom, height:vv.height,
+            reachable: r.left >= vv.left-1 && r.right <= vv.left+vv.width+1
+              && r.top >= vv.top && r.bottom <= vv.top+vv.height
+              && node.contains(document.elementFromPoint(x,y))};
+        }""")
+        assert evidence['reachable'], evidence
+
+
+def run_action_reach(browser, url, out, cache):
+    context = mobile_context(browser, 390, 844, cache)
+    context.add_init_script("""() => {
+      if (!localStorage.getItem('codeopolis-save'))
+        localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
+    }""")
+    page = context.new_page()
+    page.goto(url, wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    show_challenge(page)
+    editor = page.locator('#challengeTab #editor')
+    expect(editor).to_be_visible(timeout=20000)
+    typed_run = page.get_by_role('button', name='Run tests')
+    typed_submit = page.get_by_role('button', name='Submit mission', exact=True)
+    expect(typed_run).to_be_enabled(timeout=60000)
+    assert_reachable([typed_run, typed_submit])
+    page.set_viewport_size({'width':390,'height':500})
+    editor.focus()
+    page.wait_for_timeout(650)
+    expect(editor).to_be_focused()
+    assert_reachable([typed_run, typed_submit])
+    page.locator('#challengeTab').evaluate('(tab) => { tab.scrollTop = 250; }')
+    page.wait_for_timeout(200)
+    assert_reachable([typed_run, typed_submit])
+    editor.fill('def two_sum(nums, target):\n    return [0, 0]')
+    typed_run.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Tests need work',timeout=20000)
+    page.locator('#challengeTab').evaluate('(tab) => { tab.scrollTop = 0; }')
+    page.get_by_role('button', name='Assemble', exact=True).tap()
+    panel = page.locator('[data-phone-practice]')
+    expect(panel.get_by_role('heading',name='Two Sum',exact=True)).to_be_visible()
+    assisted_run=panel.get_by_role('button',name='Run examples',exact=True)
+    assisted_check=panel.get_by_role('button',name='Check solution',exact=True)
+    assert_reachable([assisted_run, assisted_check])
+    expect(assisted_run).to_be_disabled()
+    expect(assisted_check).to_be_disabled()
+    for piece in ('seen','loop','need','found','remember','no'):
+        panel.locator(f'[data-pp-tile="{piece}"]').tap()
+        panel.get_by_role('button',name='Add to end',exact=True).tap()
+    expect(assisted_check).to_be_enabled(timeout=60000)
+    assert_reachable([assisted_run,assisted_check])
+    assisted_run.tap()
+    expect(panel.get_by_role('status')).to_contain_text('Examples passed',timeout=20000)
+    page.set_viewport_size({'width':390,'height':844})
+    page.wait_for_timeout(650)
+    assert_reachable([assisted_run,assisted_check])
+    assisted_check.tap()
+    expect(panel.get_by_role('status')).to_contain_text('Supply order filled',timeout=20000)
+    if out:
+        page.screenshot(path=str(out / 'phone-actions.png'), full_page=False)
+    print('Phone action reach: both genuine Python routes and exposed unique actions at 390×500 and normal height',flush=True)
+    context.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--url', required=True)
     parser.add_argument('--out', type=Path)
     parser.add_argument('--chromium-path')
     parser.add_argument('--pyodide-dir', type=Path, help='Optional exact Pyodide 314.0.3 asset cache')
+    parser.add_argument('--action-reach', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
     parser.add_argument('--ignore-https-errors', action='store_true', help='Only for a TLS-inspecting local test environment')
     args = parser.parse_args()
@@ -157,9 +233,12 @@ def main():
         launch_args.append('--ignore-certificate-errors')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
-        for width, height in ((320, 568), (390, 844), (430, 932)):
-            if args.width is None or args.width == width:
-                run(browser, args.url, width, height, args.out, args.pyodide_dir)
+        if args.action_reach:
+            run_action_reach(browser, args.url, args.out, args.pyodide_dir)
+        else:
+            for width, height in ((320, 568), (390, 844), (430, 932)):
+                if args.width is None or args.width == width:
+                    run(browser, args.url, width, height, args.out, args.pyodide_dir)
         browser.close()
 
 

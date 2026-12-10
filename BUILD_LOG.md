@@ -12,6 +12,16 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 ## December 10, 2026
 
+### In review · Put Run and Check above the code
+
+**Where:** Code → Write Python or Assemble on a narrow screen.
+
+**Before:** The main actions sat below the editor or tile board. In a simulated 390×500 viewport, all four actions were below the visible area.
+
+**After:** Run and Submit/Check sit above the work area and stay within reach as it scrolls. The actions still use the existing Python checks and are still disabled when the code or runtime is not ready. The same city reward rules apply.
+
+**Evidence:** [Phone action test plan](docs/superpowers/plans/2026-12-10-phone-action-reach.md). Real touch actions and Python checks at 390×500 and 390×844 in Chromium emulation, not a native keyboard or iPhone test.
+
 ### In review · Assemble your first city job
 
 **Where:** Code → Two Sum → Assemble → Check solution → Choose your first building.
