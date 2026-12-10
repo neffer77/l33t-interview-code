@@ -99,15 +99,85 @@ def verify(browser, args, use_approach):
         print(f'390x500 touch: {"set/map/recursion, persisted feedback, supported" if use_approach else "direct"} Two Sum, one real starter grant: OK', flush=True)
 
 
+def verify_think_first(browser, args):
+    with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({quality: {onboardingDone: true}}));
+        }""")
+        boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        editor.fill(DRAFT)
+        editor.blur()
+        before = progress(page)
+        open_round = page.get_by_role('button', name='Think first', exact=True)
+        expect(open_round).to_be_visible(timeout=10000)
+        open_round.tap()
+        panel = page.locator('[data-approach-practice]')
+        prompt = panel.locator('[data-think-prompt]')
+        choices = panel.locator('[data-think-choice]')
+        reveal = panel.get_by_role('button', name='Show choices', exact=True)
+        skip = panel.get_by_role('button', name='Skip', exact=True)
+        back = panel.get_by_role('button', name='Back to Two Sum', exact=True)
+        status = panel.get_by_role('status')
+        expect(prompt).to_contain_text('delivery ID')
+        expect(editor).not_to_be_visible()
+        expect(choices).to_have_count(0)
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'think-first-before-390x500.png'))
+
+        skip.tap()
+        expect(prompt).to_contain_text('station code')
+        expect(choices).to_have_count(0)
+        reveal.tap()
+        expect(choices).to_have_count(3)
+        choices.filter(has_text='A set').tap()
+        expect(status).to_contain_text('not its bay')
+        panel.get_by_role('button', name='Next scenario', exact=True).tap()
+
+        expect(prompt).to_contain_text('smaller rooms')
+        expect(choices).to_have_count(0)
+        # Real app redraw, as happens when the runtime or game refreshes Code.
+        page.evaluate('() => renderChallenge()')
+        expect(prompt).to_contain_text('smaller rooms')
+        expect(choices).to_have_count(0)
+        reveal.tap()
+        choices.filter(has_text='Call the same count').tap()
+        expect(status).to_contain_text('base case')
+        if args.out:
+            page.screenshot(path=str(args.out / 'think-first-answer-390x500.png'))
+        panel.get_by_role('button', name='Finish round', exact=True).tap()
+        expect(panel.get_by_role('heading', name='Round complete', exact=True)).to_be_visible()
+        back.tap()
+        expect(editor).to_have_value(DRAFT)
+
+        # The separate round never records a hint or answer against a real coding job.
+        assert progress(page) == before, 'Think first changed coding progress or starter grants'
+        assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
+        open_round.tap()
+        expect(prompt).to_contain_text('delivery ID')
+        reveal.tap()
+        choices.filter(has_text='A set').tap()
+        expect(status).to_contain_text('Membership is enough')
+        back.tap()
+        expect(editor).to_have_value(DRAFT)
+        assert progress(page) == before
+        print('390x500 touch: fresh prompts before choices, skip, feedback, redraw, and return with no game writes: OK', flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--out', type=Path)
     cli.add_argument('--executable')
+    cli.add_argument('--only-think', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        verify(browser, args, True)
-        verify(browser, args, False)
+        verify_think_first(browser, args)
+        if not args.only_think:
+            verify(browser, args, True)
+            verify(browser, args, False)
