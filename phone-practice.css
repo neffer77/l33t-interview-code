@@ -121,7 +121,27 @@
 .pp-footer { display: grid; gap: .35rem; margin-top: .72rem; }
 .pp-run .pp-button { flex: 1 1 auto; }
 .pp-notice { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
-.pp-run-note:empty, .pp-footer .pp-subtle:empty { display: none; }
+#challengeTab .code-action-row { margin: .35rem 0 .5rem; }
+.pp-result { display: grid; gap: .35rem; }
+.pp-result > :not(:empty):not([hidden]) { margin-bottom: .35rem; }
+.pp-result .pp-subtle:empty { display: none; }
+@media (max-width: 899px) {
+  /* Stay in the existing Challenge scroller; never float over another tab. */
+  #challengeTab .code-action-row {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    background: #111d30;
+    border-radius: .62rem;
+    padding: 4px 0;
+    display: flex;
+    justify-content: space-between;
+    gap: .35rem;
+  }
+  #challengeTab .code-action-row > button { flex: 1 1 0; min-height: 44px; min-width: 0; }
+  #challengeTab { scroll-padding-top: 58px; }
+}
+
 .pp-notice--pass { color: #b7f5d6; }
 .pp-notice--fail { color: #ffd1bc; }
 .pp-preview summary { cursor: pointer; color: var(--pp-muted); padding: .5rem 0; }

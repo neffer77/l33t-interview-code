@@ -249,13 +249,12 @@
     if (sameStarter(view)) panel.append(el('p', 'pp-subtle', CITY_BRIEF));
     panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
     if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
-    if (exercise.mode === 'tiles') drawAssembly(view);
-    else drawGap(view);
-
-    const footer = el('div', 'pp-footer');
-    const actions = el('div', 'pp-row pp-run');
+    const actions = el('div', 'pp-row pp-run code-action-row');
+    actions.setAttribute('role', 'group');
+    actions.setAttribute('aria-label', 'Run assembled Python');
     actions.append(button('Run examples', 'run'), button('Check solution', 'check', { style: 'pp-button pp-primary' }));
-    footer.append(actions);
+    panel.append(actions);
+    const result = el('div', 'pp-result');
     view.runNote = el('p', 'pp-subtle pp-run-note');
     view.saveNote = el('p', 'pp-subtle', view.saveBlocked ? 'This device could not save the draft.' : '');
     view.notice = el('div', 'pp-notice');
@@ -266,7 +265,11 @@
     view.follow.hidden = !(exercise.followUp && view.passed);
     view.build = button('Choose your first building', 'build', { style: 'pp-button pp-primary' });
     view.build.hidden = !buildReady(view);
-    footer.append(view.runNote, view.notice, view.saveNote, view.follow, view.build);
+    result.append(view.runNote, view.notice, view.saveNote, view.follow, view.build);
+    panel.append(result);
+    if (exercise.mode === 'tiles') drawAssembly(view);
+    else drawGap(view);
+    const footer = el('div', 'pp-footer');
     const details = el('details', 'pp-preview');
     details.append(el('summary', null, 'View assembled Python'));
     view.preview = el('pre');
