@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const M = window.CodeopolisPhonePractice;
+  const A = window.CodeopolisApproachPractice;
   if (!M) return;
 
   const ROUTE = 'codeopolis.phonePractice.route';
@@ -128,6 +129,55 @@
     writeRoute(null);
     view.editor.focus({ preventScroll: true });
   }
+  function showApproach(view, id, focus = true) {
+    const prompt = A?.get(id);
+    if (!prompt) return;
+    if (A.expose(state, id)) persist(false);
+    view.approachId = id;
+    view.approach.hidden = false;
+    view.switcher.hidden = true;
+    view.card.classList.add('pp-approach-active');
+    const panel = view.approach;
+    const heading = el('h3', null, prompt.title);
+    heading.tabIndex = -1;
+    const top = el('div', 'pp-top');
+    const title = el('div');
+    title.append(el('p', 'pp-eyebrow', 'Pick an approach'), heading);
+    top.append(title, button('Back to ' + view.parent.title, 'approach-close'));
+    const choices = el('div', 'pp-approach-choices');
+    const answer = A.answer(state, id);
+    const status = el('p', 'pp-notice');
+    status.setAttribute('role', 'status');
+    status.tabIndex = -1;
+    for (const [key, label] of prompt.choices) {
+      const choice = button(label, 'approach-answer', { id: key, disabled: answer != null });
+      choice.dataset.approachChoice = key;
+      if (answer === key) choice.dataset.chosen = '';
+      choices.append(choice);
+    }
+    if (answer != null) {
+      const response = prompt.choices.find(choice => choice[0] === answer);
+      if (response) {
+        status.textContent = response[2];
+        status.classList.add('pp-notice--' + (answer === prompt.correct ? 'pass' : 'fail'));
+      }
+    }
+    const more = el('div', 'pp-row');
+    more.setAttribute('aria-label', 'Try another problem');
+    for (const next of A.prompts) if (next.id !== id) more.append(button(next.title, 'approach-prompt', { id: next.id }));
+    panel.replaceChildren(top, el('p', 'pp-prompt', prompt.prompt), choices, status,
+      el('p', 'pp-think', 'Practice only. Passing the Python tests is what earns city rewards. Seeing choices makes a later pass on this problem assisted.'), more);
+    if (focus) heading.focus({ preventScroll: true });
+  }
+
+  function closeApproach(view) {
+    view.approachId = null;
+    view.approach.hidden = true;
+    view.switcher.hidden = false;
+    view.card.classList.remove('pp-approach-active');
+    view.switcher.querySelector('[data-pp-action="approach-open"]')?.focus({ preventScroll: true });
+  }
+
   function slot(view, index, final) {
     return button(final ? 'Place at end' : 'Place here', 'put', {
       index, label: final ? undefined : 'Place before line group ' + (index + 1),
@@ -368,6 +418,16 @@
     const control = event.target.closest('button[data-pp-action]');
     if (!control || control.disabled) return;
     const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
+    if (action === 'approach-open') return showApproach(view, view.parent.id);
+    if (action === 'approach-close') return closeApproach(view);
+    if (action === 'approach-prompt') return showApproach(view, id);
+    if (action === 'approach-answer') {
+      if (!A.choose(state, view.approachId, id)) return;
+      persist(false);
+      showApproach(view, view.approachId, false);
+      view.approach.querySelector('[role="status"]').focus();
+      return;
+    }
     if (action === 'open') {
       start(view, M.get(view.parent.id) || M.get(M.challengeIds[0]));
       view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
@@ -458,29 +518,37 @@
       updateButtons(active);
       return;
     }
-    const previous = active?.parent.id === parent.id && active.exercise ? active : null;
+    const previous = active?.parent.id === parent.id ? active : null;
     if (active?.editor === editor) {
       active.panel.remove();
+      active.approach.remove();
       active.switcher.remove();
-      card.classList.remove('pp-active');
+      card.classList.remove('pp-active', 'pp-approach-active');
     }
     const panel = el('section', 'pp-panel');
     panel.dataset.phonePractice = '';
     panel.setAttribute('aria-label', 'Phone Python practice');
     panel.hidden = true;
+    const approach = el('section', 'pp-panel');
+    approach.dataset.approachPractice = '';
+    approach.setAttribute('aria-label', 'Approach practice');
+    approach.hidden = true;
     const switcher = el('div', 'pp-switch');
+    if (A?.get(parent.id)) switcher.append(button('Pick an approach', 'approach-open'));
     const hasTiles = M.get(parent.id)?.mode === 'tiles';
     switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),
       el('span', 'pp-subtle', hasTiles
         ? (parent.id === STARTER ? CITY_BRIEF : 'Practice with code pieces instead of typing every line.')
         : 'Try code pieces on separate practice problems. This does not switch your current mission.'));
-    const view = { parent, editor, card, panel, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
+    const view = { parent, editor, card, panel, approach, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;
     panel.addEventListener('click', event => handleClick(view, event));
     switcher.addEventListener('click', event => handleClick(view, event));
-    card.prepend(switcher, panel);
+    approach.addEventListener('click', event => handleClick(view, event));
+    card.prepend(switcher, panel, approach);
     const route = readRoute();
-    if (previous) {
+    if (previous?.approachId) showApproach(view, previous.approachId, false);
+    else if (previous?.exercise) {
       // A readiness or layout render can replace the card while storage is disabled.
       start(view, previous.exercise);
       view.draft = previous.draft;

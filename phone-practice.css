@@ -1,5 +1,6 @@
 /* Phone Practice lives only in the existing Challenge card. */
-.challenge.pp-active > :not([data-phone-practice]) { display: none !important; }
+.challenge.pp-active > :not([data-phone-practice]),
+.challenge.pp-approach-active > :not([data-approach-practice]) { display: none !important; }
 .pp-panel[hidden], .pp-switch[hidden], .pp-panel [hidden] { display: none !important; }
 .pp-switch, .pp-panel {
   --pp-bg: #111e2d;
@@ -150,3 +151,10 @@
 @media (min-width: 570px) {
   .pp-workspace { grid-template-columns: minmax(165px, .84fr) minmax(0, 1.16fr); align-items: start; }
 }
+
+
+/* One prompt and thumb-sized choices before the player sees any code. */
+.pp-approach-choices { display: grid; gap: .4rem; margin: .6rem 0; }
+.pp-approach-choices .pp-button { text-align: left; }
+.pp-approach-choices [data-chosen] { opacity: 1; border-color: #9bdcfa; background: #294b61; }
+[data-approach-practice] [role="status"]:empty { margin: 0; }
