@@ -1,13 +1,34 @@
 (function(C){'use strict';const VERSION=1;function virgin(state){return!(state?.r4Construction?.initialized)&&Number(state?.xp||0)===0&&(state?.solved||[]).length===0&&(state?.history||[]).length===0}function clearStarter(state,world){if(!virgin(state)||!world)return false;state.r4Construction={version:VERSION,initialized:true,manualStart:true,stage:'earn',startedAt:Date.now()};state.buildings=[];state.population=0;state.happiness=70;if(state.world){state.world.tiles={};state.world.selected=null;state.world.tool={mode:'inspect',buildingId:null};state.world.stats=Object.assign({},state.world.stats,{roadsBuilt:0,buildingsPlaced:0,buildingsMoved:0})}world.world.tiles={};world.world.selected=null;world.world.tool={mode:'inspect',buildingId:null};world.world.stats=Object.assign({},world.world.stats,{roadsBuilt:0,buildingsPlaced:0,buildingsMoved:0});C.events?.emit?.('r4:empty-land-ready',{version:VERSION});return true}function firstBuildReady(state){return!!state?.r4Construction?.resourceEarned&&(state?.buildings||[]).length>0}function currentView(){if(typeof document==='undefined')return'city';const shell=document.getElementById('codeopolisIonicShell');if(shell?.dataset?.view)return shell.dataset.view;return document.querySelector('.tabs button.active[data-tab]')?.dataset?.tab||'city'}function go(view){try{if(C.ionicShell?.go){C.ionicShell.go(view);return true}if(typeof switchTab==='function'){switchTab(view);return true}document.querySelector(`.tabs button[data-tab="${view}"]`)?.click();return true}catch{return false}}function launchResourceMission(state){state.r4Construction=Object.assign({version:VERSION,initialized:true,manualStart:true},state.r4Construction,{pendingMission:true,stage:'solve'});const panel=typeof document!=='undefined'?document.querySelector('.r4-start-panel'):null;if(panel)panel.style.display='none';go('challenge');C.events?.emit?.('r4:resource-mission-started',{});return true}// A first win should buy a choice, not strand the player in the multi-resource catalog.
+const STARTER_CHALLENGE='two-sum';
+function unclaimedStarter(state,world){
+  const r=state?.r4Construction;
+  return !!(r?.manualStart&&!r.starterSuppliesIssued
+    && (r.stage==='earn'||r.stage==='solve') && world?.placedBuildings?.().length===0);
+}
+function starterOffer(state,world){
+  const r=state?.r4Construction;
+  return !!(r?.manualStart&&r.stage==='build'&&r.starterSuppliesIssued
+    &&world?.placedBuildings?.().length===0);
+}
+function openStarterBuild(state,world){
+  const catalog=C.phaserCity?.catalog;
+  if(!starterOffer(state,world)||!catalog?.open||!go('city'))return false;
+  catalog.open();return true;
+}
 function fundStarterChoice(state,world,r){
   const resources=C.ConceptResources,economy=C.MultiResourceEconomy;
   if(r.starterSuppliesIssued||!world||!resources?.balances||!resources?.award||!economy?.buildCost)return false;
   const defs=['house','park'].map(id=>C.BuildingRegistry?.definition?.(world,id)).filter(Boolean);
   if(defs.length!==2)return false;
-  const needed={};
-  for(const def of defs)for(const [id,n] of Object.entries(economy.buildCost(def).resources||{}))needed[id]=Math.max(needed[id]||0,Number(n)||0);
+  const needed={};let cash=0;
+  for(const def of defs){
+    const cost=economy.buildCost(def);
+    cash=Math.max(cash,Number(cost.money)||0);
+    for(const [id,n] of Object.entries(cost.resources||{}))needed[id]=Math.max(needed[id]||0,Number(n)||0);
+  }
   const balances=resources.balances(state);
   r.starterSuppliesIssued=true;
+  state.money=Math.max(Number(state.money)||0,cash);
   // The two offers are alternatives; top up to the higher cost, not their sum.
   for(const [id,n] of Object.entries(needed)){
     const missing=Math.max(0,n-(Number(balances[id])||0));
@@ -15,21 +36,38 @@ function fundStarterChoice(state,world,r){
   }
   return true;
 }
+function readyToBuild(r){r.pendingMission=false;r.resourceEarned=true;r.stage='build'}
+function completeAssistedStarter(state,world,challenge){
+  if(challenge?.id!==STARTER_CHALLENGE||state?.current!==STARTER_CHALLENGE
+    ||state.solved?.includes(STARTER_CHALLENGE)||!unclaimedStarter(state,world))return false;
+  const r=state.r4Construction;
+  if(!fundStarterChoice(state,world,r))return false;
+  r.starterAssisted=true;readyToBuild(r);
+  if(typeof persist==='function')persist(false);
+  C.events?.emit?.('r4:first-resource-earned',{starterChoice:true,assisted:true});
+  return true;
+}
 function onResource(state,payload={},world){
   const r=state?.r4Construction,judged=payload.source==='judge';
-  if(!r?.pendingMission||(judged&&!(payload.amount>0)))return false;
-  r.pendingMission=false;r.resourceEarned=true;r.stage='build';
+  // Starter grants emit balance updates, not a second mission-complete event.
+  if(payload.source==='starter-supplies'||(judged&&!(payload.amount>0)))return false;
+  const codeEntry=judged&&payload.challengeId===STARTER_CHALLENGE
+    &&state?.solved?.includes(STARTER_CHALLENGE)&&unclaimedStarter(state,world);
+  if(!r?.pendingMission&&!codeEntry)return false;
+  readyToBuild(r);
   if(judged&&r.manualStart)fundStarterChoice(state,world,r);
+  if(typeof persist==='function')persist(false);
   C.events?.emit?.('r4:first-resource-earned',{starterChoice:!!r.starterSuppliesIssued});
-  go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);return true
-}function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
+  go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);return true;
+}
+function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
 const neighborhoodTypes=Object.freeze({
   house:{title:'🏠 Housing Block',effect:'Room for neighbors',confirmation:'Address records checked',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
   park:{title:'🌳 Recovery Park',effect:'A green place to gather',confirmation:'Park route signs checked',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
 });
 function neighborhoodContract(state,world){
   const r=state?.r4Construction,solved=state?.solved;
-  if(!r?.manualStart||!r.starterSuppliesIssued||!solved?.includes('two-sum')||solved.includes(NEIGHBORHOOD_CHALLENGE))return null;
+  if(!r?.manualStart||!r.starterSuppliesIssued||(!r.starterAssisted&&!solved?.includes(STARTER_CHALLENGE))||solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
   const b=(world?.placedBuildings?.()||[]).find(tile=>(tile.id==='house'||tile.id==='park')&&Number.isInteger(tile.x)&&Number.isInteger(tile.y));
   return b?{...neighborhoodTypes[b.id],buildingId:b.id,x:b.x,y:b.y,challengeId:NEIGHBORHOOD_CHALLENGE}:null;
 }
@@ -144,4 +182,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,neighborhoodContract,launchNeighborhoodJob,neighborhoodWin,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,neighborhoodWin,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

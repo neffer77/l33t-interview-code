@@ -64,7 +64,7 @@ function persist(renderToo=true){localStorage.setItem('codeopolis-save',JSON.str
 function current(){return CHALLENGES.find(x=>x.id===state.current)||CHALLENGES[0]}
 function currentBoss(){return BOSSES.find(b=>b.era===state.eraLevel&&!state.bossesPassed.includes(b.id))||null}
 function masteryFor(id){return state.mastery[id]||{attempts:0,passes:0,lastSolvedAt:null,bestMs:null}}
-function unlocked(c){const i=CHALLENGES.indexOf(c);if(i===0)return true;const prev=CHALLENGES[i-1];if(!state.solved.includes(prev.id))return false;if(i>=4&&state.eraLevel<2)return false;if(i>=7&&state.eraLevel<3)return false;return true}
+function unlocked(c){const i=CHALLENGES.indexOf(c);if(i===0)return true;const prev=CHALLENGES[i-1];if(!state.solved.includes(prev.id)&&!(c.id==='valid-parens'&&state.r4Construction?.starterSuppliesIssued&&state.r4Construction?.starterAssisted))return false;if(i>=4&&state.eraLevel<2)return false;if(i>=7&&state.eraLevel<3)return false;return true}
 function eraName(){return state.eraLevel===1?'Settlement Era':state.eraLevel===2?'Industrial Algorithm Era':'Metropolitan AI Era'}
 
 async function initPython(){try{pyStatus='loading';renderPythonStatus();pyodide=await loadPyodide({indexURL:`https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`});pyStatus='ready'}catch(e){console.error(e);pyStatus='error'}renderPythonStatus();renderChallenge()}

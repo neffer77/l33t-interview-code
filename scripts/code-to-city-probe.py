@@ -47,6 +47,8 @@ def snapshot(page):
        const C = window.Codeopolis, world = C.game.world, save = C.game.state;
        return {
          stage: save.r4Construction?.stage, solved: [...save.solved], xp: save.xp,
+         starterAssisted: !!save.r4Construction?.starterAssisted,
+         starterGrants: (save.learningResources?.history || []).filter(e => e.concept === 'Starter construction').length,
          cash: Math.floor(save.money), resources: C.ConceptResources.balances(save),
          placed: world.placedBuildings().length,
          structures: world.placedBuildings().map(({id,x,y}) => ({id,x,y})),
@@ -57,7 +59,63 @@ def snapshot(page):
     }""")
 
 
-def run(browser, url, cache, out, building):
+def assemble_first_win(page, editor, before):
+    draft = 'def two_sum(nums, target):\n    # My draft stays separate.\n    pass'
+    editor.fill(draft)
+    page.get_by_role('button', name='Assemble', exact=True).tap()
+    panel = page.locator('[data-phone-practice]')
+    expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
+    expect(panel).to_contain_text('Your first pass unlocks a house or park')
+    expect(panel).to_contain_text('Given nums and target')
+    expect(editor).not_to_be_visible()
+    check = panel.get_by_role('button', name='Check solution', exact=True)
+    choose = panel.get_by_role('button', name='Choose your first building', exact=True)
+    status = panel.get_by_role('status')
+    for piece in ('no','seen','loop','need','found','remember'):
+        panel.locator(f'[data-pp-tile="{piece}"]').tap()
+        panel.get_by_role('button',name='Add to end',exact=True).tap()
+    expect(check).to_be_enabled(timeout=60000)
+    check.tap()
+    expect(status).to_contain_text('Example 1',timeout=20000)
+    expect(choose).not_to_be_visible()
+    failed = snapshot(page)
+    for key in ('stage','solved','xp','resources','starterGrants','placed'):
+        assert failed[key] == before[key], (key, failed, before)
+    panel.locator('[data-pp-piece="no"]').tap()
+    panel.get_by_role('button',name='Place at end',exact=True).tap()
+    panel.get_by_role('button',name='Write Python',exact=True).tap()
+    expect(editor).to_have_value(draft)
+    page.get_by_role('button',name='Assemble',exact=True).tap()
+    expect(panel.locator('[data-pp-piece]')).to_have_count(6)
+    panel.get_by_role('button',name='Run examples',exact=True).tap()
+    expect(status).to_contain_text('Examples passed',timeout=20000)
+    assert snapshot(page)['resources'] == before['resources']
+    expect(choose).not_to_be_visible()
+    check.tap()
+    expect(status).to_contain_text('Supply order filled',timeout=20000)
+    after = snapshot(page)
+    assert after['stage'] == 'build' and after['starterAssisted'], after
+    for key in ('solved','xp'):
+        assert after[key] == before[key], (key, before, after)
+    assert page.evaluate("() => !(Codeopolis.game.state.mastery['two-sum']?.passes)",arg=None)
+    # Reload before spending, and repeat the same correct assisted check.
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+    R14.switch_view(page, 'challenge')
+    expect(choose).to_be_visible(timeout=20000)
+    expect(check).to_be_enabled(timeout=60000)
+    check.tap()
+    expect(status).to_contain_text('Supply order filled',timeout=20000)
+    replay = snapshot(page)
+    for key in ('resources','starterGrants','solved','xp'):
+        assert replay[key] == after[key], (key, after, replay)
+    panel.get_by_role('button',name='Write Python',exact=True).tap()
+    expect(editor).to_have_value(draft)
+    page.get_by_role('button',name='Assemble',exact=True).tap()
+    return choose
+
+
+def run(browser, url, cache, out, building, entry='map'):
     context = browser.new_context(viewport={'width': 390, 'height': 844},
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -85,28 +143,35 @@ def run(browser, url, cache, out, building):
     R14.wait_city(page)
     before = snapshot(page)
     assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before
-    page.locator('[data-r4-earn]').tap()
+    if entry == 'map':
+        page.locator('[data-r4-earn]').tap()
+    else:
+        R14.switch_view(page, 'challenge')
     editor = page.locator('#challengeTab #editor')
     expect(editor).to_be_visible(timeout=25000)
     expect(editor).to_have_value(re.compile(r'^def two_sum\('))
     submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
     expect(submit).to_be_enabled(timeout=60000)
 
-    editor.fill('def two_sum(nums, target):\n    return [-1, -1]\n')
-    submit.tap()
-    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
-    failed = snapshot(page)
-    assert failed['stage'] == 'solve' and failed['solved'] == before['solved'], failed
-    assert failed['resources'] == before['resources'] and failed['placed'] == 0, failed
-    assert failed['cash'] == before['cash'] and failed['xp'] == before['xp'], failed
+    if entry == 'assemble':
+        step = assemble_first_win(page, editor, before)
+    else:
+        editor.fill('def two_sum(nums, target):\n    return [-1, -1]\n')
+        submit.tap()
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+        failed = snapshot(page)
+        assert failed['stage'] == ('solve' if entry == 'map' else 'earn') and failed['solved'] == before['solved'], failed
+        assert failed['resources'] == before['resources'] and failed['placed'] == 0, failed
+        assert failed['cash'] == before['cash'] and failed['xp'] == before['xp'], failed
 
-    editor.fill(SOLUTION)
-    submit.tap()
-    try:
-        page.wait_for_function("""() => Codeopolis.game.state.solved.includes('two-sum')
-          && Codeopolis.game.state.r4Construction?.stage === 'build'""", timeout=25000)
-    except PlaywrightTimeoutError as error:
-        raise AssertionError('Correct Python did not return to a build-ready city: ' + json.dumps(snapshot(page))) from error
+        editor.fill(SOLUTION)
+        submit.tap()
+        try:
+            page.wait_for_function("""() => Codeopolis.game.state.solved.includes('two-sum')
+              && Codeopolis.game.state.r4Construction?.stage === 'build'""", timeout=25000)
+        except PlaywrightTimeoutError as error:
+            raise AssertionError('Correct Python did not return to a build-ready city: ' + json.dumps(snapshot(page))) from error
+        step = page.locator('#rewardOverlay').get_by_role('button', name='Choose your first building →', exact=True)
     after = snapshot(page)
     print('First honest solve:', json.dumps(after), flush=True)
     assert any(after['resources'][k] > before['resources'].get(k, 0) for k in after['resources']), after
@@ -118,7 +183,6 @@ def run(browser, url, cache, out, building):
         blockers.append('the game placed a building before the player chose or tapped a lot')
     assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
     # The reward button, not a fallback navigation or an automatic popup, must open the shop.
-    step = page.locator('#rewardOverlay').get_by_role('button', name='Choose your first building →', exact=True)
     expect(step).to_be_visible(timeout=12000)
     catalog = page.locator('#p1BuildingCatalog')
     expect(catalog).not_to_be_visible()
@@ -131,6 +195,8 @@ def run(browser, url, cache, out, building):
     build.tap()
     expect(catalog).not_to_be_visible()
     page.wait_for_function("""() => Codeopolis.game.world.world.tool?.mode === 'building'""")
+    # Let the placement layout settle before calculating tap coordinates.
+    page.wait_for_timeout(600)
     for target in R14.aimed_map_points(page):
         page.touchscreen.tap(target['px'], target['py'])
         try:
@@ -169,6 +235,20 @@ def run(browser, url, cache, out, building):
     expect(offer).not_to_be_attached(timeout=12000)
     back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
     expect(back).to_be_visible(timeout=8000)
+    expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
+    # This is a transient toast. Observe it during the tap and camera motion
+    # rather than demanding it still be visible after waiting for the plot.
+    page.evaluate("""expected => {
+      window.__sawNeighborhoodToast = false;
+      const watcher = new MutationObserver(() => {
+        const toast = document.querySelector('#gameToast.show');
+        if (toast?.textContent.includes(expected)) {
+          window.__sawNeighborhoodToast = true;
+          watcher.disconnect();
+        }
+      });
+      watcher.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+    }""", expected_toast)
     back.tap()
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     placed = final['structures'][0]
@@ -177,12 +257,10 @@ def run(browser, url, cache, out, building):
           const selected = Codeopolis.game.world.world.selected;
           return selected?.x === x && selected?.y === y;
         }""", arg=placed, timeout=10000)
-    feedback = page.locator('#gameToast')
-    expect(feedback).to_have_class(re.compile(r'\bshow\b'))
-    expect(feedback).to_contain_text('Address records checked' if building == 'house' else 'Park route signs checked')
+    page.wait_for_function('() => window.__sawNeighborhoodToast === true', timeout=8000)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-payoff{out.suffix}')))
-    print(f'Real first win → saved {building} → optional job → real second win → same block: OK', flush=True)
+    print(f'{entry}: real first win → saved {building} → optional job → real second win → same block: OK', flush=True)
     context.close()
 
 
@@ -193,9 +271,10 @@ if __name__ == '__main__':
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
     cli.add_argument('--building', choices=['house', 'park'], default='house')
+    cli.add_argument('--entry', choices=['map', 'code', 'assemble'], default='map')
     args = cli.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
-        run(browser, args.url, args.runtime_cache, args.out, args.building)
+        run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry)
         browser.close()
