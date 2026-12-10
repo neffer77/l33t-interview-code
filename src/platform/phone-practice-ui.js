@@ -6,12 +6,16 @@
 
   const ROUTE = 'codeopolis.phonePractice.route';
   const STARTER = 'two-sum';
+  const LOOKUP_DRILL = 'two-sum-lookup-order';
   const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
   const city = () => window.Codeopolis?.game;
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
   const sameStarter = view => view.parent.id === STARTER && view.exercise?.id === STARTER;
-  const buildReady = view => sameStarter(view) && !!city()?.state?.r4Construction?.starterAssisted
+  const starterDrill = view => view.parent.id === STARTER && view.exercise?.id === LOOKUP_DRILL;
+  const earnedWithTiles = () => !!city()?.state?.r4Construction?.starterAssisted;
+  const buildReady = view => (sameStarter(view) || starterDrill(view)) && earnedWithTiles()
     && !!construction()?.starterOffer(city()?.state, city()?.world);
+  const followReady = view => !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
   let active;
   let scheduled = false;
 
@@ -64,6 +68,7 @@
   function updateButtons(view) {
     if (!view.exercise) return;
     if (view.build) view.build.hidden = !buildReady(view);
+    if (view.follow) view.follow.hidden = view.busy || !followReady(view);
     const ready = M.ready(view.exercise, view.draft);
     const status = runtimeStatus();
     const disabled = view.busy || status !== 'ready' || !ready;
@@ -72,7 +77,8 @@
     const statusText = view.busy ? 'Running Python…'
       : status === 'error' ? 'Python is unavailable. Reconnect and reload to run your code.'
       : status !== 'ready' ? 'Python is loading. You can edit in the meantime.'
-      : !ready ? (view.exercise.mode === 'tiles' ? 'Place all the pieces to run.' : 'Enter a condition using n, numbers and comparison operators.')
+      : !ready ? (view.exercise.mode === 'choice' ? 'Choose where the line goes.'
+        : view.exercise.mode === 'tiles' ? 'Place all the pieces to run.' : 'Enter a condition using n, numbers and comparison operators.')
       : '';
     text(view.runNote, statusText);
   }
@@ -219,16 +225,32 @@
     view.panel.append(code, help);
   }
 
+  function drawChoice(view) {
+    const section = el('div', 'pp-preview');
+    const line = el('p', 'pp-subtle', 'Place this line: ');
+    line.append(el('code', null, 'seen[weight] = i'));
+    const choices = el('div', 'pp-row pp-exercises');
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', 'Where to remember the current crate');
+    for (const option of view.exercise.choices) choices.append(button(option.label, 'choice', {
+      id: option.id, pressed: view.draft.choice === option.id
+    }));
+    view.preview = el('pre');
+    section.append(line, choices, view.preview);
+    view.panel.append(section);
+  }
+
   function draw(view, focusAction) {
     const { exercise, panel } = view;
     if (!exercise) return;
     panel.replaceChildren();
     view.input = null;
+    view.preview = null;
 
     const bar = el('div', 'pp-top');
     const heading = el('div');
-    heading.append(el('p', 'pp-eyebrow', 'Assisted practice'),
-      el('h3', null, exercise.mode === 'gap' ? 'Fill the gap' : getPracticeChallenge(exercise).title));
+    heading.append(el('p', 'pp-eyebrow', starterDrill(view) ? 'Practice only' : 'Assisted practice'),
+      el('h3', null, exercise.title || (exercise.mode === 'gap' ? 'Fill the gap' : getPracticeChallenge(exercise).title)));
     const write = button('Write Python', 'write');
     heading.lastElementChild.tabIndex = -1;
     heading.lastElementChild.dataset.ppTitle = '';
@@ -246,6 +268,10 @@
     } else if (exercise.mode === 'gap') {
       panel.append(button('Back to code pieces', 'exercise', { id: 'contains-duplicate' }));
     }
+    if (starterDrill(view)) {
+      panel.append(button('Back to Two Sum', 'exercise', { id: STARTER }),
+        el('p', 'pp-subtle', 'This practice does not award city supplies or interview mastery.'));
+    }
     if (sameStarter(view)) panel.append(el('p', 'pp-subtle', CITY_BRIEF));
     panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
     if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
@@ -261,20 +287,26 @@
     view.notice.setAttribute('role', 'status');
     view.notice.setAttribute('aria-atomic', 'true');
     setNotice(view, view.noticeValue, view.noticeTone);
-    view.follow = button('Fill the gap', 'exercise', { id: exercise.followUp, style: 'pp-button pp-primary' });
-    view.follow.hidden = !(exercise.followUp && view.passed);
+    view.follow = button(sameStarter(view) ? 'Try one missing step' : 'Fill the gap', 'exercise', {
+      id: exercise.followUp, style: sameStarter(view) ? 'pp-button' : 'pp-button pp-primary'
+    });
+    view.follow.hidden = !followReady(view);
     view.build = button('Choose your first building', 'build', { style: 'pp-button pp-primary' });
     view.build.hidden = !buildReady(view);
-    result.append(view.runNote, view.notice, view.saveNote, view.follow, view.build);
+    result.append(view.runNote, view.notice, view.saveNote, view.build, view.follow);
     panel.append(result);
     if (exercise.mode === 'tiles') drawAssembly(view);
+    else if (exercise.mode === 'choice') drawChoice(view);
     else drawGap(view);
     const footer = el('div', 'pp-footer');
-    const details = el('details', 'pp-preview');
-    details.append(el('summary', null, 'View assembled Python'));
-    view.preview = el('pre');
-    details.append(view.preview);
-    footer.append(details, button('Reset this exercise', 'confirm-reset', { style: 'pp-button pp-quiet' }));
+    if (exercise.mode !== 'choice') {
+      const details = el('details', 'pp-preview');
+      details.append(el('summary', null, 'View assembled Python'));
+      view.preview = el('pre');
+      details.append(view.preview);
+      footer.append(details);
+    }
+    footer.append(button('Reset this exercise', 'confirm-reset', { style: 'pp-button pp-quiet' }));
     panel.append(footer);
     updateButtons(view);
     if (focusAction) panel.querySelector('[data-pp-action="' + focusAction + '"]:not(:disabled)')?.focus({ preventScroll: true });
@@ -313,9 +345,11 @@
           }
           const offered = buildReady(view);
           view.build.hidden = !offered;
-          setNotice(view, offered
-            ? 'Supply order filled. Choose your first building. This was an assisted pass.'
-            : 'Assisted practice complete. All Python tests passed.', 'pass');
+          setNotice(view, starterDrill(view)
+            ? 'All checks passed. Looking first means only earlier crates can match.'
+            : offered
+              ? 'Supply order filled. Choose your first building. This was an assisted pass.'
+              : 'Assisted practice complete. All Python tests passed.', 'pass');
           if (view.follow && view.exercise.followUp) view.follow.hidden = false;
         } else {
           setNotice(view, checked.kind === 'fail'
@@ -348,6 +382,15 @@
       return;
     }
     if (action === 'run' || action === 'check') return void run(view, action === 'check');
+    if (action === 'choice') {
+      if (!commit(view, M.change(view.exercise, view.draft, { type: 'choice', id }))) return;
+      for (const node of view.panel.querySelectorAll('[data-pp-action="choice"]')) {
+        node.setAttribute('aria-pressed', String(node.dataset.ppId === view.draft.choice));
+      }
+      text(view.saveNote, view.saveBlocked ? 'This device could not save the draft.' : '');
+      updateButtons(view);
+      return;
+    }
     if (action === 'symbol') {
       const input = view.input;
       if (!input) return;

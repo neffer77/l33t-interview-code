@@ -7,6 +7,7 @@
     'two-sum': {
       id: 'two-sum', version: 1, mode: 'tiles',
       signature: 'def two_sum(nums, target):',
+      followUp: 'two-sum-lookup-order',
       think: 'Look for the missing value before saving the current index, so you never use the same crate twice.',
       tiles: [
         tile('remember', 1, ['seen[n] = i']),
@@ -16,6 +17,20 @@
         tile('loop', 0, ['for i, n in enumerate(nums):']),
         tile('need', 1, ['need = target - n']),
       ],
+    },
+    'two-sum-lookup-order': {
+      id: 'two-sum-lookup-order', title: 'Can a crate match itself?', version: 1, mode: 'choice', tiles: [],
+      signature: 'def supply_pair(weights, total):',
+      prompt: 'Return two different crate positions that fill the order, or an empty list. Where does the line that remembers this crate belong?',
+      choices: [
+        { id: 'before', label: 'Before checking' },
+        { id: 'after', label: 'After checking' },
+      ],
+      challenge: {
+        fn: 'supply_pair',
+        public: [['([2,7,11], 9)', '[0,1]'], ['([3], 6)', '[]']],
+        hidden: [['([3,3], 6)', '[0,1]'], ['([1,2,5], 8)', '[]'], ['([-4,0,2], -4)', '[0,1]']],
+      },
     },
     'contains-duplicate': {
       id: 'contains-duplicate', version: 1, mode: 'tiles',
@@ -73,6 +88,7 @@
   const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles' && id !== 'two-sum'));
   const get = id => Object.hasOwn(exercises, id) ? exercises[id] : null;
   const tileFor = (exercise, id) => exercise.tiles.find(candidate => candidate.id === id);
+  const choiceFor = (exercise, id) => exercise.choices?.find(candidate => candidate.id === id);
   const cleanGap = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120) : '';
   // The gap is a comparison exercise, not another unrestricted Python entry point.
   // Block calls, comprehensions and unbounded expressions before using the iOS fallback.
@@ -85,6 +101,7 @@
       order: [],
       indents: Object.fromEntries(exercise.tiles.map(({ id, indent }) => [id, indent])),
       gap: '',
+      ...(exercise.mode === 'choice' ? { choice: '' } : {}),
     };
   }
 
@@ -98,6 +115,7 @@
       draft.indents[id] = validIndent(value.indents?.[id], indent);
     }
     if (exercise.mode === 'gap') draft.gap = cleanGap(value.gap);
+    if (exercise.mode === 'choice' && choiceFor(exercise, value.choice)) draft.choice = value.choice;
     return draft;
   }
 
@@ -105,6 +123,10 @@
     const draft = restore(exercise, value);
     if (exercise.mode === 'gap') {
       if (action.type === 'gap') draft.gap = cleanGap(action.value);
+      return draft;
+    }
+    if (exercise.mode === 'choice') {
+      if (action.type === 'choice' && choiceFor(exercise, action.id)) draft.choice = action.id;
       return draft;
     }
     if (!tileFor(exercise, action.id)) return draft;
@@ -139,6 +161,18 @@
   function code(exercise, value) {
     const draft = restore(exercise, value);
     if (exercise.mode === 'gap') return exercise.beforeGap + (draft.gap || '...') + exercise.afterGap;
+    if (exercise.mode === 'choice') {
+      // This drill inserts one fixed line at one of two vetted places. No
+      // player-supplied Python is executable through its choice field.
+      const line = '        seen[weight] = i';
+      return [
+        exercise.signature, '    seen = {}', '    for i, weight in enumerate(weights):',
+        draft.choice === 'before' ? line : '',
+        '        need = total - weight', '        if need in seen:', '            return [seen[need], i]',
+        draft.choice === 'after' ? line : (draft.choice ? '' : '        # Place the missing line'),
+        '    return []', '',
+      ].filter((text, index, lines) => text || index === lines.length - 1).join('\n');
+    }
     const lines = draft.order.flatMap(id => {
       const prefix = '    '.repeat(1 + draft.indents[id]);
       return tileFor(exercise, id).lines.map(line => prefix + line);
@@ -148,6 +182,7 @@
 
   function ready(exercise, value) {
     const draft = restore(exercise, value);
+    if (exercise.mode === 'choice') return !!choiceFor(exercise, draft.choice);
     return exercise.mode === 'gap' ? validGap(draft.gap) : draft.order.length === exercise.tiles.length;
   }
 
