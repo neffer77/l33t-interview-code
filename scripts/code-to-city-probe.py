@@ -167,7 +167,22 @@ def run(browser, url, cache, out, building):
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
     expect(offer).not_to_be_attached(timeout=12000)
-    print(f'Real first win → saved {building} → optional job → real second win: OK', flush=True)
+    back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
+    expect(back).to_be_visible(timeout=8000)
+    back.tap()
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    placed = final['structures'][0]
+    page.wait_for_function(
+        """({x,y}) => {
+          const selected = Codeopolis.game.world.world.selected;
+          return selected?.x === x && selected?.y === y;
+        }""", arg=placed, timeout=10000)
+    feedback = page.locator('#gameToast')
+    expect(feedback).to_have_class(re.compile(r'\bshow\b'))
+    expect(feedback).to_contain_text('Address records checked' if building == 'house' else 'Park route signs checked')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-payoff{out.suffix}')))
+    print(f'Real first win → saved {building} → optional job → real second win → same block: OK', flush=True)
     context.close()
 
 

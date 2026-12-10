@@ -8,11 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 9, 2026 | 2 | 4 | Tap-first Python editor and first earned building choice. Prior deployment history has not been backfilled. |
+| December 9, 2026 | 3 | 6 | Tap-first Python editor, first earned building choice, and an optional second job on the map. Prior deployment history has not been backfilled. |
 
-## December 9, 2026 · 2 shipped · 4 weighted
+## December 9, 2026 · 3 shipped · 6 weighted
 
-### In review · A second coding job from your first block
+### In review · Bring the second win back to the block
+
+**Where:** Neighborhood job → real second solve → Back to your block.
+
+**Before:** The general reward card did not identify the original plot or show the outcome of the local job on that block.
+
+**After:** An optional action on the first real neighborhood win returns to the exact placed house or park, focuses its tile, and gives a site-specific confirmation. Regular solves and replays keep their usual result actions. This adds no currency, timer, or reward multiplier.
+
+**Evidence and scope:** [Acceptance and implementation plan](docs/superpowers/plans/2026-12-09-neighborhood-win-payoff.md). The existing map and reward card are reused; no scene art or curriculum changes.
+
+### M · A second coding job from your first block · PR #184
+
+**Release:** [PR #184](https://github.com/neffer77/l33t-interview-code/pull/184) shipped in [Pages build `a0b3aa1`](https://github.com/neffer77/l33t-interview-code/actions/runs/48436926618). The public edge matched the exact build; the two real-judge routes passed production validation.
 
 **Where:** New city → paid Housing Block or Recovery Park → next job on the city view.
 
