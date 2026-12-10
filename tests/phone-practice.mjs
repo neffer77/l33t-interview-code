@@ -125,3 +125,29 @@ assert.match(two.signature,/two_sum\(nums, target\)/);
 const twoSumCode = M.code(two,full(two,['seen','loop','need','found','remember','no']));
 const testedTwoSum = spawnSync('python3',['-c',twoSumCode+'\nassert two_sum([3,3],6) == [0,1]\nassert two_sum([-1,-2,-3,-4,-5],-8)==[2,4]'],{encoding:'utf8'});
 assert.equal(testedTwoSum.status,0,testedTwoSum.stderr);
+
+const drill = M.get('two-sum-lookup-order');
+assert.equal(two.followUp,'two-sum-lookup-order','a genuinely passed Two Sum should offer exactly one faded drill');
+assert.equal(drill?.mode,'choice');
+const unplaced = M.fresh(drill);
+assert.equal(M.ready(drill,unplaced),false);
+const badChoice = M.change(drill, unplaced, {type:'choice',id:'__proto__'});
+assert.equal(M.ready(drill,badChoice),false,'do not turn arbitrary storage values into Python');
+const beforeLookup = M.change(drill, unplaced, {type:'choice',id:'before'});
+const afterLookup = M.change(drill, unplaced, {type:'choice',id:'after'});
+assert.equal(M.ready(drill,beforeLookup),true,'let real judge show why the plausible wrong placement fails');
+assert.equal(M.ready(drill,afterLookup),true);
+assert.equal(M.save(storage,drill,afterLookup),true);
+assert.equal(M.load(storage,drill).choice,'after');
+const drillProgram = [
+  M.code(drill,beforeLookup),
+  'assert supply_pair([3],6) == [0,0]',
+  M.code(drill,afterLookup),
+  'assert supply_pair([2,7,11],9) == [0,1]',
+  'assert supply_pair([3],6) == []',
+  'assert supply_pair([3,3],6) == [0,1]',
+  'assert supply_pair([1,2,5],8) == []',
+  'assert supply_pair([-4,0,2],-4) == [0,1]',
+].join('\n');
+const testedDrill = spawnSync('python3',['-c',drillProgram],{encoding:'utf8'});
+assert.equal(testedDrill.status,0,testedDrill.stderr);

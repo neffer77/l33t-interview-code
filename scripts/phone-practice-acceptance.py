@@ -198,6 +198,8 @@ def run_action_reach(browser, url, out, cache):
     assert_reachable([assisted_run, assisted_check])
     expect(assisted_run).to_be_disabled()
     expect(assisted_check).to_be_disabled()
+    drill=panel.get_by_role('button',name='Try one missing step',exact=True)
+    expect(drill).not_to_be_visible()
     for piece in ('seen','loop','need','found','remember','no'):
         panel.locator(f'[data-pp-tile="{piece}"]').tap()
         panel.get_by_role('button',name='Add to end',exact=True).tap()
@@ -210,10 +212,52 @@ def run_action_reach(browser, url, out, cache):
     assert_reachable([assisted_run,assisted_check])
     assisted_check.tap()
     expect(panel.get_by_role('status')).to_contain_text('Supply order filled',timeout=20000)
+    check_two_sum_drill(page,panel)
     if out:
         page.screenshot(path=str(out / 'phone-actions.png'), full_page=False)
     print('Phone action reach: both genuine Python routes and exposed unique actions at 390×500 and normal height',flush=True)
     context.close()
+
+
+def check_two_sum_drill(page, panel):
+    def ledger():
+        return page.evaluate("""() => {
+          const C=window.Codeopolis, s=C.game.state;
+          return { cash:Math.floor(s.money), xp:s.xp, solved:s.solved, passes:s.mastery['two-sum']?.passes||0,
+            history:s.history.length, resources:C.ConceptResources.balances(s),
+            issued:!!s.r4Construction?.starterSuppliesIssued, placed:C.game.world.placedBuildings().length,
+            typed:s.attempts['two-sum'] };
+        }""")
+    before = ledger()
+    choose = panel.get_by_role('button',name='Choose your first building',exact=True)
+    expect(choose).to_be_visible()
+    panel.get_by_role('button',name='Try one missing step',exact=True).tap()
+    expect(panel.get_by_text('Practice only',exact=True)).to_be_visible()
+    expect(panel.get_by_role('heading',name='Can a crate match itself?',exact=True)).to_be_visible()
+    expect(choose).to_be_visible()
+    before_option=panel.get_by_role('button',name='Before checking',exact=True)
+    after_option=panel.get_by_role('button',name='After checking',exact=True)
+    check=panel.get_by_role('button',name='Check solution',exact=True)
+    expect(check).to_be_disabled()
+    before_option.tap()
+    expect(check).to_be_enabled(timeout=60000)
+    check.tap()
+    expect(panel.get_by_role('status')).to_contain_text('Got [0, 0]',timeout=20000)
+    assert ledger() == before, 'a wrong practice answer touched the city or scored progress'
+    after_option.tap()
+    check.tap()
+    expect(panel.get_by_role('status')).to_contain_text('only earlier crates can match',timeout=20000)
+    assert ledger() == before, 'a practice pass touched the city or scored progress'
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+    show_challenge(page)
+    expect(after_option).to_have_attribute('aria-pressed','true',timeout=20000)
+    expect(choose).to_be_visible(timeout=20000)
+    panel.get_by_role('button',name='Back to Two Sum',exact=True).tap()
+    expect(panel.get_by_role('heading',name='Two Sum',exact=True)).to_be_visible()
+    expect(panel.locator('[data-pp-piece]')).to_have_count(6)
+    expect(choose).to_be_visible()
+    assert ledger() == before, 'reload or return altered gameplay or the typed draft'
 
 
 def main():

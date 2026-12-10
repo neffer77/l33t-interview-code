@@ -8,9 +8,20 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 10, 2026 | 1 | 2 | Same-mission Assemble now earns the first build. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 10, 2026
+## December 10, 2026 · 1 shipped · 2 weighted
+
+### In review · Try one missing Two Sum step
+
+**Where:** Code → Two Sum → pass Assemble → Try one missing step.
+
+**Before:** After finishing the tile solution, there was no quick way to test why its order mattered.
+
+**After:** One optional practice prompt asks where to remember the current crate. Checking the real Python exposes the self-match bug with one crate; passing checks a distinct pair and other cases. It does not pay out or count as an independent solve. Choose your first building remains available before and during the drill.
+
+**Scope:** [Plan and checks](docs/superpowers/plans/2026-12-10-two-sum-logic-drill.md). This is a scaffolded retrieval rep, not proof of later interview performance.
 
 ### In review · Put Run and Check above the code
 
@@ -22,7 +33,9 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 **Evidence:** [Phone action test plan](docs/superpowers/plans/2026-12-10-phone-action-reach.md). Real touch actions and Python checks at 390×500 and 390×844 in Chromium emulation, not a native keyboard or iPhone test.
 
-### In review · Assemble your first city job
+### M · Assemble your first city job · PR #188
+
+**Release:** [PR #188](https://github.com/neffer77/l33t-interview-code/pull/188) shipped in [Pages build `13f47a4`](https://github.com/neffer77/l33t-interview-code/actions/runs/48619722666). The public edge matched and all five deployed viewports passed. The real Assemble and both typed city routes passed on the exact PR head.
 
 **Where:** Code → Two Sum → Assemble → Check solution → Choose your first building.
 
