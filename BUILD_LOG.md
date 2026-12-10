@@ -8,10 +8,46 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 10, 2026 | 3 | 5 | Same-mission Assemble earns the first build, phone coding actions stay in reach, and one optional Two Sum drill checks an edge case. |
+| December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 10, 2026 · 3 shipped · 5 weighted
+## December 10, 2026 · 6 shipped · 11 weighted
+
+### M · Try it from scratch · PR #195
+
+**Release:** [PR #195](https://github.com/neffer77/l33t-interview-code/pull/195) shipped in [Pages build `2d27ea6`](https://github.com/neffer77/l33t-interview-code/actions/runs/48652997847). The public edge matched and all five deployed viewports passed.
+
+**Where:** Code → answer a Think first question → 48 hours later, Code → Try it from scratch.
+
+**Before:** Players could practice recognizing an approach but had no delayed, uncued writing check tied to that practice.
+
+**After:** A different depot problem starts with a Python signature and examples, without tags, hints, or pieces. The real judge checks examples and additional cases. The draft and first completed result stay on the device, separate from rewards, mastery, and the main coding job. Skipping all questions does not start the wait.
+
+**Evidence:** [Plan and verification](docs/superpowers/plans/2026-12-10-unaided-python-check.md). Chromium and Linux WebKit at 390×500 verified the delay boundary, separate draft, real failed additional case and successful general solution. That verifies the feature, not player learning; no native iPhone validation.
+
+### M · Think first, then show the choices · PR #194
+
+**Release:** [PR #194](https://github.com/neffer77/l33t-interview-code/pull/194) shipped in [Pages build `8654808`](https://github.com/neffer77/l33t-interview-code/actions/runs/48649469355). The public edge matched and all five deployed viewports passed.
+
+**Where:** Code → Think first.
+
+**Before:** The practice question showed its choices immediately.
+
+**After:** Three new city scenarios start without topic tags or choices. Think of a first move before tapping Show choices, or skip. Feedback explains the selected approach without touching the active coding job or awarding currency.
+
+**Evidence:** [Plan and verification](docs/superpowers/plans/2026-12-10-think-first-round.md). Chromium and Linux WebKit at 390×500 exercised reveal, skip, feedback and return to the same draft. No native iPhone validation.
+
+### M · Pick an approach before coding · PR #193
+
+**Release:** [PR #193](https://github.com/neffer77/l33t-interview-code/pull/193) shipped in [Pages build `c03c6c3`](https://github.com/neffer77/l33t-interview-code/actions/runs/48646108172). The public edge matched and all five deployed viewports passed.
+
+**Where:** Code → Pick an approach on a supported job.
+
+**Before:** The editor showed the pattern label without asking the player to choose an approach.
+
+**After:** Optional questions contrast a set for membership, a dictionary when you need the original index, and stopping a recursive visit. No quiz payout. A real Python pass still advances the city, but seeing an approach marks a later typed pass on that problem as supported.
+
+**Evidence:** [Plan and verification](docs/superpowers/plans/2026-12-10-approach-practice.md). Chromium and Linux WebKit at 390×500 verified all three questions and both real Two Sum reward paths. No native iPhone validation. [Shared learning backlog #192](https://github.com/neffer77/l33t-interview-code/issues/192).
 
 ### M · Try one missing Two Sum step · PR #190
 
@@ -142,4 +178,4 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-Next milestone: **uncoached phone playtests**. Observe whether people make a first placement and freely choose a second contract. Check native iPhone behavior separately, and use delayed, unseen coding tasks to measure interview transfer.
+Next milestone: **uncoached phone playtests**. Watch whether players make a first placement and freely choose a second contract. Separately, observe a real Try it from scratch attempt after the delay, using a native phone if available. A passing test fixture or multiple-choice score is not proof of interview transfer.
