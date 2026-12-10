@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe the first city build using the player's route and the real Python judge.
+"""Probe the first city build and optional follow-on job using the real Python judge.
 
 Separate from seeded R14 coverage on purpose. No reward grant, money injection,
 inventory seeding or direct placement. Fails with a state snapshot if a valid
@@ -29,6 +29,19 @@ SOLUTION = """def two_sum(nums, target):
 """
 
 
+SECOND_SOLUTION = """def is_valid(s):
+    stack = []
+    pairs = {')': '(', ']': '[', '}': '{'}
+    for ch in s:
+        if ch in pairs:
+            if not stack or stack.pop() != pairs[ch]:
+                return False
+        else:
+            stack.append(ch)
+    return not stack
+"""
+
+
 def snapshot(page):
     return page.evaluate("""() => {
        const C = window.Codeopolis, world = C.game.world, save = C.game.state;
@@ -44,7 +57,7 @@ def snapshot(page):
     }""")
 
 
-def run(browser, url, cache, out):
+def run(browser, url, cache, out, building):
     context = browser.new_context(viewport={'width': 390, 'height': 844},
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -112,7 +125,7 @@ def run(browser, url, cache, out):
     step.tap()
     R14.wait_city(page)
     expect(catalog).to_be_visible(timeout=12000)
-    build = catalog.locator('[data-build-id="house"]')
+    build = catalog.locator(f'[data-build-id="{building}"]')
     expect(catalog.locator('[data-build-id="park"]')).to_be_enabled(timeout=12000)
     expect(build).to_be_enabled(timeout=12000)
     build.tap()
@@ -126,17 +139,35 @@ def run(browser, url, cache, out):
         except PlaywrightTimeoutError:
             pass
     final = snapshot(page)
-    assert final['placed'] == 1 and final['structures'][0]['id'] == 'house', final
+    assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
     restored = snapshot(page)
     assert restored['structures'] == final['structures'] and restored['solved'] == final['solved'], restored
+    offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
+    expect(offer).to_be_visible(timeout=8000)
+    expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
+    start = offer.get_by_role('button', name='Start next coding job', exact=True)
+    # The game stays in the city and never starts the second job automatically.
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(out))
-    print('Real wrong answer → real judged pass → earned build → one saved city placement: OK', flush=True)
+    start.tap()
+    expect(editor).to_be_visible(timeout=12000)
+    expect(editor).to_have_value(re.compile(r'^def is_valid\('))
+    expect(submit).to_be_enabled(timeout=60000)
+    editor.fill('def is_valid(s):\n    return False\n')
+    submit.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+    assert 'valid-parens' not in snapshot(page)['solved']
+    editor.fill(SECOND_SOLUTION)
+    submit.tap()
+    page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
+    expect(offer).not_to_be_attached(timeout=12000)
+    print(f'Real first win → saved {building} → optional job → real second win: OK', flush=True)
     context.close()
 
 
@@ -146,9 +177,10 @@ if __name__ == '__main__':
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
+    cli.add_argument('--building', choices=['house', 'park'], default='house')
     args = cli.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
-        run(browser, args.url, args.runtime_cache, args.out)
+        run(browser, args.url, args.runtime_cache, args.out, args.building)
         browser.close()
