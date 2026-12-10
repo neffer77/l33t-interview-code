@@ -79,6 +79,8 @@ jobs:
           python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?source=scriptable' --width 390
       - name: Practice the approach before coding on a short phone
         run: python scripts/approach-practice-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
+      - name: Verify delayed uncued Python on a short phone
+        run: python scripts/unaided-python-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Reach Run and Check on short phones
         run: python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?r14qa=1' --action-reach --out artifacts/r14-clean-local
       - name: Exercise five canonical player viewports

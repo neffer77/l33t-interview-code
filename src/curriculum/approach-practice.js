@@ -82,5 +82,67 @@
     return true;
   }
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, seen, answer, expose, choose };
+  // A held-out problem built on storing associated state, not on recognizing quiz wording.
+  const scratchProblem = {
+    fn: 'first_ready',
+    title: 'Depot deliveries',
+    prompt: 'Each entry is [depot, change]. Start each depot at zero and process entries in order. Return the first depot to reach or exceed the positive target. Changes can be negative. Return None if no depot reaches the target.',
+    starter: 'def first_ready(deliveries, target):\n    ',
+    examples: [
+      "([['Park', 2], ['Hill', 4], ['Park', 4]], 6) → 'Park'",
+      "([['Hill', 5], ['Hill', -2]], 6) → None",
+    ],
+    public: [
+      ["([['Park', 2], ['Hill', 4], ['Park', 4]], 6)", "'Park'"],
+      ["([['Hill', 5], ['Hill', -2]], 6)", 'None'],
+    ],
+    hidden: [
+      ['([], 5)', 'None'],
+      ["([['Pier', 2], ['Hill', 2], ['Pier', 2], ['Hill', 3]], 5)", "'Hill'"],
+      ["([['Pier', 4], ['Pier', -3], ['Hill', 4], ['Pier', 3], ['Hill', 2]], 5)", "'Hill'"],
+      ["([['Pier', 7], ['Hill', 8], ['Pier', -7]], 6)", "'Pier'"],
+    ],
+  };
+  const practiceKey = 'codeopolis.unaidedPython.v1';
+  const delay = 48 * 60 * 60 * 1000;
+  const draftLimit = 12000;
+  const outcomes = ['examples', 'additional', 'passed'];
+  function scratchLoad(storage) {
+    try {
+      const saved = JSON.parse(storage?.getItem(practiceKey) || '{}') || {};
+      return {
+        began: Number.isFinite(saved.began) && saved.began > 0 ? saved.began : null,
+        draft: typeof saved.draft === 'string' ? saved.draft.slice(0, draftLimit) : scratchProblem.starter,
+        first: outcomes.includes(saved.first?.outcome) && Number.isFinite(saved.first?.at) ? saved.first : null,
+      };
+    } catch { return { began: null, draft: scratchProblem.starter, first: null }; }
+  }
+  function scratchSave(storage, data) {
+    try { storage?.setItem(practiceKey, JSON.stringify(data)); return !!storage; }
+    catch { return false; }
+  }
+  const scratch = {
+    problem: scratchProblem,
+    draftLimit,
+    load: scratchLoad,
+    begin(storage, now = Date.now()) {
+      const data = scratchLoad(storage);
+      if (data.began == null) scratchSave(storage, { ...data, began: now });
+    },
+    ready(storage, now = Date.now()) {
+      const data = scratchLoad(storage);
+      return data.began != null && now >= data.began + delay;
+    },
+    saveDraft(storage, draft) {
+      return scratchSave(storage, { ...scratchLoad(storage), draft: draft.slice(0, draftLimit) });
+    },
+    finishCheck(storage, outcome, now = Date.now()) {
+      const data = scratchLoad(storage);
+      const first = data.first ?? { at: now, outcome };
+      if (data.first == null && outcomes.includes(outcome)) scratchSave(storage, { ...data, first });
+      return first;
+    },
+  };
+
+  window.CodeopolisApproachPractice = { prompts, variants, get, seen, answer, expose, choose, scratch };
 })();

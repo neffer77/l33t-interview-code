@@ -158,3 +158,12 @@
 .pp-approach-choices .pp-button { text-align: left; }
 .pp-approach-choices [data-chosen] { opacity: 1; border-color: #9bdcfa; background: #294b61; }
 [data-approach-practice] [role="status"]:empty { margin: 0; }
+
+.pp-scratch-examples { margin-block: .25rem .55rem; padding-inline-start: 1.2rem; color: var(--pp-muted); overflow-wrap: anywhere; font: .82rem/1.45 ui-monospace, monospace; }
+.pp-scratch-editor {
+  display: block; width: 100%; min-height: 8.5rem; margin: .5rem 0;
+  padding: .65rem; border: 1px solid var(--pp-border); border-radius: .55rem;
+  background: #091421; color: var(--pp-text); font: 1rem/1.4 ui-monospace, monospace;
+  box-sizing: border-box; resize: vertical;
+}
+.pp-scratch-editor:focus-visible { outline: 2px solid #b4e8ff; outline-offset: 2px; }

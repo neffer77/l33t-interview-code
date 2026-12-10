@@ -3,6 +3,7 @@
   'use strict';
   const M = window.CodeopolisPhonePractice;
   const A = window.CodeopolisApproachPractice;
+  const H = A?.scratch;
   if (!M) return;
 
   const ROUTE = 'codeopolis.phonePractice.route';
@@ -157,6 +158,108 @@
     return status;
   }
 
+  const firstCheckText = { examples: 'examples did not pass.', additional: 'additional tests did not pass.', passed: 'all tests passed.' };
+
+  function addScratchEntry(view) {
+    const entry = view.switcher.querySelector('[data-pp-action="scratch-open"]');
+    const ready = H?.ready(storage('localStorage'));
+    if (!ready && entry) entry.remove();
+    if (ready && !entry) view.switcher.insertBefore(button('Try it from scratch', 'scratch-open'), view.switcher.querySelector('.pp-subtle'));
+  }
+
+  function updateScratch(view) {
+    const scratch = view.scratchRound;
+    if (!scratch) return;
+    const status = runtimeStatus();
+    view.scratchCheck.disabled = scratch.busy === true || status !== 'ready'
+      || !scratch.draft.trim() || scratch.draft.trim() === H.problem.starter.trim();
+    view.scratchField.readOnly = scratch.busy === true;
+    for (const key of view.approach.querySelectorAll('.phase43-editor-toolbar button')) key.disabled = scratch.busy === true;
+    text(view.scratchRuntime, status === 'error' ? 'Python is unavailable. Reconnect and reload.'
+      : status !== 'ready' ? 'Python is loading. You can write while you wait.' : '');
+    text(view.scratchFeedback, scratch.notice ?? '');
+    view.scratchFeedback.className = 'pp-notice' + (scratch.tone ? ' pp-notice--' + scratch.tone : '');
+    text(view.scratchFirst, scratch.first ? 'First check: ' + firstCheckText[scratch.first.outcome] : '');
+    text(view.scratchSaveNote, scratch.saveBlocked ? 'This device could not save the current draft.' : '');
+  }
+
+  function showScratch(view, scratch, focus = true) {
+    if (!H?.ready(storage('localStorage'))) return;
+    view.scratchRound = scratch ?? H.load(storage('localStorage'));
+    openApproachPanel(view);
+    const { top, heading } = approachHeader(view, 'Try it from scratch', H.problem.title);
+    const examples = el('ul', 'pp-scratch-examples');
+    for (const example of H.problem.examples) examples.append(el('li', null, example));
+    const field = el('textarea', 'pp-scratch-editor');
+    field.setAttribute('aria-label', 'Your Python');
+    field.spellcheck = false;
+    field.setAttribute('autocomplete', 'off');
+    field.setAttribute('autocapitalize', 'off');
+    field.setAttribute('autocorrect', 'off');
+    field.maxLength = H.draftLimit;
+    field.value = view.scratchRound.draft;
+    field.addEventListener('input', () => {
+      const data = view.scratchRound;
+      data.draft = field.value;
+      data.saveBlocked = !H.saveDraft(storage('localStorage'), field.value);
+      updateScratch(view);
+    });
+    const tools = el('div', 'pp-row');
+    view.scratchCheck = button('Check Python', 'scratch-check', { style: 'pp-button pp-primary' });
+    tools.append(view.scratchCheck);
+    view.scratchField = field;
+    view.scratchRuntime = el('p', 'pp-subtle');
+    view.scratchFirst = el('p', 'pp-subtle');
+    view.scratchSaveNote = el('p', 'pp-subtle');
+    view.scratchFeedback = el('p', 'pp-notice');
+    view.scratchFeedback.setAttribute('role', 'status');
+    view.scratchFeedback.tabIndex = -1;
+    view.approach.replaceChildren(top, el('p', 'pp-prompt', H.problem.prompt), el('h4', null, 'Examples'), examples,
+      tools, view.scratchRuntime, field, view.scratchFeedback, view.scratchFirst, view.scratchSaveNote,
+      el('p', 'pp-think', 'Practice only. This does not change your city or interview score.'));
+    updateScratch(view);
+    if (focus) heading.focus();
+  }
+
+  async function checkScratch(view) {
+    const trial = view.scratchRound;
+    if (!trial || view.scratchCheck.disabled || typeof judge !== 'function') return;
+    const source = trial.draft;
+    const problem = H.problem;
+    const current = () => active?.scratchRound === trial ? active : null;
+    trial.busy = true;
+    trial.notice = 'Running Python…';
+    trial.tone = '';
+    updateScratch(view);
+    try {
+      const examples = M.verdict(await judge(problem, source, problem.public), problem.public.length, false);
+      if (examples.kind === 'fail') {
+        trial.first = H.finishCheck(storage('localStorage'), 'examples');
+        const f = examples.failed[0];
+        trial.notice = 'Example ' + (f.index + 1) + ' · Expected ' + f.expected + '. Got ' + (f.error || f.actual) + '.';
+      } else if (examples.kind === 'pass') {
+        const extra = M.verdict(await judge(problem, source, problem.hidden), problem.hidden.length, true);
+        if (extra.kind === 'pass') {
+          trial.first = H.finishCheck(storage('localStorage'), 'passed');
+          trial.notice = 'All Python tests passed.';
+          trial.tone = 'pass';
+        } else if (extra.kind === 'fail') {
+          trial.first = H.finishCheck(storage('localStorage'), 'additional');
+          trial.notice = 'Examples passed, but another test failed.';
+        } else trial.notice = extra.detail || 'Python did not finish the additional tests. Try again.';
+      } else trial.notice = examples.detail || 'Python did not finish the examples. Try again.';
+    } catch { trial.notice = 'Python could not finish the checks. Try again.'; }
+    finally {
+      trial.busy = false;
+      if (!trial.tone) trial.tone = 'fail';
+      const live = current();
+      if (live) {
+        updateScratch(live);
+        live.scratchFeedback.focus();
+      }
+    }
+  }
+
   function showThinkFirst(view, round = { index: 0 }, focus = 'heading') {
     view.thinkRound = round;
     openApproachPanel(view);
@@ -164,8 +267,11 @@
     const { top, heading } = approachHeader(view, 'Think first',
       prompt ? 'Scenario ' + (round.index + 1) + ' of ' + A.variants.length : 'Round complete');
     if (!prompt) {
+      const timing = H?.load(storage('localStorage')).began
+        ? (H.ready(storage('localStorage')) ? 'Try it from scratch is now available in Code.' : 'Try it from scratch opens in Code two days after your first answer.')
+        : 'Answer at least one scenario to start the two-day wait for Try it from scratch.';
       view.approach.replaceChildren(top, el('p', 'pp-prompt', 'You’ve reached the end of this practice round. It doesn’t change your coding job or city rewards.'),
-        button('Practice again', 'think-open'));
+        el('p', 'pp-think', timing), button('Practice again', 'think-open'));
       if (focus) heading.focus();
       return;
     }
@@ -226,7 +332,8 @@
   }
 
   function closeApproach(view) {
-    const entry = view.thinkRound ? 'think-open' : 'approach-open';
+    const entry = view.scratchRound ? 'scratch-open' : view.thinkRound ? 'think-open' : 'approach-open';
+    view.scratchRound = null;
     view.thinkRound = null;
     view.approachId = null;
     view.approach.hidden = true;
@@ -477,12 +584,15 @@
     const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
     if (action === 'approach-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
+    if (action === 'scratch-open') return showScratch(view);
+    if (action === 'scratch-check') return void checkScratch(view);
     if (action === 'think-open') return showThinkFirst(view);
     const round = view.thinkRound;
     if (action === 'think-next' && round) return showThinkFirst(view, { index: round.index + 1 });
     if (action === 'think-reveal' && round) return showThinkFirst(view, { ...round, revealed: true }, 'choices');
     if (action === 'think-answer' && round?.revealed && round.answer == null
         && A.variants[round.index]?.choices.some(choice => choice[0] === id)) {
+      H?.begin(storage('localStorage'));
       return showThinkFirst(view, { ...round, answer: id }, 'feedback');
     }
     if (action === 'approach-prompt') return showApproach(view, id);
@@ -580,6 +690,8 @@
     const parent = liveChallenge();
     if (!card || !parent) return;
     if (active?.editor === editor && active.parent.id === parent.id && active.panel.isConnected) {
+      addScratchEntry(active);
+      updateScratch(active);
       updateButtons(active);
       return;
     }
@@ -612,8 +724,10 @@
     switcher.addEventListener('click', event => handleClick(view, event));
     approach.addEventListener('click', event => handleClick(view, event));
     card.prepend(switcher, panel, approach);
+    addScratchEntry(view);
     const route = readRoute();
-    if (previous?.thinkRound) showThinkFirst(view, previous.thinkRound, false);
+    if (previous?.scratchRound) showScratch(view, previous.scratchRound, false);
+    else if (previous?.thinkRound) showThinkFirst(view, previous.thinkRound, false);
     else if (previous?.approachId) showApproach(view, previous.approachId, false);
     else if (previous?.exercise) {
       // A readiness or layout render can replace the card while storage is disabled.
