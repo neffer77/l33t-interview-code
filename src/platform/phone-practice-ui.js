@@ -204,7 +204,7 @@
       data.saveBlocked = !H.saveDraft(storage('localStorage'), field.value);
       updateScratch(view);
     });
-    const tools = el('div', 'pp-row');
+    const tools = el('div', 'pp-row code-action-row');
     view.scratchCheck = button('Check Python', 'scratch-check', { style: 'pp-button pp-primary' });
     tools.append(view.scratchCheck);
     view.scratchField = field;
