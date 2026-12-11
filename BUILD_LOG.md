@@ -8,11 +8,33 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 3 | 3 | Reachable Check Python, direct entry from an approach answer, and a side-by-side first-building choice. |
+| December 11, 2026 | 5 | 7 | Reachable Check Python, direct approach-to-code entry, side-by-side starter choice, a durable plot receipt, and the optional plot-job round trip. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 3 shipped · 3 weighted
+## December 11, 2026 · 5 shipped · 7 weighted
+
+### M · Take the neighborhood job and return to the same plot · PRs #202 and #204
+
+**Release:** [PR #202](https://github.com/neffer77/l33t-interview-code/pull/202) and [PR #204](https://github.com/neffer77/l33t-interview-code/pull/204) shipped together in [Pages build `50cb8a1`](https://github.com/neffer77/l33t-interview-code/actions/runs/48844036701). The original #202 deploy stopped before publication and is not counted separately.
+
+**Where:** Inspect the original house or park after finishing its Valid Parentheses job.
+
+**Before:** The plot showed its completed work, but the player had no next job there. A queued construction animation could also close the inspector while trying to tap the new job.
+
+**After:** The inspector offers the optional depot job with the same Python editor, draft and judge. After a first real pass from the plot, **Back to your block** takes the player to the original placement. Construction payoff still plays without hiding the job button. No additional reward is granted for returning.
+
+**Evidence:** [Plan and checks](docs/superpowers/plans/2026-12-11-return-from-third-map-job.md). Three real 390px touch routes covered the queued animation, draft reload, wrong and correct Python, and exact-plot return. The public build matched and all five deployed viewports passed. No physical iPhone or measured learning evidence.
+
+### M · The original plot remembers its completed local job · PR #201
+
+**Release:** [PR #201](https://github.com/neffer77/l33t-interview-code/pull/201) shipped in [Pages build `2043936`](https://github.com/neffer77/l33t-interview-code/actions/runs/48831487137). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Revisit the original house or park after the first successful coding job from the map.
+
+**Before:** The confirmation vanished with the toast. Later on the map there was no record of what the code changed.
+
+**After:** The original house shows “Address records checked” and the park shows “Park route signs checked” on inspection, even after reload. Another building on the same tile doesn't inherit the work. No changes to rewards or building effects.
 
 ### S · Compare your two first building choices · PR #199
 
