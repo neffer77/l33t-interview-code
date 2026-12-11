@@ -82,8 +82,9 @@
     return true;
   }
 
-  // A held-out problem built on storing associated state, not on recognizing quiz wording.
-  const scratchProblem = {
+  // Held-out problems use new scenarios and only a function signature.
+  const depot = {
+    id: 'depot',
     fn: 'first_ready',
     title: 'Depot deliveries',
     prompt: 'Each entry is [depot, change]. Start each depot at zero and process entries in order. Return the first depot to reach or exceed the positive target. Changes can be negative. Return None if no depot reaches the target.',
@@ -103,43 +104,67 @@
       ["([['Pier', 7], ['Hill', 8], ['Pier', -7]], 6)", "'Pier'"],
     ],
   };
+  const permits = {
+    id: 'permits',
+    fn: 'filed_requests',
+    title: 'Permit requests',
+    prompt: 'The city has already filed several batches of permit IDs. Return the requested IDs that appear in any filed batch, in request order. Include an ID each time it is requested if it was filed, even if it was only filed once. IDs are strings; either input can be empty.',
+    starter: 'def filed_requests(batches, requests):\n    ',
+    examples: [
+      "([['A1', 'B2']], ['Z9', 'B2', 'B2', 'A1']) → ['B2', 'B2', 'A1']",
+      "([], ['Z9', 'Z9']) → []",
+    ],
+    public: [
+      ["([['A1', 'B2']], ['Z9', 'B2', 'B2', 'A1'])", "['B2', 'B2', 'A1']"],
+      ["([], ['Z9', 'Z9'])", '[]'],
+    ],
+    hidden: [
+      ["([['R4'], [], ['H2']], ['R4', 'X0', 'H2', 'R4'])", "['R4', 'H2', 'R4']"],
+      ["([['P3', 'P3'], ['P3', 'K7']], ['P3', 'K7', 'N5'])", "['P3', 'K7']"],
+      ["([['C5'], ['C8']], [])", '[]'],
+      ["([['001', 'b1'], ['B1', '01']], ['b1', '001', 'B1', '1', '01'])", "['b1', '001', 'B1', '01']"],
+    ],
+  };
+  const problems = [depot, permits];
   const practiceKey = 'codeopolis.unaidedPython.v1';
+  // Depot keeps the original record and the clock. Other problems never write it.
+  const keyFor = problem => problem === depot ? practiceKey : practiceKey + '.' + problem.id;
   const delay = 48 * 60 * 60 * 1000;
   const draftLimit = 12000;
   const outcomes = ['examples', 'additional', 'passed'];
-  function scratchLoad(storage) {
+  function scratchLoad(storage, problem = depot) {
     try {
-      const saved = JSON.parse(storage?.getItem(practiceKey) || '{}') || {};
+      const saved = JSON.parse(storage?.getItem(keyFor(problem)) || '{}') || {};
       return {
         began: Number.isFinite(saved.began) && saved.began > 0 ? saved.began : null,
-        draft: typeof saved.draft === 'string' ? saved.draft.slice(0, draftLimit) : scratchProblem.starter,
+        draft: typeof saved.draft === 'string' ? saved.draft.slice(0, draftLimit) : problem.starter,
         first: outcomes.includes(saved.first?.outcome) && Number.isFinite(saved.first?.at) ? saved.first : null,
       };
-    } catch { return { began: null, draft: scratchProblem.starter, first: null }; }
+    } catch { return { began: null, draft: problem.starter, first: null }; }
   }
-  function scratchSave(storage, data) {
-    try { storage?.setItem(practiceKey, JSON.stringify(data)); return !!storage; }
+  function scratchSave(storage, problem, data) {
+    try { storage?.setItem(keyFor(problem), JSON.stringify(data)); return !!storage; }
     catch { return false; }
   }
   const scratch = {
-    problem: scratchProblem,
+    problems,
     draftLimit,
     load: scratchLoad,
     begin(storage, now = Date.now()) {
       const data = scratchLoad(storage);
-      if (data.began == null) scratchSave(storage, { ...data, began: now });
+      if (data.began == null) scratchSave(storage, depot, { ...data, began: now });
     },
     ready(storage, now = Date.now()) {
       const data = scratchLoad(storage);
       return data.began != null && now >= data.began + delay;
     },
-    saveDraft(storage, draft) {
-      return scratchSave(storage, { ...scratchLoad(storage), draft: draft.slice(0, draftLimit) });
+    saveDraft(storage, problem, draft) {
+      return scratchSave(storage, problem, { ...scratchLoad(storage, problem), draft: draft.slice(0, draftLimit) });
     },
-    finishCheck(storage, outcome, now = Date.now()) {
-      const data = scratchLoad(storage);
+    finishCheck(storage, problem, outcome, now = Date.now()) {
+      const data = scratchLoad(storage, problem);
       const first = data.first ?? { at: now, outcome };
-      if (data.first == null && outcomes.includes(outcome)) scratchSave(storage, { ...data, first });
+      if (data.first == null && outcomes.includes(outcome)) scratchSave(storage, problem, { ...data, first });
       return first;
     },
   };

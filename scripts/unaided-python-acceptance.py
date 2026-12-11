@@ -24,6 +24,13 @@ SOLUTION = """def first_ready(deliveries, target):
 """
 
 
+PERMIT_STARTER = 'def filed_requests(batches, requests):\n    '
+PERMIT_WRONG = PERMIT_STARTER + 'return []'
+PERMIT_LAST_ONLY = PERMIT_STARTER + 'return [x for x in requests if batches and x in batches[-1]]'
+PERMIT_COUNTS = PERMIT_STARTER + 'return [x for x in requests if sum(batch.count(x) for batch in batches) == 1]'
+PERMIT_SOLUTION = PERMIT_STARTER + 'filed = {x for batch in batches for x in batch}\n    return [x for x in requests if x in filed]'
+
+
 def run(browser, args):
     now = datetime.now(timezone.utc)
     with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
@@ -115,11 +122,43 @@ def run(browser, args):
         page.touchscreen.tap(hit['x'], hit['y'])
         expect(status).to_contain_text('All Python tests passed', timeout=22000)
         expect(panel).to_contain_text('First check: additional tests did not pass.')
+        page.set_viewport_size({'width': 390, 'height': 500})
+        permit = panel.get_by_role('button', name='Permit requests', exact=True)
+        depot = panel.get_by_role('button', name='Depot deliveries', exact=True)
+        permit.tap()
+        expect(panel.get_by_role('heading', name='Permit requests', exact=True)).to_be_visible()
+        expect(permit).to_have_attribute('aria-pressed', 'true')
+        expect(field).to_have_value(PERMIT_STARTER)
+        expect(submit).to_be_disabled()
+        expect(panel).not_to_contain_text('First check:')
+        expect(panel).not_to_contain_text('set(')
+        expect(panel.locator('[data-approach-choice], [data-think-choice], [data-pp-tile]')).to_have_count(0)
+        for source, result in [
+            (PERMIT_WRONG, 'Example 1'),
+            (PERMIT_LAST_ONLY, 'Examples passed, but another test failed'),
+            (PERMIT_COUNTS, 'Examples passed, but another test failed'),
+            (PERMIT_SOLUTION, 'All Python tests passed'),
+        ]:
+            field.fill(source)
+            field.blur()
+            expect(submit).to_be_enabled(timeout=60000)
+            submit.tap()
+            expect(status).to_contain_text(result, timeout=22000)
+        expect(panel).to_contain_text('First check: examples did not pass.')
+        back.tap()
+        APPROACH.boot(page, args.url)
+        go.tap()
+        expect(field).to_have_value(SOLUTION)
+        expect(depot).to_have_attribute('aria-pressed', 'true')
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+        permit.tap()
+        expect(field).to_have_value(PERMIT_SOLUTION)
+        expect(panel).to_contain_text('First check: examples did not pass.')
         back.tap()
         expect(editor).to_have_value(APPROACH.DRAFT)
         assert APPROACH.progress(page) == before, 'Unaided practice changed the live mission or earned a reward'
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
-        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and isolated draft: OK', flush=True)
+        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and independent Depot/Permit drafts and first checks: OK', flush=True)
 
 
 if __name__ == '__main__':
