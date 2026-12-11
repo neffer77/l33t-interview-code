@@ -184,3 +184,15 @@ assert.equal(flow.launchNeighborhoodJob(draftCity,draftWorld),true);
 draftCity.attempts['valid-parens'] = signature;
 assert.equal(flow.recordNeighborhoodDraft(draftCity,draftWorld,'valid-parens'),false);
 assert.equal(flow.neighborhoodContract(draftCity,draftWorld).hasDraft,false,'signature-only text is not meaningful progress');
+
+const parkWinSite = {id:'park',x:6,y:3,tile:{buildingId:'park',placedAt:2345}};
+const parkWinState = {
+  solved:['two-sum','valid-parens'],
+  r4Construction:{manualStart:true,starterSuppliesIssued:true,neighborhoodCompletion:{buildingId:'park',x:6,y:3,placedAt:2345}},
+};
+assert.equal(flow.neighborhoodJobMarker(recalled,originalPlot)?.texture,'job-address-plaque');
+assert.equal(flow.neighborhoodJobMarker(parkWinState,field([parkWinSite]))?.texture,'job-wayfinding-sign');
+assert.equal(flow.neighborhoodJobMarker(ordinaryCity,originalPlot),null,'a Code-only win cannot earn a prop');
+assert.equal(flow.neighborhoodJobMarker(recalled,field([replaced])),null,'a new building must not inherit an old prop');
+assert.equal(flow.neighborhoodJobMarker(recalled,field([{...housePlot,x:7}])),null,'a moved building no longer marks the original plot');
+assert.equal(flow.neighborhoodJobMarker(recalled,field([])),null,'removal hides the prop');
