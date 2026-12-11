@@ -31,6 +31,39 @@ PERMIT_COUNTS = PERMIT_STARTER + 'return [x for x in requests if sum(batch.count
 PERMIT_SOLUTION = PERMIT_STARTER + 'filed = {x for batch in batches for x in batch}\n    return [x for x in requests if x in filed]'
 
 
+TUNNEL_STARTER = 'def best_route(tunnel):\n    '
+TUNNEL_SOLUTION = TUNNEL_STARTER + """if not tunnel:
+        return 0
+    score, branches = tunnel
+    if not branches:
+        return score
+    return score + max(best_route(branch) for branch in branches)
+"""
+TUNNEL_ITERATIVE = TUNNEL_STARTER + """if not tunnel:
+        return 0
+    routes = [(0, tunnel)]
+    scores = []
+    while routes:
+        total, (score, branches) = routes.pop()
+        total += score
+        if branches:
+            routes.extend((total, branch) for branch in branches)
+        else:
+            scores.append(total)
+    return max(scores)
+"""
+TUNNEL_SHALLOW = TUNNEL_STARTER + """if not tunnel:
+        return 0
+    score, branches = tunnel
+    return score + max((branch[0] for branch in branches), default=0)
+"""
+TUNNEL_FIRST = TUNNEL_STARTER + """if not tunnel:
+        return 0
+    score, branches = tunnel
+    return score + (best_route(branches[0]) if branches else 0)
+"""
+
+
 def run(browser, args):
     now = datetime.now(timezone.utc)
     with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
@@ -77,6 +110,8 @@ def run(browser, args):
         expect(go).to_be_visible()
         go.tap()
         expect(panel.get_by_role('heading', name='Depot deliveries', exact=True)).to_be_visible()
+        tunnel = panel.get_by_role('button', name='Tunnel routes', exact=True)
+        expect(tunnel).to_be_visible()
         expect(editor).not_to_be_visible()
         expect(page.get_by_role('button', name='Assemble', exact=True)).not_to_be_visible()
         expect(page.get_by_role('button', name='Hint', exact=True)).not_to_be_visible()
@@ -145,6 +180,26 @@ def run(browser, args):
             submit.tap()
             expect(status).to_contain_text(result, timeout=22000)
         expect(panel).to_contain_text('First check: examples did not pass.')
+        tunnel.tap()
+        expect(panel.get_by_role('heading', name='Tunnel routes', exact=True)).to_be_visible()
+        expect(tunnel).to_have_attribute('aria-pressed', 'true')
+        expect(field).to_have_value(TUNNEL_STARTER)
+        expect(submit).to_be_disabled()
+        expect(panel).not_to_contain_text('First check:')
+        expect(panel).not_to_contain_text('recurs')
+        expect(panel.locator('[data-approach-choice], [data-think-choice], [data-pp-tile]')).to_have_count(0)
+        for source, result in [
+            (TUNNEL_SOLUTION, 'All Python tests passed'),
+            (TUNNEL_SHALLOW, 'Examples passed, but another test failed'),
+            (TUNNEL_FIRST, 'Examples passed, but another test failed'),
+            (TUNNEL_ITERATIVE, 'All Python tests passed'),
+        ]:
+            field.fill(source)
+            field.blur()
+            expect(submit).to_be_enabled(timeout=60000)
+            submit.tap()
+            expect(status).to_contain_text(result, timeout=22000)
+        expect(panel).to_contain_text('First check: all tests passed.')
         back.tap()
         APPROACH.boot(page, args.url)
         go.tap()
@@ -154,11 +209,14 @@ def run(browser, args):
         permit.tap()
         expect(field).to_have_value(PERMIT_SOLUTION)
         expect(panel).to_contain_text('First check: examples did not pass.')
+        tunnel.tap()
+        expect(field).to_have_value(TUNNEL_ITERATIVE)
+        expect(panel).to_contain_text('First check: all tests passed.')
         back.tap()
         expect(editor).to_have_value(APPROACH.DRAFT)
         assert APPROACH.progress(page) == before, 'Unaided practice changed the live mission or earned a reward'
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
-        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and independent Depot/Permit drafts and first checks: OK', flush=True)
+        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and three isolated drafts and first checks: OK', flush=True)
 
 
 if __name__ == '__main__':
