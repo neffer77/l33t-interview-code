@@ -47,7 +47,8 @@ assert.equal(neighborhood({...city,solved:['two-sum','valid-parens']},field([{id
 console.log('R4 voluntary neighborhood job: ok');
 
 const flow = C.ManualConstructionLoop;
-const housePlot = {id:'house',x:6,y:3};
+const housePlot = {id:'house',x:6,y:3,tile:{buildingId:'house',placedAt:1234}};
+const originalPlot = field([housePlot]);
 const localCity = {r4Construction:{manualStart:true,starterSuppliesIssued:true},solved:['two-sum'],current:'two-sum'};
 context.selectChallenge = id => { localCity.current = id; };
 assert.equal(flow.launchNeighborhoodJob(localCity,field([housePlot])),true);
@@ -71,6 +72,19 @@ assert.equal(picked,null);
 assert.equal(flow.returnToNeighborhood(localCity,map,target)?.confirmation,'Address records checked');
 assert.deepEqual(picked,[6,3]);
 assert.equal(localCity.r4Construction.neighborhoodJob,undefined,'an acknowledged job does not linger in the save');
+assert.equal(flow.completedNeighborhoodJob?.(localCity,originalPlot,housePlot),'Address records checked','the original plot keeps the completed job after return');
+const recalled = JSON.parse(JSON.stringify(localCity));
+assert.equal(flow.completedNeighborhoodJob(recalled,originalPlot,housePlot),'Address records checked','the completion survives save/reload');
+assert.equal(flow.completedNeighborhoodJob(ordinaryCity,originalPlot,housePlot),null,'a normal solve away from the plot does not create a completion');
+const replaced = {...housePlot,tile:{buildingId:'house',placedAt:5678}};
+assert.equal(flow.completedNeighborhoodJob(recalled,field([replaced]),replaced),null,'a replacement on the same tile has a new placement');
+assert.equal(flow.completedNeighborhoodJob(recalled,field([]),housePlot),null,'a demolished plot cannot show old work');
+const stale = {r4Construction:{manualStart:true,starterSuppliesIssued:true,neighborhoodJob:{buildingId:'house',x:6,y:3,placedAt:1234}},solved:['two-sum','valid-parens']};
+assert.equal(flow.neighborhoodWin(stale,field([replaced]),judgedWin),null,'a replaced plot cannot claim a job in progress');
+assert.equal(stale.r4Construction.neighborhoodCompletion,undefined);
+const legacy = {r4Construction:{manualStart:true,starterSuppliesIssued:true,neighborhoodJob:{buildingId:'house',x:6,y:3}},solved:['two-sum','valid-parens']};
+assert.equal(flow.neighborhoodWin(legacy,originalPlot,judgedWin)?.confirmation,'Address records checked','an old in-flight save retains its return action');
+assert.equal(flow.completedNeighborhoodJob(legacy,originalPlot,housePlot),null,'an old job without a placement identity does not become a durable receipt');
 console.log('R4 judged neighborhood result routes only to the true job site: ok');
 
 const emptyWorld = field([]);
