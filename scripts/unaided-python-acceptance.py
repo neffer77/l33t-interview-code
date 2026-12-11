@@ -2,6 +2,7 @@
 """Exercise an actual delayed, unscored Python rep in the phone viewport."""
 import argparse
 import importlib.util
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -79,10 +80,14 @@ def run(browser, args):
         editor.blur()
         before = APPROACH.progress(page)
         go = page.get_by_role('button', name='Try it from scratch', exact=True)
+        resume = page.get_by_role('button', name='Resume Permit requests', exact=True)
+        resume_depot = page.get_by_role('button', name='Resume Depot deliveries', exact=True)
         think = page.get_by_role('button', name='Think first', exact=True)
         panel = page.locator('[data-approach-practice]')
         back = panel.get_by_role('button', name='Back to Two Sum', exact=True)
         expect(go).not_to_be_visible()
+        expect(resume).not_to_be_visible()
+        expect(resume_depot).not_to_be_visible()
         think.tap()
         for _ in range(3):
             panel.get_by_role('button', name='Skip', exact=True).tap()
@@ -213,10 +218,77 @@ def run(browser, args):
         expect(field).to_have_value(TUNNEL_ITERATIVE)
         expect(panel).to_contain_text('First check: all tests passed.')
         back.tap()
+        expect(page.get_by_role('button', name='Resume Tunnel routes', exact=True)).not_to_be_visible()
+        expect(resume).not_to_be_visible()
+        expect(resume_depot).not_to_be_visible()
+        go.tap()
+        field.fill(EXAMPLES_ONLY)
+        permit.tap()
+        field.fill(PERMIT_WRONG)
+        back.tap()
+        APPROACH.boot(page, args.url)
+        expect(resume).to_be_visible()
+        expect(resume_depot).not_to_be_visible()
+        resume.tap()
+        expect(panel.get_by_role('heading', name='Permit requests', exact=True)).to_be_visible()
+        expect(field).to_have_value(PERMIT_WRONG)
+        expect(panel).to_contain_text('First check: examples did not pass.')
+        field.fill(PERMIT_SOLUTION)
+        field.blur()
+        expect(submit).to_be_enabled(timeout=60000)
+        submit.tap()
+        expect(status).to_contain_text('All Python tests passed', timeout=22000)
+        expect(panel).to_contain_text('First check: examples did not pass.')
+        back.tap()
+        expect(resume).not_to_be_visible()
+        expect(resume_depot).to_be_visible()
+        resume_depot.tap()
+        expect(field).to_have_value(EXAMPLES_ONLY)
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+        field.fill(STARTER)
+        back.tap()
+        expect(resume_depot).not_to_be_visible()
         expect(editor).to_have_value(APPROACH.DRAFT)
         assert APPROACH.progress(page) == before, 'Unaided practice changed the live mission or earned a reward'
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
         print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and three isolated drafts and first checks: OK', flush=True)
+
+
+def legacy_draft(browser, args):
+    with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        page.clock.set_fixed_time(datetime.now(timezone.utc))
+        draft = STARTER + 'return None'
+        page.add_init_script(f"""(() => {{
+          const began = Date.now() - 3 * 86400000;
+          localStorage.setItem('codeopolis-save', JSON.stringify({{quality: {{onboardingDone: true}}}}));
+          localStorage.setItem('codeopolis.unaidedPython.v1', JSON.stringify({{
+            began, draft: {json.dumps(draft)}, first: {{at: began + 172800000, outcome: 'passed'}}
+          }}));
+        }})();""")
+        APPROACH.boot(page, args.url)
+        page.get_by_role('button', name='Resume Depot deliveries', exact=True).tap()
+        panel = page.locator('[data-approach-practice]')
+        expect(panel.get_by_role('textbox', name='Your Python', exact=True)).to_have_value(draft)
+        expect(panel).to_contain_text('First check: all tests passed.')
+        # Storage quota is a browser condition, not a successful save. The draft
+        # is still available in-session when looking at another practice problem.
+        page.evaluate("""() => {
+          const setItem = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key.startsWith('codeopolis.unaidedPython.')) throw new Error('scratch quota');
+            return setItem.call(this, key, value);
+          };
+        }""")
+        field = panel.get_by_role('textbox', name='Your Python', exact=True)
+        unsaved = draft + '  # not on disk'
+        field.fill(unsaved)
+        expect(panel).to_contain_text('This device could not save the current draft.')
+        panel.get_by_role('button', name='Permit requests', exact=True).tap()
+        panel.get_by_role('button', name='Depot deliveries', exact=True).tap()
+        expect(field).to_have_value(unsaved)
+        assert page.evaluate("() => JSON.parse(localStorage.getItem('codeopolis.unaidedPython.v1')).draft") == draft
+        print('Legacy draft and blocked storage: first receipt remains, unsaved edits survive switching: OK', flush=True)
 
 
 if __name__ == '__main__':
@@ -230,3 +302,4 @@ if __name__ == '__main__':
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
         run(browser, args)
+        legacy_draft(browser, args)

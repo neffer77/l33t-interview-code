@@ -20,6 +20,7 @@
   const followReady = view => !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
   let active;
   let scheduled = false;
+  const unsavedScratch = new Map();
 
   function storage(name) {
     try { return window[name]; } catch { return null; }
@@ -162,9 +163,22 @@
 
   function addScratchEntry(view) {
     const entry = view.switcher.querySelector('[data-pp-action="scratch-open"]');
-    const ready = H?.ready(storage('localStorage'));
-    if (!ready && entry) entry.remove();
-    if (ready && !entry) view.switcher.insertBefore(button('Try it from scratch', 'scratch-open'), view.switcher.querySelector('.pp-subtle'));
+    const resume = view.switcher.querySelector('[data-pp-action="scratch-resume"]');
+    const store = storage('localStorage');
+    const ready = H?.ready(store);
+    if (!ready) {
+      entry?.remove();
+      resume?.remove();
+      return;
+    }
+    const anchor = view.switcher.querySelector('.pp-subtle');
+    if (!entry) view.switcher.insertBefore(button('Try it from scratch', 'scratch-open'), anchor);
+    const problem = H.resume(store);
+    if (!problem) resume?.remove();
+    else if (resume) {
+      resume.dataset.ppId = problem.id;
+      text(resume, 'Resume ' + problem.title);
+    } else view.switcher.insertBefore(button('Resume ' + problem.title, 'scratch-resume', { id: problem.id }), anchor);
   }
 
   function updateScratch(view) {
@@ -187,7 +201,7 @@
 
   function openScratchProblem(view, problem = H?.problems[0]) {
     if (!problem || view.scratchRound?.busy || view.scratchRound?.problem === problem) return;
-    showScratch(view, { ...H.load(storage('localStorage'), problem), problem });
+    showScratch(view, unsavedScratch.get(problem) ?? { ...H.load(storage('localStorage'), problem), problem });
   }
 
   function showScratch(view, scratch, focus = true) {
@@ -215,6 +229,8 @@
     field.addEventListener('input', () => {
       scratch.draft = field.value;
       scratch.saveBlocked = !H.saveDraft(storage('localStorage'), problem, field.value);
+      if (scratch.saveBlocked) unsavedScratch.set(problem, scratch);
+      else unsavedScratch.delete(problem);
       updateScratch(view);
     });
     const tools = el('div', 'pp-row code-action-row');
@@ -253,7 +269,7 @@
       } else if (examples.kind === 'pass') {
         const extra = M.verdict(await judge(problem, source, problem.hidden), problem.hidden.length, true);
         if (extra.kind === 'pass') {
-          trial.first = H.finishCheck(storage('localStorage'), problem, 'passed');
+          trial.first = H.finishCheck(storage('localStorage'), problem, 'passed', source);
           trial.notice = 'All Python tests passed.';
           trial.tone = 'pass';
         } else if (extra.kind === 'fail') {
@@ -361,6 +377,7 @@
     view.approach.hidden = true;
     view.switcher.hidden = false;
     view.card.classList.remove('pp-approach-active');
+    addScratchEntry(view);
     if (restoreFocus) view.switcher.querySelector('[data-pp-action="' + entry + '"]')?.focus();
   }
 
@@ -607,6 +624,11 @@
     if (action === 'approach-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
     if (action === 'scratch-open') return openScratchProblem(view);
+    if (action === 'scratch-resume') {
+      const problem = H?.resume(storage('localStorage'));
+      if (problem?.id === id) return openScratchProblem(view, problem);
+      return addScratchEntry(view);
+    }
     if (action === 'scratch-select') {
       const problem = H?.problems.find(option => option.id === id);
       if (problem && view.scratchRound) return openScratchProblem(view, problem);
