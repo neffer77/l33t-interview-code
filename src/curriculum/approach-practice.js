@@ -125,7 +125,28 @@
       ["([['001', 'b1'], ['B1', '01']], ['b1', '001', 'B1', '1', '01'])", "['b1', '001', 'B1', '01']"],
     ],
   };
-  const problems = [depot, permits];
+  const tunnels = {
+    id: 'tunnels',
+    fn: 'best_route',
+    title: 'Tunnel routes',
+    prompt: 'A tunnel segment is [score, branches], where branches is a list of connecting segments. Start at the entrance and follow one branch at each fork until you reach a segment with no branches. Return the largest total score of any complete route, including the entrance and the last segment. Scores can be negative. An empty plan returns 0. A route has at most 100 segments.',
+    starter: 'def best_route(tunnel):\n    ',
+    examples: [
+      '([4, [[6, []], [2, []]]],) → 10',
+      '([],) → 0',
+    ],
+    public: [
+      ['([4, [[6, []], [2, []]]],)', '10'],
+      ['([],)', '0'],
+    ],
+    hidden: [
+      ['([1, [[2, [[3, [[8, []]]]]], [5, []]]],)', '14'],
+      ['([3, [[7, [[-10, []]]], [2, [[8, []], [9, []]]]]],)', '14'],
+      ['([-4, [[-7, []], [-2, []]]],)', '-6'],
+      ['([6, []],)', '6'],
+    ],
+  };
+  const problems = [depot, permits, tunnels];
   const practiceKey = 'codeopolis.unaidedPython.v1';
   // Depot keeps the original record and the clock. Other problems never write it.
   const keyFor = problem => problem === depot ? practiceKey : practiceKey + '.' + problem.id;

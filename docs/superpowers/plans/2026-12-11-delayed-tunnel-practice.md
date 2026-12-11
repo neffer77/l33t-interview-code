@@ -1,0 +1,5 @@
+# Delayed tunnel practice
+
+- Add a third optional problem to [#192's from-scratch practice](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7631281337). Tunnel routes asks for the best complete route through an arbitrarily branching inspection plan. A dead end terminates a route; it can't stop at a high score before a lower-scoring segment. An empty plan returns zero. The player gets a signature and examples, but no approach cue. Both recursive and iterative code are valid.
+- Keep the current gate, editor and Python judge. Register a unique problem ID so the existing per-problem draft and immutable first outcome stay isolated. Don't alter live mission progress, older drafts or rewards.
+- Extend the phone acceptance test before implementation: the missing problem must fail on the previous build, then verify fixed-depth and single-branch wrong answers, a correct recursive answer with a correct iterative alternative, and all three drafts and distinct first results surviving reload. Recheck the existing short-screen Run/Check and gate.
