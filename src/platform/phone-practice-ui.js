@@ -172,9 +172,11 @@
     if (!scratch) return;
     const status = runtimeStatus();
     view.scratchCheck.disabled = scratch.busy === true || status !== 'ready'
-      || !scratch.draft.trim() || scratch.draft.trim() === H.problem.starter.trim();
+      || !scratch.draft.trim() || scratch.draft.trim() === scratch.problem.starter.trim();
     view.scratchField.readOnly = scratch.busy === true;
-    for (const key of view.approach.querySelectorAll('.phase43-editor-toolbar button')) key.disabled = scratch.busy === true;
+    for (const key of view.approach.querySelectorAll('.phase43-editor-toolbar button, [data-pp-action="scratch-select"]')) {
+      key.disabled = scratch.busy === true;
+    }
     text(view.scratchRuntime, status === 'error' ? 'Python is unavailable. Reconnect and reload.'
       : status !== 'ready' ? 'Python is loading. You can write while you wait.' : '');
     text(view.scratchFeedback, scratch.notice ?? '');
@@ -183,13 +185,25 @@
     text(view.scratchSaveNote, scratch.saveBlocked ? 'This device could not save the current draft.' : '');
   }
 
+  function openScratchProblem(view, problem = H?.problems[0]) {
+    if (!problem || view.scratchRound?.busy || view.scratchRound?.problem === problem) return;
+    showScratch(view, { ...H.load(storage('localStorage'), problem), problem });
+  }
+
   function showScratch(view, scratch, focus = true) {
     if (!H?.ready(storage('localStorage'))) return;
-    view.scratchRound = scratch ?? H.load(storage('localStorage'));
+    view.scratchRound = scratch;
+    const { problem } = scratch;
     openApproachPanel(view);
-    const { top, heading } = approachHeader(view, 'Try it from scratch', H.problem.title);
+    const { top, heading } = approachHeader(view, 'Try it from scratch', problem.title);
+    const choices = el('div', 'pp-row');
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', 'Practice problem');
+    for (const option of H.problems) {
+      choices.append(button(option.title, 'scratch-select', { id: option.id, pressed: option === problem }));
+    }
     const examples = el('ul', 'pp-scratch-examples');
-    for (const example of H.problem.examples) examples.append(el('li', null, example));
+    for (const example of problem.examples) examples.append(el('li', null, example));
     const field = el('textarea', 'pp-scratch-editor');
     field.setAttribute('aria-label', 'Your Python');
     field.spellcheck = false;
@@ -199,9 +213,8 @@
     field.maxLength = H.draftLimit;
     field.value = view.scratchRound.draft;
     field.addEventListener('input', () => {
-      const data = view.scratchRound;
-      data.draft = field.value;
-      data.saveBlocked = !H.saveDraft(storage('localStorage'), field.value);
+      scratch.draft = field.value;
+      scratch.saveBlocked = !H.saveDraft(storage('localStorage'), problem, field.value);
       updateScratch(view);
     });
     const tools = el('div', 'pp-row code-action-row');
@@ -214,7 +227,7 @@
     view.scratchFeedback = el('p', 'pp-notice');
     view.scratchFeedback.setAttribute('role', 'status');
     view.scratchFeedback.tabIndex = -1;
-    view.approach.replaceChildren(top, el('p', 'pp-prompt', H.problem.prompt), el('h4', null, 'Examples'), examples,
+    view.approach.replaceChildren(top, choices, el('p', 'pp-prompt', problem.prompt), el('h4', null, 'Examples'), examples,
       tools, view.scratchRuntime, field, view.scratchFeedback, view.scratchFirst, view.scratchSaveNote,
       el('p', 'pp-think', 'Practice only. This does not change your city or interview score.'));
     updateScratch(view);
@@ -225,7 +238,7 @@
     const trial = view.scratchRound;
     if (!trial || view.scratchCheck.disabled || typeof judge !== 'function') return;
     const source = trial.draft;
-    const problem = H.problem;
+    const { problem } = trial;
     const current = () => active?.scratchRound === trial ? active : null;
     trial.busy = true;
     trial.notice = 'Running Python…';
@@ -234,17 +247,17 @@
     try {
       const examples = M.verdict(await judge(problem, source, problem.public), problem.public.length, false);
       if (examples.kind === 'fail') {
-        trial.first = H.finishCheck(storage('localStorage'), 'examples');
+        trial.first = H.finishCheck(storage('localStorage'), problem, 'examples');
         const f = examples.failed[0];
         trial.notice = 'Example ' + (f.index + 1) + ' · Expected ' + f.expected + '. Got ' + (f.error || f.actual) + '.';
       } else if (examples.kind === 'pass') {
         const extra = M.verdict(await judge(problem, source, problem.hidden), problem.hidden.length, true);
         if (extra.kind === 'pass') {
-          trial.first = H.finishCheck(storage('localStorage'), 'passed');
+          trial.first = H.finishCheck(storage('localStorage'), problem, 'passed');
           trial.notice = 'All Python tests passed.';
           trial.tone = 'pass';
         } else if (extra.kind === 'fail') {
-          trial.first = H.finishCheck(storage('localStorage'), 'additional');
+          trial.first = H.finishCheck(storage('localStorage'), problem, 'additional');
           trial.notice = 'Examples passed, but another test failed.';
         } else trial.notice = extra.detail || 'Python did not finish the additional tests. Try again.';
       } else trial.notice = examples.detail || 'Python did not finish the examples. Try again.';
@@ -593,7 +606,11 @@
     const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
     if (action === 'approach-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
-    if (action === 'scratch-open') return showScratch(view);
+    if (action === 'scratch-open') return openScratchProblem(view);
+    if (action === 'scratch-select') {
+      const problem = H?.problems.find(option => option.id === id);
+      if (problem && view.scratchRound) return openScratchProblem(view, problem);
+    }
     if (action === 'scratch-check') return void checkScratch(view);
     if (action === 'think-open') return showThinkFirst(view);
     const round = view.thinkRound;
