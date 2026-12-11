@@ -96,17 +96,30 @@ def run(browser, args):
         APPROACH.boot(page, args.url)
         go.tap()
         expect(field).to_have_value(EXAMPLES_ONLY)
+        # Model a small visible area while editing. Locator.tap would auto-scroll
+        # and hide the regression, so hit-test and use a real touchscreen tap.
+        page.set_viewport_size({'width': 320, 'height': 335})
         field.fill(SOLUTION)
-        field.blur()
         expect(submit).to_be_enabled(timeout=60000)
-        submit.tap()
+        # The responsive shell may redraw on resize. Focus the mounted editor.
+        field.focus()
+        field.evaluate("(node) => node.scrollIntoView({block: 'center', inline: 'nearest'})")
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        expect(field).to_be_focused()
+        hit = submit.evaluate("""b => {
+            const r = b.getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            return {x, y, reachable: b.contains(document.elementFromPoint(x, y))};
+        }""")
+        assert hit['reachable'], f"Check Python isn't reachable while editing at 320×335: {hit}"
+        page.touchscreen.tap(hit['x'], hit['y'])
         expect(status).to_contain_text('All Python tests passed', timeout=22000)
         expect(panel).to_contain_text('First check: additional tests did not pass.')
         back.tap()
         expect(editor).to_have_value(APPROACH.DRAFT)
         assert APPROACH.progress(page) == before, 'Unaided practice changed the live mission or earned a reward'
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
-        print('390x500 touch: 48-hour boundary, all-skip, no cues, actual hidden-case fail and pass, separate saved draft and first result: OK', flush=True)
+        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and isolated draft: OK', flush=True)
 
 
 if __name__ == '__main__':
