@@ -8,11 +8,35 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 7 | 9 | Reachable Check Python, direct approach-to-code entry, side-by-side starter choice, a durable plot receipt, the optional plot-job round trip, starter placement clarity, and hint-free Permit requests. |
+| December 11, 2026 | 9 | 11 | Reachable phone Check, approach-to-code entry, starter choice and placement clarity, two neighborhood-job loop improvements, Permit requests, Tunnel routes, and one-tap draft resume. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 7 shipped · 9 weighted
+## December 11, 2026 · 9 shipped · 11 weighted
+
+### S · Resume the newest unfinished scratch draft · PR #210
+
+**Release:** [PR #210](https://github.com/neffer77/l33t-interview-code/pull/210) shipped in [Pages build `62be2e5`](https://github.com/neffer77/l33t-interview-code/actions/runs/48862715060). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Code after the existing two-day **Try it from scratch** wait.
+
+**Before:** Reopening Code meant finding the correct practice problem before getting back to its draft.
+
+**After:** **Resume [problem]** opens the newest unfinished authored draft. It skips blank, signature-only and known accepted text, and leaves all first outcomes and rewards unchanged.
+
+**Evidence:** [Plan and tests](docs/superpowers/plans/2026-12-11-resume-unaided-draft.md). Real phone-sized browser and Python tests verified reload, older-draft fallback after a pass, and in-session recovery when a storage write failed.
+
+### S · Solve the branching Tunnel routes problem · PR #208
+
+**Release:** [PR #208](https://github.com/neffer77/l33t-interview-code/pull/208) shipped in [Pages build `19cc93c`](https://github.com/neffer77/l33t-interview-code/actions/runs/48859166816). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Code → Try it from scratch → Tunnel routes.
+
+**Before:** From-scratch practice tested depot accumulation and permit lookup, but had no problem with arbitrary branching.
+
+**After:** The player finds the best complete tunnel route without approach cues. A correct recursive or iterative solution passes. All three drafts and first checks remain separate; no rewards or mastery.
+
+**Evidence:** [Plan and tests](docs/superpowers/plans/2026-12-11-delayed-tunnel-practice.md). Real Python rejected shallow and first-branch-only solutions. This did not measure interview transfer.
 
 ### S · Solve Permit requests without hints · PR #207
 
