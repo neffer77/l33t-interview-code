@@ -196,3 +196,13 @@ assert.equal(flow.neighborhoodJobMarker(ordinaryCity,originalPlot),null,'a Code-
 assert.equal(flow.neighborhoodJobMarker(recalled,field([replaced])),null,'a new building must not inherit an old prop');
 assert.equal(flow.neighborhoodJobMarker(recalled,field([{...housePlot,x:7}])),null,'a moved building no longer marks the original plot');
 assert.equal(flow.neighborhoodJobMarker(recalled,field([])),null,'removal hides the prop');
+
+const depotReceipt = JSON.parse(JSON.stringify(depotSave));
+const houseWithDepot = flow.neighborhoodJobMarker(depotReceipt,originalPlot);
+assert.equal(houseWithDepot?.texture,'job-address-plaque','the depot win keeps the first plaque');
+assert.equal(houseWithDepot?.depotTexture,'job-depot-crate','the genuine second local win makes the crate durable');
+const oldGlobalDepotWin={...depotReceipt,r4Construction:recalledBeforeDepot.r4Construction};
+assert.equal(flow.neighborhoodJobMarker(oldGlobalDepotWin,originalPlot)?.depotTexture ?? null,null,
+  'global/legacy solved history cannot reconstruct a local depot receipt');
+assert.equal(flow.neighborhoodJobMarker(depotReceipt,field([replaced])),null,'new placement inherits neither prop');
+assert.equal(flow.neighborhoodJobMarker(depotReceipt,field([{...housePlot,x:7}])),null,'neither prop moves to a different tile');

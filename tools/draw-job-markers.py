@@ -46,5 +46,24 @@ def sign():
     return image
 
 
+def crate():
+    image = Image.new("RGBA", SIZE)
+    d = ImageDraw.Draw(image)
+    d.polygon([(1, 18), (13, 13), (25, 18), (13, 23)], fill="#26312ab0")
+    # Keep a low, wide isometric silhouette, unlike the taller plaque and sign.
+    d.polygon([(2, 8), (13, 2), (24, 7), (24, 16), (13, 22), (2, 17)], fill="#3f3026")
+    d.polygon([(3, 8), (13, 3), (23, 7), (13, 13)], fill="#c09359")
+    d.polygon([(3, 10), (13, 14), (13, 21), (3, 16)], fill="#875039")
+    d.polygon([(14, 14), (23, 9), (23, 16), (14, 21)], fill="#a56b44")
+    d.line([(5, 9), (15, 4)], fill="#e4b875")
+    d.line([(10, 11), (19, 6)], fill="#845238")
+    d.line([(4, 13), (12, 17)], fill="#603d31")
+    d.line([(9, 12), (9, 18)], fill="#ce9c5b")
+    d.polygon([(15, 13), (22, 9), (22, 15), (15, 19)], fill="#e4d49b")
+    d.line([(16, 15), (17, 16), (21, 11)], fill="#315745", width=2)
+    return image
+
+
+crate().save(OUT / "depot-crate.png", optimize=True)
 plaque().save(OUT / "address-plaque.png", optimize=True)
 sign().save(OUT / "wayfinding-sign.png", optimize=True)
