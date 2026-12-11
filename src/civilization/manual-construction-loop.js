@@ -69,17 +69,17 @@ function neighborhoodContract(state,world){
   const r=state?.r4Construction,solved=state?.solved;
   if(!r?.manualStart||!r.starterSuppliesIssued||(!r.starterAssisted&&!solved?.includes(STARTER_CHALLENGE))||solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
   const b=(world?.placedBuildings?.()||[]).find(tile=>(tile.id==='house'||tile.id==='park')&&Number.isInteger(tile.x)&&Number.isInteger(tile.y));
-  return b?{...neighborhoodTypes[b.id],buildingId:b.id,x:b.x,y:b.y,challengeId:NEIGHBORHOOD_CHALLENGE}:null;
+  if(!b)return null;
+  const site={buildingId:b.id,x:b.x,y:b.y,placedAt:b.tile?.placedAt,challengeId:NEIGHBORHOOD_CHALLENGE};
+  return {...neighborhoodTypes[b.id],...site,hasDraft:hasNeighborhoodDraft(state,site)};
 }
-function launchNeighborhoodJob(state,world){
+function launchNeighborhoodJob(state,world,expected){
   const job=neighborhoodContract(state,world);
   if(!job||typeof selectChallenge!=='function')return false;
+  if(expected&&(!job.hasDraft||!sameJobSite(expected,job)))return false;
   selectChallenge(job.challengeId);
   if(state.current!==job.challengeId)return false;
-  // Remember the placement that commissioned the job, not any future building on its tile.
-  const plot=(world?.placedBuildings?.()||[]).find(b=>b.id===job.buildingId&&b.x===job.x&&b.y===job.y);
-  const placedAt=plot?.tile?.placedAt;
-  rememberNeighborhoodJob(state,job.challengeId,job.buildingId,job.x,job.y,placedAt);
+  rememberNeighborhoodJob(state,job.challengeId,job.buildingId,job.x,job.y,job.placedAt);
   return true;
 }
 function rememberNeighborhoodJob(state,challengeId,buildingId,x,y,placedAt){
@@ -100,6 +100,31 @@ function liveJobPlot(state,world,expected){
   if(!existing||(Number.isFinite(origin.placedAt)&&existing.tile?.placedAt!==origin.placedAt))return null;
   const confirmation=firstJob?copy.confirmation:challengeId==='max-profit'?'Depot supply prices checked':'Neighborhood coding job complete';
   return {...origin,challengeId,confirmation};
+}
+function sameJobSite(a,b){
+  return !!a&&!!b&&Number.isFinite(a.placedAt)&&a.placedAt===b.placedAt
+    &&a.buildingId===b.buildingId&&a.x===b.x&&a.y===b.y&&a.challengeId===b.challengeId;
+}
+function hasNeighborhoodDraft(state,site){
+  const saved=state?.r4Construction?.neighborhoodDraft;
+  return sameJobSite(saved,site)&&typeof saved.code==='string'&&saved.code===state.attempts?.[site.challengeId];
+}
+function recordNeighborhoodDraft(state,world,challengeId){
+  const r=state?.r4Construction;
+  if(state?.current!==challengeId||!r?.neighborhoodJob||state.solved?.includes(challengeId))return false;
+  const target=liveJobPlot(state,world);
+  if(target?.challengeId!==challengeId||!Number.isFinite(target.placedAt))return false;
+  const challenge=typeof CHALLENGES!=='undefined'?CHALLENGES.find(c=>c.id===challengeId):null;
+  const code=state.attempts?.[challengeId];
+  if(!challenge||typeof code!=='string'||!code.trim()||code.trim()===challenge.starter?.trim()){
+    if(sameJobSite(r.neighborhoodDraft,target))delete r.neighborhoodDraft;
+    return false;
+  }
+  const {buildingId,x,y,placedAt}=target;
+  // Match the exact source too: a later edit made from ordinary Code doesn't
+  // inherit this plot association. The normal editor still owns the draft.
+  r.neighborhoodDraft={challengeId,buildingId,x,y,placedAt,code};
+  return true;
 }
 function neighborhoodWin(state,world,event){
   const id=event?.challenge?.id;
@@ -125,7 +150,8 @@ function nextNeighborhoodJob(state,world,plot){
   const index=CHALLENGES.findIndex(c=>c.id===NEIGHBORHOOD_CHALLENGE);
   const next=index<0?null:CHALLENGES[index+1];
   if(!next||state.solved?.includes(next.id)||!unlocked(next))return null;
-  return {id:next.id,title:next.title,brief:next.id==='max-profit'
+  const site={...state.r4Construction.neighborhoodCompletion,challengeId:next.id};
+  return {id:next.id,title:next.title,hasDraft:hasNeighborhoodDraft(state,site),brief:next.id==='max-profit'
     ?'Help the depot plan when to buy and sell supplies.':'Take the next coding job for this neighborhood.'};
 }
 function launchNextNeighborhoodJob(state,world,plot,expectedId){
@@ -194,7 +220,7 @@ function installUI(state,world){
     panel.style.display=visible?'block':'none';
     highlight(visible?job:null);
     if(!visible)return;
-    const key=job?job.buildingId:r.stage==='build'?'build':r.pendingMission?'solve':'earn';
+    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft].join(','):r.stage==='build'?'build':r.pendingMission?'solve':'earn';
     if(last===key)return;
     last=key;
     heading.textContent=job?`${job.title} placed`:'🌱 Empty land. Build Codeopolis yourself.';
@@ -203,8 +229,8 @@ function installUI(state,world){
     if(job){
       panel.dataset.starterBuilding=job.buildingId;
       copy.textContent=`${job.effect}. Next job (optional): ${job.brief}`;
-      b.textContent='Start next coding job';
-      b.onclick=()=>launchNeighborhoodJob(state,world);
+      b.textContent=job.hasDraft?'Continue: Valid Parentheses':'Start next coding job';
+      b.onclick=()=>launchNeighborhoodJob(state,world,job.hasDraft?job:null);
     }else{
       delete panel.dataset.starterBuilding;
       if(key==='build'){
@@ -228,4 +254,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,neighborhoodWin,completedNeighborhoodJob,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,neighborhoodWin,completedNeighborhoodJob,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
