@@ -249,6 +249,15 @@ def run(browser, url, cache, out, building, entry='map'):
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     expect(offer).to_be_visible(timeout=8000)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
+    placed = final['structures'][0]
+    expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
+    def plot_job():
+        return page.evaluate("""({x,y}) => {
+            const {state,world} = Codeopolis.game;
+            const plot = world.placedBuildings().find(b => b.x === x && b.y === y);
+            return Codeopolis.WorldInteractions.buildingModel(state,world,plot).completedJob || null;
+        }""", placed)
+    assert plot_job() is None
     start = offer.get_by_role('button', name='Start next coding job', exact=True)
     # The game stays in the city and never starts the second job automatically.
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
@@ -263,13 +272,14 @@ def run(browser, url, cache, out, building, entry='map'):
     submit.tap()
     expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
     assert 'valid-parens' not in snapshot(page)['solved']
+    assert plot_job() is None, 'a wrong submission cannot mark the plot complete'
     editor.fill(SECOND_SOLUTION)
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
     expect(offer).not_to_be_attached(timeout=12000)
     back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
     expect(back).to_be_visible(timeout=8000)
-    expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
+    assert plot_job() == expected_toast, 'the completed local job should be recorded before tapping Back'
     # This is a transient toast. Observe it during the tap and camera motion
     # rather than demanding it still be visible after waiting for the plot.
     page.evaluate("""expected => {
@@ -292,8 +302,19 @@ def run(browser, url, cache, out, building, entry='map'):
           return selected?.x === x && selected?.y === y;
         }""", arg=placed, timeout=10000)
     page.wait_for_function('() => window.__sawNeighborhoodToast === true', timeout=8000)
+    shown = """expected => {
+      const scene = Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      return scene?.worldInteractionPanel?.list?.some(o => o.text === 'Job complete: ' + expected);
+    }"""
+    page.wait_for_function(shown, arg=expected_toast, timeout=8000)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-payoff{out.suffix}')))
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    assert plot_job() == expected_toast, 'the restored plot should remember the completed job'
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    page.wait_for_function(shown, arg=expected_toast, timeout=8000)
     print(f'{entry}: real first win → saved {building} → optional job → real second win → same block: OK', flush=True)
     context.close()
 

@@ -76,8 +76,11 @@ function launchNeighborhoodJob(state,world){
   if(!job||typeof selectChallenge!=='function')return false;
   selectChallenge(job.challengeId);
   if(state.current!==job.challengeId)return false;
-  // Remember only the existing plot. Resuming the editor after a refresh still returns here.
+  // Remember the placement that commissioned the job, not any future building on its tile.
+  const plot=(world?.placedBuildings?.()||[]).find(b=>b.id===job.buildingId&&b.x===job.x&&b.y===job.y);
+  const placedAt=plot?.tile?.placedAt;
   state.r4Construction.neighborhoodJob={buildingId:job.buildingId,x:job.x,y:job.y};
+  if(Number.isFinite(placedAt))state.r4Construction.neighborhoodJob.placedAt=placedAt;
   if(typeof persist==='function')persist(false);
   return true;
 }
@@ -86,11 +89,25 @@ function liveJobPlot(state,world,expected){
   if(!r?.manualStart||!r.starterSuppliesIssued||!copy)return null;
   if(expected&&(origin.x!==expected.x||origin.y!==expected.y||origin.buildingId!==expected.buildingId))return null;
   const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===origin.buildingId&&b.x===origin.x&&b.y===origin.y);
-  return existing?{...origin,confirmation:copy.confirmation}:null;
+  if(!existing||(Number.isFinite(origin.placedAt)&&existing.tile?.placedAt!==origin.placedAt))return null;
+  return {...origin,confirmation:copy.confirmation};
 }
 function neighborhoodWin(state,world,event){
   if(!event?.first||event.challenge?.id!==NEIGHBORHOOD_CHALLENGE||!state?.solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
-  return liveJobPlot(state,world);
+  const target=liveJobPlot(state,world);
+  if(target&&Number.isFinite(target.placedAt)&&!state.r4Construction.neighborhoodCompletion){
+    const {buildingId,x,y,placedAt}=target;
+    state.r4Construction.neighborhoodCompletion={buildingId,x,y,placedAt};
+    if(typeof persist==='function')persist(false);
+  }
+  return target;
+}
+function completedNeighborhoodJob(state,world,plot){
+  const saved=state?.r4Construction?.neighborhoodCompletion;
+  if(!saved||!Number.isFinite(saved.placedAt)||!state?.solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
+  if(plot?.id!==saved.buildingId||plot.x!==saved.x||plot.y!==saved.y)return null;
+  const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===saved.buildingId&&b.x===saved.x&&b.y===saved.y);
+  return existing?.tile?.placedAt===saved.placedAt?neighborhoodTypes[saved.buildingId]?.confirmation||null:null;
 }
 function returnToNeighborhood(state,world,expected){
   if(!go('city'))return null;
@@ -182,4 +199,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,neighborhoodWin,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,neighborhoodWin,completedNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
