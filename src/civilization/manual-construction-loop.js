@@ -79,23 +79,34 @@ function launchNeighborhoodJob(state,world){
   // Remember the placement that commissioned the job, not any future building on its tile.
   const plot=(world?.placedBuildings?.()||[]).find(b=>b.id===job.buildingId&&b.x===job.x&&b.y===job.y);
   const placedAt=plot?.tile?.placedAt;
-  state.r4Construction.neighborhoodJob={buildingId:job.buildingId,x:job.x,y:job.y};
-  if(Number.isFinite(placedAt))state.r4Construction.neighborhoodJob.placedAt=placedAt;
-  if(typeof persist==='function')persist(false);
+  rememberNeighborhoodJob(state,job.challengeId,job.buildingId,job.x,job.y,placedAt);
   return true;
+}
+function rememberNeighborhoodJob(state,challengeId,buildingId,x,y,placedAt){
+  const origin={challengeId,buildingId,x,y};
+  if(Number.isFinite(placedAt))origin.placedAt=placedAt;
+  state.r4Construction.neighborhoodJob=origin;
+  if(typeof persist==='function')persist(false);
 }
 function liveJobPlot(state,world,expected){
   const r=state?.r4Construction,origin=r?.neighborhoodJob,copy=origin&&(origin.buildingId==='house'||origin.buildingId==='park')&&neighborhoodTypes[origin.buildingId];
   if(!r?.manualStart||!r.starterSuppliesIssued||!copy)return null;
-  if(expected&&(origin.x!==expected.x||origin.y!==expected.y||origin.buildingId!==expected.buildingId))return null;
+  // Older saves only recorded the Valid Parentheses trip.
+  const challengeId=origin.challengeId||NEIGHBORHOOD_CHALLENGE,firstJob=challengeId===NEIGHBORHOOD_CHALLENGE;
+  if(!firstJob&&!Number.isFinite(origin.placedAt))return null;
+  if(expected&&(origin.x!==expected.x||origin.y!==expected.y||origin.buildingId!==expected.buildingId
+    ||challengeId!==expected.challengeId||origin.placedAt!==expected.placedAt))return null;
   const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===origin.buildingId&&b.x===origin.x&&b.y===origin.y);
   if(!existing||(Number.isFinite(origin.placedAt)&&existing.tile?.placedAt!==origin.placedAt))return null;
-  return {...origin,confirmation:copy.confirmation};
+  const confirmation=firstJob?copy.confirmation:challengeId==='max-profit'?'Depot supply prices checked':'Neighborhood coding job complete';
+  return {...origin,challengeId,confirmation};
 }
 function neighborhoodWin(state,world,event){
-  if(!event?.first||event.challenge?.id!==NEIGHBORHOOD_CHALLENGE||!state?.solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
+  const id=event?.challenge?.id;
+  if(!event?.first||!id||!state?.solved?.includes(id))return null;
   const target=liveJobPlot(state,world);
-  if(target&&Number.isFinite(target.placedAt)&&!state.r4Construction.neighborhoodCompletion){
+  if(!target||target.challengeId!==id)return null;
+  if(id===NEIGHBORHOOD_CHALLENGE&&Number.isFinite(target.placedAt)&&!state.r4Construction.neighborhoodCompletion){
     const {buildingId,x,y,placedAt}=target;
     state.r4Construction.neighborhoodCompletion={buildingId,x,y,placedAt};
     if(typeof persist==='function')persist(false);
@@ -120,13 +131,15 @@ function nextNeighborhoodJob(state,world,plot){
 function launchNextNeighborhoodJob(state,world,plot,expectedId){
   const job=nextNeighborhoodJob(state,world,plot);
   if(!job||job.id!==expectedId||typeof selectChallenge!=='function')return false;
+  const {buildingId,x,y,placedAt}=state.r4Construction.neighborhoodCompletion;
   selectChallenge(job.id);
-  return state.current===job.id;
+  if(state.current!==job.id)return false;
+  rememberNeighborhoodJob(state,job.id,buildingId,x,y,placedAt);
+  return true;
 }
 function returnToNeighborhood(state,world,expected){
-  if(!go('city'))return null;
   const target=expected&&liveJobPlot(state,world,expected);
-  if(!target)return null;
+  if(!target||!go('city'))return null;
   const {x,y}=target;
   world.select?.(x,y);
   delete state.r4Construction.neighborhoodJob;
