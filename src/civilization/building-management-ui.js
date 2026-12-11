@@ -25,7 +25,7 @@
       brief.textContent=job.brief;
       const button=document.createElement('button');
       button.type='button';
-      button.textContent='Start: '+job.title;
+      button.textContent=(job.hasDraft?'Continue: ':'Start: ')+job.title;
       button.onclick=()=>{
         if(flow.launchNextNeighborhoodJob(this.state,this.world,plot,job.id))this.close();
         else this.render();

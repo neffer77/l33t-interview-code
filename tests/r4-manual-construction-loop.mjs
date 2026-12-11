@@ -154,3 +154,33 @@ assert.equal(flow.onResource(typedDirect,{source:'judge',amount:9,challengeId:'t
 assert.equal(flow.completeAssistedStarter(typedDirect,emptyWorld,realTwoSum),false,'the typed-first route consumes the same one-time starter award');
 assert.equal(typedDirect.r4Construction.starterAssisted,undefined,'a typed solve is not relabelled as assisted');
 console.log('R4 assisted and scored routes share one city kit without sharing mastery: ok');
+
+const draftPlot = {id:'park',x:3,y:4,tile:{buildingId:'park',placedAt:2000}};
+const draftWorld = field([draftPlot]);
+const draftCity = {
+  r4Construction:{manualStart:true,starterSuppliesIssued:true}, solved:['two-sum'],
+  current:'valid-parens', attempts:{'valid-parens':'def is_valid(s):\n    return False'},
+};
+const signature = 'def is_valid(s):\n    pass';
+context.CHALLENGES[0].starter = signature;
+context.selectChallenge = id => { draftCity.current = id; delete draftCity.r4Construction.neighborhoodJob; };
+assert.equal(flow.neighborhoodContract(draftCity,draftWorld).hasDraft,false,'ordinary draft alone is not plot work');
+assert.equal(flow.recordNeighborhoodDraft(draftCity,draftWorld,'valid-parens'),false);
+assert.equal(flow.launchNeighborhoodJob(draftCity,draftWorld),true);
+assert.equal(flow.neighborhoodContract(draftCity,draftWorld).hasDraft,false,'opening a plot job is not editing it');
+draftCity.attempts['valid-parens'] += '  # local edit';
+assert.equal(flow.recordNeighborhoodDraft(draftCity,draftWorld,'valid-parens'),true);
+const savedDraftSite = flow.neighborhoodContract(JSON.parse(JSON.stringify(draftCity)),draftWorld);
+assert.equal(savedDraftSite.hasDraft,true,'exact draft and plot survive serialization');
+const rebuiltWorld = field([{...draftPlot,tile:{...draftPlot.tile,placedAt:3000}}]);
+assert.equal(flow.neighborhoodContract(draftCity,rebuiltWorld).hasDraft,false,'replaced tile does not claim the old draft');
+assert.equal(flow.launchNeighborhoodJob(draftCity,rebuiltWorld,savedDraftSite),false,'a stale Continue must not retarget');
+assert.equal(flow.launchNeighborhoodJob(draftCity,draftWorld,savedDraftSite),true);
+delete draftCity.r4Construction.neighborhoodJob;
+assert.equal(flow.neighborhoodContract(draftCity,draftWorld).hasDraft,true,'ordinary navigation does not lose the durable draft marker');
+draftCity.attempts['valid-parens'] = 'def is_valid(s):\n    return True  # different Code draft';
+assert.equal(flow.neighborhoodContract(draftCity,draftWorld).hasDraft,false,'an unrelated replacement draft is not claimed by the old plot');
+assert.equal(flow.launchNeighborhoodJob(draftCity,draftWorld),true);
+draftCity.attempts['valid-parens'] = signature;
+assert.equal(flow.recordNeighborhoodDraft(draftCity,draftWorld,'valid-parens'),false);
+assert.equal(flow.neighborhoodContract(draftCity,draftWorld).hasDraft,false,'signature-only text is not meaningful progress');

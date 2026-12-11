@@ -290,11 +290,22 @@ def run(browser, url, cache, out, building, entry='map'):
     expect(editor).to_be_visible(timeout=12000)
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
     expect(submit).to_be_enabled(timeout=60000)
-    editor.fill('def is_valid(s):\n    return False\n')
+    first_draft = 'def is_valid(s):\n    return False  # working on the local job\n'
+    editor.fill(first_draft)
     submit.tap()
     expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
     assert 'valid-parens' not in snapshot(page)['solved']
     assert plot_job() is None, 'a wrong submission cannot mark the plot complete'
+    R14.switch_view(page, 'city')
+    expect(offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True)).to_be_visible()
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    expect(start).not_to_be_visible()
+    offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True).tap()
+    expect(editor).to_have_value(first_draft)
+    expect(submit).to_be_enabled(timeout=60000)
     editor.fill(SECOND_SOLUTION)
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
@@ -366,16 +377,34 @@ def run(browser, url, cache, out, building, entry='map'):
     }""", placed)
     page.wait_for_function("() => window.__constructionReplayShown", timeout=10000)
     expect(next_button).to_be_visible(timeout=3000)
-    next_button.tap()
+    # Selecting a challenge from the ordinary Code library must not give its
+    # draft a city origin, even when the challenge ID happens to be the same.
+    page.evaluate("() => selectChallenge('max-profit')")
     expect(editor).to_be_visible()
-    expect(editor).to_have_value(re.compile(r'^def max_profit\('))
+    unrelated = 'def max_profit(prices):\n    return 0  # ordinary Code draft\n'
+    editor.fill(unrelated)
+    editor.blur()
+    R14.switch_view(page, 'city')
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    expect(next_button).to_be_visible()
+    next_button.tap()
+    expect(editor).to_have_value(unrelated)
     draft = 'def max_profit(prices):\n    # This draft belongs to the depot job.\n    pass\n'
     editor.fill(draft)
     editor.blur()
+    R14.switch_view(page, 'city')
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
-    R14.switch_view(page, 'challenge')
-    expect(editor).to_be_visible()
+    R14.wait_city(page)
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    continued = page.get_by_role('region', name='Next neighborhood job', exact=True).get_by_role(
+        'button', name='Continue: Best Time to Buy and Sell Stock', exact=True
+    )
+    expect(next_button).not_to_be_visible()
+    expect(continued).to_be_visible()
+    expect(continued).to_be_enabled()
+    continued.tap()
     expect(editor).to_have_value(draft)
     expect(submit).to_be_enabled(timeout=60000)
     submit.tap()
@@ -398,7 +427,7 @@ def run(browser, url, cache, out, building, entry='map'):
     after_return = snapshot(page)
     for key in ('xp', 'resources', 'starterGrants', 'structures', 'solved'):
         assert after_return[key] == reward_before_return[key], (key, after_return, reward_before_return)
-    expect(next_button).not_to_be_attached()
+    expect(continued).not_to_be_attached()
     print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 
