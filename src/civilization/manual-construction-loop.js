@@ -233,9 +233,10 @@ function installUI(state,world){
     const job=placed?neighborhoodContract(state,world):null;
     if(placed&&!job){remove();return;}
     const city=currentView()==='city',inspection=!world.world?.tool?.mode||world.world.tool.mode==='inspect';
-    // While placing, keep the whole map available. A different action
-    // appears only after the placement tool returns to inspect.
-    const visible=city&&inspection;
+    // A front-most catalog owns its controls; the starter card must not
+    // intercept Close on a short phone. Restore it when back on the map.
+    const catalogOpen=!!host.querySelector('#p1BuildingCatalog:not(.hidden)');
+    const visible=city&&inspection&&!catalogOpen;
     panel.style.display=visible?'block':'none';
     highlight(visible?job:null);
     if(!visible)return;

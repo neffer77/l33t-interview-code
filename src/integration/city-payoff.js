@@ -113,11 +113,11 @@
      Aim for a tile about 30% of the view wide, and never zoom out from where they are. */
   function closeIn(s,hold){const cam=s.cameras?.main;if(!cam?.zoomTo)return;const prev=cam.zoom,w=C.phaserCity?.host?.clientWidth||cam.width||390,want=Math.max(prev,Math.min(2.4,w*.3/64));
     if(want-prev<.05)return;cam.zoomTo(want,700,'Sine.easeInOut');setTimeout(()=>{if(Math.abs(cam.zoom-want)<.02)cam.zoomTo(prev,900,'Sine.easeInOut')},hold)}
-  /* Growth can open a panel over the map. Clear that default panel, but
-     don't pull a live city-job action out from under the player. */
+  /* Clear the default panel, not a live job action or an open phone peek.
+     A queued reward may play just after the player returns to an exact plot. */
   function clearStage(){
     const manager=C.phaserCity?.manager,el=manager?.el;
-    if(el&&!el.classList.contains('hidden')&&el.querySelector('.p1-manager-next-job'))return;
+    if(manager?.hasOpenPeek?.()||el&&!el.classList.contains('hidden')&&el.querySelector('.p1-manager-next-job'))return;
     manager?.close?.();
   }
 
