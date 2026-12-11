@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove that the actual City renderer uses the Knowledge Exchange art.
+"""Prove that the actual City renderer uses each landmark’s dedicated art.
 
 The fixture owns one late-game kit; this is not a test of earning the unlock.
 The player still places it with a real phone tap and inspects a footprint cell.
@@ -15,11 +15,13 @@ from playwright.sync_api import expect, sync_playwright
 SPEC = importlib.util.spec_from_file_location("city_checks", Path(__file__).with_name("r14-browser-acceptance.py"))
 CITY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CITY)
-ID = "knowledge-exchange"
-FRAME = f"bld-{ID}-1"
+LANDMARKS = {
+    "knowledge-exchange": ("Knowledge Exchange", "building-hash", "exchange"),
+    "routing-nexus": ("Autonomous Routing Nexus", "building-graphs", "nexus"),
+}
 
 
-def choose_target(page, anchor=False):
+def choose_target(page, landmark_id, anchor=False):
     return page.evaluate("""({id,anchor}) => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const camera=s.cameras.main, canvas=s.game.canvas, box=canvas.getBoundingClientRect(), W=camera.worldView;
@@ -37,10 +39,10 @@ def choose_target(page, anchor=False):
         if(hit(p))choices.push({...p,x,y,dist:Math.hypot(p.px-innerWidth/2,p.py-innerHeight/2)});
       }
       return choices.sort((a,b)=>a.dist-b.dist)[0];
-    }""", {"id": ID, "anchor": anchor})
+    }""", {"id": landmark_id, "anchor": anchor})
 
 
-def snapshot(page):
+def snapshot(page, landmark_id):
     return page.evaluate("""id => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const row=w.placedBuildings().find(x=>x.id===id);
@@ -55,10 +57,10 @@ def snapshot(page):
         anchorError:Math.abs(ref.image.x-p.x)+Math.abs(ref.image.y-p.y-32)
           +Math.abs((1-ref.image.originY)*ref.image.frame.height-8),
         annex:!!ref.annex,pips:ref.pips?.length||0};
-    }""", ID)
+    }""", landmark_id)
 
 
-def crop(page, out):
+def crop(page, landmark_id, out):
     box = page.evaluate("""id => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const b=w.placedBuildings().find(x=>x.id===id),cam=s.cameras.main;
@@ -67,13 +69,16 @@ def crop(page, out):
       const x=c.left+(plot.x-view.x)/view.width*c.width, y=c.top+(plot.y-view.y)/view.height*c.height;
       const left=Math.max(8,x-112), top=Math.max(c.top+6,y-118);
       return {x:left,y:top,width:Math.min(innerWidth-8,x+112)-left,height:Math.min(innerHeight-62,y+48)-top};
-    }""", ID)
+    }""", landmark_id)
     assert box["width"] >= 170 and box["height"] >= 115, box
     out.parent.mkdir(parents=True, exist_ok=True)
     page.screenshot(clip=box, path=str(out))
 
 
 def run(browser, args):
+    landmark_id = args.landmark
+    name, fallback, evidence = LANDMARKS[landmark_id]
+    frame = f"bld-{landmark_id}-1"
     ctx = browser.new_context(viewport={"width": 390, "height": 500}, device_scale_factor=1,
                               has_touch=True, is_mobile=True, reduced_motion="reduce", service_workers="block")
     if args.phaser:
@@ -108,10 +113,10 @@ def run(browser, args):
       C.events.on('world:construction-complete',e=>{if(e.id===id)window.__landmarkConstruction.push(e);});
       w.setTool('building',id);
       return {name:d.name,footprint:d.footprint};
-    }""", ID)
-    assert spec == {"name": "Knowledge Exchange", "footprint": {"w": 2, "h": 2}}, spec
+    }""", landmark_id)
+    assert spec == {"name": name, "footprint": {"w": 2, "h": 2}}, spec
     page.wait_for_function("() => Codeopolis.game.world.world.tool?.mode === 'building'")
-    target = choose_target(page)
+    target = choose_target(page, landmark_id)
     assert target, f"no real uncovered tile for a 2×2 building: {CITY.diagnostics(page)}"
     page.touchscreen.tap(target["px"], target["py"])
     event = page.wait_for_function("() => window.__landmarkPlacement", polling=50, timeout=12000).json_value()
@@ -119,7 +124,7 @@ def run(browser, args):
     # The real 2×2 build takes longer than the old fixed 28-second wait.
     # Wait for its actual completion receipt, then independently require the renderer to catch up.
     job = page.evaluate("p => Codeopolis.game.world.constructionJobAt(p.x,p.y)", event)
-    assert job and job["id"] == ID and job["status"] == "active", (target, job)
+    assert job and job["id"] == landmark_id and job["status"] == "active", (target, job)
     print(f"Real landmark construction at {job['key']}: {job['durationMs']} ms", flush=True)
     try:
         complete = page.wait_for_function("""p => window.__landmarkConstruction.find(
@@ -133,13 +138,13 @@ def run(browser, args):
     except PlaywrightTimeoutError:
         print(f"Landmark receipts {page.evaluate('() => window.__landmarkConstruction')}; "
               f"job {page.evaluate('p => Codeopolis.game.world.constructionJobAt(p.x,p.y)', event)}; "
-              f"renderer {snapshot(page)}", flush=True)
+              f"renderer {snapshot(page, landmark_id)}", flush=True)
         raise
-    result = snapshot(page)
-    print(f"Placed knowledge exchange: {result}", flush=True)
+    result = snapshot(page, landmark_id)
+    print(f"Placed {landmark_id}: {result}", flush=True)
     assert result["route"] == "city" and result["shown"] and result["count"] == 1, result
     assert result["cells"] == [{"x": target["x"], "y": target["y"]}] * 4, result
-    expected = "building-hash" if args.before else FRAME
+    expected = fallback if args.before else frame
     assert result["frame"] == expected and result["texture"] == "city", (expected, result)
     if not args.before:
         assert result["anchorError"] < .05 and not result["annex"], result
@@ -154,16 +159,16 @@ def run(browser, args):
       C.phaserCity.manager.close();
       s.refresh();
       s.cameras.main.setZoom(1.15).centerOn(p.x,p.y-30);
-    }""", ID)
+    }""", landmark_id)
     page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
     page.locator(".city-payoff-complete").wait_for(state="detached", timeout=10000)
     if args.out:
-        crop(page, args.out / ("exchange-before.png" if args.before else "exchange-after.png"))
+        crop(page, landmark_id, args.out / f"{evidence}-{'before' if args.before else 'after'}.png")
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       return !s.cameras.main.panEffect.isRunning && s.sys.isActive();
     }""")
-    child = choose_target(page, anchor=True)
+    child = choose_target(page, landmark_id, anchor=True)
     assert child["visible"], child
     page.evaluate("""() => {
       window.__landmarkSelected=[];
@@ -177,7 +182,7 @@ def run(browser, args):
         print(f"Inspect tap {child}; selected {page.evaluate('() => window.__landmarkSelected')}; map "
               f"{page.evaluate('() => Codeopolis.game.world.world.selected')}", flush=True)
         raise
-    expect(manager.locator(".p1-manager-title")).to_contain_text("Knowledge Exchange")
+    expect(manager.locator(".p1-manager-title")).to_contain_text(name)
     expect(manager.locator(".p1-manager-note")).to_contain_text("2×2 footprint")
     upgrade = manager.locator(".p1-upgrade")
     expect(upgrade).to_be_enabled()
@@ -186,13 +191,13 @@ def run(browser, args):
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const b=w.placedBuildings().find(x=>x.id===id),r=s.buildingRefs.get(b.x+','+b.y);
       return r?.level===2;
-    }""", arg=ID)
-    after = snapshot(page)
-    assert after["frame"] == "building-hash" and after["annex"] and after["pips"] == 1, after
+    }""", arg=landmark_id)
+    after = snapshot(page, landmark_id)
+    assert after["frame"] == fallback and after["annex"] and after["pips"] == 1, after
     assert after["cells"] == result["cells"] and after["route"] == "city", after
     assert not errors, errors
-    print("390×500 touch: dedicated art path, occupied-cell inspect and existing Tier II fallback verified" if not args.before
-          else "390×500 touch: actual Tier I fallback and upgrade verified", flush=True)
+    print(f"390×500 touch: {name} dedicated art path, occupied-cell inspect and existing Tier II fallback verified"
+          if not args.before else f"390×500 touch: {name} actual Tier I fallback and upgrade verified", flush=True)
     ctx.close()
 
 
@@ -203,6 +208,7 @@ if __name__ == "__main__":
     cli.add_argument("--browser")
     cli.add_argument("--phaser", type=Path)
     cli.add_argument("--before", action="store_true")
+    cli.add_argument("--landmark", choices=LANDMARKS, default="knowledge-exchange")
     args = cli.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.browser, args=[
