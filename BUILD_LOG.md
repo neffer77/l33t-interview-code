@@ -8,11 +8,35 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 5 | 7 | Reachable Check Python, direct approach-to-code entry, side-by-side starter choice, a durable plot receipt, and the optional plot-job round trip. |
+| December 11, 2026 | 7 | 9 | Reachable Check Python, direct approach-to-code entry, side-by-side starter choice, a durable plot receipt, the optional plot-job round trip, starter placement clarity, and hint-free Permit requests. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 5 shipped · 7 weighted
+## December 11, 2026 · 7 shipped · 9 weighted
+
+### S · Solve Permit requests without hints · PR #207
+
+**Release:** [PR #207](https://github.com/neffer77/l33t-interview-code/pull/207) shipped in [Pages build `2759b12`](https://github.com/neffer77/l33t-interview-code/actions/runs/48854476299). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Code → Try it from scratch after the existing two-day wait → Permit requests.
+
+**Before:** Depot deliveries was the only unaided problem.
+
+**After:** The second problem asks which IDs were filed across earlier batches. It gives examples and a signature but no solution cues. The real Python judge, draft and first result are separate from Depot. No city payout or interview mastery.
+
+**Evidence:** [Plan and tests](docs/superpowers/plans/2026-12-11-delayed-permit-practice.md). Real Python rejected plausible shortcuts and passed a correct solution on a phone-sized browser; drafts and distinct first results survived reload. This did not measure interview transfer.
+
+### S · Show what starter placement did · PR #205
+
+**Release:** [PR #205](https://github.com/neffer77/l33t-interview-code/pull/205) shipped in [Pages build `76d963e`](https://github.com/neffer77/l33t-interview-code/actions/runs/48850472740). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Place the first Housing Block or Recovery Park on the City map.
+
+**Before:** The extra Open Build card could cover part of the map while choosing a lot.
+
+**After:** The card stays out of the way until placement ends. City names the placed building and labels the next coding job optional.
+
+**Evidence:** [Plan and tests](docs/superpowers/plans/2026-12-11-starter-placement-stays-in-city.md). Three 390px Chromium touch routes stayed on City through the delayed placement animation. The original reported switch to Code was not reproduced and [#203](https://github.com/neffer77/l33t-interview-code/issues/203) remains open; no physical iPhone verification.
 
 ### M · Take the neighborhood job and return to the same plot · PRs #202 and #204
 
