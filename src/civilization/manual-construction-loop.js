@@ -135,6 +135,7 @@ function neighborhoodWin(state,world,event){
     const {buildingId,x,y,placedAt}=target;
     state.r4Construction.neighborhoodCompletion={buildingId,x,y,placedAt};
     if(typeof persist==='function')persist(false);
+    C.events?.emit?.('r4:neighborhood-completed',{buildingId,x,y,placedAt});
   }
   return target;
 }
@@ -144,6 +145,14 @@ function completedNeighborhoodJob(state,world,plot){
   if(plot?.id!==saved.buildingId||plot.x!==saved.x||plot.y!==saved.y)return null;
   const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===saved.buildingId&&b.x===saved.x&&b.y===saved.y);
   return existing?.tile?.placedAt===saved.placedAt?neighborhoodTypes[saved.buildingId]?.confirmation||null:null;
+}
+function neighborhoodJobMarker(state,world){
+  const saved=state?.r4Construction?.neighborhoodCompletion;
+  if(!saved)return null;
+  const {buildingId,x,y,placedAt}=saved;
+  if(!completedNeighborhoodJob(state,world,{id:buildingId,x,y}))return null;
+  const texture=buildingId==='house'?'job-address-plaque':buildingId==='park'?'job-wayfinding-sign':null;
+  return texture?{texture,x,y,placedAt}:null;
 }
 function nextNeighborhoodJob(state,world,plot){
   if(!completedNeighborhoodJob(state,world,plot)||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
@@ -254,4 +263,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,neighborhoodWin,completedNeighborhoodJob,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,neighborhoodWin,completedNeighborhoodJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

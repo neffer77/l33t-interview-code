@@ -8,7 +8,11 @@
   class PhaserCityScene extends Phaser.Scene{
     constructor(){super({key:'CodeopolisCity'});this.tile=64;this.drag=null;this.pinch=null;this.ambient=[];this.propTiles=new Set();this.buildingRefs=new Map();this.lastConstructionTick=0}
     init(data){this.adapter=data.adapter;this.world=data.world;this.snapshot=this.adapter.snapshot()}
-    preload(){this.load.atlas(ATLAS,'assets/city.png','assets/city.json')}
+    preload(){
+      this.load.atlas(ATLAS,'assets/city.png','assets/city.json');
+      this.load.image('job-address-plaque','assets/job-markers/address-plaque.png');
+      this.load.image('job-wayfinding-sign','assets/job-markers/wayfinding-sign.png');
+    }
     // Frame names present in the atlas. Empty when the atlas failed to load.
     art(){return this.atlasFrames||(this.atlasFrames=this.textures.exists(ATLAS)?new Set(this.textures.get(ATLAS).getFrameNames()):new Set())}
     hasArt(key){return this.art().has(key)}
@@ -31,6 +35,7 @@
       this.input.on('pointerup',p=>{const still=this.input.manager.pointers.filter(q=>q.isDown&&q.id!==p.id);if(this.pinch){if(still.length<2)this.pinch=null;this.drag=null;return}if(this.drag&&this.drag.id===p.id&&!this.drag.moved)this.selectPointer(p);this.drag=null});
       this.input.on('wheel',(_p,_g,_dx,dy)=>{cam.setZoom(Math.max(.55,Math.min(2.5,cam.zoom-dy*.001)));this.persistCamera()});this.scale.on('resize',()=>this.cameras.main.setViewport(0,0,this.scale.width,this.scale.height));
       for(const evt of ['world:selected','world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded'])C.events.on(evt,()=>this.refresh());
+      C.events?.on?.('r4:neighborhood-completed',()=>this.syncNeighborhoodJobMarker());
       C.events?.emit?.('r2:pixel-world-ready',{projection:this.assets.projection,tileWidth:this.layout.tileW,tileHeight:this.layout.tileH,worldWidth:this.layout.worldWidth,worldHeight:this.layout.worldHeight});
     }
     toWorld(x,y){return this.iso.toWorld(x,y,this.layout)}
@@ -153,11 +158,28 @@
       if(!this.badgeSlots)this.badgeSlots=new Map();
       const used=this.badgeSlots.get(key)||0;this.badgeSlots.set(key,used+height);
       return top-6-used}
+    syncNeighborhoodJobMarker(){
+      const previous=this.neighborhoodJobMarker,job=C.ManualConstructionLoop?.neighborhoodJobMarker?.(this.adapter?.state,this.world);
+      const key=job?[job.texture,job.x,job.y,job.placedAt].join(':'):null;
+      // Refresh clears the display list; a detached Image can still be active.
+      if(previous?.active&&previous.jobSite===key&&this.children.exists(previous))return;
+      if(previous?.active)previous.destroy();
+      this.neighborhoodJobMarker=null;
+      if(!job||!this.textures.exists(job.texture))return;
+      // Rest on the near edge, in front of the building but below the tile
+      // selection outline. It owns no input and doesn't need animation.
+      const p=this.toWorld(job.x,job.y);
+      const sprite=this.add.image(p.x+14,p.y+9,job.texture).setOrigin(.5,.95)
+        .setDepth(this.iso.depth(job.x,job.y,112));
+      sprite.jobSite=key;
+      this.neighborhoodJobMarker=sprite;
+    }
     renderWorld(){
       const s=this.snapshot;this.badgeSlots=new Map();this.renderSurrounds();
       for(let y=0;y<s.height;y++)for(let x=0;x<s.width;x++){const terrain=s.terrain[y][x],v=this.variant(x,y,this.assets.variants[terrain]||1),p=this.toWorld(x,y),key=`terrain-${terrain}-${v}-${terrain==='water'?this.variant(x,y,2,33):0}`,img=this.sprite(p.x,p.y,key).setDepth(this.iso.depth(x,y,0));if(terrain==='water')this.tweens.add({targets:img,alpha:{from:.88,to:1},duration:1300+v*120,yoyo:true,repeat:-1});const occupied=!!this.world.tile(x,y)?.buildingId||!!this.world.tile(x,y)?.road;this.decorateTile(x,y,terrain,occupied)}
       for(const r of s.roads){const p=this.toWorld(r.x,r.y);this.sprite(p.x,p.y,`road-${r.mask||0}`).setDepth(this.iso.depth(r.x,r.y,4))}
       for(const b of s.buildings){const p=this.toWorld(b.x,b.y),key=b.known&&this.assets.buildings[b.district]?`building-${b.district}`:b.known?'building-core':'building-unknown',img=this.sprite(p.x,p.y+9,key).setOrigin(.5,.86).setDepth(this.iso.depth(b.x,b.y,30));img.setAlpha(.45+.55*b.progress);let dust=null;if(b.progress<1){dust=this.add.rectangle(p.x,p.y-2,24,6,0xd9b26e,.4).setDepth(this.iso.depth(b.x,b.y,40));this.tweens.add({targets:dust,y:dust.y-11,alpha:0,duration:850,repeat:-1})}this.buildingRefs.set(`${b.x},${b.y}`,{image:img,dust,progress:b.progress,id:b.id})}
+      this.syncNeighborhoodJobMarker();
       if(s.selected){const p=this.toWorld(s.selected.x,s.selected.y),g=this.add.graphics().setDepth(9999);g.lineStyle(3,0xffdf72,1);g.strokePoints([{x:p.x,y:p.y-16},{x:p.x+32,y:p.y},{x:p.x,y:p.y+16},{x:p.x-32,y:p.y}],true);const b=s.buildings.find(v=>v.x===s.selected.x&&v.y===s.selected.y);if(b)this.add.text(p.x,this.badgeY(b,13),b.name,{fontFamily:'monospace',fontSize:'10px',color:'#fff3b0',backgroundColor:'#24332bdd',padding:{x:5,y:3}}).setOrigin(.5,1).setDepth(10000)}
       const d=s.diagnostics;if(d&&(d.outOfBounds||d.roadBuildingConflicts||d.unknownBuildings))console.warn('Codeopolis world compatibility diagnostics',d)
     }
