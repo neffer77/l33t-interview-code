@@ -8,11 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 2 | 2 | Reachable Check Python in the scratch editor and direct entry from an approach answer. |
+| December 11, 2026 | 3 | 3 | Reachable Check Python, direct entry from an approach answer, and a side-by-side first-building choice. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 2 shipped · 2 weighted
+## December 11, 2026 · 3 shipped · 3 weighted
+
+### S · Compare your two first building choices · PR #199
+
+**Release:** [PR #199](https://github.com/neffer77/l33t-interview-code/pull/199) shipped in [Pages build `7f2979e`](https://github.com/neffer77/l33t-interview-code/actions/runs/48826994754). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Pass the first Two Sum job → Choose your first building.
+
+**Before:** The ordinary catalog placed five other cards between the earned Housing Block and Recovery Park.
+
+**After:** The two funded options appear together before choosing a plot. The house adds population and uses energy; the park adds happiness. Other catalog cards remain available, and the ordinary order returns after placement.
+
+**Evidence:** [Plan and checks](docs/superpowers/plans/2026-12-11-starter-choice-comparison.md). The real typed house and park routes and assisted park route passed at 390px, including side-by-side touch targets, actual spending, placement, and reload. No native iPhone verification.
 
 ### S · Go from an approach answer straight to the same job · PR #198
 
