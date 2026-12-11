@@ -326,12 +326,21 @@
     const more = el('div', 'pp-row');
     more.setAttribute('aria-label', 'Try another problem');
     for (const next of A.prompts) if (next.id !== id) more.append(button(next.title, 'approach-prompt', { id: next.id }));
-    panel.replaceChildren(top, el('p', 'pp-prompt', prompt.prompt), choices, status,
+    const nextMode = [];
+    if (id === view.parent.id && answer != null) {
+      const modes = el('div', 'pp-row pp-exercises');
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', 'Continue ' + view.parent.title);
+      modes.append(button('Write Python', 'approach-write'));
+      if (M.get(id)?.mode === 'tiles') modes.append(button('Assemble', 'approach-assemble'));
+      nextMode.push(modes);
+    }
+    panel.replaceChildren(top, el('p', 'pp-prompt', prompt.prompt), choices, status, ...nextMode,
       el('p', 'pp-think', 'Practice only. Passing the Python tests is what earns city rewards. Seeing choices makes a later pass on this problem assisted.'), more);
     if (focus) heading.focus({ preventScroll: true });
   }
 
-  function closeApproach(view) {
+  function closeApproach(view, restoreFocus = true) {
     const entry = view.scratchRound ? 'scratch-open' : view.thinkRound ? 'think-open' : 'approach-open';
     view.scratchRound = null;
     view.thinkRound = null;
@@ -339,7 +348,7 @@
     view.approach.hidden = true;
     view.switcher.hidden = false;
     view.card.classList.remove('pp-approach-active');
-    view.switcher.querySelector('[data-pp-action="' + entry + '"]')?.focus();
+    if (restoreFocus) view.switcher.querySelector('[data-pp-action="' + entry + '"]')?.focus();
   }
 
   function slot(view, index, final) {
@@ -596,6 +605,20 @@
       return showThinkFirst(view, { ...round, answer: id }, 'feedback');
     }
     if (action === 'approach-prompt') return showApproach(view, id);
+    if (action === 'approach-write' || action === 'approach-assemble') {
+      if (view !== active || view.approachId !== view.parent.id || A?.answer(state, view.approachId) == null) return;
+      if (action === 'approach-write') {
+        closeApproach(view, false);
+        view.editor.focus();
+      } else {
+        const exercise = M.get(view.parent.id);
+        if (exercise?.mode !== 'tiles') return;
+        closeApproach(view, false);
+        start(view, exercise);
+        view.panel.querySelector('[data-pp-title]')?.focus();
+      }
+      return;
+    }
     if (action === 'approach-answer') {
       if (!A.choose(state, view.approachId, id)) return;
       persist(false);

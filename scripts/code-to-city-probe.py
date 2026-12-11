@@ -71,7 +71,20 @@ def assemble_first_win(page, editor, before):
     check = panel.get_by_role('button', name='Check solution', exact=True)
     choose = panel.get_by_role('button', name='Choose your first building', exact=True)
     status = panel.get_by_role('status')
-    for piece in ('no','seen','loop','need','found','remember'):
+    panel.locator('[data-pp-tile="no"]').tap()
+    panel.get_by_role('button', name='Add to end', exact=True).tap()
+    panel.get_by_role('button', name='Write Python', exact=True).tap()
+    expect(editor).to_have_value(draft)
+    page.get_by_role('button', name='Pick an approach', exact=True).tap()
+    approach = page.locator('[data-approach-practice]')
+    approach.get_by_role('button', name='A dictionary from weight to original index', exact=True).tap()
+    expect(approach.get_by_role('status')).to_contain_text('get its original index')
+    assert snapshot(page)['starterGrants'] == before['starterGrants']
+    approach.get_by_role('button', name='Assemble', exact=True).tap()
+    expect(approach).not_to_be_visible()
+    expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_focused()
+    expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
+    for piece in ('seen','loop','need','found','remember'):
         panel.locator(f'[data-pp-tile="{piece}"]').tap()
         panel.get_by_role('button',name='Add to end',exact=True).tap()
     expect(check).to_be_enabled(timeout=60000)
