@@ -3,6 +3,8 @@ name: Deploy Codeopolis to GitHub Pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'BUILD_LOG.md'
   workflow_dispatch:
 
 permissions:
