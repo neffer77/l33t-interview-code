@@ -193,10 +193,16 @@
     try { storage?.setItem(keyFor(problem), JSON.stringify(data)); return !!storage; }
     catch { return false; }
   }
+  function draftStatus(problem, data) {
+    const authored = data.draft.trim();
+    if (!authored || authored === problem.starter.trim()) return 'new';
+    return data.draft === data.passedDraft ? 'passed' : 'draft';
+  }
   const scratch = {
     problems,
     draftLimit,
     load: scratchLoad,
+    draftStatus,
     begin(storage, now = Date.now()) {
       const data = scratchLoad(storage);
       if (data.began == null) scratchSave(storage, depot, { ...data, began: now });
@@ -210,8 +216,7 @@
       let latest = null;
       for (const problem of problems) {
         const data = scratchLoad(storage, problem);
-        const typed = data.draft.trim();
-        if (!typed || typed === problem.starter.trim() || data.draft === data.passedDraft) continue;
+        if (draftStatus(problem, data) !== 'draft') continue;
         if (!latest || data.editedAt > latest.editedAt) latest = { problem, editedAt: data.editedAt };
       }
       return latest?.problem ?? null;
