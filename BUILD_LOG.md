@@ -8,8 +8,35 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 11, 2026 | 2 | 2 | Reachable Check Python in the scratch editor and direct entry from an approach answer. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 11, 2026 · 2 shipped · 2 weighted
+
+### S · Go from an approach answer straight to the same job · PR #198
+
+**Release:** [PR #198](https://github.com/neffer77/l33t-interview-code/pull/198) shipped in [Pages build `983dd5b`](https://github.com/neffer77/l33t-interview-code/actions/runs/48823087484). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Code → Pick an approach → answer the current job’s question.
+
+**Before:** After seeing feedback, players had to go back and find the editor or Assemble again.
+
+**After:** Feedback offers Write Python and, when that job has pieces, Assemble. Other practice questions only take the player back to the actual job. Drafts stay separate and a real pass still earns the usual reward.
+
+**Evidence:** [Plan and tests](docs/superpowers/plans/2026-12-11-approach-to-code.md). 390px Chromium touch tests took both code routes through the real judge and kept the same once-earned starter choice. Native iPhone and learning outcomes were not measured.
+
+### S · Keep Check Python within reach · PR #197
+
+**Release:** [PR #197](https://github.com/neffer77/l33t-interview-code/pull/197) shipped in [Pages build `6bc911a`](https://github.com/neffer77/l33t-interview-code/actions/runs/48819681155). The exact public build matched and all five deployed viewports passed.
+
+**Where:** Code → Try it from scratch.
+
+**Before:** On a 320×335 simulated screen, focusing the textarea could scroll Check Python out of reach.
+
+**After:** The existing Check Python button stays within reach as the editor scrolls on a narrow display. The judge, saved draft, delay and rewards are unchanged.
+
+**Evidence:** [Plan and tests](docs/superpowers/plans/2026-12-11-scratch-check-reach.md). The button was hit-tested with the editor focused and an actual touch ran the Python tests. This was not a native keyboard test.
 
 ## December 10, 2026 · 6 shipped · 11 weighted
 
