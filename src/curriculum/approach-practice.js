@@ -146,7 +146,30 @@
       ['([6, []],)', '6'],
     ],
   };
-  const problems = [depot, permits, tunnels];
+  const street = {
+    id: 'street-patrol',
+    fn: 'first_revisit',
+    title: 'Street patrol',
+    prompt: 'A patrol starts at (0, 0), already visited. Follow moves in order, one block per letter: N/S changes y by +1/-1; E/W changes x by +1/-1. Return the move number of the first revisit, counting from 1, or -1 if none. moves contains 0 to 2,000 letters from N, S, E, W.',
+    starter: 'def first_revisit(moves):\n    ',
+    examples: [
+      "'NESW' → 4",
+      "'EEE' → -1",
+    ],
+    public: [
+      ["('NESW',)", '4'],
+      ["('EEE',)", '-1'],
+    ],
+    hidden: [
+      ["('',)", '-1'],
+      ["('EW',)", '2'],
+      ["('ENNWS',)", '-1'],
+      ["('ENESWN',)", '5'],
+      ["('SWNESN',)", '4'],
+      ["('E' * 256 + 'NS',)", '258'],
+    ],
+  };
+  const problems = [depot, permits, tunnels, street];
   const practiceKey = 'codeopolis.unaidedPython.v1';
   // Depot keeps the original record and the clock. Other problems never write it.
   const keyFor = problem => problem === depot ? practiceKey : practiceKey + '.' + problem.id;

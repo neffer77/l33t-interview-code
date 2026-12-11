@@ -65,6 +65,46 @@ TUNNEL_FIRST = TUNNEL_STARTER + """if not tunnel:
 """
 
 
+
+STREET_STARTER = 'def first_revisit(moves):\n    '
+STREET_PRELUDE = STREET_STARTER + """x = y = 0
+    for step, move in enumerate(moves, 1):
+        x += (move == 'E') - (move == 'W')
+        y += (move == 'N') - (move == 'S')
+"""
+STREET_ORIGIN_ONLY = STREET_PRELUDE + """        if (x, y) == (0, 0):
+            return step
+    return -1
+"""
+STREET_LETTERS = STREET_STARTER + """for step, move in enumerate(moves, 1):
+        if move in moves[:step - 1]:
+            return step
+    return -1
+"""
+STREET_LAST = STREET_STARTER + """seen = {(0, 0)}
+    recent = -1
+    x = y = 0
+    for step, move in enumerate(moves, 1):
+        x += (move == 'E') - (move == 'W')
+        y += (move == 'N') - (move == 'S')
+        point = (x, y)
+        if point in seen:
+            recent = step
+        seen.add(point)
+    return recent
+"""
+STREET_SOLUTION = STREET_STARTER + """seen = [(0, 0)]
+    x = y = 0
+    for step, move in enumerate(moves, 1):
+        x += (move == 'E') - (move == 'W')
+        y += (move == 'N') - (move == 'S')
+        point = (x, y)
+        if point in seen:
+            return step
+        seen.append(point)
+    return -1
+"""
+
 def run(browser, args):
     now = datetime.now(timezone.utc)
     with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
@@ -117,6 +157,9 @@ def run(browser, args):
         expect(panel.get_by_role('heading', name='Depot deliveries', exact=True)).to_be_visible()
         tunnel = panel.get_by_role('button', name='Tunnel routes', exact=True)
         expect(tunnel).to_be_visible()
+        street = panel.get_by_role('button', name='Street patrol', exact=True)
+        expect(street).to_be_visible(timeout=5000)
+        resume_street = page.get_by_role('button', name='Resume Street patrol', exact=True)
         expect(editor).not_to_be_visible()
         expect(page.get_by_role('button', name='Assemble', exact=True)).not_to_be_visible()
         expect(page.get_by_role('button', name='Hint', exact=True)).not_to_be_visible()
@@ -205,8 +248,55 @@ def run(browser, args):
             submit.tap()
             expect(status).to_contain_text(result, timeout=22000)
         expect(panel).to_contain_text('First check: all tests passed.')
+        street.tap()
+        expect(panel.get_by_role('heading', name='Street patrol', exact=True)).to_be_visible()
+        expect(street).to_have_attribute('aria-pressed', 'true')
+        expect(field).to_have_value(STREET_STARTER)
+        expect(submit).to_be_disabled()
+        expect(panel).not_to_contain_text('First check:')
+        expect(panel.get_by_role('button', name='Hint', exact=True)).to_have_count(0)
+        expect(panel.locator('[data-approach-choice], [data-think-choice], [data-pp-tile]')).to_have_count(0)
+        assert not any(word in panel.inner_text().casefold() for word in ('hash map', 'hash set', ' set of ', 'o(n)'))
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'street-patrol-390x500.png'))
+        for source, result in [
+            (STREET_ORIGIN_ONLY, 'Examples passed, but another test failed'),
+            (STREET_LETTERS, 'Example 1'),
+            (STREET_LAST, 'Examples passed, but another test failed'),
+        ]:
+            field.fill(source)
+            field.blur()
+            expect(submit).to_be_enabled(timeout=60000)
+            submit.tap()
+            expect(status).to_contain_text(result, timeout=22000)
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
         back.tap()
         APPROACH.boot(page, args.url)
+        expect(resume_street).to_be_visible()
+        resume_street.tap()
+        expect(street).to_have_attribute('aria-pressed', 'true')
+        expect(field).to_have_value(STREET_LAST)
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+        page.set_viewport_size({'width': 320, 'height': 335})
+        field.fill(STREET_SOLUTION)
+        expect(submit).to_be_enabled(timeout=60000)
+        field.focus()
+        field.evaluate("(node) => node.scrollIntoView({block: 'center', inline: 'nearest'})")
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        hit = submit.evaluate("""b => {
+          const r = b.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          return {x,y,reachable:b.contains(document.elementFromPoint(x,y))};
+        }""")
+        assert hit['reachable'], f"Street patrol Check Python must be reachable: {hit}"
+        page.touchscreen.tap(hit['x'], hit['y'])
+        expect(status).to_contain_text('All Python tests passed', timeout=22000)
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+        page.set_viewport_size({'width': 390, 'height': 500})
+        back.tap()
+        APPROACH.boot(page, args.url)
+        expect(resume_street).not_to_be_visible()
         go.tap()
         expect(field).to_have_value(SOLUTION)
         expect(depot).to_have_attribute('aria-pressed', 'true')
@@ -217,6 +307,9 @@ def run(browser, args):
         tunnel.tap()
         expect(field).to_have_value(TUNNEL_ITERATIVE)
         expect(panel).to_contain_text('First check: all tests passed.')
+        street.tap()
+        expect(field).to_have_value(STREET_SOLUTION)
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
         back.tap()
         expect(page.get_by_role('button', name='Resume Tunnel routes', exact=True)).not_to_be_visible()
         expect(resume).not_to_be_visible()
@@ -251,7 +344,7 @@ def run(browser, args):
         expect(editor).to_have_value(APPROACH.DRAFT)
         assert APPROACH.progress(page) == before, 'Unaided practice changed the live mission or earned a reward'
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
-        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and three isolated drafts and first checks: OK', flush=True)
+        print('390x500 and 320x335 touch: delay, no cues, reachable Check Python, real fail/pass and four isolated drafts and first checks: OK', flush=True)
 
 
 def legacy_draft(browser, args):

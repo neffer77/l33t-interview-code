@@ -155,6 +155,10 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const H = window.CodeopolisApproachPractice.scratch;
 const [depot, permits, tunnels] = H.problems;
+const street = H.problems.find(problem => problem.id === 'street-patrol');
+assert.ok(street, 'from-scratch practice includes the independent Street patrol problem');
+assert.equal(street.fn, 'first_revisit');
+assert.equal(new Set(H.problems.map(problem => problem.id)).size, H.problems.length, 'problem drafts use distinct IDs');
 const began = 1000000;
 const later = began + 48 * 60 * 60 * 1000;
 const wrong = depot.starter + 'return None';
@@ -179,5 +183,13 @@ assert.equal(H.resume(scratchStore, later + 4), depot, 'reverting to known accep
 H.saveDraft(scratchStore, depot, '  \n', later + 5);
 H.saveDraft(scratchStore, tunnels, tunnels.starter + '  ', later + 5);
 assert.equal(H.resume(scratchStore, later + 6), null, 'blank and signature-only text are not drafts');
+const streetDraft = street.starter + 'return -1';
+H.saveDraft(scratchStore, street, streetDraft, later + 7);
+assert.equal(H.resume(scratchStore, later + 7), street, 'Street patrol drafts are resumable');
+H.finishCheck(scratchStore, street, 'additional', streetDraft, later + 8);
+assert.equal(H.load(scratchStore, street).first.outcome, 'additional');
+assert.equal(H.load(scratchStore, permits).first.outcome, 'examples', 'Street patrol cannot overwrite another problem');
+assert.equal(H.load(scratchStore, depot).began, began, 'Street patrol does not change the unlock');
+
 const brokenStorage = { getItem: () => undefined, setItem() { throw new Error('quota'); } };
 assert.equal(H.saveDraft(brokenStorage, depot, wrong, later), false);
