@@ -281,14 +281,15 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         }""", placed)
     assert plot_job() is None
     marker_texture = 'job-address-plaque' if building == 'house' else 'job-wayfinding-sign'
-    marker_state = """({x,y,texture}) => {
+    marker_state = """({x,y,texture,slot='neighborhoodJobMarker'}) => {
       const scene = Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
-      const mark = scene?.neighborhoodJobMarker;
+      const mark = scene?.[slot];
       if (!mark?.active || !mark.visible || mark.texture?.key !== texture || mark.input || !scene.children.exists(mark)) return false;
       const p = scene.toWorld(x,y);
       return Math.abs(mark.x-p.x) <= 24 && Math.abs(mark.y-p.y) <= 16;
     }"""
     marked = {**placed, 'texture': marker_texture}
+    depot_marked = {**placed, 'texture': 'job-depot-crate', 'slot': 'neighborhoodDepotMarker'}
     assert not page.evaluate(marker_state, marked), 'placement alone cannot earn a sign'
     start = offer.get_by_role('button', name='Start next coding job', exact=True)
     # The game stays in the city and never starts the second job automatically.
@@ -449,6 +450,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     submit.tap()
     expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
     assert 'max-profit' not in snapshot(page)['solved']
+    assert not page.evaluate(marker_state, depot_marked), 'a wrong depot check cannot earn the crate'
     expect(back).not_to_be_visible()
     editor.fill('def max_profit(prices):\n    low, profit = float("inf"), 0\n    for p in prices:\n        low = min(low, p)\n        profit = max(profit, p - low)\n    return profit\n')
     submit.tap()
@@ -468,6 +470,35 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         assert after_return[key] == reward_before_return[key], (key, after_return, reward_before_return)
     expect(continued).not_to_be_attached()
     assert page.evaluate(marker_state, marked), 'the second job cannot remove the first sign'
+    page.wait_for_function(marker_state, arg=depot_marked, timeout=8000)
+    page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
+    expect(page.locator('#p1BuildingManager')).not_to_be_visible()
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      return !!s && !s.cameras.main.panEffect?.isRunning;
+    }""", timeout=6000)
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    depot_point = page.evaluate("""({x,y}) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), canvas=s.game.canvas;
+      const box=canvas.getBoundingClientRect(), view=s.cameras.main.worldView;
+      const screen=(p)=>({x:box.left+(p.x-view.x)*box.width/view.width,y:box.top+(p.y-view.y)*box.height/view.height});
+      const tile=screen(s.toWorld(x,y)), crate=screen(s.neighborhoodDepotMarker);
+      const plaque=screen(s.neighborhoodJobMarker);
+      return {tile,crate,plaque,clear:[tile,crate,plaque].every(p=>document.elementFromPoint(p.x,p.y)===canvas)};
+    }""",placed)
+    assert depot_point['clear'] and abs(depot_point['crate']['x']-depot_point['plaque']['x']) > 25, depot_point
+    print(f'Both props visible: {depot_point}', flush=True)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-depot{out.suffix}')))
+    page.touchscreen.tap(depot_point['tile']['x'],depot_point['tile']['y'])
+    page.wait_for_function(
+        "({x,y}) => Codeopolis.game.world.world.selected?.x === x && Codeopolis.game.world.world.selected?.y === y",
+        arg=placed, timeout=8000)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    page.wait_for_function(marker_state, arg=marked, timeout=8000)
+    page.wait_for_function(marker_state, arg=depot_marked, timeout=8000)
     # Negative fixture after the real player journey: rebuild the same tile and
     # verify it does not inherit the original building's victory prop.
     replaced = page.evaluate("""({x,y,id}) => {
@@ -476,7 +507,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
       return w.placeBuilding(id,x,y,{construction:false});
     }""", placed)
     assert replaced and replaced['ok'], replaced
-    page.wait_for_function("""() => !Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.neighborhoodJobMarker?.active""", timeout=8000)
+    page.wait_for_function("""() => {
+      const scene=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      return !!scene && !scene.neighborhoodJobMarker?.active && !scene.neighborhoodDepotMarker?.active;
+    }""", timeout=8000)
     print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 

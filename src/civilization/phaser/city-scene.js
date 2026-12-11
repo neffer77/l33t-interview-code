@@ -12,6 +12,7 @@
       this.load.atlas(ATLAS,'assets/city.png','assets/city.json');
       this.load.image('job-address-plaque','assets/job-markers/address-plaque.png');
       this.load.image('job-wayfinding-sign','assets/job-markers/wayfinding-sign.png');
+      this.load.image('job-depot-crate','assets/job-markers/depot-crate.png');
     }
     // Frame names present in the atlas. Empty when the atlas failed to load.
     art(){return this.atlasFrames||(this.atlasFrames=this.textures.exists(ATLAS)?new Set(this.textures.get(ATLAS).getFrameNames()):new Set())}
@@ -158,21 +159,24 @@
       if(!this.badgeSlots)this.badgeSlots=new Map();
       const used=this.badgeSlots.get(key)||0;this.badgeSlots.set(key,used+height);
       return top-6-used}
-    syncNeighborhoodJobMarker(){
-      const previous=this.neighborhoodJobMarker,job=C.ManualConstructionLoop?.neighborhoodJobMarker?.(this.adapter?.state,this.world);
-      const key=job?[job.texture,job.x,job.y,job.placedAt].join(':'):null;
+    syncJobProp(previous,job,texture,offsetX){
+      const key=job&&texture?[texture,job.x,job.y,job.placedAt].join(':'):null;
       // Refresh clears the display list; a detached Image can still be active.
-      if(previous?.active&&previous.jobSite===key&&this.children.exists(previous))return;
+      if(previous?.active&&previous.jobSite===key&&this.children.exists(previous))return previous;
       if(previous?.active)previous.destroy();
-      this.neighborhoodJobMarker=null;
-      if(!job||!this.textures.exists(job.texture))return;
-      // Rest on the near edge, in front of the building but below the tile
-      // selection outline. It owns no input and doesn't need animation.
+      if(!key||!this.textures.exists(texture))return null;
       const p=this.toWorld(job.x,job.y);
-      const sprite=this.add.image(p.x+14,p.y+9,job.texture).setOrigin(.5,.95)
+      const sprite=this.add.image(p.x+offsetX,p.y+9,texture).setOrigin(.5,.95)
         .setDepth(this.iso.depth(job.x,job.y,112));
       sprite.jobSite=key;
-      this.neighborhoodJobMarker=sprite;
+      return sprite;
+    }
+    syncNeighborhoodJobMarker(){
+      const job=C.ManualConstructionLoop?.neighborhoodJobMarker?.(this.adapter?.state,this.world);
+      // Put the crate on the opposite near edge, below selection outlines.
+      // Neither prop takes input or needs animation.
+      this.neighborhoodJobMarker=this.syncJobProp(this.neighborhoodJobMarker,job,job?.texture,14);
+      this.neighborhoodDepotMarker=this.syncJobProp(this.neighborhoodDepotMarker,job,job?.depotTexture,-14);
     }
     renderWorld(){
       const s=this.snapshot;this.badgeSlots=new Map();this.renderSurrounds();

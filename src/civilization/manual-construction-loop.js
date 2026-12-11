@@ -131,9 +131,18 @@ function neighborhoodWin(state,world,event){
   if(!event?.first||!id||!state?.solved?.includes(id))return null;
   const target=liveJobPlot(state,world);
   if(!target||target.challengeId!==id)return null;
-  if(id===NEIGHBORHOOD_CHALLENGE&&Number.isFinite(target.placedAt)&&!state.r4Construction.neighborhoodCompletion){
-    const {buildingId,x,y,placedAt}=target;
-    state.r4Construction.neighborhoodCompletion={buildingId,x,y,placedAt};
+  const r=state.r4Construction,receipt=r.neighborhoodCompletion,{buildingId,x,y,placedAt}=target;
+  let changed=false;
+  if(id===NEIGHBORHOOD_CHALLENGE&&Number.isFinite(placedAt)&&!receipt){
+    r.neighborhoodCompletion={buildingId,x,y,placedAt};
+    changed=true;
+  }else if(id==='max-profit'&&receipt?.depotChecked!==true
+    &&sameJobSite({...receipt,challengeId:id},target)
+    &&completedNeighborhoodJob(state,world,{id:buildingId,x,y})){
+    receipt.depotChecked=true;
+    changed=true;
+  }
+  if(changed){
     if(typeof persist==='function')persist(false);
     C.events?.emit?.('r4:neighborhood-completed',{buildingId,x,y,placedAt});
   }
@@ -152,7 +161,8 @@ function neighborhoodJobMarker(state,world){
   const {buildingId,x,y,placedAt}=saved;
   if(!completedNeighborhoodJob(state,world,{id:buildingId,x,y}))return null;
   const texture=buildingId==='house'?'job-address-plaque':buildingId==='park'?'job-wayfinding-sign':null;
-  return texture?{texture,x,y,placedAt}:null;
+  const depotTexture=saved.depotChecked===true&&state.solved?.includes('max-profit')?'job-depot-crate':null;
+  return texture?{texture,depotTexture,x,y,placedAt}:null;
 }
 function nextNeighborhoodJob(state,world,plot){
   if(!completedNeighborhoodJob(state,world,plot)||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
