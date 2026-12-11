@@ -266,17 +266,29 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
        new MutationObserver(records=>records.forEach(row=>window.__placementTrace.push({
           event:'view',old:row.oldValue,view:view.dataset.view
        }))).observe(view,{attributes:true,attributeFilter:['data-view'],attributeOldValue:true});
-       for(const event of ['world:building-placed','placement:confirmed','world:construction-complete','city-payoff:played']){
-         Codeopolis.events.on(event,row=>window.__placementTrace.push({event,id:row?.id,type:row?.type,view:view.dataset.view}));
+       for(const event of ['world:building-placed','placement:confirmed','placement:rejected','world:construction-complete','city-payoff:played']){
+         Codeopolis.events.on(event,row=>window.__placementTrace.push({
+           event,id:row?.id,type:row?.type,x:row?.x,y:row?.y,reason:row?.reason,view:view.dataset.view
+         }));
        }
     }""")
-    for target in R14.aimed_map_points(page):
+    tried = set()
+    for _ in range(8):
+        aims = R14.aimed_map_points(page)
+        target = next((point for point in aims if (round(point['px']), round(point['py'])) not in tried), None)
+        assert target, f'No fresh uncovered map target after {len(tried)} attempts: {R14.diagnostics(page)}'
+        tried.add((round(target['px']), round(target['py'])))
+        after_index = page.evaluate('() => window.__placementTrace.length')
         page.touchscreen.tap(target['px'], target['py'])
         try:
-            page.wait_for_function('() => Codeopolis.game.world.placedBuildings().length === 1', timeout=700)
+            receipt = page.wait_for_function("""({index,id}) => window.__placementTrace.slice(index).find(row =>
+              row.id === id && (row.event === 'placement:confirmed' || row.event === 'placement:rejected'))
+            """, arg={'index': after_index, 'id': building}, polling=50, timeout=10000).json_value()
+        except PlaywrightTimeoutError as exc:
+            trace = page.evaluate('() => window.__placementTrace')
+            raise AssertionError(f'Map tap at {target} produced no {building} receipt: {trace}') from exc
+        if receipt['event'] == 'placement:confirmed':
             break
-        except PlaywrightTimeoutError:
-            pass
     final = snapshot(page)
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final

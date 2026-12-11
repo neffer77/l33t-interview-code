@@ -159,6 +159,19 @@
 .pp-approach-choices [data-chosen] { opacity: 1; border-color: #9bdcfa; background: #294b61; }
 [data-approach-practice] [role="status"]:empty { margin: 0; }
 
+.pp-scratch-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+}
+.pp-scratch-picker .pp-button { min-width: 0; }
+.pp-scratch-badge { display: block; margin-top: .15rem; color: var(--pp-muted); font-size: .74rem; }
+.pp-scratch-badge[data-status="draft"] { color: var(--pp-amber); }
+.pp-scratch-badge[data-status="passed"] { color: #b7f5d6; }
+@media (min-width: 760px) {
+  .pp-scratch-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 .pp-scratch-examples { margin-block: .25rem .55rem; padding-inline-start: 1.2rem; color: var(--pp-muted); overflow-wrap: anywhere; font: .82rem/1.45 ui-monospace, monospace; }
 .pp-scratch-editor {
   display: block; width: 100%; min-height: 8.5rem; margin: .5rem 0;

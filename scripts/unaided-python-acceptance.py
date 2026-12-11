@@ -105,6 +105,15 @@ STREET_SOLUTION = STREET_STARTER + """seen = [(0, 0)]
     return -1
 """
 
+def expect_badge(panel, title, badge):
+    button = panel.get_by_role('button', name=title, exact=True)
+    text = button.locator('.pp-scratch-badge')
+    expect(text).to_be_visible()
+    expect(text).to_have_text(badge)
+    expect(button).to_have_accessible_description(badge)
+    return button
+
+
 def run(browser, args):
     now = datetime.now(timezone.utc)
     with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
@@ -159,6 +168,13 @@ def run(browser, args):
         expect(tunnel).to_be_visible()
         street = panel.get_by_role('button', name='Street patrol', exact=True)
         expect(street).to_be_visible(timeout=5000)
+        for title in ('Depot deliveries', 'Permit requests', 'Tunnel routes', 'Street patrol'):
+            expect_badge(panel, title, 'New')
+        picker = panel.get_by_role('group', name='Practice problem')
+        assert picker.evaluate('''el => [...el.querySelectorAll('button')].every(b => {
+          const x = b.getBoundingClientRect();
+          return x.height >= 44 && x.left >= 0 && x.right <= innerWidth;
+        })'''), 'all problem labels stay in thumb-sized targets on the short phone'
         resume_street = page.get_by_role('button', name='Resume Street patrol', exact=True)
         expect(editor).not_to_be_visible()
         expect(page.get_by_role('button', name='Assemble', exact=True)).not_to_be_visible()
@@ -176,16 +192,22 @@ def run(browser, args):
         field.evaluate("(node) => node.setSelectionRange(node.value.length, node.value.length)")
         panel.get_by_role('button', name='⇥', exact=True).tap()
         expect(field).to_have_value(STARTER + '    ')
+        expect_badge(panel, 'Depot deliveries', 'New')
         field.fill(EXAMPLES_ONLY)
+        expect(field).to_be_focused()
+        expect_badge(panel, 'Depot deliveries', 'Draft')
+        expect_badge(panel, 'Permit requests', 'New')
         field.blur()
         expect(submit).to_be_enabled(timeout=60000)
         submit.tap()
         expect(status).to_contain_text('Examples passed, but another test failed', timeout=22000)
+        expect_badge(panel, 'Depot deliveries', 'Draft')
         back.tap()
         expect(editor).to_have_value(APPROACH.DRAFT)
         APPROACH.boot(page, args.url)
         go.tap()
         expect(field).to_have_value(EXAMPLES_ONLY)
+        expect_badge(panel, 'Depot deliveries', 'Draft')
         # Model a small visible area while editing. Locator.tap would auto-scroll
         # and hide the regression, so hit-test and use a real touchscreen tap.
         page.set_viewport_size({'width': 320, 'height': 335})
@@ -204,6 +226,7 @@ def run(browser, args):
         assert hit['reachable'], f"Check Python isn't reachable while editing at 320×335: {hit}"
         page.touchscreen.tap(hit['x'], hit['y'])
         expect(status).to_contain_text('All Python tests passed', timeout=22000)
+        expect_badge(panel, 'Depot deliveries', 'Passed')
         expect(panel).to_contain_text('First check: additional tests did not pass.')
         page.set_viewport_size({'width': 390, 'height': 500})
         permit = panel.get_by_role('button', name='Permit requests', exact=True)
@@ -227,6 +250,12 @@ def run(browser, args):
             expect(submit).to_be_enabled(timeout=60000)
             submit.tap()
             expect(status).to_contain_text(result, timeout=22000)
+            if source == PERMIT_WRONG:
+                expect_badge(panel, 'Depot deliveries', 'Passed')
+                expect_badge(panel, 'Permit requests', 'Draft')
+                expect_badge(panel, 'Tunnel routes', 'New')
+                if args.out:
+                    picker.screenshot(path=str(args.out / 'scratch-progress-390px.png'))
         expect(panel).to_contain_text('First check: examples did not pass.')
         tunnel.tap()
         expect(panel.get_by_role('heading', name='Tunnel routes', exact=True)).to_be_visible()
@@ -300,6 +329,10 @@ def run(browser, args):
         go.tap()
         expect(field).to_have_value(SOLUTION)
         expect(depot).to_have_attribute('aria-pressed', 'true')
+        expect_badge(panel, 'Depot deliveries', 'Passed')
+        expect_badge(panel, 'Permit requests', 'Passed')
+        expect_badge(panel, 'Tunnel routes', 'Passed')
+        expect_badge(panel, 'Street patrol', 'Passed')
         expect(panel).to_contain_text('First check: additional tests did not pass.')
         permit.tap()
         expect(field).to_have_value(PERMIT_SOLUTION)
@@ -316,6 +349,12 @@ def run(browser, args):
         expect(resume_depot).not_to_be_visible()
         go.tap()
         field.fill(EXAMPLES_ONLY)
+        expect_badge(panel, 'Depot deliveries', 'Draft')
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+        field.fill(SOLUTION)
+        expect_badge(panel, 'Depot deliveries', 'Passed')
+        field.fill(EXAMPLES_ONLY)
+        expect_badge(panel, 'Depot deliveries', 'Draft')
         permit.tap()
         field.fill(PERMIT_WRONG)
         back.tap()
@@ -363,6 +402,7 @@ def legacy_draft(browser, args):
         page.get_by_role('button', name='Resume Depot deliveries', exact=True).tap()
         panel = page.locator('[data-approach-practice]')
         expect(panel.get_by_role('textbox', name='Your Python', exact=True)).to_have_value(draft)
+        expect_badge(panel, 'Depot deliveries', 'Draft')
         expect(panel).to_contain_text('First check: all tests passed.')
         # Storage quota is a browser condition, not a successful save. The draft
         # is still available in-session when looking at another practice problem.
@@ -380,6 +420,7 @@ def legacy_draft(browser, args):
         panel.get_by_role('button', name='Permit requests', exact=True).tap()
         panel.get_by_role('button', name='Depot deliveries', exact=True).tap()
         expect(field).to_have_value(unsaved)
+        expect_badge(panel, 'Depot deliveries', 'Draft')
         assert page.evaluate("() => JSON.parse(localStorage.getItem('codeopolis.unaidedPython.v1')).draft") == draft
         print('Legacy draft and blocked storage: first receipt remains, unsaved edits survive switching: OK', flush=True)
 

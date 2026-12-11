@@ -160,6 +160,14 @@
   }
 
   const firstCheckText = { examples: 'examples did not pass.', additional: 'additional tests did not pass.', passed: 'all tests passed.' };
+  const scratchStatusText = { new: 'New', draft: 'Draft', passed: 'Passed' };
+  const loadScratch = problem => unsavedScratch.get(problem) ?? { ...H.load(storage('localStorage'), problem), problem };
+  function paintScratchBadge(badge, problem, data) {
+    const status = H.draftStatus(problem, data);
+    if (badge.dataset.status !== status) badge.dataset.status = status;
+    text(badge, scratchStatusText[status]);
+  }
+
 
   function addScratchEntry(view) {
     const entry = view.switcher.querySelector('[data-pp-action="scratch-open"]');
@@ -197,11 +205,13 @@
     view.scratchFeedback.className = 'pp-notice' + (scratch.tone ? ' pp-notice--' + scratch.tone : '');
     text(view.scratchFirst, scratch.first ? 'First check: ' + firstCheckText[scratch.first.outcome] : '');
     text(view.scratchSaveNote, scratch.saveBlocked ? 'This device could not save the current draft.' : '');
+    const badge = view.scratchBadges.get(scratch.problem);
+    if (badge) paintScratchBadge(badge, scratch.problem, scratch);
   }
 
   function openScratchProblem(view, problem = H?.problems[0]) {
     if (!problem || view.scratchRound?.busy || view.scratchRound?.problem === problem) return;
-    showScratch(view, unsavedScratch.get(problem) ?? { ...H.load(storage('localStorage'), problem), problem });
+    showScratch(view, loadScratch(problem));
   }
 
   function showScratch(view, scratch, focus = true) {
@@ -210,11 +220,21 @@
     const { problem } = scratch;
     openApproachPanel(view);
     const { top, heading } = approachHeader(view, 'Try it from scratch', problem.title);
-    const choices = el('div', 'pp-row');
+    const choices = el('div', 'pp-scratch-picker');
     choices.setAttribute('role', 'group');
     choices.setAttribute('aria-label', 'Practice problem');
+    view.scratchBadges = new Map();
     for (const option of H.problems) {
-      choices.append(button(option.title, 'scratch-select', { id: option.id, pressed: option === problem }));
+      const card = button(option.title, 'scratch-select', {
+        id: option.id, pressed: option === problem, label: option.title,
+      });
+      const badge = el('span', 'pp-scratch-badge');
+      badge.id = 'pp-scratch-status-' + option.id;
+      card.setAttribute('aria-describedby', badge.id);
+      view.scratchBadges.set(option, badge);
+      paintScratchBadge(badge, option, option === problem ? scratch : loadScratch(option));
+      card.append(badge);
+      choices.append(card);
     }
     const examples = el('ul', 'pp-scratch-examples');
     for (const example of problem.examples) examples.append(el('li', null, example));
@@ -270,6 +290,11 @@
         const extra = M.verdict(await judge(problem, source, problem.hidden), problem.hidden.length, true);
         if (extra.kind === 'pass') {
           trial.first = H.finishCheck(storage('localStorage'), problem, 'passed', source);
+          trial.passedDraft = source;
+          if (H.load(storage('localStorage'), problem).passedDraft !== source) {
+            unsavedScratch.set(problem, trial);
+          }
+
           trial.notice = 'All Python tests passed.';
           trial.tone = 'pass';
         } else if (extra.kind === 'fail') {
