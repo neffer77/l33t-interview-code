@@ -202,6 +202,20 @@ def run(browser, url, cache, out, building, entry='map'):
     step.tap()
     R14.wait_city(page)
     expect(catalog).to_be_visible(timeout=12000)
+    expect(catalog.get_by_role('heading', name='Choose your first building', exact=True)).to_be_visible()
+    choices = catalog.get_by_role('region', name='First building options', exact=True)
+    expect(choices.locator('[data-build-id]')).to_have_count(2)
+    expect(choices).to_contain_text('+25 population')
+    expect(choices).to_contain_text('-1 energy')
+    expect(choices).to_contain_text('+8 happiness')
+    visible = choices.locator('[data-build-id]').evaluate_all("""buttons => buttons.map(b => {
+        const r = b.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return {id: b.dataset.buildId, x, y, touchable: b.contains(document.elementFromPoint(x, y))};
+    })""")
+    assert [x['id'] for x in visible] == ['house', 'park'], visible
+    assert visible[0]['x'] < visible[1]['x'] and all(x['touchable'] for x in visible), visible
+    expect(catalog.locator('[data-build-id="market"]')).to_have_count(1)
     build = catalog.locator(f'[data-build-id="{building}"]')
     expect(catalog.locator('[data-build-id="park"]')).to_be_enabled(timeout=12000)
     expect(build).to_be_enabled(timeout=12000)
@@ -225,6 +239,13 @@ def run(browser, url, cache, out, building, entry='map'):
     R14.wait_city(page)
     restored = snapshot(page)
     assert restored['structures'] == final['structures'] and restored['solved'] == final['solved'], restored
+    page.locator('#p1BuildFab').tap()
+    expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
+    expect(choices).to_have_count(0)
+    assert catalog.locator('[data-build-id]').evaluate_all(
+        "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
+    ) == ['house', 'market']
+    catalog.get_by_role('button', name='Close building catalog').tap()
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     expect(offer).to_be_visible(timeout=8000)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
