@@ -200,6 +200,7 @@ def run(browser, url, cache, out, building, entry='map'):
     catalog = page.locator('#p1BuildingCatalog')
     expect(catalog).not_to_be_visible()
     step.tap()
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
     R14.wait_city(page)
     expect(catalog).to_be_visible(timeout=12000)
     expect(catalog.get_by_role('heading', name='Choose your first building', exact=True)).to_be_visible()
@@ -222,8 +223,19 @@ def run(browser, url, cache, out, building, entry='map'):
     build.tap()
     expect(catalog).not_to_be_visible()
     page.wait_for_function("""() => Codeopolis.game.world.world.tool?.mode === 'building'""")
+    expect(page.locator('.r4-start-panel')).not_to_be_visible(timeout=5000)
     # Let the placement layout settle before calculating tap coordinates.
     page.wait_for_timeout(600)
+    page.evaluate("""() => {
+       const view=document.querySelector('#codeopolisIonicShell');
+       window.__placementTrace=[{event:'before tap',view:view.dataset.view}];
+       new MutationObserver(records=>records.forEach(row=>window.__placementTrace.push({
+          event:'view',old:row.oldValue,view:view.dataset.view
+       }))).observe(view,{attributes:true,attributeFilter:['data-view'],attributeOldValue:true});
+       for(const event of ['world:building-placed','placement:confirmed','world:construction-complete','city-payoff:played']){
+         Codeopolis.events.on(event,row=>window.__placementTrace.push({event,id:row?.id,type:row?.type,view:view.dataset.view}));
+       }
+    }""")
     for target in R14.aimed_map_points(page):
         page.touchscreen.tap(target['px'], target['py'])
         try:
@@ -234,6 +246,16 @@ def run(browser, url, cache, out, building, entry='map'):
     final = snapshot(page)
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final
+    placed_card = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
+    building_name = 'Housing Block' if building == 'house' else 'Recovery Park'
+    expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
+    expect(placed_card).to_contain_text('Next job (optional)')
+    expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
+    page.wait_for_function("""id=>window.__placementTrace.some(r=>r.event==='city-payoff:played'&&r.type==='complete'&&r.id===id)""", arg=building, timeout=42000)
+    page.locator('.city-payoff-complete').wait_for(state='detached', timeout=8000)
+    trace=page.evaluate("() => window.__placementTrace")
+    print(entry, building, trace, flush=True)
+    assert all(r.get('view') == 'city' and r.get('old','city') == 'city' for r in trace), trace
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)

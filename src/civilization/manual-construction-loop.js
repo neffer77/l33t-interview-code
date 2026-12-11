@@ -188,19 +188,21 @@ function installUI(state,world){
     const job=placed?neighborhoodContract(state,world):null;
     if(placed&&!job){remove();return;}
     const city=currentView()==='city',inspection=!world.world?.tool?.mode||world.world.tool.mode==='inspect';
-    const visible=city&&(!job||inspection);
+    // While placing, keep the whole map available. A different action
+    // appears only after the placement tool returns to inspect.
+    const visible=city&&inspection;
     panel.style.display=visible?'block':'none';
     highlight(visible?job:null);
     if(!visible)return;
     const key=job?job.buildingId:r.stage==='build'?'build':r.pendingMission?'solve':'earn';
     if(last===key)return;
     last=key;
-    heading.textContent=job?job.title:'🌱 Empty land. Build Codeopolis yourself.';
+    heading.textContent=job?`${job.title} placed`:'🌱 Empty land. Build Codeopolis yourself.';
     panel.style.borderColor=job?job.accent:'#68b985';
     b.style.backgroundColor=job?job.accent:'#f0c95a';
     if(job){
       panel.dataset.starterBuilding=job.buildingId;
-      copy.textContent=`${job.effect}. ${job.brief}`;
+      copy.textContent=`${job.effect}. Next job (optional): ${job.brief}`;
       b.textContent='Start next coding job';
       b.onclick=()=>launchNeighborhoodJob(state,world);
     }else{
