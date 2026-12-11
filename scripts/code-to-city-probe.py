@@ -128,8 +128,42 @@ def assemble_first_win(page, editor, before):
     return choose
 
 
-def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference'):
-    context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion=reduced_motion,
+def inspect_visible_plot(page, plot, marker_slots, out, phase):
+    expect(page.locator('#p1BuildingManager')).to_be_visible(timeout=8000)
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      return !!s && !s.cameras.main.panEffect?.isRunning;
+    }""", timeout=8000)
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    metrics = page.evaluate("""({plot,marker_slots}) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), canvas=s.game.canvas;
+      const box=canvas.getBoundingClientRect(), view=s.cameras.main.worldView;
+      const inspector=document.querySelector('#p1BuildingManager').getBoundingClientRect();
+      const screen=(p)=>({x:box.left+(p.x-view.x)*box.width/view.width,y:box.top+(p.y-view.y)*box.height/view.height});
+      const anchor=s.toWorld(plot.x,plot.y);
+      const bounds=s.buildingRefs.get(plot.x+','+plot.y)?.image?.getBounds();
+      const core={tile:anchor,building:bounds?{x:bounds.centerX,y:bounds.centerY}:anchor};
+      for(const slot of marker_slots){
+        const mark=s[slot], b=mark?.getBounds();
+        if(b && s.children.exists(mark))core[slot]={x:b.centerX,y:b.centerY};
+        else core[slot]=null;
+      }
+      const targets=Object.fromEntries(Object.entries(core).map(([id,p])=>{
+        if(!p)return [id,null];
+        const q=screen(p), hit=document.elementFromPoint(q.x,q.y);
+        return [id,{...q,visible:q.y < inspector.top && hit===canvas,hit:hit?.id || hit?.className || hit?.tagName}];
+      }));
+      return {sheetTop:inspector.top,canvasTop:box.top,canvasBottom:box.bottom,targets};
+    }""", {'plot':plot,'marker_slots':marker_slots})
+    print(f'Open inspector {phase}: {metrics}', flush=True)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-{phase}-open{out.suffix}')))
+    assert all(t and t['visible'] for t in metrics['targets'].values()), f'plot/props must stay above the open inspector: {metrics}'
+    return metrics
+
+
+def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference', viewport=(390,844)):
+    context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
         # Optional byte-identical upstream runtime assets for a restricted test network.
@@ -267,6 +301,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert catalog.locator('[data-build-id]').evaluate_all(
         "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
     ) == ['house', 'market']
+    if viewport[1] <= 550:
+        expect(placed_card).not_to_be_visible()
     catalog.get_by_role('button', name='Close building catalog').tap()
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     expect(offer).to_be_visible(timeout=8000)
@@ -353,6 +389,27 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
       return scene?.worldInteractionPanel?.list?.some(o => o.text === 'Job complete: ' + expected);
     }"""
     page.wait_for_function(shown, arg=expected_toast, timeout=8000)
+    if viewport[1] <= 550:
+        markers = ['neighborhoodJobMarker']
+        inspect_visible_plot(page, placed, markers, out, 'neighborhood')
+        sheet = page.locator('#p1BuildingManager')
+        details = sheet.get_by_role('button', name='Details', exact=True)
+        expect(details).to_have_attribute('aria-expanded', 'false')
+        expect(sheet.locator('.p1-manager-actions')).not_to_be_visible()
+        details.tap()
+        less = sheet.get_by_role('button', name='Less', exact=True)
+        expect(less).to_have_attribute('aria-expanded', 'true')
+        expect(sheet.get_by_role('button', name=re.compile('Move'))).to_be_visible()
+        less.tap()
+        expect(details).to_have_attribute('aria-expanded', 'false')
+        expect(sheet.locator('.p1-manager-actions')).not_to_be_visible()
+        # Reopen with a real tap on the original plot, not an injected selection.
+        point = inspect_visible_plot(page, placed, markers, None, 'collapsed')['targets']['tile']
+        sheet.get_by_role('button', name='Close', exact=True).tap()
+        expect(sheet).not_to_be_visible()
+        page.touchscreen.tap(point['x'], point['y'])
+        inspect_visible_plot(page, placed, markers, None, 'retapped')
+        expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
     # Clear the bottom inspector and wait for the map camera, so evidence
     # shows the earned prop on the board rather than behind the job sheet.
     page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
@@ -458,6 +515,13 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(back).to_be_visible(timeout=8000)
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'challenge')
     reward_before_return = snapshot(page)
+    if viewport[1] <= 550:
+        page.evaluate("""() => {
+          window.__depotPayoffPlayed = false;
+          Codeopolis.events.on('city-payoff:played', e => {
+            if(e.type==='solve' && e.challenge==='max-profit') window.__depotPayoffPlayed = true;
+          });
+        }""")
     back.tap()
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     page.wait_for_function(
@@ -471,6 +535,11 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(continued).not_to_be_attached()
     assert page.evaluate(marker_state, marked), 'the second job cannot remove the first sign'
     page.wait_for_function(marker_state, arg=depot_marked, timeout=8000)
+    if viewport[1] <= 550:
+        page.wait_for_function("() => window.__depotPayoffPlayed === true", timeout=12000)
+        page.locator('.city-payoff-banner').wait_for(state='detached', timeout=8500)
+        page.locator('#gameToast.show').wait_for(state='detached', timeout=6500)
+        inspect_visible_plot(page, placed, ['neighborhoodJobMarker','neighborhoodDepotMarker'], out, 'depot')
     page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
     expect(page.locator('#p1BuildingManager')).not_to_be_visible()
     page.wait_for_function("""() => {
@@ -522,6 +591,7 @@ if __name__ == '__main__':
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
     cli.add_argument('--reduced-motion', action='store_true')
+    cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
     cli.add_argument('--entry', choices=['map', 'code', 'assemble'], default='map')
     args = cli.parse_args()
@@ -529,5 +599,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference')
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport))
         browser.close()
