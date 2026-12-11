@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Prove that the actual City renderer uses the Knowledge Exchange art.
+
+The fixture owns one late-game kit; this is not a test of earning the unlock.
+The player still places it with a real phone tap and inspects a footprint cell.
+"""
+import argparse
+import importlib.util
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import expect, sync_playwright
+
+SPEC = importlib.util.spec_from_file_location("city_checks", Path(__file__).with_name("r14-browser-acceptance.py"))
+CITY = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CITY)
+ID = "knowledge-exchange"
+FRAME = f"bld-{ID}-1"
+
+
+def choose_target(page, anchor=False):
+    return page.evaluate("""({id,anchor}) => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const camera=s.cameras.main, canvas=s.game.canvas, box=canvas.getBoundingClientRect(), W=camera.worldView;
+      const project=p=>({px:box.left+(p.x-W.x)/W.width*box.width,py:box.top+(p.y-W.y)/W.height*box.height});
+      const hit=p=>document.elementFromPoint(p.px,p.py)===canvas;
+      if(anchor){
+        const b=w.placedBuildings().find(x=>x.id===id);
+        const child=project(s.toWorld(b.x+1,b.y+1));
+        return {...child,x:b.x+1,y:b.y+1,visible:hit(child)};
+      }
+      const choices=[];
+      for(let y=0;y<w.world.height;y++)for(let x=0;x<w.world.width;x++){
+        if(!w.canPlaceBuilding(id,x,y).ok)continue;
+        const p=project(s.toWorld(x,y));
+        if(hit(p))choices.push({...p,x,y,dist:Math.hypot(p.px-innerWidth/2,p.py-innerHeight/2)});
+      }
+      return choices.sort((a,b)=>a.dist-b.dist)[0];
+    }""", {"id": ID, "anchor": anchor})
+
+
+def snapshot(page):
+    return page.evaluate("""id => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const row=w.placedBuildings().find(x=>x.id===id);
+      if(!row)return null;
+      const ref=s.buildingRefs.get(row.x+','+row.y);
+      if(!ref)return null;
+      const p=s.iso.footprintCenter(row,row.x,row.y,s.layout);
+      return {frame:ref.image.frame.name, texture:ref.image.texture.key, stage:ref.stage,
+        level:ref.level, footprint:row.footprint, count:w.placedBuildings().filter(x=>x.id===id).length,
+        route:C.R14PlayerAcceptance.currentView(), pos:[row.x,row.y], shown:ref.image.visible,
+        cells:[[0,0],[1,0],[0,1],[1,1]].map(([dx,dy])=>w.anchorFor(row.x+dx,row.y+dy)),
+        anchorError:Math.abs(ref.image.x-p.x)+Math.abs(ref.image.y-p.y-32)
+          +Math.abs((1-ref.image.originY)*ref.image.frame.height-8),
+        annex:!!ref.annex,pips:ref.pips?.length||0};
+    }""", ID)
+
+
+def crop(page, out):
+    box = page.evaluate("""id => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const b=w.placedBuildings().find(x=>x.id===id),cam=s.cameras.main;
+      const view=cam.worldView, c=s.game.canvas.getBoundingClientRect();
+      const plot=s.iso.footprintCenter(b,b.x,b.y,s.layout);
+      const x=c.left+(plot.x-view.x)/view.width*c.width, y=c.top+(plot.y-view.y)/view.height*c.height;
+      const left=Math.max(8,x-112), top=Math.max(c.top+6,y-118);
+      return {x:left,y:top,width:Math.min(innerWidth-8,x+112)-left,height:Math.min(innerHeight-62,y+48)-top};
+    }""", ID)
+    assert box["width"] >= 170 and box["height"] >= 115, box
+    out.parent.mkdir(parents=True, exist_ok=True)
+    page.screenshot(clip=box, path=str(out))
+
+
+def run(browser, args):
+    ctx = browser.new_context(viewport={"width": 390, "height": 500}, device_scale_factor=1,
+                              has_touch=True, is_mobile=True, reduced_motion="reduce", service_workers="block")
+    if args.phaser:
+        ctx.route("https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js",
+                  lambda r: r.fulfill(path=args.phaser, content_type="application/javascript"))
+    page = ctx.new_page()
+    errors, atlas_urls = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("response", lambda r: atlas_urls.append((r.url, r.status))
+            if urlparse(r.url).path.endswith(("/assets/city.png", "/assets/city.json")) else None)
+    page.on("requestfailed", lambda r: errors.append(f"Atlas request failed: {r.url}")
+            if urlparse(r.url).path.endswith(("/assets/city.png", "/assets/city.json")) else None)
+    page.on("console", lambda m: errors.append(m.text)
+            if m.type in ("warning", "error") and ("texture frame" in m.text.lower() or "atlas failed" in m.text.lower()) else None)
+    page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+      localStorage.setItem('codeopolis-save', JSON.stringify({xp:100, quality:{onboardingDone:true}}));
+    }""")
+    sep = "&" if "?" in args.url else "?"
+    page.goto(f"{args.url}{sep}r14qa=1", wait_until="domcontentloaded", timeout=60000)
+    CITY.wait_city(page)
+    spec = page.evaluate("""id => {
+      const C=Codeopolis,w=C.game.world,s=C.game.state;
+      s.buildings=[...new Set([...(s.buildings||[]),id])];
+      s.money=100000;
+      const resources=C.ConceptResources.ensure(s);
+      for(const k of Object.keys(resources.balances))resources.balances[k]=10000;
+      const d=C.BuildingRegistry.definition(w,id);
+      if (!w.inventory().some(b=>b.id===id))return null;
+      window.__landmarkPlacement=null;
+      window.__landmarkConstruction=[];
+      C.events.on('placement:confirmed',e=>{if(e.id===id)window.__landmarkPlacement=e;});
+      C.events.on('world:construction-complete',e=>{if(e.id===id)window.__landmarkConstruction.push(e);});
+      w.setTool('building',id);
+      return {name:d.name,footprint:d.footprint};
+    }""", ID)
+    assert spec == {"name": "Knowledge Exchange", "footprint": {"w": 2, "h": 2}}, spec
+    page.wait_for_function("() => Codeopolis.game.world.world.tool?.mode === 'building'")
+    target = choose_target(page)
+    assert target, f"no real uncovered tile for a 2×2 building: {CITY.diagnostics(page)}"
+    page.touchscreen.tap(target["px"], target["py"])
+    event = page.wait_for_function("() => window.__landmarkPlacement", polling=50, timeout=12000).json_value()
+    assert (event["x"], event["y"]) == (target["x"], target["y"]), (target, event)
+    # The real 2×2 build takes longer than the old fixed 28-second wait.
+    # Wait for its actual completion receipt, then independently require the renderer to catch up.
+    job = page.evaluate("p => Codeopolis.game.world.constructionJobAt(p.x,p.y)", event)
+    assert job and job["id"] == ID and job["status"] == "active", (target, job)
+    print(f"Real landmark construction at {job['key']}: {job['durationMs']} ms", flush=True)
+    try:
+        complete = page.wait_for_function("""p => window.__landmarkConstruction.find(
+          e => e.id === p.id && e.x === p.x && e.y === p.y)
+        """, arg=event, polling=100, timeout=job["durationMs"] + 8000).json_value()
+        assert complete["durationMs"] == job["durationMs"], (complete, job)
+        page.wait_for_function("""p => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          return s.buildingRefs.get(p.x+','+p.y)?.stage === 'complete';
+        }""", arg=event, timeout=8000)
+    except PlaywrightTimeoutError:
+        print(f"Landmark receipts {page.evaluate('() => window.__landmarkConstruction')}; "
+              f"job {page.evaluate('p => Codeopolis.game.world.constructionJobAt(p.x,p.y)', event)}; "
+              f"renderer {snapshot(page)}", flush=True)
+        raise
+    result = snapshot(page)
+    print(f"Placed knowledge exchange: {result}", flush=True)
+    assert result["route"] == "city" and result["shown"] and result["count"] == 1, result
+    assert result["cells"] == [{"x": target["x"], "y": target["y"]}] * 4, result
+    expected = "building-hash" if args.before else FRAME
+    assert result["frame"] == expected and result["texture"] == "city", (expected, result)
+    if not args.before:
+        assert result["anchorError"] < .05 and not result["annex"], result
+        revisions = [parse_qs(urlparse(url).query).get("v", []) for url, status in atlas_urls if status == 200]
+        assert len(revisions) == 2 and revisions[0] and revisions[0] == revisions[1], atlas_urls
+
+    # Standard zoom for comparable evidence, without moving any world objects.
+    page.evaluate("""id => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const b=w.placedBuildings().find(x=>x.id===id),p=s.iso.footprintCenter(b,b.x,b.y,s.layout);
+      w.world.selected=null;
+      C.phaserCity.manager.close();
+      s.refresh();
+      s.cameras.main.setZoom(1.15).centerOn(p.x,p.y-30);
+    }""", ID)
+    page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    page.locator(".city-payoff-complete").wait_for(state="detached", timeout=10000)
+    if args.out:
+        crop(page, args.out / ("exchange-before.png" if args.before else "exchange-after.png"))
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return !s.cameras.main.panEffect.isRunning && s.sys.isActive();
+    }""")
+    child = choose_target(page, anchor=True)
+    assert child["visible"], child
+    page.evaluate("""() => {
+      window.__landmarkSelected=[];
+      Codeopolis.events.on('world:selected', row=>window.__landmarkSelected.push(row));
+    }""")
+    page.touchscreen.tap(child["px"], child["py"])
+    manager = page.locator("#p1BuildingManager")
+    try:
+        expect(manager).to_be_visible(timeout=8000)
+    except AssertionError:
+        print(f"Inspect tap {child}; selected {page.evaluate('() => window.__landmarkSelected')}; map "
+              f"{page.evaluate('() => Codeopolis.game.world.world.selected')}", flush=True)
+        raise
+    expect(manager.locator(".p1-manager-title")).to_contain_text("Knowledge Exchange")
+    expect(manager.locator(".p1-manager-note")).to_contain_text("2×2 footprint")
+    upgrade = manager.locator(".p1-upgrade")
+    expect(upgrade).to_be_enabled()
+    upgrade.tap()
+    page.wait_for_function("""id => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const b=w.placedBuildings().find(x=>x.id===id),r=s.buildingRefs.get(b.x+','+b.y);
+      return r?.level===2;
+    }""", arg=ID)
+    after = snapshot(page)
+    assert after["frame"] == "building-hash" and after["annex"] and after["pips"] == 1, after
+    assert after["cells"] == result["cells"] and after["route"] == "city", after
+    assert not errors, errors
+    print("390×500 touch: dedicated art path, occupied-cell inspect and existing Tier II fallback verified" if not args.before
+          else "390×500 touch: actual Tier I fallback and upgrade verified", flush=True)
+    ctx.close()
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--url", required=True)
+    cli.add_argument("--out", type=Path)
+    cli.add_argument("--browser")
+    cli.add_argument("--phaser", type=Path)
+    cli.add_argument("--before", action="store_true")
+    args = cli.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=args.browser, args=[
+            "--no-sandbox", "--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+        ])
+        run(browser, args)
+        browser.close()

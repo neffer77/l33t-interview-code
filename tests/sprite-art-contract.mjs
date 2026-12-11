@@ -3,12 +3,35 @@ import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:asser
    renderer relies on: a drawing per building per level, 2x2 art two tiles wide, every
    walk frame of a person on one canvas, and an icon file for every icon the page asks
    for. A re-import that breaks any of it would show up as missing art or a jittering walk. */
-const frames=JSON.parse(fs.readFileSync('assets/city.json','utf8')).frames;
+const {frames,meta}=JSON.parse(fs.readFileSync('assets/city.json','utf8'));
+const packed=fs.readFileSync('assets/city.png');
+assert.deepEqual([packed.readUInt32BE(16),packed.readUInt32BE(20)], [meta.size.w,meta.size.h],
+  'Phaser must get the image that matches the packed size in the metadata');
 const size=k=>frames[k]?.sourceSize;
 for(const id of ['house','market','foundry','observatory','park','solar','tower','academy'])
   for(const l of [1,2,3]){const s=size(`bld-${id}-${l}`);assert.ok(s,`bld-${id}-${l} is in the atlas`);assert.ok(s.w>=64,`bld-${id}-${l} spans its tile (${s.w}px)`)}
 for(const id of ['transit','lab'])
   for(const l of [1,2,3]){const s=size(`bld-${id}-${l}`);assert.ok(s,`bld-${id}-${l} is in the atlas`);assert.ok(s.w>=128,`bld-${id}-${l} spans its 2x2 plot (${s.w}px)`)}
+const exchangeFrame = frames['bld-knowledge-exchange-1'];
+assert.ok(exchangeFrame, 'Knowledge Exchange Tier I must have its own atlas frame');
+assert.ok(exchangeFrame.sourceSize.w>=128 && exchangeFrame.sourceSize.w<=132, 'Tier I art spans the existing 2×2 footprint');
+assert.equal(exchangeFrame.trimmed, false, 'the 2×2 base anchor must keep its full canvas');
+const exchangeSource=fs.readFileSync('assets/src/world/bld-knowledge-exchange-1.png');
+assert.deepEqual([exchangeSource.readUInt32BE(16),exchangeSource.readUInt32BE(20),exchangeSource[25]],
+  [exchangeFrame.sourceSize.w,exchangeFrame.sourceSize.h,6], 'packed tier must match its RGBA source');
+assert.ok(!frames['bld-knowledge-exchange-2'] && !frames['bld-knowledge-exchange-3'], 'untouched tiers keep the normal fallback');
+
+const sceneCtx = { window: { Codeopolis: {} }, Phaser: { Scene: class {} } };
+vm.runInNewContext(fs.readFileSync('src/civilization/phaser/city-scene.js', 'utf8'), sceneCtx);
+let requestedAtlas;
+sceneCtx.window.Codeopolis.PhaserCityScene.prototype.preload.call({
+  load: { atlas: (...args) => { requestedAtlas=args; }, image() {} },
+});
+const [atlasKey, imageUrl, metadataUrl] = requestedAtlas;
+assert.equal(atlasKey,'city');
+const hashOf = url => new URL(url,'https://codeopolis.test/').searchParams.get('v');
+assert.ok(hashOf(imageUrl), 'new atlas pixels must not reuse the stale cache-first PNG URL');
+assert.equal(hashOf(imageUrl),hashOf(metadataUrl),'both atlas requests must use the same asset revision');
 for(const st of ['foundation','frame','scaffold','shell'])assert.ok(size(`build2-${st}`)?.w>=128,`build2-${st} is a 2x2 construction stage`);
 for(const role of ['builder','scholar','merchant','gardener','keeper','messenger']){
   const sizes=new Set();for(const v of ['f','b'])for(let n=0;n<6;n++){const s=size(`cit-${role}-${v}${n}`);assert.ok(s,`cit-${role}-${v}${n} is in the atlas`);sizes.add(`${s.w}x${s.h}`)}

@@ -5,11 +5,14 @@
   // falls back to generatePixelTextures(), so the game renders correctly with
   // no assets/ folder at all.
   const ATLAS='city';
+  // The service worker caches PNGs before visiting the network. Rev both halves
+  // when repacking so a returning browser never mixes new frame coordinates with old pixels.
+  const ATLAS_REV='20261211-exchange-1';
   class PhaserCityScene extends Phaser.Scene{
     constructor(){super({key:'CodeopolisCity'});this.tile=64;this.drag=null;this.pinch=null;this.ambient=[];this.propTiles=new Set();this.buildingRefs=new Map();this.lastConstructionTick=0}
     init(data){this.adapter=data.adapter;this.world=data.world;this.snapshot=this.adapter.snapshot()}
     preload(){
-      this.load.atlas(ATLAS,'assets/city.png','assets/city.json');
+      this.load.atlas(ATLAS,`assets/city.png?v=${ATLAS_REV}`,`assets/city.json?v=${ATLAS_REV}`);
       this.load.image('job-address-plaque','assets/job-markers/address-plaque.png');
       this.load.image('job-wayfinding-sign','assets/job-markers/wayfinding-sign.png');
       this.load.image('job-depot-crate','assets/job-markers/depot-crate.png');
