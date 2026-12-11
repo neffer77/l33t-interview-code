@@ -332,28 +332,52 @@ def run(browser, url, cache, out, building, entry='map'):
     page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
     expect(next_button).not_to_be_attached()
     page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    # Re-check the real hit target after a delayed construction moment plays.
+    # The earned plot is real; replay only the normal notification so the
+    # test controls its arrival without editing building timers or the save.
+    page.evaluate("""plot => {
+        window.__constructionReplayShown = false;
+        Codeopolis.events.on('city-payoff:played', e => {
+            if (e.type === 'complete' && e.x === plot.x && e.y === plot.y) window.__constructionReplayShown = true;
+        });
+        Codeopolis.events.emit('world:construction-complete', plot);
+    }""", placed)
+    page.wait_for_function("() => window.__constructionReplayShown", timeout=10000)
+    expect(next_button).to_be_visible(timeout=3000)
     next_button.tap()
     expect(editor).to_be_visible()
     expect(editor).to_have_value(re.compile(r'^def max_profit\('))
     draft = 'def max_profit(prices):\n    # This draft belongs to the depot job.\n    pass\n'
     editor.fill(draft)
     editor.blur()
-    R14.switch_view(page, 'city')
-    R14.wait_city(page)
-    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
-    next_button.tap()
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.switch_view(page, 'challenge')
     expect(editor).to_be_visible()
     expect(editor).to_have_value(draft)
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+    assert 'max-profit' not in snapshot(page)['solved']
+    expect(back).not_to_be_visible()
     editor.fill('def max_profit(prices):\n    low, profit = float("inf"), 0\n    for p in prices:\n        low = min(low, p)\n        profit = max(profit, p - low)\n    return profit\n')
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('max-profit')", timeout=25000)
-    page.locator('#rewardOverlay').get_by_role('button', name='Close', exact=True).tap()
-    R14.switch_view(page, 'city')
-    R14.wait_city(page)
-    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
-    page.wait_for_function(shown, arg=expected_toast, timeout=8000)
+    expect(back).to_be_visible(timeout=8000)
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'challenge')
+    reward_before_return = snapshot(page)
+    back.tap()
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    page.wait_for_function(
+        "({x,y}) => Codeopolis.game.world.world.selected?.x === x && Codeopolis.game.world.world.selected?.y === y",
+        arg=placed, timeout=10000)
+    expect(page.locator('#gameToast')).to_contain_text('Depot supply prices checked')
+    assert plot_job() == expected_toast
+    after_return = snapshot(page)
+    for key in ('xp', 'resources', 'starterGrants', 'structures', 'solved'):
+        assert after_return[key] == reward_before_return[key], (key, after_return, reward_before_return)
     expect(next_button).not_to_be_attached()
-    print(f'{entry}: real {building} → second job → saved plot → optional third job with draft and real judge: OK', flush=True)
+    print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 
 
