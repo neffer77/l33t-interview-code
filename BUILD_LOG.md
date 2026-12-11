@@ -8,11 +8,41 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 11 | 13 | Reachable phone Check, approach-to-code entry, starter choice and placement clarity, three neighborhood-job loop improvements, Permit requests, Tunnel routes, draft resume, and visible rewards on the original plot. |
+| December 11, 2026 | 14 | 16 | Phone coding and starter placement polish, a tighter neighborhood job loop with visible inspection and rewards, three new scratch problems, and draft resume. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 11 shipped · 13 weighted
+## December 11, 2026 · 14 shipped · 16 weighted
+
+### S · Trace Street patrol from scratch · PR #219
+
+**Release:** [PR #219](https://github.com/neffer77/l33t-interview-code/pull/219) shipped in [Pages build `52ce997`](https://github.com/neffer77/l33t-interview-code/actions/runs/48887958096). The exact public build and all five deployed browser viewports were verified.
+
+**Before:** The delayed practice list covered deliveries, permit requests and branching routes, but not a route where locations must be derived from moves.
+
+**After:** In **Try it from scratch**, follow a patrol and return the first step that revisits a location, including the starting point. The exercise uses the existing two-day wait and real Python judge, with its own saved draft and first check. There are no strategy cues, city rewards or mastery awards.
+
+**Evidence:** [390px prompt](docs/evidence/2026-12-11-street-patrol/phone-prompt.jpg) · [design and checks](docs/superpowers/plans/2026-12-11-street-patrol-recall.md). Short-phone browser checks rejected origin-only, raw-letter and last-revisit shortcuts. An accepted list-based answer confirms the exercise doesn't require a particular data structure. This is not a learning result.
+
+### S · Inspect a plot without covering it · PR #218
+
+**Release:** [PR #218](https://github.com/neffer77/l33t-interview-code/pull/218) first went live in the verified descendant [Pages build `52ce997`](https://github.com/neffer77/l33t-interview-code/actions/runs/48887958096). The standalone push stopped before deployment.
+
+**Before:** On a short phone screen, the starter building's full inspector could cover the selected plot and the rewards it had earned.
+
+**After:** A compact panel leaves the original house or park and its props visible. **Details** opens the existing building controls.
+
+**Evidence:** [390px before and after](docs/evidence/2026-12-11-short-phone-plot) · [bundled phone touch check](https://github.com/neffer77/l33t-interview-code/actions/runs/48887958096/job/150346702174). At 390 × 500, the real reduced-motion park flow kept the plot, building, sign and crate visible above the panel. The original physical-device redirect report stays open.
+
+### S · See the checked crate after the depot job · PR #217
+
+**Release:** [PR #217](https://github.com/neffer77/l33t-interview-code/pull/217) shipped in [Pages build `8c96308`](https://github.com/neffer77/l33t-interview-code/actions/runs/48879968615). The exact public build and all five deployed browser viewports were verified.
+
+**Before:** The original plot's depot win updated its receipt, but left no second visible object.
+
+**After:** A checked crate appears beside the original house plaque or park sign after its actual local depot win. Both props survive reload, never transfer to a replacement lot, and award no extra currency.
+
+**Evidence:** [House and crate](docs/evidence/2026-12-11-depot-crate/house-and-crate.jpg) · [Park and crate](docs/evidence/2026-12-11-depot-crate/park-and-crate.jpg).
 
 ### S · See a plaque or sign after the first local coding win · PR #215
 
@@ -292,8 +322,8 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 
 - **Start with what's already here.** Reuse Phaser, existing save/world data, the Python evaluator, and the existing solve-to-city events. Favor one first-play path over another layer of tabs. The most useful test is a real answer changing a real city block.
 - **Tap first, type what matters.** Try Assemble → Fill the gap → Recall → Interview. A supported solve can fund a building. The independent badge comes from writing real Python without answer cues on a later unseen task. Do not change mastery or save behavior until the integration contract is agreed.
-- **Practice the decision before the code.** [Approach practice backlog #192](https://github.com/neffer77/l33t-interview-code/issues/192) covers a set for membership, a dictionary when you need the original index, and when to stop a recursive call. The [implementation plan](docs/superpowers/plans/2026-12-10-approach-practice.md) keeps prior code drafts and city payoff intact; recognition is not unaided interview evidence. Next: mixed prompts with the choices initially hidden.
-- **Make Assemble part of the city job.** [First-player feedback and prioritized backlog #186](https://github.com/neffer77/l33t-interview-code/issues/186): Assemble should open the same Two Sum job, and a valid assisted pass should lead to a real starter build without counting as independent interview mastery. This is proposed, not shipped. The same issue records phone layout evidence and scope for parallel work.
+- **Practice the decision before the code.** [Approach practice backlog #192](https://github.com/neffer77/l33t-interview-code/issues/192) covers a set for membership, a dictionary when you need the original index, and when to stop a recursive call. The [implementation plan](docs/superpowers/plans/2026-12-10-approach-practice.md) keeps prior code drafts and city payoff intact; recognition is not unaided interview evidence. [Mixed prompts with initially hidden choices](https://github.com/neffer77/l33t-interview-code/pull/194) and four delayed scratch exercises are live.
+- **Make Assemble part of the city job.** [First-player feedback and prioritized backlog #186](https://github.com/neffer77/l33t-interview-code/issues/186): Assemble should open the same Two Sum job, and a valid assisted pass should lead to a real starter build without counting as independent interview mastery. [Same-problem Assemble and its one-time starter reward](https://github.com/neffer77/l33t-interview-code/pull/188) are live. The issue tracks further phone and city-loop work.
 - **Take art cues from the game.** Use the existing timber-and-stone buildings, green terrain and citizens as image-generation references. Show the first new sprite next to an existing one at phone scale before touching the full atlas. Merge independently developed source sprites before one atlas regeneration.
 - **Prefer small branches with clear scope.** Keep editor/challenge content, map/HUD, and source art in distinct diffs where possible. Flag shared changes to `index.html`, `app.js`, city payoff, save schema, or `assets/city.*` before editing concurrently. Do not repurpose another collaborator's branch or commit directly to main. No owners have been assigned here.
 - **Delete only what is proved dead.** Some old code is excluded from Pages but still runs from raw `index.html`, or exposes a standalone Scriptable entry point. Treat “not in HTML” as a lead, not proof. Trace dynamic loaders, runtime events, save migrations, tests and SW before retiring another path. Candidate inventory: older career/progression bootstrap files may be dormant but the downstream feature/event behavior is not verified; the existing production prune list is intentional and should not be converted to deletions without deciding what raw local users lose.
@@ -307,4 +337,6 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-Next milestone: **uncoached phone playtests**. Watch whether players make a first placement and freely choose a second contract. Separately, observe a real Try it from scratch attempt after the delay, using a native phone if available. A passing test fixture or multiple-choice score is not proof of interview transfer.
+**Next implementation:** [Scratch practice progress labels](https://github.com/neffer77/l33t-interview-code/pull/220) are in validation. The next art slice is the [Knowledge Exchange landmark](https://github.com/neffer77/l33t-interview-code/issues/213).
+
+**Parallel evidence:** Uncoached phone playtests can show whether players make a first placement, freely choose a second contract, and return to write unfamiliar Python after the delay. They do not block the next implementation. A passing browser check or multiple-choice score is not proof of interview transfer.
