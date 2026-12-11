@@ -12,14 +12,16 @@ for(const id of ['house','market','foundry','observatory','park','solar','tower'
   for(const l of [1,2,3]){const s=size(`bld-${id}-${l}`);assert.ok(s,`bld-${id}-${l} is in the atlas`);assert.ok(s.w>=64,`bld-${id}-${l} spans its tile (${s.w}px)`)}
 for(const id of ['transit','lab'])
   for(const l of [1,2,3]){const s=size(`bld-${id}-${l}`);assert.ok(s,`bld-${id}-${l} is in the atlas`);assert.ok(s.w>=128,`bld-${id}-${l} spans its 2x2 plot (${s.w}px)`)}
-const exchangeFrame = frames['bld-knowledge-exchange-1'];
-assert.ok(exchangeFrame, 'Knowledge Exchange Tier I must have its own atlas frame');
-assert.ok(exchangeFrame.sourceSize.w>=128 && exchangeFrame.sourceSize.w<=132, 'Tier I art spans the existing 2×2 footprint');
-assert.equal(exchangeFrame.trimmed, false, 'the 2×2 base anchor must keep its full canvas');
-const exchangeSource=fs.readFileSync('assets/src/world/bld-knowledge-exchange-1.png');
-assert.deepEqual([exchangeSource.readUInt32BE(16),exchangeSource.readUInt32BE(20),exchangeSource[25]],
-  [exchangeFrame.sourceSize.w,exchangeFrame.sourceSize.h,6], 'packed tier must match its RGBA source');
-assert.ok(!frames['bld-knowledge-exchange-2'] && !frames['bld-knowledge-exchange-3'], 'untouched tiers keep the normal fallback');
+for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-nexus','Autonomous Routing Nexus']]){
+  const frame=frames[`bld-${id}-1`];
+  assert.ok(frame,`${name} Tier I must have its own atlas frame`);
+  assert.ok(frame.sourceSize.w>=128 && frame.sourceSize.w<=132,`${name} art spans the existing 2×2 footprint`);
+  assert.equal(frame.trimmed,false,`${name} must retain the full anchor canvas`);
+  const source=fs.readFileSync(`assets/src/world/bld-${id}-1.png`);
+  assert.deepEqual([source.readUInt32BE(16),source.readUInt32BE(20),source[25]],
+    [frame.sourceSize.w,frame.sourceSize.h,6],`${name} packed tier must match its RGBA source`);
+  assert.ok(!frames[`bld-${id}-2`] && !frames[`bld-${id}-3`],`${name} untouched tiers keep the normal fallback`);
+}
 
 const sceneCtx = { window: { Codeopolis: {} }, Phaser: { Scene: class {} } };
 vm.runInNewContext(fs.readFileSync('src/civilization/phaser/city-scene.js', 'utf8'), sceneCtx);

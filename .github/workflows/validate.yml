@@ -87,6 +87,8 @@ jobs:
         run: python scripts/r14-browser-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Keep the Knowledge Exchange art anchored on a short phone
         run: python scripts/landmark-art-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
+      - name: Keep the Autonomous Routing Nexus anchored on a short phone
+        run: python scripts/landmark-art-acceptance.py --url http://127.0.0.1:4173/ --landmark routing-nexus --out artifacts/r14-clean-local
       - name: Verify both real starter choices and an optional second job
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/neighborhood-house.png
