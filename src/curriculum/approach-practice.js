@@ -153,15 +153,18 @@
   const delay = 48 * 60 * 60 * 1000;
   const draftLimit = 12000;
   const outcomes = ['examples', 'additional', 'passed'];
+  const readDraft = value => typeof value === 'string' ? value.slice(0, draftLimit) : null;
   function scratchLoad(storage, problem = depot) {
     try {
       const saved = JSON.parse(storage?.getItem(keyFor(problem)) || '{}') || {};
       return {
         began: Number.isFinite(saved.began) && saved.began > 0 ? saved.began : null,
-        draft: typeof saved.draft === 'string' ? saved.draft.slice(0, draftLimit) : problem.starter,
+        draft: readDraft(saved.draft) ?? problem.starter,
+        passedDraft: readDraft(saved.passedDraft),
+        editedAt: Number.isSafeInteger(saved.editedAt) && saved.editedAt > 0 ? saved.editedAt : 0,
         first: outcomes.includes(saved.first?.outcome) && Number.isFinite(saved.first?.at) ? saved.first : null,
       };
-    } catch { return { began: null, draft: problem.starter, first: null }; }
+    } catch { return { began: null, draft: problem.starter, first: null, passedDraft: null, editedAt: 0 }; }
   }
   function scratchSave(storage, problem, data) {
     try { storage?.setItem(keyFor(problem), JSON.stringify(data)); return !!storage; }
@@ -179,13 +182,33 @@
       const data = scratchLoad(storage);
       return data.began != null && now >= data.began + delay;
     },
-    saveDraft(storage, problem, draft) {
-      return scratchSave(storage, problem, { ...scratchLoad(storage, problem), draft: draft.slice(0, draftLimit) });
+    resume(storage, now = Date.now()) {
+      if (!scratch.ready(storage, now)) return null;
+      let latest = null;
+      for (const problem of problems) {
+        const data = scratchLoad(storage, problem);
+        const typed = data.draft.trim();
+        if (!typed || typed === problem.starter.trim() || data.draft === data.passedDraft) continue;
+        if (!latest || data.editedAt > latest.editedAt) latest = { problem, editedAt: data.editedAt };
+      }
+      return latest?.problem ?? null;
     },
-    finishCheck(storage, problem, outcome, now = Date.now()) {
+    saveDraft(storage, problem, draft, now = Date.now()) {
       const data = scratchLoad(storage, problem);
+      const next = draft.slice(0, draftLimit);
+      if (next === data.draft) return !!storage;
+      // Keep edit order when two inputs happen on the same clock tick or the clock moves back.
+      const editedAt = Math.max(now, ...problems.map(item => scratchLoad(storage, item).editedAt + 1));
+      return scratchSave(storage, problem, { ...data, draft: next, editedAt });
+    },
+    finishCheck(storage, problem, outcome, source, now = Date.now()) {
+      const data = scratchLoad(storage, problem);
+      if (!outcomes.includes(outcome)) return data.first;
       const first = data.first ?? { at: now, outcome };
-      if (data.first == null && outcomes.includes(outcome)) scratchSave(storage, problem, { ...data, first });
+      const passedDraft = outcome === 'passed' ? readDraft(source) : data.passedDraft;
+      if (data.first == null || passedDraft !== data.passedDraft) {
+        scratchSave(storage, problem, { ...data, first, passedDraft });
+      }
       return first;
     },
   };
