@@ -8,11 +8,31 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 14 | 16 | Phone coding and starter placement polish, a tighter neighborhood job loop with visible inspection and rewards, three new scratch problems, and draft resume. |
+| December 11, 2026 | 16 | 18 | Phone coding and starter placement polish, tighter neighborhood jobs, three new scratch problems, draft resume and progress labels, and the Knowledge Exchange landmark. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 14 shipped · 16 weighted
+## December 11, 2026 · 16 shipped · 18 weighted
+
+### S · Give the Knowledge Exchange its own market hall · PR #222
+
+**Release:** [PR #222](https://github.com/neffer77/l33t-interview-code/pull/222) shipped in [Pages build `8da1535`](https://github.com/neffer77/l33t-interview-code/actions/runs/48898590702). The exact public build and all five deployed browser viewports were verified.
+
+**Before:** The Tier I Knowledge Exchange used the generic hash building with an annex.
+
+**After:** Its stone market hall and green roofs are recognizable on the city map. The original 2×2 plot and upgrade path stay the same; Tier II and III still use their existing visual fallback.
+
+**Evidence:** [Before](docs/evidence/2026-12-11-knowledge-exchange/before.png) · [After](docs/evidence/2026-12-11-knowledge-exchange/after.png) · [Source and checks](docs/superpowers/plans/2026-12-11-knowledge-exchange-tier-one.md). A 390 × 500 touch test checked the full construction receipt, the far-corner inspector tap, and the normal Tier II upgrade with a test-owned kit.
+
+### S · Show scratch practice progress at a glance · PR #220
+
+**Release:** [PR #220](https://github.com/neffer77/l33t-interview-code/pull/220) shipped in [Pages build `e70ae53`](https://github.com/neffer77/l33t-interview-code/actions/runs/48891922151). The exact public build and all five deployed browser viewports were verified.
+
+**Before:** The **Try it from scratch** picker did not show which problems had been started or passed.
+
+**After:** A problem is **New**, **Draft**, or **Passed** based on the current saved code. Editing a passing solution puts it back in Draft; restoring the exact accepted text restores Passed. The first-check result is preserved, and nothing changes city rewards or mastery.
+
+**Evidence:** [Phone-sized picker](docs/evidence/2026-12-11-scratch-progress/picker.png) · [Practice backlog and test record](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7638105090). Actual Python and draft recovery were checked at 390 × 500 and 320 × 335.
 
 ### S · Trace Street patrol from scratch · PR #219
 
@@ -337,6 +357,6 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-**Next implementation:** [Scratch practice progress labels](https://github.com/neffer77/l33t-interview-code/pull/220) are in validation. The next art slice is the [Knowledge Exchange landmark](https://github.com/neffer77/l33t-interview-code/issues/213).
+**Next implementation:** [Routing Nexus Tier I](https://github.com/neffer77/l33t-interview-code/pull/223) has merged and awaits its own public checks. [Optimization Institute Tier I](https://github.com/neffer77/l33t-interview-code/issues/213) is the next art slice.
 
 **Parallel evidence:** Uncoached phone playtests can show whether players make a first placement, freely choose a second contract, and return to write unfamiliar Python after the delay. They do not block the next implementation. A passing browser check or multiple-choice score is not proof of interview transfer.
