@@ -9,6 +9,7 @@ import importlib.util
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect, sync_playwright
 
 SPEC = importlib.util.spec_from_file_location("city_checks", Path(__file__).with_name("r14-browser-acceptance.py"))
@@ -102,7 +103,9 @@ def run(browser, args):
       const d=C.BuildingRegistry.definition(w,id);
       if (!w.inventory().some(b=>b.id===id))return null;
       window.__landmarkPlacement=null;
+      window.__landmarkConstruction=[];
       C.events.on('placement:confirmed',e=>{if(e.id===id)window.__landmarkPlacement=e;});
+      C.events.on('world:construction-complete',e=>{if(e.id===id)window.__landmarkConstruction.push(e);});
       w.setTool('building',id);
       return {name:d.name,footprint:d.footprint};
     }""", ID)
@@ -113,11 +116,25 @@ def run(browser, args):
     page.touchscreen.tap(target["px"], target["py"])
     event = page.wait_for_function("() => window.__landmarkPlacement", polling=50, timeout=12000).json_value()
     assert (event["x"], event["y"]) == (target["x"], target["y"]), (target, event)
-    page.wait_for_function("""id => {
-      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
-      const b=w.placedBuildings().find(x=>x.id===id);
-      return !!b && s.buildingRefs.get(b.x+','+b.y)?.stage === 'complete';
-    }""", arg=ID, timeout=28000)
+    # The real 2×2 build takes longer than the old fixed 28-second wait.
+    # Wait for its actual completion receipt, then independently require the renderer to catch up.
+    job = page.evaluate("p => Codeopolis.game.world.constructionJobAt(p.x,p.y)", event)
+    assert job and job["id"] == ID and job["status"] == "active", (target, job)
+    print(f"Real landmark construction at {job['key']}: {job['durationMs']} ms", flush=True)
+    try:
+        complete = page.wait_for_function("""p => window.__landmarkConstruction.find(
+          e => e.id === p.id && e.x === p.x && e.y === p.y)
+        """, arg=event, polling=100, timeout=job["durationMs"] + 8000).json_value()
+        assert complete["durationMs"] == job["durationMs"], (complete, job)
+        page.wait_for_function("""p => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          return s.buildingRefs.get(p.x+','+p.y)?.stage === 'complete';
+        }""", arg=event, timeout=8000)
+    except PlaywrightTimeoutError:
+        print(f"Landmark receipts {page.evaluate('() => window.__landmarkConstruction')}; "
+              f"job {page.evaluate('p => Codeopolis.game.world.constructionJobAt(p.x,p.y)', event)}; "
+              f"renderer {snapshot(page)}", flush=True)
+        raise
     result = snapshot(page)
     print(f"Placed knowledge exchange: {result}", flush=True)
     assert result["route"] == "city" and result["shown"] and result["count"] == 1, result
