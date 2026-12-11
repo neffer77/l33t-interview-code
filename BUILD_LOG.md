@@ -8,11 +8,31 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 9 | 11 | Reachable phone Check, approach-to-code entry, starter choice and placement clarity, two neighborhood-job loop improvements, Permit requests, Tunnel routes, and one-tap draft resume. |
+| December 11, 2026 | 11 | 13 | Reachable phone Check, approach-to-code entry, starter choice and placement clarity, three neighborhood-job loop improvements, Permit requests, Tunnel routes, draft resume, and visible rewards on the original plot. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 9 shipped · 11 weighted
+## December 11, 2026 · 11 shipped · 13 weighted
+
+### S · See a plaque or sign after the first local coding win · PR #215
+
+**Release:** [PR #215](https://github.com/neffer77/l33t-interview-code/pull/215) shipped in [Pages build `8d2dc9b`](https://github.com/neffer77/l33t-interview-code/actions/runs/48872741049). Exact public version and five deployed browser viewports verified.
+
+**Before:** The first plot's job could leave an inspector receipt and toast, but no durable visual prop on the map.
+
+**After:** A brass address plaque appears at the Housing Block or a teal wayfinding sign at Recovery Park after the first actual local win. It remains after reload but doesn't follow a relocated or replacement building. No added payout.
+
+**Evidence:** [Housing Block plaque](docs/evidence/2026-12-11-city-job-markers/house-plaque.jpg) · [Recovery Park sign](docs/evidence/2026-12-11-city-job-markers/park-sign.jpg). Both are captures from the actual 390px browser flow, not mockups. Real touch, no added motion and exact map return tested.
+
+### S · Continue unfinished coding from the original building · PR #212
+
+**Release:** [PR #212](https://github.com/neffer77/l33t-interview-code/pull/212) shipped in [Pages build `9432065`](https://github.com/neffer77/l33t-interview-code/actions/runs/48867369671). Exact public version and five deployed browser viewports verified.
+
+**Before:** The building still said Start after a typed local coding draft had been saved.
+
+**After:** City shows **Continue: [challenge]** for the exact saved plot job. An unrelated Code draft or replacement plot does not claim the label. Resume uses the same editor and existing Back to your block path, without awarding anything new.
+
+**Evidence:** [Plan and checks](docs/superpowers/plans/2026-12-11-continue-city-job.md). Real phone-sized map, Code and Assemble pathways covered draft recovery and the existing judge/payout and return rules.
 
 ### S · Resume the newest unfinished scratch draft · PR #210
 

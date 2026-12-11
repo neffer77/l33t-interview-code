@@ -128,8 +128,8 @@ def assemble_first_win(page, editor, before):
     return choose
 
 
-def run(browser, url, cache, out, building, entry='map'):
-    context = browser.new_context(viewport={'width': 390, 'height': 844},
+def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference'):
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
         # Optional byte-identical upstream runtime assets for a restricted test network.
@@ -280,6 +280,16 @@ def run(browser, url, cache, out, building, entry='map'):
             return Codeopolis.WorldInteractions.buildingModel(state,world,plot).completedJob || null;
         }""", placed)
     assert plot_job() is None
+    marker_texture = 'job-address-plaque' if building == 'house' else 'job-wayfinding-sign'
+    marker_state = """({x,y,texture}) => {
+      const scene = Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      const mark = scene?.neighborhoodJobMarker;
+      if (!mark?.active || !mark.visible || mark.texture?.key !== texture || mark.input || !scene.children.exists(mark)) return false;
+      const p = scene.toWorld(x,y);
+      return Math.abs(mark.x-p.x) <= 24 && Math.abs(mark.y-p.y) <= 16;
+    }"""
+    marked = {**placed, 'texture': marker_texture}
+    assert not page.evaluate(marker_state, marked), 'placement alone cannot earn a sign'
     start = offer.get_by_role('button', name='Start next coding job', exact=True)
     # The game stays in the city and never starts the second job automatically.
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
@@ -296,6 +306,7 @@ def run(browser, url, cache, out, building, entry='map'):
     expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
     assert 'valid-parens' not in snapshot(page)['solved']
     assert plot_job() is None, 'a wrong submission cannot mark the plot complete'
+    assert not page.evaluate(marker_state, marked), 'a wrong submission cannot earn a sign'
     R14.switch_view(page, 'city')
     expect(offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True)).to_be_visible()
     page.reload(wait_until='domcontentloaded')
@@ -335,17 +346,45 @@ def run(browser, url, cache, out, building, entry='map'):
           return selected?.x === x && selected?.y === y;
         }""", arg=placed, timeout=10000)
     page.wait_for_function('() => window.__sawNeighborhoodToast === true', timeout=8000)
+    page.wait_for_function(marker_state, arg=marked, timeout=8000)
     shown = """expected => {
       const scene = Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
       return scene?.worldInteractionPanel?.list?.some(o => o.text === 'Job complete: ' + expected);
     }"""
     page.wait_for_function(shown, arg=expected_toast, timeout=8000)
+    # Clear the bottom inspector and wait for the map camera, so evidence
+    # shows the earned prop on the board rather than behind the job sheet.
+    page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
+    expect(page.locator('#p1BuildingManager')).not_to_be_visible()
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      return !!s && !s.cameras.main.panEffect?.isRunning;
+    }""", timeout=6000)
+    # Let the scene render the prop once after the inspector/camera update.
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-payoff{out.suffix}')))
+    point = page.evaluate("""({x,y}) => {
+      const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const box=scene.game.canvas.getBoundingClientRect(), view=scene.cameras.main.worldView;
+      const p=scene.toWorld(x,y);
+      const px=box.left+(p.x-view.x)*box.width/view.width, py=box.top+(p.y-view.y)*box.height/view.height;
+      const job=scene.neighborhoodJobMarker;
+      const mx=box.left+(job.x-view.x)*box.width/view.width, my=box.top+(job.y-view.y)*box.height/view.height;
+      return {px,py,mx,my,reachable:document.elementFromPoint(px,py)===scene.game.canvas,
+        markerOnMap:document.elementFromPoint(mx,my)===scene.game.canvas};
+    }""", placed)
+    assert point['reachable'] and point['markerOnMap'], f'plot or prop covered after closing inspector: {point}'
+    print(f'Visible {marker_texture}: {point}', flush=True)
+    page.touchscreen.tap(point['px'],point['py'])
+    page.wait_for_function(
+        "({x,y}) => Codeopolis.game.world.world.selected?.x === x && Codeopolis.game.world.world.selected?.y === y",
+        arg=placed, timeout=8000)
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
     assert plot_job() == expected_toast, 'the restored plot should remember the completed job'
+    page.wait_for_function(marker_state, arg=marked, timeout=8000)
     # Construction completion deliberately closes plot inspection for its
     # animation. Check a new selection after that ceremony, not during it.
     expect(page.locator('#p1BuildingManager')).to_be_attached(timeout=12000)
@@ -428,6 +467,16 @@ def run(browser, url, cache, out, building, entry='map'):
     for key in ('xp', 'resources', 'starterGrants', 'structures', 'solved'):
         assert after_return[key] == reward_before_return[key], (key, after_return, reward_before_return)
     expect(continued).not_to_be_attached()
+    assert page.evaluate(marker_state, marked), 'the second job cannot remove the first sign'
+    # Negative fixture after the real player journey: rebuild the same tile and
+    # verify it does not inherit the original building's victory prop.
+    replaced = page.evaluate("""({x,y,id}) => {
+      const w=Codeopolis.game.world;
+      if(!w.unplaceBuilding(x,y).ok)return null;
+      return w.placeBuilding(id,x,y,{construction:false});
+    }""", placed)
+    assert replaced and replaced['ok'], replaced
+    page.wait_for_function("""() => !Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.neighborhoodJobMarker?.active""", timeout=8000)
     print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 
@@ -438,11 +487,13 @@ if __name__ == '__main__':
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
+    cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--building', choices=['house', 'park'], default='house')
     cli.add_argument('--entry', choices=['map', 'code', 'assemble'], default='map')
     args = cli.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
-        run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry)
+        run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
+            'reduce' if args.reduced_motion else 'no-preference')
         browser.close()
