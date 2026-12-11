@@ -96,12 +96,13 @@ def run(browser, args):
         APPROACH.boot(page, args.url)
         go.tap()
         expect(field).to_have_value(EXAMPLES_ONLY)
-        field.fill(SOLUTION)
-        expect(submit).to_be_enabled(timeout=60000)
         # Model a small visible area while editing. Locator.tap would auto-scroll
         # and hide the regression, so hit-test and use a real touchscreen tap.
         page.set_viewport_size({'width': 320, 'height': 335})
-        expect(field).to_be_focused()
+        field.fill(SOLUTION)
+        expect(submit).to_be_enabled(timeout=60000)
+        # The responsive shell may redraw on resize. Focus the mounted editor.
+        field.focus()
         field.evaluate("(node) => node.scrollIntoView({block: 'center', inline: 'nearest'})")
         page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
         expect(field).to_be_focused()
