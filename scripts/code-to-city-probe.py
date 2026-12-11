@@ -313,9 +313,47 @@ def run(browser, url, cache, out, building, entry='map'):
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
     assert plot_job() == expected_toast, 'the restored plot should remember the completed job'
+    # Construction completion deliberately closes plot inspection for its
+    # animation. Check a new selection after that ceremony, not during it.
+    expect(page.locator('#p1BuildingManager')).to_be_attached(timeout=12000)
+    page.wait_for_function("""({x,y}) => {
+        const world = Codeopolis.game.world;
+        return world.constructionProgress(world.tile(x,y)) >= 1;
+    }""", arg=placed, timeout=30000)
+    R14.wait_city(page)
     page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
     page.wait_for_function(shown, arg=expected_toast, timeout=8000)
-    print(f'{entry}: real first win → saved {building} → optional job → real second win → same block: OK', flush=True)
+    assert page.evaluate("() => Codeopolis.game.state.current") == 'valid-parens', 'nothing starts automatically'
+    next_button = page.get_by_role('region', name='Next neighborhood job', exact=True).get_by_role(
+        'button', name='Start: Best Time to Buy and Sell Stock', exact=True
+    )
+    expect(next_button).to_be_visible()
+    assert next_button.bounding_box()['height'] >= 44
+    page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
+    expect(next_button).not_to_be_attached()
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    next_button.tap()
+    expect(editor).to_be_visible()
+    expect(editor).to_have_value(re.compile(r'^def max_profit\('))
+    draft = 'def max_profit(prices):\n    # This draft belongs to the depot job.\n    pass\n'
+    editor.fill(draft)
+    editor.blur()
+    R14.switch_view(page, 'city')
+    R14.wait_city(page)
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    next_button.tap()
+    expect(editor).to_be_visible()
+    expect(editor).to_have_value(draft)
+    editor.fill('def max_profit(prices):\n    low, profit = float("inf"), 0\n    for p in prices:\n        low = min(low, p)\n        profit = max(profit, p - low)\n    return profit\n')
+    submit.tap()
+    page.wait_for_function("() => Codeopolis.game.state.solved.includes('max-profit')", timeout=25000)
+    page.locator('#rewardOverlay').get_by_role('button', name='Close', exact=True).tap()
+    R14.switch_view(page, 'city')
+    R14.wait_city(page)
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    page.wait_for_function(shown, arg=expected_toast, timeout=8000)
+    expect(next_button).not_to_be_attached()
+    print(f'{entry}: real {building} → second job → saved plot → optional third job with draft and real judge: OK', flush=True)
     context.close()
 
 
