@@ -14,7 +14,6 @@
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
   const shelfBrief = () => construction()?.shelfJobBrief?.(state, city()?.world);
   const approachFor = id => A?.getForChallenge(id, shelfBrief());
-  const approachLabel = prompt => prompt?.revealFirst ? 'Boundary recall' : 'Pick an approach';
   const sameStarter = view => view.parent.id === STARTER && view.exercise?.id === STARTER;
   const starterDrill = view => view.parent.id === STARTER && view.exercise?.id === LOOKUP_DRILL;
   const earnedWithTiles = () => !!city()?.state?.r4Construction?.starterAssisted;
@@ -36,6 +35,7 @@
     try {
       const store = storage('sessionStorage');
       if (view?.exercise) store?.setItem(ROUTE, JSON.stringify({ parent: view.parent.id, exercise: view.exercise.id }));
+      else if (view?.prep) store?.setItem(ROUTE, JSON.stringify({parent: view.parent.id, context: view.prepContext, prep: view.prep}));
       else store?.removeItem(ROUTE);
     } catch { /* Drafts still work in the current session. */ }
   }
@@ -266,7 +266,10 @@
 
   function showScratch(view, scratch, focus = true) {
     if (!H?.ready(storage('localStorage'))) return;
+    view.prep = null;
     view.scratchRound = scratch;
+    view.approach.dataset.ppSection = 'scratch';
+    writeRoute(null);
     const { problem } = scratch;
     openApproachPanel(view);
     const { top, heading } = approachHeader(view, 'Try it from scratch', problem.title);
@@ -364,39 +367,76 @@
     }
   }
 
-  function showThinkFirst(view, round = { index: 0 }, focus = 'heading') {
-    view.thinkRound = round;
+  function prepContext(id) {
+    const job = state.r4Construction?.neighborhoodJob;
+    return job?.challengeId === id ? [job.buildingId, job.x, job.y, job.placedAt].join(':') : '';
+  }
+
+  function paintPrep(view, changes) {
+    view.prep = { ...view.prep, ...changes };
+    view.prepContext = prepContext(view.parent.id);
+    view.approach.dataset.ppSection = view.prep.mode;
+    view.scratchRound = null;
+    writeRoute(view);
     openApproachPanel(view);
+  }
+
+  function prepNav(view, mode) {
+    const nav = el('div', 'pp-row pp-prep-nav');
+    nav.setAttribute('role', 'group');
+    nav.setAttribute('aria-label', 'Practice options');
+    if (mode === 'job' && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
+    if (mode !== 'job' && approachFor(view.parent.id)) nav.append(button('This job', 'prep-job'));
+    nav.append(button('Write Python', 'approach-write'));
+    return nav;
+  }
+
+  function validMixedRound(value) {
+    const index = Number.isInteger(value?.index) && value.index >= 0 && value.index <= A.variants.length ? value.index : 0;
+    const revealed = value?.revealed === true;
+    const answer = revealed && A.variants[index]?.choices.some(choice => choice[0] === value?.answer) ? value.answer : undefined;
+    return { index, revealed, answer };
+  }
+
+  function optionButtons(prompt, answer, action, marker) {
+    const choices = el('div', 'pp-approach-choices');
+    for (const [key, label] of prompt.choices) {
+      const choice = button(marker === 'stackChoice' ? null : label, action, { id: key, disabled: answer != null });
+      if (marker === 'stackChoice') choice.append(el('code', null, label));
+      choice.dataset[marker] = key;
+      if (answer === key) choice.dataset.chosen = '';
+      choices.append(choice);
+    }
+    return choices;
+  }
+
+  function showThinkFirst(view, value, focus = 'heading') {
+    const round = validMixedRound(value);
+    paintPrep(view, { mode: 'mixed', round });
     const prompt = A.variants[round.index];
-    const { top, heading } = approachHeader(view, 'Think first',
+    const { top, heading } = approachHeader(view, 'Mixed review',
       prompt ? 'Scenario ' + (round.index + 1) + ' of ' + A.variants.length : 'Round complete');
+    const nav = prepNav(view, 'mixed');
     if (!prompt) {
       const timing = H?.load(storage('localStorage')).began
         ? (H.ready(storage('localStorage')) ? 'Try it from scratch is now available in Code.' : 'Try it from scratch opens in Code two days after your first answer.')
         : 'Answer at least one scenario to start the two-day wait for Try it from scratch.';
-      view.approach.replaceChildren(top, el('p', 'pp-prompt', 'You’ve reached the end of this practice round. It doesn’t change your coding job or city rewards.'),
-        el('p', 'pp-think', timing), button('Practice again', 'think-open'));
+      view.approach.replaceChildren(top, nav, el('p', 'pp-prompt', 'You’ve reached the end of this practice round. It doesn’t change your coding job or city rewards.'),
+        el('p', 'pp-think', timing), button('Practice again', 'mixed-again'));
       if (focus) heading.focus();
       return;
     }
     const question = el('p', 'pp-prompt', prompt.prompt);
     question.dataset.thinkPrompt = '';
     const actions = el('div', 'pp-row');
-    const skip = button('Skip', 'think-next');
-    actions.append(skip);
-    const children = [top, question];
+    actions.append(button('Skip', 'think-next'));
+    const children = [top, nav, question];
     let target = heading;
     if (!round.revealed) {
       children.push(el('p', 'pp-think', 'Think of your first move. When you’re ready, compare it with the choices.'));
       actions.prepend(button('Show choices', 'think-reveal', { style: 'pp-button pp-primary' }));
     } else {
-      const choices = el('div', 'pp-approach-choices');
-      for (const [key, label] of prompt.choices) {
-        const choice = button(label, 'think-answer', { id: key, disabled: round.answer != null });
-        choice.dataset.thinkChoice = key;
-        if (round.answer === key) choice.dataset.chosen = '';
-        choices.append(choice);
-      }
+      const choices = optionButtons(prompt, round.answer, 'think-answer', 'thinkChoice');
       const status = approachFeedback(prompt, round.answer);
       children.push(choices, status);
       if (focus === 'choices') target = choices.firstElementChild;
@@ -410,38 +450,30 @@
     if (focus) target.focus();
   }
 
-  function showApproach(view, id, focus = true) {
+  function showApproach(view, id, focus = 'heading') {
     const prompt = approachFor(id);
-    if (!prompt) return;
-    if (!prompt.revealFirst && A.expose(state, id)) persist(false);
-    const revealed = !prompt.revealFirst || A.seen(state, id);
-    view.approachId = id;
-    openApproachPanel(view);
-    const panel = view.approach;
-    const { top, heading } = approachHeader(view, approachLabel(prompt), prompt.title);
-    const choices = el('div', 'pp-approach-choices');
+    if (!prompt) return showThinkFirst(view, view.prep?.round, focus);
+    const isJob = id === view.parent.id;
+    const revealed = A.seen(state, id);
     const answer = A.answer(state, id);
-    const status = approachFeedback(prompt, answer);
-    for (const [key, label] of prompt.choices) {
-      const choice = button(label, 'approach-answer', { id: key, disabled: answer != null });
-      choice.dataset.approachChoice = key;
-      if (answer === key) choice.dataset.chosen = '';
-      choices.append(choice);
-    }
-    const more = el('div', 'pp-row');
-    more.setAttribute('aria-label', 'Try another problem');
+    paintPrep(view, { mode: 'job', id });
+    const { top, heading } = approachHeader(view,
+      isJob ? (prompt.revealFirst ? 'This job · Boundary recall' : 'This job') : 'Approach example', prompt.title);
+    const nav = isJob ? prepNav(view, 'job') : el('div', 'pp-row pp-prep-nav');
+    if (!isJob) nav.append(button('This job', 'prep-job'), button('Mixed review', 'mixed-open'));
+    const choices = revealed ? optionButtons(prompt, answer, 'approach-answer', 'approachChoice') : null;
+    const status = revealed ? approachFeedback(prompt, answer) : null;
+    const more = el('details', 'pp-more-approaches');
+    const links = el('div', 'pp-row');
     if (!prompt.jobBrief) {
-      for (const next of A.prompts) if (next.id !== id) more.append(button(next.title, 'approach-prompt', { id: next.id }));
+      for (const next of A.prompts) if (next.id !== id) links.append(button(next.title, 'approach-prompt', { id: next.id }));
     }
-    const nextMode = [];
-    if (id === view.parent.id && (prompt.revealFirst || answer != null)) {
-      const modes = el('div', 'pp-row pp-exercises');
-      modes.setAttribute('role', 'group');
-      modes.setAttribute('aria-label', 'Continue ' + view.parent.title);
-      if (!revealed) modes.append(button('Show choices', 'approach-reveal', { style: 'pp-button pp-primary' }));
-      modes.append(button('Write Python', 'approach-write'));
-      if (M.get(id)?.mode === 'tiles') modes.append(button('Assemble', 'approach-assemble'));
-      nextMode.push(modes);
+    more.append(el('summary', null, 'More approach examples'), links);
+    const nextMode = el('div', 'pp-row pp-exercises');
+    if (!revealed) nextMode.append(button('Show choices', 'approach-reveal', { style: 'pp-button pp-primary' }));
+    if (isJob && answer != null) {
+      if (M.get(id)?.mode === 'tiles') nextMode.append(button('Assemble', 'approach-assemble'));
+      if (id === 'valid-parens') nextMode.append(button('Practice stack operations', 'stack-open', { style: 'pp-button pp-primary' }));
     }
     // Name the actual City work, but never give an ordinary Code visit a plot.
     const job = prompt.jobBrief ? construction()?.neighborhoodContract(state, city()?.world) : null;
@@ -452,22 +484,63 @@
     const context = prompt.revealFirst
       ? [el('p', 'pp-eyebrow', shelfBrief()), el('p', 'pp-subtle', view.parent.prompt)]
       : brief;
-    const body = revealed ? [choices, status]
-      : [el('p', 'pp-think', 'Think of your answer before showing the choices.')];
-    panel.replaceChildren(top, ...context, el('p', 'pp-prompt', prompt.prompt), ...body, ...nextMode,
+    const body = revealed ? [choices, status] : [el('p', 'pp-think', 'Think of your answer before showing the choices.')];
+    view.approach.replaceChildren(top, nav, ...context, el('p', 'pp-prompt', prompt.prompt), ...body, nextMode,
       el('p', 'pp-think', prompt.jobBrief
         ? 'Optional practice. Only passing the Python tests earns city rewards.'
-        : 'Practice only. Passing the Python tests is what earns city rewards. Seeing choices makes a later pass on this problem assisted.'),
-      ...(more.childElementCount ? [more] : []));
-    if (focus === 'choices') choices.firstElementChild?.focus();
+        : 'Choice reveal counts as help on this problem. Only passing the Python tests earns city rewards.'),
+      ...(links.childElementCount ? [more] : []));
+    if (focus === 'choices') choices?.firstElementChild?.focus();
+    else if (focus === 'feedback') status?.focus();
     else if (focus) heading.focus({ preventScroll: true });
   }
 
+  function showStack(view, answers, index, focus = 'heading') {
+    if (view.parent.id !== 'valid-parens' || A.answer(state, view.parent.id) == null) return showApproach(view, view.parent.id, focus);
+    const { steps, read } = A.stackOps;
+    answers = read(answers);
+    index = Number.isInteger(index) ? Math.min(Math.max(0, index), answers.length, steps.length - 1) : 0;
+    const step = steps[index], picked = answers[index];
+    paintPrep(view, { mode: 'stack', answers, index });
+    const { top, heading } = approachHeader(view, 'Valid Parentheses · ' + (index + 1) + ' of ' + steps.length, 'Stack operations');
+    const nav = prepNav(view, 'stack');
+    const before = el('pre', 'pp-stack-before');
+    before.append(el('code', null, step.before));
+    const choices = optionButtons(step, picked, 'stack-answer', 'stackChoice');
+    const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question),
+      el('p', 'pp-subtle', 'Before'), before, choices];
+    let target = heading;
+    if (picked != null) {
+      const status = approachFeedback(step, picked);
+      if (step.note) status.append(' ', step.note);
+      const trace = el('pre', 'pp-stack-result');
+      trace.dataset.stackTrace = '';
+      trace.append(el('code', null, step.choices.find(choice => choice[0] === picked)[3]));
+      const actions = el('div', 'pp-row');
+      actions.append(button(index + 1 < steps.length ? 'Next operation' : 'Done with practice',
+        index + 1 < steps.length ? 'stack-next' : 'prep-job', { style: 'pp-button pp-primary' }));
+      children.push(status, el('p', 'pp-subtle', 'Result of your choice'), trace, actions);
+      if (focus === 'feedback') target = status;
+    }
+    view.approach.replaceChildren(...children);
+    if (focus) target.focus();
+  }
+
+  function restorePrep(view, prep) {
+    view.prep = prep;
+    if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
+    if (prep.mode === 'stack') return showStack(view, prep.answers, prep.index, false);
+    if (prep.mode === 'job') {
+      const id = prep.id === view.parent.id || A.prompts.some(prompt => prompt.id === prep.id) ? prep.id : view.parent.id;
+      showApproach(view, id, false);
+    }
+  }
+
   function closeApproach(view, restoreFocus = true) {
-    const entry = view.scratchRound ? 'scratch-open' : view.thinkRound ? 'think-open' : 'approach-open';
+    const entry = view.scratchRound ? 'scratch-open' : 'think-open';
     view.scratchRound = null;
-    view.thinkRound = null;
-    view.approachId = null;
+    view.prep = null;
+    writeRoute(null);
     view.approach.hidden = true;
     view.switcher.hidden = false;
     view.card.classList.remove('pp-approach-active');
@@ -717,7 +790,8 @@
     const control = event.target.closest('button[data-pp-action]');
     if (!control || control.disabled) return;
     const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
-    if (action === 'approach-open') return showApproach(view, view.parent.id);
+    if (view !== active) return;
+    if (action === 'think-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
     if (action === 'scratch-open') return openScratchProblem(view);
     if (action === 'scratch-resume') {
@@ -730,8 +804,12 @@
       if (problem && view.scratchRound) return openScratchProblem(view, problem);
     }
     if (action === 'scratch-check') return void checkScratch(view);
-    if (action === 'think-open') return showThinkFirst(view);
-    const round = view.thinkRound;
+    const prep = view.prep;
+    const atJob = prep?.mode === 'job';
+    const round = prep?.mode === 'mixed' ? prep.round : null;
+    if (action === 'prep-job') return showApproach(view, view.parent.id);
+    if (action === 'mixed-open') return showThinkFirst(view, prep?.round);
+    if (action === 'mixed-again') return showThinkFirst(view);
     if (action === 'think-next' && round) return showThinkFirst(view, { index: round.index + 1 });
     if (action === 'think-reveal' && round) return showThinkFirst(view, { ...round, revealed: true }, 'choices');
     if (action === 'think-answer' && round?.revealed && round.answer == null
@@ -739,34 +817,36 @@
       H?.begin(storage('localStorage'));
       return showThinkFirst(view, { ...round, answer: id }, 'feedback');
     }
-    if (action === 'approach-prompt') return showApproach(view, id);
-    if (action === 'approach-reveal') {
-      const prompt = approachFor(view.approachId);
-      if (view !== active || !prompt?.revealFirst || view.approachId !== view.parent.id) return;
+    if (action === 'approach-prompt' && atJob && A.prompts.some(prompt => prompt.id === id)) return showApproach(view, id);
+    if (action === 'approach-reveal' && atJob) {
+      const prompt = approachFor(prep.id);
+      if (!prompt) return;
       if (A.expose(state, prompt.id)) persist(false);
       return showApproach(view, prompt.id, 'choices');
     }
-    if (action === 'approach-write' || action === 'approach-assemble') {
-      const prompt = approachFor(view.approachId);
-      const optionalWrite = action === 'approach-write' && prompt?.revealFirst;
-      if (view !== active || view.approachId !== view.parent.id || (!optionalWrite && A?.answer(state, view.approachId) == null)) return;
-      if (action === 'approach-write') {
-        closeApproach(view, false);
-        view.editor.focus();
-      } else {
-        const exercise = M.get(view.parent.id);
-        if (exercise?.mode !== 'tiles') return;
-        closeApproach(view, false);
-        start(view, exercise);
-        view.panel.querySelector('[data-pp-title]')?.focus();
-      }
-      return;
+    if (action === 'approach-write' && prep) {
+      closeApproach(view, false);
+      return view.editor.focus();
     }
-    if (action === 'approach-answer') {
-      if (view !== active || !approachFor(view.approachId) || !A.choose(state, view.approachId, id)) return;
+    if (action === 'approach-assemble' && atJob && prep.id === view.parent.id && A.answer(state, prep.id) != null) {
+      const exercise = M.get(view.parent.id);
+      if (exercise?.mode !== 'tiles') return;
+      closeApproach(view, false);
+      start(view, exercise);
+      return view.panel.querySelector('[data-pp-title]')?.focus();
+    }
+    if (action === 'approach-answer' && atJob) {
+      if (!approachFor(prep.id) || !A.choose(state, prep.id, id)) return;
       persist(false);
-      showApproach(view, view.approachId, false);
-      view.approach.querySelector('[role="status"]').focus();
+      return showApproach(view, prep.id, 'feedback');
+    }
+    if (action === 'stack-open' && atJob && prep.id === 'valid-parens') return showStack(view, [], 0);
+    if (action === 'stack-next' && prep?.mode === 'stack' && prep.answers[prep.index] != null) {
+      return showStack(view, prep.answers, prep.index + 1);
+    }
+    if (action === 'stack-answer' && prep?.mode === 'stack') {
+      const answers = A.stackOps.record(prep.answers, prep.index, id);
+      if (answers) showStack(view, answers, prep.index, 'feedback');
       return;
     }
     if (action === 'open') {
@@ -878,8 +958,7 @@
     approach.hidden = true;
     const switcher = el('div', 'pp-switch');
     const prompt = approachFor(parent.id);
-    if (prompt) switcher.append(button(approachLabel(prompt), 'approach-open'));
-    if (A?.variants.length) switcher.append(button('Think first', 'think-open'));
+    if (prompt || A?.variants.length) switcher.append(button('Think first', 'think-open'));
     const hasTiles = M.get(parent.id)?.mode === 'tiles';
     switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),
       el('span', 'pp-subtle', hasTiles
@@ -894,8 +973,7 @@
     addScratchEntry(view);
     const route = readRoute();
     if (previous?.scratchRound) showScratch(view, previous.scratchRound, false);
-    else if (previous?.thinkRound) showThinkFirst(view, previous.thinkRound, false);
-    else if (previous?.approachId) showApproach(view, previous.approachId, false);
+    else if (previous?.prep && previous.prepContext === prepContext(parent.id)) restorePrep(view, previous.prep);
     else if (previous?.exercise) {
       // A readiness or layout render can replace the card while storage is disabled.
       start(view, previous.exercise);
@@ -906,7 +984,10 @@
       view.saveBlocked = previous.saveBlocked;
       if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
       draw(view);
-    } else if (route?.parent === parent.id) start(view, M.get(route.exercise));
+    } else if (route?.parent === parent.id) {
+      if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
+      else if (route.exercise) start(view, M.get(route.exercise));
+    }
   }
 
   function schedule() {

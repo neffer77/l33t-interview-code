@@ -177,6 +177,28 @@ for (const [choice, , feedback] of stackRep.choices) {
   assert.equal(approach.answer(save, 'valid-parens'), choice);
   assert.equal(approach.choose(save, 'valid-parens', 'stack'), false, 'Feedback cannot overwrite first recall');
 }
+const ops = approach.stackOps;
+assert.ok(ops, 'The valid-parens approach needs a small real Python stack follow-up');
+assert.equal(ops.steps.length, 3);
+assert.equal(ops.steps[0].id, 'make');
+assert.equal(ops.steps[1].id, 'push');
+assert.equal(ops.steps[2].id, 'pop');
+assert.equal(ops.steps[0].correct, 'list');
+assert.equal(ops.steps[1].correct, 'append');
+assert.equal(ops.steps[2].correct, 'pop');
+assert.deepEqual([...ops.read(['list', 'not-python', 'pop'])], ['list'], 'invalid stored suffixes do not advance practice');
+assert.deepEqual([...ops.read(null)], []);
+assert.equal(ops.record(['list'], 0, 'set'), null, 'cannot overwrite an answer by replaying the click');
+assert.equal(ops.record([], 1, 'append'), null, 'cannot skip the previous action');
+assert.equal(ops.record([], 0, 'not-python'), null);
+const choseList = ops.record([], 0, 'list');
+const choseWrongInsert = ops.record(choseList, 1, 'push');
+assert.deepEqual([...choseList], ['list'], 'prior answers stay immutable');
+assert.deepEqual([...choseWrongInsert], ['list', 'push'], 'a wrong answer has its own real feedback');
+assert.match(ops.steps[1].choices.find(c => c[0] === 'push')[2], /AttributeError|no push/);
+assert.match(ops.steps[2].choices.find(c => c[0] === 'pop')[3], /'\['.*\['\('\]/);
+assert.match(ops.steps[2].choices.find(c => c[0] === 'oldest')[3], /'\('.*\['\['\]/);
+assert.equal(ops.record(['list', 'append', 'pop'], 3, 'pop'), null);
 const shelfRep = approach.get('binary-search');
 assert.ok(shelfRep, 'Supply shelf lookup needs its own boundary-recall prompt');
 assert.equal(shelfRep.correct, 'check-and-move');
