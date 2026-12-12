@@ -110,12 +110,15 @@ def catalog_touch_targets(page, first_selector=None):
         const x = left + width/2, y = top + height/2;
         const hit = document.elementFromPoint(x,y);
         return {owned:!!hit && node.contains(hit), width,height,
-          hit:hit?.closest('[id]')?.id || hit?.tagName, top,bottom};
+          hit:hit?.closest('.r4-start-panel')?.className || hit?.closest('[id]')?.id || hit?.tagName, top,bottom};
       };
       return {
         close:sample(e('#p1BuildingCatalog .p1-catalog-close')),
         first:sample(selector && e(selector)),
         hud:sample(e('#p2ResourceHud')),
+        hudMore:sample(e('#p2ResourceHud [data-more]')),
+        offer:sample(e('.r4-start-panel[data-starter-building]')),
+        job:sample(e('.r4-start-panel[data-starter-building] [data-r4-earn]')),
         build:sample(e('#p1BuildFab')),
         head:sample(e('#codeopolisMoreButton')),
         cityTab:sample(e('#codeopolisIonicTabs [data-tab="city"]'))
@@ -123,7 +126,7 @@ def catalog_touch_targets(page, first_selector=None):
     }""", first_selector)
 
 
-def check_ordinary_catalog_close(page, catalog, out):
+def check_ordinary_catalog_close(page, catalog, offer, out):
     close = catalog.get_by_role('button', name='Close building catalog', exact=True)
     expect(close).to_be_visible()
     if out:
@@ -150,9 +153,17 @@ def check_ordinary_catalog_close(page, catalog, out):
         'Opening Build cannot cover the phone header or City tab', open_targets)
     close.tap()
     expect(catalog).not_to_be_visible()
+    # Check the settled City, not the gap before the optional job card returns.
+    expect(offer).to_be_visible(timeout=8000)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-catalog-closed{out.suffix}')))
     after = catalog_touch_targets(page)
-    assert after['hud']['owned'] and after['build']['owned'], (
-        'Closing Build must restore the resource bar and Build action', after)
+    assert after['hud']['owned'] and after['build']['owned'] and after['job']['owned'], (
+        'Closing Build must restore the resource bar, Build and the optional job without overlap', after)
+    assert after['offer']['top'] >= after['hud']['bottom'], (
+        'The restored optional job card must sit below the resources', after)
+    if after['hudMore']:
+        assert after['hudMore']['owned'], ('The real empty-resources toggle must be tappable', after)
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     print(f'Ordinary Build catalog Close returned to City: open={open_targets}, restored={after}', flush=True)
 
@@ -496,9 +507,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     ) == ['house', 'market']
     if viewport[1] <= 550:
         expect(placed_card).not_to_be_visible()
-    check_ordinary_catalog_close(page, catalog, out)
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
-    expect(offer).to_be_visible(timeout=8000)
+    check_ordinary_catalog_close(page, catalog, offer, out)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
     if catalog_only:
         assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
