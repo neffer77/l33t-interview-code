@@ -8,11 +8,31 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 18 | 20 | Phone coding and neighborhood payoff polish, three new scratch problems, draft resume and progress labels, and three distinct Tier I landmarks. |
+| December 11, 2026 | 20 | 22 | Phone coding and neighborhood payoff polish, three new scratch problems, draft resume and progress labels, four distinct Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 18 shipped · 20 weighted
+## December 11, 2026 · 20 shipped · 22 weighted
+
+### S · Add a recognizable Codeopolis Home Screen icon · PR #228
+
+**Release:** [PR #228](https://github.com/neffer77/l33t-interview-code/pull/228) shipped in [Pages build `1e58a1b`](https://github.com/neffer77/l33t-interview-code/actions/runs/48913301133). All five public browser sizes and the production launcher passed.
+
+**Before:** The manifest had no custom icon for a Home Screen shortcut.
+
+**After:** A little orange house and tree distinguish Codeopolis on the Home Screen. The normal browser and standalone launch use the same game, but an existing iOS browser save is not migrated into standalone storage. Keep using the original browser for an existing city.
+
+**Evidence:** [Launcher preview](docs/evidence/2026-12-11-home-screen-icon/launcher-icon-preview.png) · [Public launch check](https://github.com/neffer77/l33t-interview-code/actions/runs/48913301133/job/150440656123). The maskable foreground fit within 197.0px of the 204.8px safe radius. Chromium reported no installability errors and opened City from the public launch path. This did not test a physical iPhone or offline play.
+
+### S · Give the Resilience Command Center a lantern-lit courtyard · PR #226
+
+**Release:** [PR #226](https://github.com/neffer77/l33t-interview-code/pull/226) shipped in [Pages build `7bb1abf`](https://github.com/neffer77/l33t-interview-code/actions/runs/48909752515). All five public browser sizes matched the exact build.
+
+**Before:** The Tier I Center looked like the generic Core building and annex.
+
+**After:** A round jade-green stone hall and a lantern-lit courtyard distinguish it on the city map. Its original 2×2 footprint, economy and upgrades are unchanged; later tiers still use their existing fallback.
+
+**Evidence:** [Before](docs/evidence/2026-12-11-resilience-center/before.png) · [After](docs/evidence/2026-12-11-resilience-center/after.png) · [Hosted phone check](https://github.com/neffer77/l33t-interview-code/actions/runs/48907066014/job/150412621835). The test completed construction on a 390 × 500 browser, inspected the original four-cell plot and checked the Tier II fallback with a test-owned placement kit.
 
 ### S · Give the Optimization Institute a drafting terrace · PR #225
 
