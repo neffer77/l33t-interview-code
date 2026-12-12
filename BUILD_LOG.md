@@ -8,12 +8,42 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 17 | 18 | Phone Python and recall, neighborhood upgrades, four Level 3 landmarks, and the Age II streetscape. |
+| December 12, 2026 | 20 | 21 | Short-phone Python and recall, neighborhood upgrades, four Level 3 landmarks, Town Center progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 17 shipped · 18 weighted
+## December 12, 2026 · 20 shipped · 21 weighted
+
+### S · Tap Python comparison keys in Assemble · PR #270
+
+**Release:** [PR #270](https://github.com/neffer77/l33t-interview-code/pull/270) shipped in [Pages build `0f08434`](https://github.com/neffer77/l33t-interview-code/actions/runs/49023514436). Five public browser viewports passed.
+
+**Before:** The Repeated Positive gap had single-character keys, but typing a whole comparison still took extra taps on a phone.
+
+**After:** Tap `<=`, `>=`, `==`, or `!=` to insert the whole operator or replace a selected comparison without losing focus. No new hint, mastery, or payout.
+
+**Evidence:** [Short-phone images](docs/evidence/2026-12-12-gap-comparison-keys) · [Wrong and corrected Python, draft reload, and input cap](https://github.com/neffer77/l33t-interview-code/actions/runs/49023514436/job/150790508858) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7659837568).
+
+### S · See what Town Center needs before Age II · PR #269
+
+**Release:** [PR #269](https://github.com/neffer77/l33t-interview-code/pull/269) first went live in the combined [Pages build `0f08434`](https://github.com/neffer77/l33t-interview-code/actions/runs/49023514436). The earlier separate deployment stopped before publishing.
+
+**Before:** Town Center didn't show progress toward each Age II requirement or a preview of the resulting streetscape.
+
+**After:** The card shows current and required counts, plus a preview of Age II's amber lamps and planters. Opening the card doesn't change progress or rewards.
+
+**Evidence:** [Short-phone images](docs/evidence/2026-12-12-town-center-progress) · [Both touch flows and public release proof](https://github.com/neffer77/l33t-interview-code/issues/186#issuecomment-7659837395). Prepared readiness verifies the interface, not a player's learning.
+
+### S · Find the first conflicting Tool Assignment in uncued Python · PR #267
+
+**Release:** [PR #267](https://github.com/neffer77/l33t-interview-code/pull/267) shipped in [Pages build `6f53306`](https://github.com/neffer77/l33t-interview-code/actions/runs/49011841798). Five public browser viewports passed.
+
+**Before:** The delayed scratch picker had no practice problem that distinguishes harmless repeated assignments from a tool assigned to a different crew.
+
+**After:** Read a city work-order log and find the first conflicting assignment in Python. The optional exercise uses the existing 48-hour gate, independent draft and first-result record. There is no new City payout or mastery.
+
+**Evidence:** [Real Python and release proof](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7658126275). The judge rejected three example-passing shortcuts and accepted two general solutions. This is task verification, not evidence of human learning transfer.
 
 ### S · See Age II's amber lamps and planters · PR #266
 
