@@ -549,7 +549,7 @@
     input.autocapitalize = 'off';
     input.spellcheck = false;
     input.setAttribute('autocorrect', 'off');
-    input.maxLength = 120;
+    input.maxLength = M.gapLimit;
     input.placeholder = 'Write a comparison';
     input.value = draft.gap;
     input.addEventListener('input', () => {
@@ -558,9 +558,10 @@
       updateButtons(view);
     });
     row.append(input);
-    code.append(row, el('pre', null, '        ' + exercise.afterGap));
-    const help = el('div', 'pp-row pp-symbols');
-    for (const symbol of ['<', '>', '=', '!', '(', ')']) {
+    const help = el('div', 'pp-symbols');
+    help.setAttribute('role', 'group');
+    help.setAttribute('aria-label', 'Comparison keys');
+    for (const symbol of M.gapKeys) {
       const key = button(symbol, 'symbol', { label: 'Insert ' + symbol, id: symbol });
       // On touch, retain the cursor and software keyboard when tapping punctuation.
       key.addEventListener('pointerdown', event => {
@@ -569,7 +570,8 @@
       help.append(key);
     }
     view.input = input;
-    view.panel.append(code, help);
+    code.append(row, help, el('pre', null, '        ' + exercise.afterGap));
+    view.panel.append(code);
   }
 
   function drawChoice(view) {
@@ -795,7 +797,7 @@
       if (!input) return;
       const start = input.selectionStart ?? input.value.length;
       const end = input.selectionEnd ?? start;
-      if (input.value.length - (end - start) < input.maxLength) {
+      if (M.canInsertGapKey(input.value, start, end, id)) {
         input.setRangeText(id, start, end, 'end');
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }

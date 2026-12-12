@@ -13,6 +13,16 @@ const dup = M.get('contains-duplicate');
 const lower = M.get('search-insert');
 const anagram = M.get('valid-anagram');
 const faded = M.get('repeated-positive');
+assert.deepEqual(Array.from(M.gapKeys ?? []), ['<','<=','>','>=','==','!=','(',')'],
+  'the gap keypad offers neutral whole comparisons without invalid standalone tokens');
+assert.equal(M.canInsertGapKey('n < 0', 2, 3, '<='), true);
+assert.equal(M.canInsertGapKey('x'.repeat(119), 119, 119, '!='), false,
+  'atomic insertion must not truncate a two-character comparison or overflow the field');
+assert.equal(M.canInsertGapKey('x'.repeat(120), 10, 11, '=='), false);
+assert.equal(M.canInsertGapKey('x'.repeat(120), 10, 12, '=='), true,
+  'replacing an equally sized selection is allowed at the limit');
+assert.equal(M.canInsertGapKey('x'.repeat(118), 118, 118, '>='), true);
+assert.equal(M.canInsertGapKey('n 0', 2, 2, 'n <= 0'), false, 'the keypad cannot supply an answer');
 assert.deepEqual([dup, lower, anagram, faded].map(e => e.mode), ['tiles', 'tiles', 'tiles', 'gap']);
 assert.equal(M.get('nonexistent'), null);
 assert.equal(M.get('constructor'), null);
