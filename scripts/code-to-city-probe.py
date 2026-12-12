@@ -174,13 +174,19 @@ def marker_tap_point(page, slot, pixel):
     page.evaluate("() => { window.__markerCameraKey=null; window.__markerCameraStable=0 }")
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
-      if(!s||s.cameras.main.panEffect?.isRunning)return false;
-      const v=s.cameras.main.worldView,b=s.game.canvas.getBoundingClientRect();
-      const key=[v.x,v.y,v.width,v.height,b.x,b.y,b.width,b.height].map(n=>Math.round(n*10)).join(',');
+      const camera=s?.cameras.main,payoff=Codeopolis.CityPayoff?._state?.();
+      // Zoom can pause at its showcase scale before restoring later. A few
+      // stable frames or the absence of a running pan alone are not enough.
+      if(!camera||payoff?.playing||payoff?.queue?.length||camera.panEffect?.isRunning||camera.zoomEffect?.isRunning){
+        window.__markerCameraKey=null;window.__markerCameraStable=0;return false;
+      }
+      const v=camera.worldView,b=s.game.canvas.getBoundingClientRect();
+      const key=[camera.zoom,camera.scrollX,camera.scrollY,v.x,v.y,v.width,v.height,b.x,b.y,b.width,b.height]
+        .map(n=>Math.round(n*1000)).join(',');
       if(window.__markerCameraKey===key)window.__markerCameraStable++;
       else{window.__markerCameraKey=key;window.__markerCameraStable=0}
       return window.__markerCameraStable>=6;
-    }""", timeout=6000)
+    }""", timeout=12000)
     return page.evaluate("""({slot,pixel}) => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), canvas=s.game.canvas;
       const m=s[slot], b=canvas.getBoundingClientRect(), v=s.cameras.main.worldView;
@@ -190,7 +196,9 @@ def marker_tap_point(page, slot, pixel):
       const y=Math.round(b.top+(wy-v.y)*b.height/v.height);
       const wp=s.cameras.main.getWorldPoint((x-b.left)*s.scale.width/b.width,(y-b.top)*s.scale.height/b.height);
       const hit=document.elementFromPoint(x,y), manager=document.querySelector('#p1BuildingManager');
-      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:hit===canvas,
+      const sx=Math.floor(wp.x-m.x+m.displayOriginX),sy=Math.floor(wp.y-m.y+m.displayOriginY);
+      const opaque=sx>=0&&sy>=0&&sx<m.width&&sy<m.height&&s.textures.getPixelAlpha(sx,sy,m.texture.key)>=128;
+      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:hit===canvas,opaque,
         hit:hit?{tag:hit.tagName,id:hit.id,className:hit.className}:null,
         sheetTop:manager?.getBoundingClientRect().top};
     }""", {'slot': slot, 'pixel': pixel})
@@ -199,13 +207,16 @@ def marker_tap_point(page, slot, pixel):
 def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     # Use an opaque pixel outside the anchor's footprint. A center-of-tile tap
     # could pass even if the visible sprite is not a hit target.
-    point = marker_tap_point(page, slot, pixel)
-    assert point['clear'] and point['raw'] != {'x': placed['x'], 'y': placed['y']}, (label, point, placed)
+    original = {'x': placed['x'], 'y': placed['y']}
     if out:
+        marker_tap_point(page, slot, pixel)
         page.screenshot(path=str(out.with_name(f'{out.stem}-{label}-before{out.suffix}')))
     sheet = page.locator('#p1BuildingManager')
     region = sheet.get_by_role('region', name='Neighborhood jobs', exact=True)
     before = snapshot(page)
+    # Re-sample immediately before the real touch, not before screenshot I/O.
+    point = marker_tap_point(page, slot, pixel)
+    assert point['clear'] and point['opaque'] and point['raw'] != original, (label, point, placed)
     page.touchscreen.tap(point['x'],point['y'])
     selected = page.evaluate("() => Codeopolis.game.world.world.selected")
     assert selected == {'x': placed['x'], 'y': placed['y']}, (
@@ -222,16 +233,18 @@ def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-{label}-open{out.suffix}')))
-    # Re-sample after any inspector-triggered reframe. Tap the actual prop
-    # twice, not the screen position where it used to be.
-    again = marker_tap_point(page, slot, pixel)
-    assert again['clear'], f'{label} should remain tappable above the inspector: {again}'
+    # Re-sample for each tap after any inspector-triggered reframe; every
+    # repeat has to hit the prop and select its original plot independently.
     details = sheet.get_by_role('button', name='Details', exact=True)
     expect(details).to_be_visible()
     expect(details).to_have_attribute('aria-expanded', 'false')
-    page.touchscreen.tap(again['x'],again['y'])
-    page.touchscreen.tap(again['x'],again['y'])
-    assert page.evaluate("() => Codeopolis.game.world.world.selected") == selected, (label, again, selected)
+    for _ in range(2):
+        again = marker_tap_point(page, slot, pixel)
+        assert again['clear'] and again['opaque'] and again['raw'] != original, (
+            f'{label} should remain an opaque tap target above the inspector', again, placed)
+        page.touchscreen.tap(again['x'],again['y'])
+        actual = page.evaluate("() => Codeopolis.game.world.world.selected")
+        assert actual == selected, (label, again, selected, actual)
     expect(region).to_be_visible()
     after = snapshot(page)
     for key in ('xp','resources','starterGrants','structures','solved'):

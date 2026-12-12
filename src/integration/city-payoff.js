@@ -169,6 +169,6 @@
     if(install._done)return true;install._done=true;const on=(n,f)=>C.events?.on?.(n,f);
     on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('story:beat',onBeat);on('world:construction-complete',onComplete);
     return true}
-  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,_state:()=>({current,queue:[...queue]})};
+  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,_state:()=>({current,queue:[...queue],playing})};
   install();
 })(window.Codeopolis);
