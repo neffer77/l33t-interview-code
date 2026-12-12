@@ -71,6 +71,15 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && exit 0; sleep 1; done
           cat /tmp/codeopolis-r14-server.log
           exit 1
+      - name: Launch Codeopolis from its phone Home Screen subpath
+        run: |
+          root=$(mktemp -d)
+          ln -s "$PWD/_site" "$root/l33t-interview-code"
+          python -m http.server 4174 --directory "$root" >/tmp/codeopolis-pwa-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4174/l33t-interview-code/ >/dev/null && break; sleep 1; done
+          python scripts/pwa-install-acceptance.py --url http://127.0.0.1:4174/l33t-interview-code/ --out artifacts/r14-clean-local/home-screen
       - name: Verify worker-only Python boot
         run: python scripts/p0-debloat-acceptance.py --url http://127.0.0.1:4173/
       - name: Exercise assisted phone Python editor

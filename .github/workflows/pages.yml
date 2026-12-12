@@ -90,6 +90,10 @@ jobs:
         env:
           CODEOPOLIS_URL: ${{ needs.deploy.outputs.page_url }}
         run: python scripts/r14-browser-acceptance.py --url "$CODEOPOLIS_URL" --out artifacts/r14-clean-deployed --deployed
+      - name: Verify the live Home Screen icon and launch path
+        env:
+          CODEOPOLIS_URL: ${{ needs.deploy.outputs.page_url }}
+        run: python scripts/pwa-install-acceptance.py --url "$CODEOPOLIS_URL" --out artifacts/r14-clean-deployed/home-screen
       - name: Upload deployed R14 visual evidence
         if: always()
         uses: actions/upload-artifact@v4

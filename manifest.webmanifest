@@ -8,6 +8,29 @@
   "background_color": "#09111f",
   "theme_color": "#09111f",
   "orientation": "any",
-  "categories": ["education", "games", "developer"],
-  "icons": []
+  "categories": [
+    "education",
+    "games",
+    "developer"
+  ],
+  "icons": [
+    {
+      "src": "assets/app/codeopolis-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app/codeopolis-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app/codeopolis-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }

@@ -2,6 +2,10 @@
 
 A mobile-first civilization/city-building game for learning Python interview engineering. Real judged code powers a living city; retained mastery controls civilization growth; mentors, recruiting, debugging, communication, and system design turn interview preparation into an engineering game.
 
+## Codeopolis on your phone
+
+Open the [game](https://neffer77.github.io/l33t-interview-code/) in Safari, then choose **Share → Add to Home Screen**. If you already have City progress or code drafts, keep playing in the browser where you started. Safari's standalone app does not automatically copy browser-local saves. On iOS 26, turn off **Open as Web App** when adding the shortcut if you'd like it to open Safari instead. [Safari Home Screen and storage behavior](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/#web-apps) · [iOS 26 shortcut option](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/#every-site-can-be-a-web-app-on-ios-and-ipados).
+
 ## Phase 9 — Engineering Simulator
 
 Phase 9 expands the game beyond whether the final code passes. It trains the work that surrounds a strong interview solution: explaining an approach, identifying assumptions and invariants, debugging broken production code, defending performance, communicating impact, and reasoning about larger systems.
