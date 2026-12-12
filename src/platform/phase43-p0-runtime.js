@@ -62,11 +62,19 @@
     });
   }
 
-  function insertText(el, text, selectionOffset) {
-    const start=el.selectionStart, end=el.selectionEnd;
-    el.setRangeText(text, start, end, 'end');
-    const pos = start + (selectionOffset == null ? text.length : selectionOffset);
-    el.setSelectionRange(pos,pos); el.dispatchEvent(new Event('input',{bubbles:true}));
+  function insertText(el, text) {
+    el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end');
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+
+  function insertPair(el, pair) {
+    const start=el.selectionStart,end=el.selectionEnd,direction=el.selectionDirection;
+    const selected=el.value.slice(start,end);
+    el.setRangeText(pair[0]+selected+pair[1],start,end,'end');
+    // Empty selection leaves the caret between the pair. Otherwise preserve
+    // the exact inner selection and its direction for the next editor action.
+    el.setSelectionRange(start+1,end+1,direction);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
   }
 
   function enhanceEditor(el) {
@@ -77,7 +85,7 @@
         event.preventDefault();
         const start=el.selectionStart, end=el.selectionEnd;
         if (start !== end) {
-          const before=el.value.slice(0,start), selected=el.value.slice(start,end);
+          const before=el.value.slice(0,start);
           const lineStart=before.lastIndexOf('\n')+1;
           const block=el.value.slice(lineStart,end);
           const changed=event.shiftKey ? block.replace(/^ {1,4}/gm,'') : block.replace(/^/gm,'    ');
@@ -94,7 +102,33 @@
       }
     });
     const toolbar=document.createElement('div'); toolbar.className='phase43-editor-toolbar';
-    [['⇥','    '],['←','←'],['→','→'],['(', '()'],[':',':'],['"','""']].forEach(([label,value])=>{ const b=document.createElement('button'); b.type='button'; b.className='btn phase43-key'; b.textContent=label; b.addEventListener('click',()=>{ el.focus(); if(value==='←') el.setSelectionRange(Math.max(0,el.selectionStart-1),Math.max(0,el.selectionStart-1)); else if(value==='→') el.setSelectionRange(Math.min(el.value.length,el.selectionStart+1),Math.min(el.value.length,el.selectionStart+1)); else if(value.length===2) insertText(el,value,1); else insertText(el,value); }); toolbar.appendChild(b); });
+    toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Python editor shortcuts');
+    const key=(symbol,label,action,extra='')=>{
+      const button=document.createElement('button');button.type='button';
+      button.className='btn phase43-key'+extra;button.textContent=symbol;button.setAttribute('aria-label',label);
+      button.addEventListener('click',()=>{el.focus({preventScroll:true});action()});
+      return button;
+    };
+    const move=delta=>{
+      const pos=Math.min(el.value.length,Math.max(0,el.selectionStart+delta));el.setSelectionRange(pos,pos);
+    };
+    toolbar.append(
+      key('⇥','Insert indent',()=>insertText(el,'    ')),
+      key('←','Move cursor left',()=>move(-1)),
+      key('→','Move cursor right',()=>move(1)),
+      key('(','Insert parentheses',()=>insertPair(el,'()')),
+      key(':','Insert colon',()=>insertText(el,':')),
+      key('"','Insert double quotes',()=>insertPair(el,'""'))
+    );
+    if(el.id==='editor'){
+      toolbar.classList.add('phase43-paired-keys');
+      const pairs=document.createElement('span');pairs.className='phase43-bracket-pairs';
+      pairs.append(
+        key('[]','Insert square brackets',()=>insertPair(el,'[]'),' phase43-pair-key'),
+        key('{}','Insert curly braces',()=>insertPair(el,'{}'),' phase43-pair-key')
+      );
+      toolbar.appendChild(pairs);
+    }
     el.parentNode.insertBefore(toolbar,el);
   }
 

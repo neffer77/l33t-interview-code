@@ -180,3 +180,12 @@
   box-sizing: border-box; resize: vertical;
 }
 .pp-scratch-editor:focus-visible { outline: 2px solid #b4e8ff; outline-offset: 2px; }
+
+
+/* Keep the new pair adjacent when a short phone needs two toolbar rows. */
+#challengeTab .phase43-paired-keys { flex-wrap: wrap; }
+#challengeTab .phase43-bracket-pairs { display: inline-flex; gap: 5px; flex: 0 0 auto; }
+#challengeTab .phase43-editor-toolbar .phase43-pair-key {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
