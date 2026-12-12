@@ -1,5 +1,15 @@
 (function(C){
   'use strict';
+  function atlasPreview(scene,key){
+    const frame=key&&scene.textures?.getFrame?.('city',key);
+    if(!frame?.source?.image||!frame.cutWidth||!frame.cutHeight)return null;
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    if(!ctx)return null;
+    canvas.width=frame.cutWidth;canvas.height=frame.cutHeight;
+    ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,
+      0,0,canvas.width,canvas.height);
+    return canvas;
+  }
   class BuildingCatalogUI{
     constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.selected=null;this.install();this.bind()}
     install(){
@@ -14,6 +24,11 @@
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-head{flex:none}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{min-height:0;grid-auto-rows:max-content;align-content:start;overscroll-behavior:contain}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close{min-width:44px;min-height:44px;flex:none}
+        .p1-catalog-title{display:flex;gap:6px;align-items:center;min-width:0}
+        .p1-catalog-title .p1-catalog-name{min-width:0;overflow-wrap:anywhere}
+        /* The shared City canvas rule also matches nested atlas canvases. */
+        .p1-catalog-title>.p1-catalog-preview{display:block;width:34px!important;height:30px!important;
+          flex:none;object-fit:contain;object-position:center bottom;image-rendering:pixelated;pointer-events:none}
         .p1-starter-choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
         .p1-starter-choices .p1-building-card{min-width:0;overflow-wrap:anywhere;gap:5px}
         .p1-starter-choices .p1-building-desc{font-size:13px;color:#e4edeb}
@@ -46,7 +61,7 @@
       C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
-    open(tile=null){if(tile)this.selected=tile;this.render();this.panel?.classList.remove('hidden');if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;const pending=this.state?.learningCity?.pending;if(pending)this.showLearningFeedback(pending)}
+    open(tile=null){if(tile)this.selected=tile;this.panel?.classList.remove('hidden');this.render();if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;const pending=this.state?.learningCity?.pending;if(pending)this.showLearningFeedback(pending)}
     close(){this.panel?.classList.add('hidden')}
     notify(text){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('show'),2100)}
     showLearningFeedback(result){if(!this.feedback||!result)return;const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
@@ -62,19 +77,26 @@
       for(const heading of this.grid.querySelectorAll('[data-starter-art]')){
         const key=`bld-${heading.dataset.starterArt}-1`;
         if(!scene?.hasArt?.(key))continue;
-        const frame=scene.textures.getFrame('city',key);
-        if(!frame?.source?.image||!frame.cutWidth||!frame.cutHeight)continue;
-        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-        if(!ctx)continue;
-        canvas.width=frame.cutWidth;canvas.height=frame.cutHeight;
-        // Use the loaded atlas: the comparison cannot drift from the map or
-        // request a second copy of its art. The title's icon is the fallback.
-        ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,
-          0,0,canvas.width,canvas.height);
+        const canvas=atlasPreview(scene,key);
+        if(!canvas)continue;
         canvas.className='p1-starter-preview';canvas.dataset.starterFrame=key;
         const well=document.createElement('div');
         well.className='p1-starter-art';well.setAttribute('aria-hidden','true');
         well.append(canvas);heading.prepend(well);heading.classList.add('has-preview');
+      }
+    }
+    drawCatalogPreviews(){
+      const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      if(!scene)return;
+      for(const title of this.grid.querySelectorAll('[data-catalog-art]')){
+        // Choose the same dedicated finished Tier I frame as the map;
+        // don't substitute a generic district building for missing art.
+        const key=C.BuildingTierVisuals?.ownFrame?.(scene,{id:title.dataset.catalogArt,level:1},'complete');
+        const canvas=atlasPreview(scene,key);
+        if(!canvas)continue;
+        canvas.className='p1-catalog-preview';canvas.dataset.catalogFrame=key;
+        canvas.setAttribute('aria-hidden','true');
+        title.prepend(canvas);title.querySelector('.p1-catalog-emoji').hidden=true;
       }
     }
     render(){
@@ -88,12 +110,16 @@
       if(comparing)this.tileLabel.textContent='Pick one, then place it on the map.';
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
         shortAction=starter&&!disabled?`${verb} ${d.id==='house'?'house':'park'}`:action,
-        label=`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${d.name}${highlight?' ✨':''}</div>`;
+        name=`${d.name}${highlight?' ✨':''}`,
+        label=comparing
+          ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
+          :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}"><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
       return `<article class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const rest=comparing?list.filter(s=>!pair.includes(s)):list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${pair.map(s=>renderCard(s,true)).join('')}</section>`:'';
       this.grid.innerHTML=(starterHTML+rest.map(s=>renderCard(s)).join(''))||'<div>No buildings available yet.</div>';
       if(comparing)this.drawStarterPreviews();
+      else if(!this.panel.classList.contains('hidden'))this.drawCatalogPreviews();
       this.grid.querySelectorAll('[data-build-id]').forEach(b=>b.onclick=()=>this.acquire(b.dataset.buildId));this.grid.querySelectorAll('[data-train-build-id]').forEach(b=>b.onclick=()=>this.train(b.dataset.trainBuildId));
     }
   }
