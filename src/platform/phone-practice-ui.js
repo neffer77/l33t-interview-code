@@ -379,7 +379,9 @@
     }
     const more = el('div', 'pp-row');
     more.setAttribute('aria-label', 'Try another problem');
-    for (const next of A.prompts) if (next.id !== id) more.append(button(next.title, 'approach-prompt', { id: next.id }));
+    if (!prompt.jobBrief) {
+      for (const next of A.prompts) if (next.id !== id) more.append(button(next.title, 'approach-prompt', { id: next.id }));
+    }
     const nextMode = [];
     if (id === view.parent.id && answer != null) {
       const modes = el('div', 'pp-row pp-exercises');
@@ -389,8 +391,17 @@
       if (M.get(id)?.mode === 'tiles') modes.append(button('Assemble', 'approach-assemble'));
       nextMode.push(modes);
     }
-    panel.replaceChildren(top, el('p', 'pp-prompt', prompt.prompt), choices, status, ...nextMode,
-      el('p', 'pp-think', 'Practice only. Passing the Python tests is what earns city rewards. Seeing choices makes a later pass on this problem assisted.'), more);
+    // Name the actual City work, but never give an ordinary Code visit a plot.
+    const job = prompt.jobBrief ? construction()?.neighborhoodContract(state, city()?.world) : null;
+    const origin = state.r4Construction?.neighborhoodJob;
+    const brief = job && origin?.challengeId === id && origin.x === job.x && origin.y === job.y
+      && origin.buildingId === job.buildingId && origin.placedAt === job.placedAt
+      ? [el('p', 'pp-eyebrow', job.brief)] : [];
+    panel.replaceChildren(top, ...brief, el('p', 'pp-prompt', prompt.prompt), choices, status, ...nextMode,
+      el('p', 'pp-think', prompt.jobBrief
+        ? 'Optional practice. Only passing the Python tests earns city rewards.'
+        : 'Practice only. Passing the Python tests is what earns city rewards. Seeing choices makes a later pass on this problem assisted.'),
+      ...(more.childElementCount ? [more] : []));
     if (focus) heading.focus({ preventScroll: true });
   }
 

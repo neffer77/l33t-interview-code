@@ -65,7 +65,21 @@
     },
   ];
 
-  const get = id => prompts.find(prompt => prompt.id === id);
+  // A briefing for this job, not another problem in the practice carousel.
+  const stackBrief = {
+    id: 'valid-parens', title: 'Valid Parentheses',
+    prompt: 'These records use (), [] and {}. Every closing bracket must match its opener without crossing another pair. Which opener should you check next?',
+    correct: 'stack',
+    jobBrief: true,
+    countsAsHint: false,
+    choices: [
+      ['totals', 'Keep a total for each bracket type', 'Totals match in ([)], but ) reaches past the still-open [. You need the order, not just the totals.'],
+      ['stack', 'Check the most recent unmatched opener', 'Right. Check the last opener first: in ([)], ) finds [ on top. That mismatch makes the record invalid. A stack keeps this order.'],
+      ['queue', 'Check the earliest unmatched opener', 'A queue would match ) to ( first in ([)] and miss the crossing. The most recent unmatched opener must close first.'],
+    ],
+  };
+
+  const get = id => id === stackBrief.id ? stackBrief : prompts.find(prompt => prompt.id === id);
   const answer = (state, id) => state?.approachPractice?.[id];
   const seen = (state, id) => !!get(id) && Object.hasOwn(state?.approachPractice ?? {}, id);
 
