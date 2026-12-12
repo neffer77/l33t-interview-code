@@ -62,6 +62,8 @@ function onResource(state,payload={},world){
 }
 function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
 const DEPOT_CONFIRMATION='Depot supply prices checked';
+const SHELF_CHALLENGE='binary-search';
+const SHELF_CONFIRMATION='Supply shelf locations verified';
 const neighborhoodTypes=Object.freeze({
   house:{title:'🏠 Housing Block',effect:'Room for neighbors',confirmation:'Address records checked',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
   park:{title:'🌳 Recovery Park',effect:'A green place to gather',confirmation:'Park route signs checked',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
@@ -99,7 +101,8 @@ function liveJobPlot(state,world,expected){
     ||challengeId!==expected.challengeId||origin.placedAt!==expected.placedAt))return null;
   const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===origin.buildingId&&b.x===origin.x&&b.y===origin.y);
   if(!existing||(Number.isFinite(origin.placedAt)&&existing.tile?.placedAt!==origin.placedAt))return null;
-  const confirmation=firstJob?copy.confirmation:challengeId==='max-profit'?DEPOT_CONFIRMATION:'Neighborhood coding job complete';
+  const confirmation=firstJob?copy.confirmation:challengeId==='max-profit'?DEPOT_CONFIRMATION
+    :challengeId===SHELF_CHALLENGE?SHELF_CONFIRMATION:'Neighborhood coding job complete';
   return {...origin,challengeId,confirmation};
 }
 function sameJobSite(a,b){
@@ -127,6 +130,14 @@ function recordNeighborhoodDraft(state,world,challengeId){
   r.neighborhoodDraft={challengeId,buildingId,x,y,placedAt,code};
   return true;
 }
+function shelfJobBrief(state,world){
+  const target=liveJobPlot(state,world);
+  if(state?.current!==SHELF_CHALLENGE||target?.challengeId!==SHELF_CHALLENGE||!hasDepotReceipt(state))return null;
+  const {buildingId,x,y}=target;
+  if(!sameJobSite({...state.r4Construction.neighborhoodCompletion,challengeId:SHELF_CHALLENGE},target)
+    ||!completedNeighborhoodJob(state,world,{id:buildingId,x,y}))return null;
+  return 'Supply shelf lookup: find the shelf index for a supply code, or report that it’s missing.';
+}
 function neighborhoodWin(state,world,event){
   const id=event?.challenge?.id;
   if(!event?.first||!id||!state?.solved?.includes(id))return null;
@@ -141,6 +152,12 @@ function neighborhoodWin(state,world,event){
     &&sameJobSite({...receipt,challengeId:id},target)
     &&completedNeighborhoodJob(state,world,{id:buildingId,x,y})){
     receipt.depotChecked=true;
+    changed=true;
+  }else if(id===SHELF_CHALLENGE){
+    if(!hasDepotReceipt(state)||receipt.shelvesChecked===true
+      ||!sameJobSite({...receipt,challengeId:id},target)
+      ||!completedNeighborhoodJob(state,world,{id:buildingId,x,y}))return null;
+    receipt.shelvesChecked=true;
     changed=true;
   }
   if(changed){
@@ -162,7 +179,12 @@ function hasDepotReceipt(state){
 function completedNeighborhoodJobs(state,world,plot){
   const first=completedNeighborhoodJob(state,world,plot);
   if(!first)return [];
-  return hasDepotReceipt(state)?[first,DEPOT_CONFIRMATION]:[first];
+  if(!hasDepotReceipt(state))return [first];
+  const jobs=[first,DEPOT_CONFIRMATION];
+  if(state.r4Construction.neighborhoodCompletion.shelvesChecked===true&&state.solved.includes(SHELF_CHALLENGE)){
+    jobs.push(SHELF_CONFIRMATION);
+  }
+  return jobs;
 }
 function neighborhoodJobMarker(state,world){
   const saved=state?.r4Construction?.neighborhoodCompletion;
@@ -175,12 +197,12 @@ function neighborhoodJobMarker(state,world){
 }
 function nextNeighborhoodJob(state,world,plot){
   if(!completedNeighborhoodJob(state,world,plot)||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
-  const index=CHALLENGES.findIndex(c=>c.id===NEIGHBORHOOD_CHALLENGE);
-  const next=index<0?null:CHALLENGES[index+1];
+  const depotDone=hasDepotReceipt(state);
+  const next=CHALLENGES.find(c=>c.id===(depotDone?SHELF_CHALLENGE:'max-profit'));
   if(!next||state.solved?.includes(next.id)||!unlocked(next))return null;
   const site={...state.r4Construction.neighborhoodCompletion,challengeId:next.id};
-  return {id:next.id,title:next.title,hasDraft:hasNeighborhoodDraft(state,site),brief:next.id==='max-profit'
-    ?'Help the depot plan when to buy and sell supplies.':'Take the next coding job for this neighborhood.'};
+  return {id:next.id,title:depotDone?'Supply shelf lookup':next.title,hasDraft:hasNeighborhoodDraft(state,site),brief:depotDone
+    ?'Find a supply code in the depot’s sorted shelf list.':'Help the depot plan when to buy and sell supplies.'};
 }
 function launchNextNeighborhoodJob(state,world,plot,expectedId){
   const job=nextNeighborhoodJob(state,world,plot);
@@ -189,6 +211,7 @@ function launchNextNeighborhoodJob(state,world,plot,expectedId){
   selectChallenge(job.id);
   if(state.current!==job.id)return false;
   rememberNeighborhoodJob(state,job.id,buildingId,x,y,placedAt);
+  if(job.id===SHELF_CHALLENGE&&typeof renderChallenge==='function')renderChallenge();
   return true;
 }
 function returnToNeighborhood(state,world,expected){
@@ -290,4 +313,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

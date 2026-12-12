@@ -223,3 +223,48 @@ for(const [city,map,plot] of [
 ]){
   assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(city,map,plot)),[]);
 }
+
+context.CHALLENGES.push({id:'binary-search',title:'Binary Search',starter:'def search(nums, target):\n    pass'},{id:'longest-substring'});
+const shelfState=JSON.parse(JSON.stringify(depotReceipt));
+const shelfPlot={id:'house',x:6,y:3};
+const openShelf=(s,live=originalPlot,plot=shelfPlot)=>{
+  context.selectChallenge=id=>{s.current=id;delete s.r4Construction.neighborhoodJob;};
+  return flow.launchNextNeighborhoodJob(s,live,plot,'binary-search');
+};
+assert.equal(flow.nextNeighborhoodJob(shelfState,originalPlot,shelfPlot)?.id,'binary-search','only the real local depot receipt offers the fourth job');
+assert.equal(flow.nextNeighborhoodJob(oldGlobalDepotWin,originalPlot,shelfPlot),null,'the same off-map depot pass does not open a plot job');
+assert.equal(flow.nextNeighborhoodJob(shelfState,field([replaced]),replaced),null,'a replacement cannot start the job');
+context.unlocked=c=>c.id!=='binary-search';
+assert.equal(openShelf(shelfState),false,'the normal puzzle availability still applies');
+context.unlocked=()=>true;
+assert.equal(shelfState.r4Construction.neighborhoodJob,undefined,'merely rendering the offer does not launch it');
+assert.equal(flow.shelfJobBrief(shelfState,originalPlot),null,'ordinary Code does not show the City briefing');
+assert.equal(openShelf(shelfState),true);
+assert.match(flow.shelfJobBrief(shelfState,originalPlot),/^Supply shelf lookup:/);
+assert.equal(flow.shelfJobBrief(shelfState,field([replaced])),null,'a replaced site is not an active City job');
+const shelfWin={first:true,challenge:{id:'binary-search'}};
+assert.equal(flow.neighborhoodWin(shelfState,originalPlot,shelfWin),null,'no successful ledger entry yet');
+shelfState.attempts={'binary-search':'def search(nums, target):\n    # shelf draft\n    pass'};
+assert.equal(flow.recordNeighborhoodDraft(shelfState,originalPlot,'binary-search'),true);
+const unfinished=JSON.parse(JSON.stringify(shelfState));
+assert.equal(flow.nextNeighborhoodJob(unfinished,originalPlot,shelfPlot)?.hasDraft,true);
+assert.equal(flow.nextNeighborhoodJob({...unfinished,attempts:{'binary-search':'ordinary edit'}},originalPlot,shelfPlot)?.hasDraft,false);
+shelfState.solved.push('binary-search');
+const offMap=JSON.parse(JSON.stringify(shelfState));
+delete offMap.r4Construction.neighborhoodJob;
+assert.equal(flow.neighborhoodWin(offMap,originalPlot,shelfWin),null);
+assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(offMap,originalPlot,shelfPlot)),['Address records checked','Depot supply prices checked']);
+const orphan=JSON.parse(JSON.stringify(shelfState));
+delete orphan.r4Construction.neighborhoodCompletion.depotChecked;
+assert.equal(flow.neighborhoodWin(orphan,originalPlot,shelfWin),null,'a stale origin without a depot receipt cannot claim the fourth win');
+assert.equal(flow.neighborhoodWin(shelfState,field([replaced]),shelfWin),null);
+const shelfTarget=flow.neighborhoodWin(shelfState,originalPlot,shelfWin);
+assert.equal(shelfTarget?.confirmation,'Supply shelf locations verified');
+assert.equal(flow.neighborhoodWin(shelfState,originalPlot,{...shelfWin,first:false}),null,'a repeat is not a contextual first pass');
+assert.equal(flow.returnToNeighborhood(shelfState,map,shelfTarget)?.confirmation,'Supply shelf locations verified');
+assert.deepEqual(picked,[6,3]);
+const restoredShelf=JSON.parse(JSON.stringify(shelfState));
+assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(restoredShelf,originalPlot,shelfPlot)),['Address records checked','Depot supply prices checked','Supply shelf locations verified']);
+assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(restoredShelf,field([replaced]),replaced)),[]);
+assert.equal(flow.nextNeighborhoodJob(restoredShelf,originalPlot,shelfPlot),null,'do not surface arbitrary later missions');
+console.log('R4 exact plot shelf lookup: eligible, real first pass, return, reload, and off-map/replaced/repeat guards: ok');
