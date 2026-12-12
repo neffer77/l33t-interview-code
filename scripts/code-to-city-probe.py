@@ -58,6 +58,138 @@ BALANCE_ONLY = """def is_valid(s):
 """
 
 
+SHELF_SOLUTION = """def search(nums, target):
+    lo, hi = 0, len(nums) - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if nums[mid] == target:
+            return mid
+        if nums[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+"""
+
+
+def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
+    panel = page.locator('#p1BuildingManager')
+    job = panel.get_by_role('region', name='Next neighborhood job', exact=True)
+    start = job.get_by_role('button', name='Start: Supply shelf lookup', exact=True)
+    resume = job.get_by_role('button', name='Continue: Supply shelf lookup', exact=True)
+    receipt = panel.get_by_role('region', name='Neighborhood jobs', exact=True)
+    shell = page.locator('#codeopolisIonicShell')
+    shelf = 'Supply shelf locations verified'
+    old_items = [previous, 'Depot supply prices checked']
+    here = """({x,y}) => {
+        const world=Codeopolis.game.world;
+        world.select(x,y);
+    }"""
+
+    def read_awards():
+        return page.evaluate("""() => {
+            const s=Codeopolis.game.state;
+            return {xp:s.xp, solved:s.solved, origin:s.r4Construction.neighborhoodJob,
+                firstAwards:(s.codingRewards?.history||[]).filter(e=>e.firstSolve).length,
+                shelf:s.r4Construction.neighborhoodCompletion.shelvesChecked===true};
+        }""")
+
+    page.evaluate(here, placed)
+    expect(receipt.get_by_role('listitem')).to_have_text(old_items)
+    expect(start).to_be_visible()
+    assert start.bounding_box()['height'] >= 44
+    assert page.evaluate("() => Codeopolis.game.state.current") == 'max-profit', 'inspection must not navigate'
+    before = read_awards()
+    assert 'binary-search' not in before['solved'] and not before['shelf']
+    if entry == 'assemble':
+        # The deliberately ordinary Code solve uses the same real Python judge.
+        page.evaluate("() => selectChallenge('binary-search')")
+        expect(page.locator('[data-shelf-job]')).not_to_be_attached()
+        editor.fill(SHELF_SOLUTION)
+        submit.tap()
+        page.wait_for_function("() => Codeopolis.game.state.solved.includes('binary-search')", timeout=25000)
+        expect(page.locator('#rewardOverlay')).to_have_class(re.compile(r'\bshow\b'))
+        expect(back).not_to_be_visible()
+        page.locator('#rewardCard [data-close-reward]').first.tap()
+        R14.switch_view(page, 'city')
+        page.evaluate(here, placed)
+        expect(receipt.get_by_role('listitem')).to_have_text(old_items)
+        expect(job).not_to_be_attached()
+        assert not read_awards()['shelf']
+        print('Ordinary Code Binary Search passes the real judge without a shelf receipt or plot-return action', flush=True)
+        return
+
+    # Tap at the actual point above the navigation bar, not a forced event.
+    box = start.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    assert page.evaluate("([x,y])=>!!document.elementFromPoint(x,y)?.closest('.p1-manager-next-job button')", [x,y])
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-supply-offer{out.suffix}')))
+    page.touchscreen.tap(x, y)
+    expect(shell).to_have_attribute('data-view', 'challenge')
+    expect(page.locator('#challengeTab h3')).to_have_text('Binary Search')
+    expect(page.locator('[data-shelf-job]')).to_contain_text('Supply shelf lookup')
+    expect(editor).to_have_value(re.compile(r'^def search\('))
+    origin = read_awards()['origin']
+    assert {k:origin[k] for k in ('x','y')} == {k:placed[k] for k in ('x','y')} and origin['buildingId']==placed['id']
+    draft = 'def search(nums, target):\n    # Keep this shelf draft at its original plot.\n    return -1\n'
+    editor.fill(draft)
+    editor.blur()
+    R14.switch_view(page, 'city')
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    page.evaluate(here, placed)
+    expect(resume).to_be_visible()
+    expect(start).not_to_be_attached()
+    resume.tap()
+    expect(editor).to_have_value(draft)
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+    assert 'binary-search' not in read_awards()['solved'] and not read_awards()['shelf']
+    expect(back).not_to_be_visible()
+    editor.fill(SHELF_SOLUTION)
+    submit.tap()
+    expect(back).to_be_visible(timeout=25000)
+    expect(shell).to_have_attribute('data-view', 'challenge')
+    earned = read_awards()
+    assert earned['shelf'] and earned['solved'].count('binary-search') == 1 and earned['xp'] == before['xp'] + 100
+    assert earned['firstAwards'] == before['firstAwards'] + 1, earned
+    back.tap()
+    expect(shell).to_have_attribute('data-view', 'city')
+    page.wait_for_function("""({x,y}) => {
+        const picked=Codeopolis.game.world.world.selected;
+        return picked?.x===x&&picked?.y===y;
+    }""", arg=placed, timeout=10000)
+    expect(page.locator('#gameToast')).to_contain_text(shelf)
+    assert read_awards()['xp'] == earned['xp'], 'the return does not grant another reward'
+    expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
+    expect(job).not_to_be_attached()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-supply-receipt{out.suffix}')))
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    page.evaluate(here, placed)
+    expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
+    assert read_awards()['firstAwards']==earned['firstAwards'] and not read_awards().get('origin')
+    expect(job).not_to_be_attached()
+    if placed['id'] == 'house':
+        page.evaluate("() => selectChallenge('binary-search')")
+        expect(page.locator('[data-shelf-job]')).not_to_be_attached()
+        page.locator('#challengeTab').get_by_role('button', name='Re-submit', exact=True).tap()
+        expect(page.locator('#rewardCard')).to_contain_text('MASTERY REINFORCED', timeout=25000)
+        expect(back).not_to_be_visible()
+        replay = read_awards()
+        assert replay['firstAwards'] == earned['firstAwards'] and replay['xp'] == earned['xp']
+        page.locator('#rewardCard [data-close-reward]').first.tap()
+        R14.switch_view(page, 'city')
+        page.evaluate(here, placed)
+        expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
+    print(f"{placed['id']} {page.viewport_size}: Supply shelf lookup optional tap, failed draft, one real first Python payout, and exact-plot receipt after reload: OK", flush=True)
+
+
 def stack_job_recall(page, editor, placed, recall, draft, out):
     entry = page.get_by_role('button', name='Pick an approach', exact=True)
     panel = page.locator('[data-approach-practice]')
@@ -374,6 +506,8 @@ def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     next_job = sheet.get_by_role('region', name='Next neighborhood job', exact=True)
     if len(texts) == 1:
         expect(next_job.get_by_role('button', name='Start: Best Time to Buy and Sell Stock', exact=True)).to_be_visible()
+    elif len(texts) == 2:
+        expect(next_job.get_by_role('button', name='Start: Supply shelf lookup', exact=True)).to_be_visible()
     else:
         expect(next_job).not_to_be_attached()
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
@@ -952,6 +1086,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     R14.wait_city(page)
     page.wait_for_function(marker_state, arg=marked, timeout=8000)
     page.wait_for_function(marker_state, arg=depot_marked, timeout=8000)
+    supply_shelf_job(page, placed, expected_toast, editor, submit, back, entry, out)
     # Negative fixture after the real player journey: rebuild the same tile and
     # verify it does not inherit the original building's victory prop.
     replaced = page.evaluate("""({x,y,id}) => {
@@ -966,6 +1101,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     }""", timeout=8000)
     page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
     expect(page.locator('#p1BuildingManager').get_by_role('region', name='Neighborhood jobs', exact=True)).not_to_be_attached()
+    expect(page.locator('#p1BuildingManager').get_by_role('region', name='Next neighborhood job', exact=True)).not_to_be_attached()
     print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 
