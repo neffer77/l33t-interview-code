@@ -9,6 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 
 TYPED_DRAFT = 'def contains_duplicate(nums):\n    return False  # my typed draft\n'
 CHALLENGE = 'contains-duplicate'
+GAP_SHORT_HEIGHT = {320:335,390:500}
 
 
 def show_challenge(page):
@@ -47,6 +48,63 @@ def mobile_context(browser, width, height, pyodide_dir=None, **context_options):
         context.route('https://cdn.jsdelivr.net/pyodide/v314.0.3/full/**', mirror)
         context.route('https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js', mirror)
     return context
+
+
+def gap_comparison_keys(page, panel, gap, check, width, out):
+    # Keep the real page and active field, but test the shortened viewport a
+    # phone can have while typing. Desktop Chromium does not open an iOS keyboard.
+    short_height = GAP_SHORT_HEIGHT[width]
+    page.set_viewport_size({'width':width,'height':short_height})
+    keypad=panel.get_by_role('group', name='Comparison keys', exact=True)
+    keys=keypad.get_by_role('button')
+    expect(keypad).to_be_visible()
+    expect(keys).to_have_count(8)
+    assert keys.all_text_contents()==['<','<=','>','>=','==','!=','(',')']
+    assert keys.evaluate_all("""keys => keys.every(b => {
+      const r=b.getBoundingClientRect();
+      return !b.hasAttribute('aria-pressed') && Math.min(r.width,r.height)>=44
+        && r.left>=0 && r.right<=innerWidth;
+    })"""), "comparison keys must be neutral and thumb-sized"
+    assert keypad.evaluate("""k => {
+      const input=k.previousElementSibling?.querySelector('input');
+      return !!input && k.getBoundingClientRect().top-input.getBoundingClientRect().bottom<16;
+    }"""), "place the keypad beside the gap, not below the rest of the program"
+
+    def select(start,end=None):
+        gap.focus()
+        gap.evaluate('(input,range) => input.setSelectionRange(...range)', [start,start if end is None else end])
+
+    def hit(token, result, caret):
+        b=keypad.get_by_role('button',name='Insert '+token,exact=True)
+        b.scroll_into_view_if_needed()
+        point=b.evaluate("""b => {
+          const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          return {x,y,owned:b.contains(document.elementFromPoint(x,y)),size:Math.min(r.width,r.height)};
+        }""")
+        assert point['owned'] and point['size']>=44,(token,point)
+        page.touchscreen.tap(point['x'],point['y'])
+        expect(gap).to_be_focused()
+        expect(gap).to_have_value(result)
+        assert gap.evaluate('n => [n.selectionStart,n.selectionEnd]')==[caret,caret],token
+
+    gap.fill('x'*119)
+    select(119)
+    hit('!=','x'*119,119)
+    gap.fill('x'*120)
+    select(55,57)
+    hit('==','x'*55+'=='+'x'*63,57)
+    gap.fill('n  0')
+    select(2)
+    hit('<','n < 0',3)
+    expect(check).to_be_enabled(timeout=60000)
+    check.tap()
+    expect(panel.get_by_role('status')).to_contain_text('Example 1',timeout=20000)
+    select(2,3)
+    hit('<=','n <= 0',4)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2')
+    if out:
+        keypad.evaluate("k => k.previousElementSibling.scrollIntoView({block:'center'})")
+        page.screenshot(path=str(out / f'gap-comparison-{width}x{short_height}.png'),full_page=False)
 
 
 def run(browser, url, width, height, out, pyodide_dir=None):
@@ -105,7 +163,10 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     assert game_progress(page) == before, 'Assisted result changed authored draft or progression'
     panel.get_by_role('button', name='Fill the gap', exact=True).tap()
     gap = panel.get_by_role('textbox', name='Missing condition')
-    gap.fill('n <= 0')
+    if width in GAP_SHORT_HEIGHT:
+        gap_comparison_keys(page,panel,gap,check,width,out)
+    else:
+        gap.fill('n <= 0')
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     show_challenge(page)
@@ -120,6 +181,10 @@ def run(browser, url, width, height, out, pyodide_dir=None):
         page.screenshot(path=str(out / f'phone-gap-{width}.png'), full_page=False)
     check.tap()
     expect(panel.get_by_role('status')).to_contain_text('Assisted practice complete', timeout=20000)
+    if width in GAP_SHORT_HEIGHT:
+        print(f"Gap comparisons {width}×{GAP_SHORT_HEIGHT[width]} touch: whole comparison replaces the selection, "
+              "focus and 120-character cap held, wrong Python rejected, corrected draft reloaded and passed: OK",flush=True)
+        page.set_viewport_size({'width':width,'height':height})
     panel.get_by_role('button', name='Write Python', exact=True).tap()
     expect(editor).to_be_visible()
     expect(editor).to_have_value(TYPED_DRAFT)

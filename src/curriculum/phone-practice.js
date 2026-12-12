@@ -89,7 +89,14 @@
   const get = id => Object.hasOwn(exercises, id) ? exercises[id] : null;
   const tileFor = (exercise, id) => exercise.tiles.find(candidate => candidate.id === id);
   const choiceFor = (exercise, id) => exercise.choices?.find(candidate => candidate.id === id);
-  const cleanGap = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 120) : '';
+  const gapLimit = 120;
+  const gapKeys = Object.freeze(['<','<=','>','>=','==','!=','(',')']);
+  const cleanGap = value => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, gapLimit) : '';
+  function canInsertGapKey(value,start,end,key) {
+    return typeof value === 'string' && gapKeys.includes(key)
+      && Number.isInteger(start) && Number.isInteger(end) && start>=0 && end>=start && end<=value.length
+      && value.length-(end-start)+key.length<=gapLimit;
+  }
   // The gap is a comparison exercise, not another unrestricted Python entry point.
   // Block calls, comprehensions and unbounded expressions before using the iOS fallback.
   const validGap = value => Boolean(value) && !value.replace(/\bn\b|\b(?:not|and|or|True|False)\b|\d{1,9}|[<>=!()+\- ]/g, '');
@@ -226,5 +233,5 @@
     return { kind: failed.length ? 'fail' : 'pass', failed, count: expectedCount };
   }
 
-  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict });
+  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, gapKeys, gapLimit, canInsertGapKey });
 })(window);

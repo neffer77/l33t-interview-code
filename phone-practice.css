@@ -119,7 +119,8 @@
   color: var(--pp-text);
   scroll-margin-block: 1rem;
 }
-.pp-symbols { margin: .45rem 0; }
+.pp-symbols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin: .45rem 0; }
+.pp-symbols .pp-button { min-width: 0; font-family: ui-monospace, monospace; }
 .pp-footer { display: grid; gap: .35rem; margin-top: .72rem; }
 .pp-run .pp-button { flex: 1 1 auto; }
 .pp-notice { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
