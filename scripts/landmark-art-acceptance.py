@@ -19,6 +19,7 @@ LANDMARKS = {
     "knowledge-exchange": ("Knowledge Exchange", "building-hash", "exchange"),
     "routing-nexus": ("Autonomous Routing Nexus", "building-graphs", "nexus"),
     "optimization-institute": ("Optimization Institute", "building-dp", "institute"),
+    "resilience-center": ("Resilience Command Center", "building-core", "resilience"),
 }
 
 
