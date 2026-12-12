@@ -206,7 +206,31 @@
       ["('3999[z]b',)", "'z' * 3999 + 'b'"],
     ],
   };
-  const problems = [depot, permits, tunnels, street, packing];
+  const service = {
+    id: 'service-windows',
+    fn: 'peak_deliveries',
+    title: 'Service windows',
+    prompt: 'Arrival minutes are sorted. Start at any logged arrival. The window ends at start + minutes. Count deliveries between the two times, including both ends. Count same-minute deliveries separately. Return the largest count, or 0 for an empty log. Up to 2,000 arrivals; minutes is a nonnegative integer.',
+    starter: 'def peak_deliveries(arrivals, minutes):\n    ',
+    examples: [
+      '([0, 1, 7, 8, 9], 4) → 3',
+      '([2, 9, 10], 2) → 2',
+    ],
+    public: [
+      ['([0, 1, 7, 8, 9], 4)', '3'],
+      ['([2, 9, 10], 2)', '2'],
+    ],
+    hidden: [
+      ['([2, 5, 8], 3)', '2'],
+      ['([2, 2, 2, 7], 0)', '3'],
+      ['([2, 4, 11, 11, 12, 13, 14], 3)', '5'],
+      ['([], 0)', '0'],
+      ['([1, 2, 3, 20, 20, 21], 100)', '6'],
+      ['([0, 9, 20, 21, 22, 23, 24], 9)', '5'],
+      ['(list(range(0, 17964, 9)) + [20000, 20000, 20001, 20002], 2)', '4'],
+    ],
+  };
+  const problems = [depot, permits, tunnels, street, packing, service];
   const practiceKey = 'codeopolis.unaidedPython.v1';
   // Depot keeps the original record and the clock. Other problems never write it.
   const keyFor = problem => problem === depot ? practiceKey : practiceKey + '.' + problem.id;

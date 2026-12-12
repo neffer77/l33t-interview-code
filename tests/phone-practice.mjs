@@ -176,6 +176,22 @@ const packing = H.problems.find(problem => problem.id === 'packing-codes');
 assert.ok(packing, 'from-scratch practice includes an independent Packing codes problem');
 assert.equal(packing.fn, 'unpack_code');
 assert.ok(!/stack|recurs|regex/i.test(packing.prompt), 'no technique cue in the exercise');
+const service = H.problems.find(problem => problem.id === 'service-windows');
+assert.ok(service, 'from-scratch practice includes a separate Service windows problem');
+assert.equal(service.fn, 'peak_deliveries');
+assert.equal(service.title, 'Service windows');
+assert.ok(!/sliding|binary search|two pointers?|bisect/i.test(service.prompt), 'the task does not name a solution technique');
+assert.ok(service.hidden.length >= 6, 'the judge must test beyond the two examples');
+// Independently check the fixture outputs by counting every delivery for
+// every possible starting minute, rather than repeating a candidate algorithm.
+const serviceOracle = [
+  'def oracle(arrivals, minutes):',
+  '    return max((sum(start <= t <= start + minutes for t in arrivals) for start in arrivals), default=0)',
+  ...[...service.public, ...service.hidden].map(([params, expected]) =>
+    `assert oracle${params} == ${expected}, ${JSON.stringify(params)}`),
+].join('\n');
+const checkedService = spawnSync('python3',['-c',serviceOracle],{encoding:'utf8'});
+assert.equal(checkedService.status,0,checkedService.stderr);
 assert.equal(new Set(H.problems.map(problem => problem.id)).size, H.problems.length, 'problem drafts use distinct IDs');
 const began = 1000000;
 const later = began + 48 * 60 * 60 * 1000;
@@ -193,7 +209,7 @@ assert.equal(H.ready(scratchStore, later - 1), false);
 assert.equal(H.ready(scratchStore, later), true);
 assert.equal(H.resume(scratchStore, later), null, 'initial signatures are not drafts');
 const stateOf = problem => H.draftStatus(problem, H.load(scratchStore, problem));
-assert.deepEqual(Array.from(H.problems, stateOf), ['new', 'new', 'new', 'new', 'new']);
+assert.deepEqual(Array.from(H.problems, stateOf), ['new', 'new', 'new', 'new', 'new', 'new']);
 assert.equal(H.draftStatus(depot, { draft: wrong, first: { outcome: 'passed' } }), 'draft', 'legacy receipt does not prove this source passed');
 assert.equal(H.draftStatus(depot, { draft: depot.starter, passedDraft: depot.starter }), 'new', 'signature-only is not an accepted solution');
 
@@ -238,6 +254,16 @@ assert.deepEqual({ ...H.load(scratchStore, packing).first }, { at: later + 10, o
 assert.equal(H.load(scratchStore, street).draft, streetDraft);
 assert.equal(H.load(scratchStore, street).first.at, later + 8);
 assert.equal(H.load(scratchStore, packing).began, null);
+assert.equal(H.load(scratchStore, depot).began, began);
+
+const serviceDraft = service.starter + 'return 0';
+H.saveDraft(scratchStore, service, serviceDraft, later + 13);
+assert.equal(H.resume(scratchStore, later + 13), service);
+H.finishCheck(scratchStore, service, 'additional', serviceDraft, later + 14);
+H.finishCheck(scratchStore, service, 'passed', service.starter + 'return len(arrivals)', later + 15);
+assert.deepEqual({ ...H.load(scratchStore, service).first }, { at: later + 14, outcome: 'additional' });
+assert.equal(H.load(scratchStore, street).draft, streetDraft);
+assert.equal(H.load(scratchStore, packing).passedDraft, repaired);
 assert.equal(H.load(scratchStore, depot).began, began);
 
 const brokenStorage = { getItem: () => undefined, setItem() { throw new Error('quota'); } };
