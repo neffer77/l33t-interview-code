@@ -159,6 +159,94 @@ def assert_starter_art(page, choices):
     print(f'Starter atlas previews and both reachable choices: {art}', flush=True)
 
 
+def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
+    # Inspect actual native-size atlas crops, not just matching frame labels.
+    rows = catalog.locator('article.p1-building-card').evaluate_all("""cards => {
+      const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const {state,world}=Codeopolis.game;
+      return cards.map(card=>{
+        const id=card.querySelector('[data-build-id]').dataset.buildId;
+        const status=Codeopolis.BuildingRegistry.status(world,state,id);
+        const train=card.querySelector('[data-train-build-id]');
+        const key='bld-'+id+'-1', art=card.querySelector('[data-catalog-frame]');
+        const frame=scene.hasArt(key)?scene.textures.getFrame('city',key):null;
+        const title=card.querySelector('.p1-building-title'), icon=title.querySelector('.p1-catalog-emoji');
+        const rect=art?.getBoundingClientRect(), text=title.innerText.trim();
+        const clip=card.closest('.p1-catalog-grid').getBoundingClientRect();
+        const hit=rect&&document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+        const visible=!!rect&&rect.top>=clip.top&&rect.bottom<=clip.bottom&&title.contains(hit);
+        let same=false;
+        if(art&&frame&&art.width===frame.cutWidth&&art.height===frame.cutHeight){
+          const expected=document.createElement('canvas');
+          expected.width=frame.cutWidth;expected.height=frame.cutHeight;
+          const ctx=expected.getContext('2d');
+          ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,0,0,expected.width,expected.height);
+          const pixels=ctx.getImageData(0,0,art.width,art.height).data;
+          const actual=art.getContext('2d').getImageData(0,0,art.width,art.height).data;
+          same=pixels.some((value,i)=>i%4===3&&value===255)&&pixels.every((value,i)=>value===actual[i]);
+        }
+        return {id,key,known:!!frame,shown:art?.dataset.catalogFrame||null,same,
+          icon:icon&&getComputedStyle(icon).display!=='none'?icon.textContent.trim():null,
+          aspect:art?getComputedStyle(art).objectFit:null,
+          compact:!!rect&&rect.width>0&&rect.width<=42&&rect.height>0&&rect.height<=38,
+          width:rect?.width,height:rect?.height,
+          decorative:!!art&&art.getAttribute('aria-hidden')==='true'&&getComputedStyle(art).pointerEvents==='none',
+          visible,title:text,cost:card.querySelector('.p1-building-cost').innerText.trim(),
+          expectedTraining:!!(status.locked&&Codeopolis.LearningCityLoop.contract(state,world,id)?.next?.recommendation?.challenge),
+          training:!!train&&!train.disabled&&train.textContent.includes('Train to unlock')};
+      });
+    }""")
+    native = [row for row in rows if row['known']]
+    assert {'house', 'market', 'park', 'transit', 'lab', 'knowledge-exchange', 'routing-nexus',
+            'optimization-institute', 'resilience-center'}.issubset({row['id'] for row in native}), rows
+    assert all(row['shown'] == row['key'] and row['same'] and row['icon'] is None
+               and row['aspect'] == 'contain' and row['compact'] and row['decorative']
+               for row in native), ('Ordinary catalog needs exact compact Tier I atlas pixels', rows)
+    assert all(row['icon'] and row['shown'] is None for row in rows if not row['known']), rows
+    assert rows[0]['id'] == 'house' and rows[0]['title'] == 'Housing Block' and rows[0]['cost'], rows[0]
+    assert rows[1]['id'] == 'market' and rows[1]['title'] == 'Hash Market' and rows[1]['cost'], rows[1]
+    assert rows[0]['visible'], ('The first thumbnail must be visible before scrolling', rows[0])
+    market = catalog.locator('article:has([data-build-id="market"])')
+    expect(market.locator('.p1-building-reason')).to_contain_text('Learn more first')
+    expect(market.locator('[data-build-id="market"]')).to_be_disabled()
+    assert all(row['expectedTraining'] == row['training'] for row in rows), (
+        'Training must remain available for the buildings that actually have a lesson', rows)
+    assert any(row['training'] for row in rows), 'The real starter city should have at least one training action'
+    # The established shortest-phone layout has one column. The next
+    # card may require list scrolling, but should be visible and readable.
+    market_art=market.locator('[data-catalog-frame="bld-market-1"]')
+    market_art.scroll_into_view_if_needed()
+    assert market_art.evaluate("""art => {
+      const r=art.getBoundingClientRect(),clip=art.closest('.p1-catalog-grid').getBoundingClientRect();
+      const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return r.top>=clip.top&&r.bottom<=clip.bottom&&art.closest('.p1-catalog-title').contains(hit);
+    }"""), 'The next thumbnail must be reachable by scrolling the list'
+    catalog.locator('.p1-catalog-grid').evaluate('grid => { grid.scrollTop = 0 }')
+    if inspect_fallback:
+        # All current buildings have custom art; let the real catalog repaint
+        # with one frame unavailable without replacing a building or its save.
+        fallback = page.evaluate("""() => {
+          const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          const catalog=Codeopolis.phaserCity.catalog, original=scene.hasArt;
+          const art=()=>document.querySelector('[data-build-id="market"]').closest('article');
+          try {
+            scene.hasArt=function(key){return key!=='bld-market-1'&&original.call(this,key)};
+            catalog.render();
+            const card=art(),icon=card.querySelector('.p1-catalog-emoji');
+            return {shown:!!card.querySelector('[data-catalog-frame]'),
+              icon:icon&&getComputedStyle(icon).display!=='none'?icon.textContent.trim():'',
+              expected:Codeopolis.game.world.buildingDef('market').icon};
+          } finally {
+            delete scene.hasArt;
+            if(scene.hasArt!==original)scene.hasArt=original;
+            catalog.render();
+          }
+        }""")
+        assert not fallback['shown'] and fallback['icon'] == fallback['expected'], fallback
+        expect(catalog.locator('[data-catalog-frame="bld-market-1"]')).to_have_count(1)
+    print(f'Ordinary catalog atlas thumbnails: {len(native)} exact, decorative, and compact; icon fallback {"held" if inspect_fallback else "unchanged"}', flush=True)
+
+
 def catalog_touch_targets(page, first_selector=None):
     return page.evaluate("""selector => {
       const e = s => document.querySelector(s);
@@ -579,6 +667,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     ) == ['house', 'market']
     if viewport[1] <= 550:
         expect(placed_card).not_to_be_visible()
+    assert_ordinary_catalog_art(page, catalog, inspect_fallback=catalog_only)
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     check_ordinary_catalog_close(page, catalog, offer, out)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
