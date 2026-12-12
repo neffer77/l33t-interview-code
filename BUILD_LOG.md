@@ -8,12 +8,32 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 20 | 21 | Short-phone Python and recall, neighborhood upgrades, four Level 3 landmarks, Town Center progress, and the Age II streetscape. |
+| December 12, 2026 | 22 | 23 | Short-phone Python and recall, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 20 shipped · 21 weighted
+## December 12, 2026 · 22 shipped · 23 weighted
+
+### S · See the payoff when you return to your block · PR #274
+
+**Release:** [PR #274](https://github.com/neffer77/l33t-interview-code/pull/274) shipped in [Pages build `f8cb36d`](https://github.com/neffer77/l33t-interview-code/actions/runs/49036828067/job/150842251947). All five live browser viewports passed, including wide-desktop first placement and the Home Screen launch check.
+
+**Before:** Returning after a local job could stack a map move with a separate reward zoom, making it harder to see what changed or tap the next job.
+
+**After:** **Back to your block** shows the named payoff at the same earned house or park. The next job is tappable immediately. Reduced motion gives the same result with no camera travel.
+
+**Evidence:** [Matched before and after](docs/evidence/2026-12-12-block-return) · [Both real neighborhood routes](https://github.com/neffer77/l33t-interview-code/actions/runs/49036828067/job/150833566769) · [Release notes](https://github.com/neffer77/l33t-interview-code/issues/271#issuecomment-7661983289).
+
+### S · Start a missing-concept coding job from Town Center · PR #272
+
+**Release:** [PR #272](https://github.com/neffer77/l33t-interview-code/pull/272) first passed all public checks in the combined [Pages build `f8cb36d`](https://github.com/neffer77/l33t-interview-code/actions/runs/49036828067/job/150842251947). Its own earlier build `7e5e4ef` reached the public site but did not pass wide-desktop placement.
+
+**Before:** Town Center showed how many new concepts Age II needed, but the player had to leave and find a relevant job on their own.
+
+**After:** Town Center offers one optional, already-unlocked Code job for a missing concept. Just opening it doesn't change progress. A first passing solution advances the concept count. An active plot job is not replaced.
+
+**Evidence:** [Both short-phone Python routes](https://github.com/neffer77/l33t-interview-code/actions/runs/49036828067/job/150833566769) · [Release notes](https://github.com/neffer77/l33t-interview-code/issues/186#issuecomment-7661983447). This verifies progress in the game, not human learning transfer.
 
 ### S · Tap Python comparison keys in Assemble · PR #270
 
