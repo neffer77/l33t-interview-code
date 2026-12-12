@@ -145,3 +145,5 @@ class TestValidation(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+# Probe only: this real test-file change must require the browser gate.

@@ -8,12 +8,32 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 8 | 8 | Scratch opening time, paired brackets and two uncued Python exercises; City upgrade previews and Level 2 art for the Exchange, Routing Nexus and Optimization Institute. |
+| December 12, 2026 | 10 | 11 | Phone Python and scratch practice, an optional neighborhood shelf job, City upgrade previews, and dedicated Level 2 art for all four late-game landmarks. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 8 shipped · 8 weighted
+## December 12, 2026 · 10 shipped · 11 weighted
+
+### M · Take a supply shelf lookup job from your block · PR #253
+
+**Release:** [PR #253](https://github.com/neffer77/l33t-interview-code/pull/253) shipped in [Pages build `af9b783`](https://github.com/neffer77/l33t-interview-code/actions/runs/48975883859). Five exact public browser viewports passed.
+
+**Before:** After the Depot job, the original house or park had no next coding job.
+
+**After:** Tap that same plot to take an optional Binary Search supply-shelf job. A real Python pass earns the normal reward once; the finished job leaves a receipt on the same plot.
+
+**Evidence:** [House and park touch routes](https://github.com/neffer77/l33t-interview-code/actions/runs/48975883859/job/150637114153) · [Live proof and starter backlog](https://github.com/neffer77/l33t-interview-code/issues/186#issuecomment-7652284194). Both routes kept failed drafts and the saved receipt after reload. Ordinary Code still passes without a City receipt. This is browser testing, not a native iPhone check or a learning outcome.
+
+### S · Give the Resilience Command Center a Level 2 supply bay · PR #251
+
+**Release:** [PR #251](https://github.com/neffer77/l33t-interview-code/pull/251) shipped in [Pages build `741f143`](https://github.com/neffer77/l33t-interview-code/actions/runs/48973178979). Five exact public browser viewports passed.
+
+**Before:** The Center used a generic appearance at Level 2.
+
+**After:** The compound gains a copper-roofed supply bay within its existing four-tile footprint. Its upgrade preview shows the actual new sprite before you spend. Prices and the Level 3 fallback are unchanged.
+
+**Evidence:** [Same plot before and after](docs/evidence/2026-12-12-resilience-center-tier-two) · [Upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48973178979/job/150628468322) · [Remaining art and live proof](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7651833480). The browser used prepared resources rather than earning the unlock.
 
 ### S · Practice the busiest delivery stretch from scratch · PR #250
 
