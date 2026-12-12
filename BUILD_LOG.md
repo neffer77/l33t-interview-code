@@ -8,12 +8,32 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 6 | 6 | Local scratch opening time and paired brackets, unassisted nested Python practice, and City upgrade previews and Level 2 art for the Exchange and Routing Nexus. |
+| December 12, 2026 | 8 | 8 | Scratch opening time, paired brackets and two uncued Python exercises; City upgrade previews and Level 2 art for the Exchange, Routing Nexus and Optimization Institute. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 6 shipped · 6 weighted
+## December 12, 2026 · 8 shipped · 8 weighted
+
+### S · Practice the busiest delivery stretch from scratch · PR #250
+
+**Release:** [PR #250](https://github.com/neffer77/l33t-interview-code/pull/250) shipped in [Pages build `58d59c5`](https://github.com/neffer77/l33t-interview-code/actions/runs/48970534741). Five exact public browser viewports passed.
+
+**Before:** The delayed scratch practice picker had no delivery-window problem.
+
+**After:** Service Windows asks you to find the busiest stretch in a sorted delivery log without naming an approach. It stays optional, opens after the same 48-hour wait, and doesn't change City currency or mastery.
+
+**Evidence:** [Unsolved phone screenshot](docs/evidence/2026-12-12-scratch-service-windows/phone.png) · [Short-phone Python checks](https://github.com/neffer77/l33t-interview-code/actions/runs/48970534741/job/150620079337) · [Learning backlog](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7651416849). The judge rejected three examples-only solutions and accepted two general solutions. This verifies the judge and saved first check, not interview transfer.
+
+### S · Give the Optimization Institute a Level 2 computing wing · PR #248
+
+**Release:** [PR #248](https://github.com/neffer77/l33t-interview-code/pull/248) shipped in [Pages build `15a392a`](https://github.com/neffer77/l33t-interview-code/actions/runs/48967055269). Five exact public browser viewports passed.
+
+**Before:** Upgrading the Optimization Institute to Level 2 used a generic district building and had no dedicated appearance to preview.
+
+**After:** The stepped research landmark gains a teal-glass computing wing on the same four-tile plot. You can preview the exact sprite before spending. Prices and the Level 3 fallback don't change.
+
+**Evidence:** [Same lot before and after and short-phone preview](docs/evidence/2026-12-12-optimization-institute-tier-two) · [Paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48967055269/job/150609133128) · [Live proof](https://github.com/neffer77/l33t-interview-code/pull/248#issuecomment-7650858812). The browser used prepared resources, not an earned unlock.
 
 ### S · Show when scratch Python practice opens · PR #247
 
