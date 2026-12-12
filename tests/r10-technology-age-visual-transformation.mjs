@@ -3,4 +3,42 @@ const emitted=[];const C={events:{on(){},emit:(n,p)=>emitted.push([n,p])},AgePro
 assert.equal(A.VERSION,2);assert.equal(A.audit().architectureByAge,true);assert.deepEqual(Array.from(A.audit().ages),[1,2,3,4,5,6]);const a1=A.recipe('house','core',{w:1,h:1},1,1),a4=A.recipe('house','core',{w:1,h:1},1,4),a6=A.recipe('house','core',{w:1,h:1},1,6);assert.equal(a1.ageStyle.material,'timber');assert.equal(a4.ageStyle.material,'industrial');assert.equal(a6.ageStyle.material,'arcology');assert.ok(a6.height>a1.height);assert.notEqual(A.keyFor({id:'house',district:'core',footprint:{w:1,h:1},level:1,ageLevel:1}),'',A.keyFor({id:'house',district:'core',footprint:{w:1,h:1},level:1,ageLevel:6}));assert.notEqual(A.keyFor({id:'house',district:'core',footprint:{w:1,h:1},level:1,ageLevel:1}),A.keyFor({id:'house',district:'core',footprint:{w:1,h:1},level:1,ageLevel:6}));
 class World{constructor(state){this.state=state}anchorFor(x,y){return{x,y}}tile(){return{buildingId:'transit'}}placedBuildings(){return[{x:1,y:1,id:'transit'}]}buildingEffects(){return{population:10,energy:10,happiness:10,moneyRate:5,researchRate:5}}serviceProfile(){return{powerSupply:10,housingCapacity:10,workerDemand:4}}}const state={eraLevel:4,tech:['systems_architecture','distributed_systems']},world=new World(state);C.game={state,world};ctx.window.state=state;assert.equal(T.level(state),4);assert.equal(T.profile(state).density,'industrial');assert.ok(T.relevantTechs({id:'transit'},state).length>=2);const cap=T.buildingCapability(state,world,1,1);assert.ok(cap.multiplier>1.07);assert.ok(cap.techs.includes('systems_architecture'));assert.ok(cap.techs.includes('distributed_systems'));assert.equal(T.installCapabilities(state,world),true);assert.equal(typeof world.buildingAgeCapability,'function');assert.ok(world.buildingEffects(1,1).population>10);assert.ok(world.serviceProfile(1,1).powerSupply>10);assert.equal(T.audit(state,world).learningProgressDestructive,false);assert.equal(T.audit(state,world).technologyHardware,true);
 const service=fs.readFileSync('src/civilization/phaser/service-visuals.js','utf8'),visual=fs.readFileSync('src/progression/age-visual-evolution.js','utf8'),district=fs.readFileSync('src/progression/district-age-evolution.js','utf8'),adapter=fs.readFileSync('src/civilization/phaser/world-adapter.js','utf8'),tiers=fs.readFileSync('src/civilization/phaser/building-tier-visuals.js','utf8');assert.match(service,/age-city-transformation\.js/);assert.match(service,/ensureAgeCity/);assert.match(visual,/physical-city-transformation/);assert.doesNotMatch(visual,/setTint\?\./);assert.match(district,/footprintCenter/);assert.match(adapter,/technologies/);assert.match(adapter,/ageLevel/);assert.match(adapter,/ageTransformation/);assert.match(tiers,/ref\.age/);assert.match(tiers,/currentAge/);
+// Capture the actual geometry commands at the renderer boundary, not a duplicated art implementation.
+const roads=[{x:3,y:3,mask:10},{x:6,y:3,mask:3},{x:7,y:3,mask:8}];
+const painter=()=>({
+  commands:[],gone:false,setDepth(d){this.depth=d;return this;},destroy(){this.gone=true;},
+  fillStyle(c,a){this.color=c;this.alpha=a;},fillRect(...r){this.commands.push([this.color,...r]);},
+  fillCircle(...r){this.commands.push([this.color,'circle',...r]);},
+  lineStyle(){},beginPath(){},moveTo(){},lineTo(){},strokePath(){},strokeCircle(){}
+});
+const scene={
+  snapshot:{roads},add:{graphics:painter},iso:{depth:(x,y,index)=>(x+y)*100+index},
+  toWorld:(x,y)=>({x:100+x*32,y:200+y*16})
+};
+const fixtureRows=()=>scene.__r10AgeObjects.filter(g=>g.depth%100===14);
+assert.equal(T.apply(scene,{eraLevel:2}).level,2);
+const ageTwo=fixtureRows();
+assert.deepEqual(Array.from(ageTwo,g=>g.depth),[614,914],'fixtures retain every-third-road cadence');
+const [planted,lamp]=ageTwo.map(g=>g.commands);
+assert.ok(planted.some(c=>c[0]===0xffdc80)&&lamp.some(c=>c[0]===0xffdc80),'warm copper lanterns render in explicit Age II');
+assert.ok(planted.some(c=>c[0]===0x7aab70)&&!lamp.some(c=>c[0]===0x7aab70),'only alternate fixture sites get the curb planter');
+for(const [i,g] of ageTwo.entries()){
+  const p=scene.toWorld(roads[i].x,roads[i].y);
+  assert.ok(g.commands.some(c=>c[0]===0x364348&&c[1]===p.x+21&&c[2]===p.y-17&&c[3]===2&&c[4]===13),'same curb anchor');
+}
+T.apply(scene,{eraLevel:1});assert.equal(fixtureRows().length,0,'Age I has no roadside fixtures');
+T.apply(scene,{eraLevel:2});
+const living=Array.from(scene.__r10AgeObjects);
+T.apply(scene,{eraLevel:2});assert.ok(living.every(g=>g.gone));assert.equal(fixtureRows().length,2);
+const legacy=[
+  [3,0x555d6c,[217,231,2,13]],
+  [4,0x56616a,[217,227,3,17]],
+  [5,0x59647a,[217,230,2,14]],
+  [6,0x59647a,[217,230,2,14]]
+];
+for(const [era,shade,shape] of legacy){
+  T.apply(scene,{eraLevel:era});
+  assert.deepEqual(fixtureRows()[0].commands[0],[shade,...shape],`Age ${era} keeps its legacy fixture post`);
+  assert.ok(fixtureRows().every(g=>g.commands.every(c=>c[0]!==0xffdc80&&c[0]!==0x7aab70)));
+}
 console.log('R10 technology and age visual transformation: ok');
