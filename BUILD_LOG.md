@@ -8,11 +8,31 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 16 | 18 | Phone coding and starter placement polish, tighter neighborhood jobs, three new scratch problems, draft resume and progress labels, and the Knowledge Exchange landmark. |
+| December 11, 2026 | 18 | 20 | Phone coding and neighborhood payoff polish, three new scratch problems, draft resume and progress labels, and three distinct Tier I landmarks. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 16 shipped · 18 weighted
+## December 11, 2026 · 18 shipped · 20 weighted
+
+### S · Give the Optimization Institute a drafting terrace · PR #225
+
+**Release:** [PR #225](https://github.com/neffer77/l33t-interview-code/pull/225) shipped in [Pages build `0071856`](https://github.com/neffer77/l33t-interview-code/actions/runs/48906142862). The exact public edge and all five browser viewports passed.
+
+**Before:** The Tier I institute looked like the generic DP building with an annex.
+
+**After:** Plum roofs, two stepped stone study rooms and an outdoor drafting terrace distinguish it from the Lab and the other landmarks. The 2×2 plot, economy and upgrade paths are unchanged.
+
+**Evidence:** [Before](docs/evidence/2026-12-11-optimization-institute/before.png) · [After](docs/evidence/2026-12-11-optimization-institute/after.png) · [Source and checks](docs/superpowers/plans/2026-12-11-optimization-institute-tier-one.md). The actual short-phone flow confirmed the completed frame, occupied-cell inspector and existing Tier II fallback.
+
+### S · Give the Routing Nexus a forked signal tower · PR #223
+
+**Release:** [PR #223](https://github.com/neffer77/l33t-interview-code/pull/223) shipped in [Pages build `d14f01e`](https://github.com/neffer77/l33t-interview-code/actions/runs/48901292847). The exact public edge and all five browser viewports passed.
+
+**Before:** The Tier I Nexus used the generic graph building with an annex.
+
+**After:** A narrow tower, forked brass signals and branching stone paths make it distinct from the Transit Hub and the Knowledge Exchange. The plot footprint and later-tier visuals are unchanged.
+
+**Evidence:** [Before](docs/evidence/2026-12-11-routing-nexus/before.png) · [After](docs/evidence/2026-12-11-routing-nexus/after.png) · [Source and checks](docs/superpowers/plans/2026-12-11-routing-nexus-tier-one.md). Actual short-phone placement and upgrade used a test-owned kit, not evidence of earning the unlock.
 
 ### S · Give the Knowledge Exchange its own market hall · PR #222
 
@@ -357,6 +377,6 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-**Next implementation:** [Routing Nexus Tier I](https://github.com/neffer77/l33t-interview-code/pull/223) has merged and awaits its own public checks. [Optimization Institute Tier I](https://github.com/neffer77/l33t-interview-code/issues/213) is the next art slice.
+**Next implementation:** Build the [Codeopolis Home Screen icon](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7640726464) and wire it to the deployed game. The [Resilience Command Center](https://github.com/neffer77/l33t-interview-code/pull/226) is in public rollout verification.
 
 **Parallel evidence:** Uncoached phone playtests can show whether players make a first placement, freely choose a second contract, and return to write unfamiliar Python after the delay. They do not block the next implementation. A passing browser check or multiple-choice score is not proof of interview transfer.
