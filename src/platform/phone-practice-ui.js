@@ -14,6 +14,7 @@
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
   const shelfBrief = () => construction()?.shelfJobBrief?.(state, city()?.world);
   const approachFor = id => A?.getForChallenge(id, shelfBrief());
+  const sameMission = view => view.exercise?.mission === true && view.parent.id === view.exercise.id;
   const sameStarter = view => view.parent.id === STARTER && view.exercise?.id === STARTER;
   const starterDrill = view => view.parent.id === STARTER && view.exercise?.id === LOOKUP_DRILL;
   const earnedWithTiles = () => !!city()?.state?.r4Construction?.starterAssisted;
@@ -112,7 +113,7 @@
   }
 
   function start(view, exercise) {
-    if (!exercise || !getPracticeChallenge(exercise)) return;
+    if (!exercise || !getPracticeChallenge(exercise) || (exercise.mission && exercise.id !== view.parent.id)) return;
     invalidate(view);
     view.exercise = exercise;
     view.draft = M.load(storage('localStorage'), exercise);
@@ -471,9 +472,9 @@
     more.append(el('summary', null, 'More approach examples'), links);
     const nextMode = el('div', 'pp-row pp-exercises');
     if (!revealed) nextMode.append(button('Show choices', 'approach-reveal', { style: 'pp-button pp-primary' }));
-    if (isJob && answer != null) {
+    if (isJob && (answer != null || M.get(id)?.mission)) {
       if (M.get(id)?.mode === 'tiles') nextMode.append(button('Assemble', 'approach-assemble'));
-      if (id === 'valid-parens') nextMode.append(button('Practice stack operations', 'stack-open', { style: 'pp-button pp-primary' }));
+      if (id === 'valid-parens' && answer != null) nextMode.append(button('Practice stack operations', 'stack-open', { style: 'pp-button pp-primary' }));
     }
     // Name the actual City work, but never give an ordinary Code visit a plot.
     const job = prompt.jobBrief ? construction()?.neighborhoodContract(state, city()?.world) : null;
@@ -671,14 +672,14 @@
 
     const bar = el('div', 'pp-top');
     const heading = el('div');
-    heading.append(el('p', 'pp-eyebrow', starterDrill(view) ? 'Practice only' : 'Assisted practice'),
+    heading.append(el('p', 'pp-eyebrow', sameMission(view) ? 'This mission · Assisted Python' : starterDrill(view) ? 'Practice only' : 'Assisted practice'),
       el('h3', null, exercise.title || (exercise.mode === 'gap' ? 'Fill the gap' : getPracticeChallenge(exercise).title)));
     const write = button('Write Python', 'write');
     heading.lastElementChild.tabIndex = -1;
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
     panel.append(bar);
-    if (exercise.mode === 'tiles' && !sameStarter(view)) {
+    if (exercise.mode === 'tiles' && !sameStarter(view) && !sameMission(view)) {
       const group = el('div', 'pp-row pp-exercises');
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', 'Practice challenges');
@@ -695,6 +696,8 @@
         el('p', 'pp-subtle', 'This practice does not award city supplies or interview mastery.'));
     }
     if (sameStarter(view)) panel.append(el('p', 'pp-subtle', CITY_BRIEF));
+    if (sameMission(view)) panel.append(el('p', 'pp-subtle',
+      'Solve this mission with code pieces. Only a checked first pass earns the normal City reward.'));
     panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
     if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
     const actions = el('div', 'pp-row pp-run code-action-row');
@@ -734,11 +737,48 @@
     if (focusAction) panel.querySelector('[data-pp-action="' + focusAction + '"]:not(:disabled)')?.focus({ preventScroll: true });
   }
 
+  async function runMission(view, challenge, source) {
+    const ticket = ++view.ticket, job = prepContext(view.parent.id);
+    const sameBoard = candidate => candidate?.parent.id === challenge.id
+      && candidate.exercise?.id === challenge.id && candidate.panel.isConnected && !candidate.panel.hidden;
+    const currentRun = () => active === view && sameBoard(view) && view.ticket === ticket
+      && liveChallenge()?.id === challenge.id && prepContext(view.parent.id) === job
+      && (!construction()?.currentView || construction().currentView() === 'challenge');
+    if (!currentRun() || typeof submitCode !== 'function') return;
+    view.busy = true;
+    setNotice(view, 'Running Python…');
+    updateButtons(view);
+    try {
+      const result = await submitCode({ kind: 'assemble', challengeId: challenge.id, source, isCurrent: currentRun });
+      const live = result?.recorded && result.passed && sameBoard(active) ? active : currentRun() ? view : null;
+      if (!live || result?.status === 'stale') return;
+      const failure = result?.failure;
+      if (result?.status === 'passed') {
+        live.passed = true;
+        setNotice(live, result.recorded
+          ? 'Mission cleared. Your city reward is earned. This was an assisted solve.'
+          : 'All Python tests passed. This mission’s first reward was already earned.', 'pass');
+      } else if (result?.status === 'visible' && failure) {
+        setNotice(live, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
+      } else if (result?.status === 'hidden') {
+        setNotice(live, 'Examples passed, but another test failed. Check nested pairs, empty input, and where the final return belongs.', 'fail');
+      } else if (result?.status === 'busy') {
+        setNotice(live, 'A Python submission is still running. Try again in a moment.');
+      } else setNotice(live, result?.message || 'Python did not finish all the tests. Try again.', 'fail');
+    } catch {
+      if (currentRun()) setNotice(view, 'Python could not complete this run. Try again.', 'fail');
+    } finally {
+      view.busy = false;
+      if (currentRun()) updateButtons(view);
+    }
+  }
+
   async function run(view, includePrivate) {
     if (!view.exercise || view.busy || runtimeStatus() !== 'ready' || !M.ready(view.exercise, view.draft)) return;
     const challenge = getPracticeChallenge(view.exercise);
     const source = M.code(view.exercise, view.draft);
     if (!challenge || typeof judge !== 'function') return;
+    if (sameMission(view) && includePrivate) return runMission(view, challenge, source);
     const ticket = ++view.ticket;
     const currentRun = () => active === view && view.panel.isConnected && view.ticket === ticket && liveChallenge()?.id === view.parent.id;
     view.busy = true;
@@ -828,7 +868,7 @@
       closeApproach(view, false);
       return view.editor.focus();
     }
-    if (action === 'approach-assemble' && atJob && prep.id === view.parent.id && A.answer(state, prep.id) != null) {
+    if (action === 'approach-assemble' && atJob && prep.id === view.parent.id && (A.answer(state, prep.id) != null || M.get(prep.id)?.mission)) {
       const exercise = M.get(view.parent.id);
       if (exercise?.mode !== 'tiles') return;
       closeApproach(view, false);
@@ -962,7 +1002,9 @@
     const hasTiles = M.get(parent.id)?.mode === 'tiles';
     switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),
       el('span', 'pp-subtle', hasTiles
-        ? (parent.id === STARTER ? CITY_BRIEF : 'Practice with code pieces instead of typing every line.')
+        ? (parent.id === STARTER ? CITY_BRIEF : M.get(parent.id)?.mission
+          ? 'Finish this mission with code pieces instead of typing every line.'
+          : 'Practice with code pieces instead of typing every line.')
         : 'Try code pieces on separate practice problems. This does not switch your current mission.'));
     const view = { parent, editor, card, panel, approach, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;

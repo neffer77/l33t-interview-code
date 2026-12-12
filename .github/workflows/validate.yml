@@ -92,7 +92,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Leave headroom for all real player routes and evidence upload. The
     # previous browser job was canceled around 25 minutes before Pages could build.
-    timeout-minutes: 32
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -160,6 +160,10 @@ jobs:
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 500 --reduced-motion --stack-recall totals --out artifacts/r14-clean-local/neighborhood-park.png
       - name: Solve the real city job with Assemble
         run: python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry assemble --building park --out artifacts/r14-clean-local/assembled-park.png
+      - name: Finish both real Valid Parentheses city jobs with same-mission Assemble
+        run: |
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --second-assemble --building house --viewport 390 844 --out artifacts/r14-clean-local/local-assemble-house.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --second-assemble --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/local-assemble-park.png
       - name: Return to the earned block without delaying the next job
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --return-motion verify --building house --viewport 390 844 --out artifacts/r14-clean-local/return-motion-house.png

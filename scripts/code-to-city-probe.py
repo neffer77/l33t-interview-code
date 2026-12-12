@@ -1032,8 +1032,111 @@ def return_motion_probe(page, back, placed, confirmation, out, mode):
           f"next target owns first read {take['owns']}: OK",flush=True)
 
 
+def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expected, out):
+    """The current earned plot, not a fixture or practice-library problem."""
+    panel = page.locator('[data-phone-practice]')
+    approach = page.locator('[data-approach-practice]')
+    shell = page.locator('#codeopolisIonicShell')
+    status = panel.get_by_role('status')
+    check = panel.get_by_role('button', name='Check solution', exact=True)
+    back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
+    write = panel.get_by_role('button', name='Write Python', exact=True)
+    code_assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
+    read = """() => {
+      const s = state;
+      return { origin: s.r4Construction.neighborhoodJob || null, solved: [...s.solved], xp: s.xp,
+        citySolves: s.codingRewards?.solves ?? 0, stackPasses: s.mastery['valid-parens']?.passes || 0,
+        typed: s.attempts['valid-parens'], matching: s.history.filter(x=>x.id==='valid-parens' && x.passed),
+        readiness: s.interviewReadiness?.cleanMockSolves ?? 0, transfer: s.transferGeneralization?.transferSolves ?? 0 };
+    }"""
+    before = page.evaluate(read)
+    assert all(before['origin'][k] == placed[k] for k in ('x','y')), before
+    expect(code_assemble).to_be_visible()
+    assert code_assemble.bounding_box()['height'] >= 44
+    code_assemble.tap()
+    expect(panel.get_by_role('heading', name='Valid Parentheses', exact=True)).to_be_visible()
+    expect(panel.get_by_role('group', name='Practice challenges')).to_have_count(0)
+    expect(panel).to_contain_text('Only a checked first pass earns the normal City reward')
+    expect(editor).not_to_be_visible()
+    for piece in ('pairs','stack','scan','opener','empty','match','finish'):
+        tile = panel.locator(f'[data-pp-tile="{piece}"]')
+        assert tile.bounding_box()['height'] >= 44
+        tile.tap()
+        panel.get_by_role('button', name='Add to end', exact=True).tap()
+    assert panel.locator('[data-pp-piece]').count() == 7
+    tail = panel.locator('[data-pp-piece="finish"]')
+    tail.tap()
+    panel.get_by_role('button', name='Indent', exact=True).tap()
+    expect(tail).to_have_attribute('style', re.compile(r'--pp-indent:\s*1'))
+    write.tap()
+    expect(editor).to_have_value(draft)
+    R14.switch_view(page,'city')
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True).tap()
+    expect(editor).to_have_value(draft)
+    page.get_by_role('button', name='Think first', exact=True).tap()
+    expect(approach.get_by_role('heading',name='Valid Parentheses')).to_be_visible()
+    approach.get_by_role('button',name='Assemble',exact=True).tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*1'))
+    expect(check).to_be_enabled(timeout=60000)
+    panel.get_by_role('button', name='Run examples', exact=True).tap()
+    expect(status).to_contain_text('Examples passed', timeout=20000)
+    expect(back).not_to_be_visible()
+    assert page.evaluate(read) == before, 'examples cannot earn the reward'
+    check.tap()
+    expect(status).to_contain_text('another test failed', timeout=20000)
+    assert page.evaluate(read) == before and plot_job() is None, 'examples-only board cannot earn the reward'
+    expect(back).not_to_be_visible()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-hidden-reject{out.suffix}')))
+    tail.tap()
+    panel.get_by_role('button',name='Unindent',exact=True).tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    expect(check).to_be_enabled(timeout=20000)
+    check.tap()
+    expect(back).to_be_visible(timeout=25000)
+    expect(page.locator('#rewardCard')).to_contain_text('ASSISTED SOLVE')
+    won = page.evaluate(read)
+    assert won['citySolves'] == before['citySolves'] + 1
+    assert won['xp'] == before['xp'] + 100 and won['stackPasses'] == before['stackPasses'] + 1
+    assert won['solved'].count('valid-parens') == 1 and won['matching'][0]['assemblyAssisted']
+    assert won['typed'] == draft and won['readiness'] == before['readiness'] and won['transfer'] == before['transfer']
+    assert page.evaluate("() => state.codingRewards.history.at(-1).assisted === true")
+    assert plot_job() == expected
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-earned{out.suffix}')))
+    back.tap()
+    expect(shell).to_have_attribute('data-view','city')
+    page.wait_for_function("""({x,y})=>{const p=Codeopolis.game.world.world.selected; return p?.x===x&&p?.y===y}""",arg=placed)
+    assert plot_job() == expected
+    R14.switch_view(page,'challenge')
+    if panel.is_visible():
+        write.tap()
+    expect(editor).to_have_value(draft)
+    code_assemble.tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    check.tap()
+    expect(status).to_contain_text('first reward was already earned', timeout=20000)
+    expect(back).not_to_be_visible()
+    assert page.evaluate(read) == won, 'repeat does not award or record a second solve'
+    write.tap()
+    expect(editor).to_have_value(draft)
+    R14.switch_view(page,'city')
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    assert plot_job() == expected and page.evaluate(read) == won
+    R14.switch_view(page,'challenge')
+    expect(editor).to_have_value(draft)
+    code_assemble.tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
-        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None):
+        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -1237,6 +1340,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
                    'def is_valid(s):\n    return False  # working on the local job\n')
     editor.fill(first_draft)
     editor.blur()
+    if second_assemble:
+        assemble_neighborhood_job(page, placed, first_draft, editor, offer, plot_job, expected_toast, out)
+        context.close()
+        return
     if stack_recall:
         stack_job_recall(page, editor, placed, stack_recall, first_draft, out)
         expect(submit).to_be_enabled(timeout=60000)
@@ -1517,6 +1624,7 @@ if __name__ == '__main__':
     cli.add_argument('--out', type=Path)
     cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
+    cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
@@ -1527,5 +1635,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble)
         browser.close()

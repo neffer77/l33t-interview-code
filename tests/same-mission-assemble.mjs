@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
+
+const file = f => fs.readFileSync(f, 'utf8');
+const cut = (s, mark) => {
+  const i = s.indexOf(mark);
+  assert.ok(i >= 0, mark);
+  return s.slice(0, i);
+};
+const run = (source, ctx) => vm.runInContext(source, ctx);
+const app = file('app.js');
+const regs = vm.createContext({ window: {} });
+run(cut(app, 'const DISTRICTS='), regs);
+run(file('src/curriculum/challenge-pack.js'), regs);
+run(cut(file('phase4.js'), 'const PRACTICE_PLAYLISTS'), regs);
+run(cut(file('phase5.js'), 'state.mock='), regs);
+const registry = run('CHALLENGES', regs);
+assert.ok(registry.length > 45 && registry.some(c => c.id === 'daily-temperatures'), 'Use base, Phase 4/5 and challenge pack registrations');
+run(file('src/curriculum/phone-practice.js'), regs);
+const M = regs.window.CodeopolisPhonePractice;
+const board = M.get('valid-parens');
+assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
+assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
+const coverage = M.coverage(registry);
+assert.deepEqual([...coverage.canonical], ['valid-parens']);
+assert.deepEqual([...coverage.starter], ['two-sum']);
+assert.deepEqual([...coverage.practiceOnly], ['contains-duplicate','valid-anagram','search-insert']);
+assert.ok(coverage.missing.includes('binary-search') && coverage.missing.includes('max-profit'));
+assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
+
+const order = ['pairs','stack','scan','opener','empty','match','finish'];
+const build = (ids) => ids.reduce((draft,id,index) => M.change(board,draft,{ type:'put',id,index }), M.fresh(board));
+const good = build(order), early = M.change(board, good, {type:'indent',id:'finish',delta:1});
+const challenge = registry.find(c=>c.id==='valid-parens');
+assert.ok(M.ready(board,good));
+const py = [M.code(board,early), ...challenge.public.map(([args,want]) => 'assert is_valid(*'+args+') == '+want),
+  'assert is_valid("([{}])") is False and is_valid("") is None',
+  M.code(board,good), ...[...challenge.public,...challenge.hidden].map(([args,want]) => 'assert is_valid(*'+args+') == '+want)
+].join('\n');
+const actual = spawnSync('python3',['-c',py],{encoding:'utf8'});
+assert.equal(actual.status,0,actual.stderr || actual.error?.message);
+
+const snippet = app.slice(app.indexOf('let pendingSubmission'), app.indexOf('function showHint('));
+assert.match(snippet,/function submitCode\(/);
+const context = (judge) => {
+  const ledger = {attempts:{'valid-parens':'typed draft'},mastery:{},solved:[],history:[],money:0,research:0,xp:0,streak:0,daily:{progress:0,target:5},districtXP:{structures:0}};
+  const editor={value:'typed draft'}, fb={className:'',innerHTML:''};
+  const ctx = vm.createContext({window:{CodeopolisPhonePractice:M},state:ledger,judge,current:()=>challenge,
+    $:s=>s==='#editor'?editor:fb,masteryFor:id=>ledger.mastery[id]||{attempts:0,passes:0,bestMs:null},
+    persist(){},render(){},renderStats(){},esc:x=>x,testRows:()=>'',complexityCoach:()=>''});
+  run(snippet,ctx);
+  return {submit:ctx.submitCode,ledger,editor};
+};
+const ok = cases => ({elapsed:1,results:cases.map((_,index)=>({index,ok:true}))});
+let release, started=0;
+const appSafe=context(async(_c,_code,cases)=>{started++;if(started===1)await new Promise(r=>{release=r;});return ok(cases);});
+let valid=true;
+const req={kind:'assemble',challengeId:challenge.id,source:M.code(board,good),isCurrent:()=>valid};
+const pending=appSafe.submit(req);
+assert.equal((await appSafe.submit()).status,'busy','Do not double judge typed and assembled simultaneously');
+valid=false;release();
+assert.equal((await pending).status,'stale');
+assert.equal(started,1,'Stale visible result cannot enter hidden scoring');
+assert.deepEqual(appSafe.ledger.history,[]);
+assert.equal(appSafe.ledger.money,0);
+valid=true;
+const won=await appSafe.submit(req);
+assert.equal(won.status,'passed');assert.equal(won.recorded,true);
+assert.equal(appSafe.ledger.history[0].assemblyAssisted,true);
+assert.equal(appSafe.ledger.mastery[challenge.id].passes,1);
+assert.equal(appSafe.ledger.attempts[challenge.id],'typed draft');
+assert.equal(appSafe.editor.value,'typed draft');
+const again=await appSafe.submit(req);
+assert.equal(again.status,'passed');assert.equal(again.recorded,false);
+assert.equal(appSafe.ledger.money,challenge.money);
+assert.equal(appSafe.ledger.mastery[challenge.id].passes,1);
+assert.equal(started,5,'An assembled accepted attempt or ordinary practice repeat has exactly one visible and hidden run');
+let paused, jumped=false;
+const later=context(async(_c,_code,cases)=>{if(cases===challenge.hidden)await new Promise(r=>{paused=r;});return ok(cases);});
+const late=later.submit({...req,isCurrent:()=>!jumped});
+while(!paused) await Promise.resolve();
+jumped=true;paused();
+assert.equal((await late).status,'stale');
+assert.equal(later.ledger.history.length,0);
+assert.equal(later.ledger.money,0);
+
+let passes=0;
+const reject=context(async(_c,_src,cases)=>{passes++;const o=ok(cases);
+  if(cases===challenge.hidden)o.results[0].ok=false;return o;});
+const bad=await reject.submit({...req,source:M.code(board,early)});
+assert.equal(bad.status,'hidden');assert.equal(passes,2);assert.equal(reject.ledger.money,0);
+assert.equal(reject.ledger.attempts[challenge.id],'typed draft');
+const malformed=context(async()=>({elapsed:1,results:[]}));
+assert.equal((await malformed.submit(req)).recorded,false);
+assert.equal(malformed.ledger.money,0);
+const env = vm.createContext({window:{},console,setTimeout:()=>0,clearTimeout(){}});
+for (const f of ['src/core/namespace.js','src/progression/concept-resources.js','src/progression/coding-reward-pipeline.js',
+  'src/progression/interview-readiness.js','src/progression/transfer-generalization.js','src/game/reward-engine.js']) run(file(f),env);
+const C=env.window.Codeopolis;
+const makeState=()=>({history:[],money:0,research:0,xp:0,solved:[],mastery:{},streak:1,level:1,districtXP:{structures:0}});
+const assisted=makeState(), typed=makeState();
+const signal={id:'stack-proof',pattern:'Stack',district:'structures',diff:'Medium'};
+for(const [player,assist] of [[assisted,true],[typed,false]]){
+  env.window.state=player;
+  C.ConceptResources.install(player);
+  C.CodingRewardPipeline.install(player);
+  const engine=new(C.get('RewardEngine'))(player,{districtTile:()=>null},null);
+  const snapshot=engine.snapshot(signal);
+  player.history.unshift({id:signal.id,passed:true,assemblyAssisted:assist});
+  player.solved.push(signal.id);
+  player.mastery[signal.id]={attempts:1,passes:1};
+  let emitted;
+  const unsubscribe=C.events.on('coding:rewarded',e=>{emitted=e;});
+  const celebration=engine.resolve(snapshot,signal);
+  if(typeof unsubscribe==='function')unsubscribe();
+  assert.equal(celebration.assisted,assist);
+  const history=player.codingRewards.history.at(-1);
+  assert.equal(history.assisted===true,assist);
+  assert.equal(history.hintsUsed,0,'Assistance is not a paid hint');
+  assert.equal(C.InterviewReadiness.record(player,emitted).verified,!assist,'Tiles do not verify unaided reasoning');
+  assert.equal(C.TransferGeneralization.record(player,emitted).entry.eligible,!assist,'Tiles do not verify novel transfer');
+}
+assert.equal(assisted.codingRewards.history.at(-1).granted,typed.codingRewards.history.at(-1).granted,'Same ordinary earned payout, no hint penalty');
+console.log('Loaded Code challenge coverage: '+JSON.stringify(Object.fromEntries(Object.entries(coverage).map(([k,v])=>[k,v.length]))));
+console.log('Same-mission Assemble: loaded registry coverage, executable nested/empty cases, shared judge and idempotent/stale typed-draft-safe payout: OK');

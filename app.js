@@ -88,8 +88,88 @@ async function judge(c,code,cases){try{return JSON.parse(await pyodide.runPython
 function complexityCoach(c,code){const loops=(code.match(/\b(for|while)\b/g)||[]).length;const nested=/\b(for|while)\b[^\n]*:\s*\n\s+.*\b(for|while)\b/s.test(code);let note=`Target complexity: ${c.complexity}. `;if(c.pattern==='Hash Map'&&!/[{]|dict\(|defaultdict/.test(code))note+='I do not see an obvious hash-map structure; check whether you are doing repeated scans. ';if(c.pattern==='Binary Search'&&!/\/\/\s*2|>>\s*1/.test(code))note+='Make sure the search interval shrinks by roughly half each step. ';if(nested&&['Hash Map','One Pass','Sliding Window'].includes(c.pattern))note+='Your code appears to contain nested loops; that may be slower than the intended pattern. ';else if(loops)note+=`Detected ${loops} loop construct${loops===1?'':'s'}; validate the real Big-O rather than relying on this heuristic.`;return note}
 function testRows(c,result,hidden=false){if(result.fatal)return `<div class="test-row fail">❌ ${esc(result.fatal)}</div>`;return result.results.map((r,i)=>`<div class="test-row ${r.ok?'pass':'fail'}">${r.ok?'✅':'❌'} ${hidden?'Hidden test '+(i+1):'Test '+(i+1)}${r.ok?' passed':`: expected ${esc(r.expected)}, got ${esc(r.error||r.actual)}`}</div>`).join('')}
 async function runVisibleTests(){const c=current(),code=$('#editor').value;state.attempts[c.id]=code;const fb=$('#feedback');fb.className='feedback';fb.innerHTML='Running Python tests…';const result=await judge(c,code,c.public);const all=!result.fatal&&result.results.every(r=>r.ok);fb.className='feedback '+(all?'pass':'fail');fb.innerHTML=`<b>${all?'Visible tests passed':'Tests need work'}</b> · ${result.elapsed.toFixed(1)} ms<div class="tests">${testRows(c,result)}</div><div class="muted" style="margin-top:8px">${esc(complexityCoach(c,code))}</div>`;persist(false)}
-async function submitCode(){const c=current(),code=$('#editor').value,approachAssisted=window.CodeopolisApproachPractice?.seen(state,c.id)===true;state.attempts[c.id]=code;const m=masteryFor(c.id);m.attempts++;state.mastery[c.id]=m;const fb=$('#feedback');fb.className='feedback';fb.innerHTML='Running visible + hidden tests…';const visible=await judge(c,code,c.public);if(visible.fatal||visible.results.some(r=>!r.ok)){state.streak=0;recordHistory(c,false,visible.elapsed,'visible',approachAssisted);persist(false);fb.className='feedback fail';fb.innerHTML=`<b>Visible tests failed.</b><div class="tests">${testRows(c,visible)}</div><div class="muted" style="margin-top:8px">${esc(complexityCoach(c,code))}</div>`;renderStats();return}const hidden=await judge(c,code,c.hidden);const allHidden=!hidden.fatal&&hidden.results.every(r=>r.ok);const total=visible.elapsed+hidden.elapsed;if(!allHidden){state.streak=0;recordHistory(c,false,total,'hidden',approachAssisted);persist(false);fb.className='feedback fail';fb.innerHTML=`<b>Visible tests passed, but ${hidden.results.filter(r=>!r.ok).length||1} hidden test(s) failed.</b><div class="tests">${testRows(c,hidden,true)}</div><div class="muted" style="margin-top:8px">Think about edge cases: empty inputs, duplicates, boundaries, and mutation.</div>`;renderStats();return}const first=!state.solved.includes(c.id);if(first){state.solved.push(c.id);state.money+=c.money;state.research+=c.rp;state.xp+=100+(c.diff==='Medium'?50:0);state.level=1+Math.floor(state.xp/250);state.districtXP[c.district]=(state.districtXP[c.district]||0)+2}else state.districtXP[c.district]=(state.districtXP[c.district]||0)+1;state.streak++;m.passes++;m.lastSolvedAt=new Date().toISOString();m.bestMs=m.bestMs==null?total:Math.min(m.bestMs,total);state.mastery[c.id]=m;state.daily.progress=Math.min(state.daily.target,state.daily.progress+1);if(state.daily.progress>=state.daily.target&&!state.daily.completed){state.daily.completed=true;state.money+=150;state.research+=25;state.happiness=Math.min(100,state.happiness+3)}state.forcedReview=false;recordHistory(c,true,total,'all',approachAssisted);persist(false);fb.className='feedback pass';fb.innerHTML=`<b>✅ Mission cleared.</b> ${esc(c.lesson)}${approachAssisted?' <span class="tag">Approach-assisted</span>':''}${first?`<br>Earned 💰 ${c.money} and 🔬 ${c.rp}. District mastery increased.`:''}<div class="tests">${testRows(c,visible)}${testRows(c,hidden,true)}</div><div class="muted" style="margin-top:8px">${esc(complexityCoach(c,code))}</div>`;render()}
-function recordHistory(c,passed,ms,stage,approachAssisted=false){state.history.unshift({id:c.id,title:c.title,pattern:c.pattern,passed,ms,stage,...(approachAssisted?{approachAssisted}:{}),at:new Date().toISOString()});state.history=state.history.slice(0,60)}
+let pendingSubmission = false;
+async function submitCode(request) {
+  if (pendingSubmission) return {status:'busy', recorded:false};
+  const c=current(), owner=state, assembly=request?.kind==='assemble';
+  const practice=window.CodeopolisPhonePractice;
+  if (assembly && (!practice?.get(c.id)?.mission || request.challengeId!==c.id
+      || typeof request.source!=='string' || typeof request.isCurrent!=='function')) return {status:'stale',recorded:false};
+  const stillCurrent=()=>state===owner && current()?.id===c.id && (!assembly||request.isCurrent());
+  if (!stillCurrent()) return {status:'stale',recorded:false};
+  const code=assembly?request.source:$('#editor').value;
+  const approachAssisted=window.CodeopolisApproachPractice?.seen(state,c.id)===true;
+  const trainingOnly=assembly&&state.solved.includes(c.id);
+  const checked=(result,count,hidden)=>practice?.verdict(result,count,hidden) ||
+    (!result?.fatal&&Array.isArray(result?.results)&&result.results.length===count
+      ? {kind:result.results.every(r=>r.ok===true)?'pass':'fail',failed:result.results.filter(r=>!r.ok)}
+      : {kind:'unavailable'});
+  const feedback=(tone,html)=>{
+    const fb=$('#feedback');
+    if(!assembly&&fb){fb.className='feedback'+(tone?' '+tone:'');fb.innerHTML=html;}
+  };
+  if(!assembly) state.attempts[c.id]=code;
+  feedback('','Running visible + hidden tests…');
+  pendingSubmission=true;
+  try {
+    const visible=await judge(c,code,c.public);
+    if(!stillCurrent()) return {status:'stale',recorded:false};
+    const visibleResult=checked(visible,c.public.length,false);
+    let hidden, hiddenResult;
+    if(visibleResult.kind==='pass'){
+      hidden=await judge(c,code,c.hidden);
+      if(!stillCurrent()) return {status:'stale',recorded:false};
+      hiddenResult=checked(hidden,c.hidden.length,true);
+    }
+    const passed=hiddenResult?.kind==='pass';
+    const stage=visibleResult.kind!=='pass'?'visible':passed?'all':'hidden';
+    const judged=stage==='visible'?visibleResult:hiddenResult;
+    if(judged.kind==='unavailable'){
+      feedback('fail',stage==='visible'
+        ? '<b>Visible tests failed.</b>'+ (visible?.fatal?testRows(c,visible):' Python did not return a complete result.')
+        : '<b>Python did not finish the hidden tests.</b> Try again.');
+      return {status:'unavailable',message:judged.detail,recorded:false};
+    }
+    if(trainingOnly) return {status:passed?'passed':stage,recorded:false,passed,first:false,failure:visibleResult.failed?.[0]};
+    const total=(visible.elapsed||0)+(hidden?.elapsed||0), m=masteryFor(c.id);
+    m.attempts++;state.mastery[c.id]=m;
+    if(!passed){
+      state.streak=0;
+      recordHistory(c,false,total,stage,approachAssisted,assembly);
+      persist(false);
+      feedback('fail',stage==='visible'
+        ? '<b>Visible tests failed.</b><div class="tests">'+testRows(c,visible)+'</div><div class="muted" style="margin-top:8px">'+esc(complexityCoach(c,code))+'</div>'
+        : '<b>Visible tests passed, but '+(hiddenResult.failed?.length||1)+' hidden test(s) failed.</b><div class="tests">'+testRows(c,hidden,true)+'</div><div class="muted" style="margin-top:8px">Think about edge cases: empty inputs, duplicates, boundaries, and mutation.</div>');
+      renderStats();
+      return {status:stage,recorded:true,passed:false,first:false,failure:visibleResult.failed?.[0]};
+    }
+    const first=!state.solved.includes(c.id);
+    if(first){
+      state.solved.push(c.id);state.money+=c.money;state.research+=c.rp;state.xp+=100+(c.diff==='Medium'?50:0);
+      state.level=1+Math.floor(state.xp/250);state.districtXP[c.district]=(state.districtXP[c.district]||0)+2;
+    }else state.districtXP[c.district]=(state.districtXP[c.district]||0)+1;
+    state.streak++;m.passes++;m.lastSolvedAt=new Date().toISOString();m.bestMs=m.bestMs==null?total:Math.min(m.bestMs,total);
+    state.daily.progress=Math.min(state.daily.target,state.daily.progress+1);
+    if(state.daily.progress>=state.daily.target&&!state.daily.completed){
+      state.daily.completed=true;state.money+=150;state.research+=25;state.happiness=Math.min(100,state.happiness+3);
+    }
+    state.forcedReview=false;
+    recordHistory(c,true,total,'all',approachAssisted,assembly);
+    persist(false);
+    feedback('pass','<b>✅ Mission cleared.</b> '+esc(c.lesson)+(approachAssisted?' <span class="tag">Approach-assisted</span>':'')
+      +(first?'<br>Earned 💰 '+c.money+' and 🔬 '+c.rp+'. District mastery increased.':'')+'<div class="tests">'
+      +testRows(c,visible)+testRows(c,hidden,true)+'</div><div class="muted" style="margin-top:8px">'+esc(complexityCoach(c,code))+'</div>');
+    render();
+    return {status:'passed',recorded:true,passed:true,first};
+  } finally {
+    pendingSubmission=false;
+  }
+}
+function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted=false){
+  state.history.unshift({id:c.id,title:c.title,pattern:c.pattern,passed,ms,stage,
+    ...(approachAssisted?{approachAssisted}:{}),...(assemblyAssisted?{assemblyAssisted}:{}),at:new Date().toISOString()});
+  state.history=state.history.slice(0,60);
+}
 function showHint(){state.hints++;persist(false);$('#feedback').innerHTML='💡 '+esc(current().hint)}
 function nextChallenge(){const i=CHALLENGES.findIndex(x=>x.id===state.current),c=CHALLENGES[(i+1)%CHALLENGES.length];if(!unlocked(c)){const f=$('#feedback');if(f)f.innerHTML='🔒 This mission is gated by the previous problem or your current civilization era. Beat the era boss if needed.';return}selectChallenge(c.id)}
 
