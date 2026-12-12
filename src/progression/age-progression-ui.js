@@ -21,6 +21,7 @@
           <div class="township-count"><strong>${label}</strong><span>${have}/${need}</span></div>
           <progress aria-label="${label}" aria-valuetext="${have} of ${need} required" max="${need}" value="${Math.min(have,need)}"></progress>
           <small>${detail}</small>
+          ${id==='introduced'?'<div data-town-practice-slot></div>':''}
         </li>`;
       }).join('')}</ul>
     </section>`;
@@ -66,6 +67,9 @@
         .township-preview{display:flex;align-items:center;gap:9px;margin:0 0 8px;padding:0 0 7px;border-bottom:1px solid #42605d;color:#d8e1d4;font-size:12px;line-height:1.35}
         .township-preview img{image-rendering:pixelated;width:66px;height:auto;flex:none;border-radius:5px;border:1px solid #547469}
         .township-preview strong{color:#f7e4b6;font-size:13px}
+        .phase44-town-panel [data-town-practice]{display:block;width:100%;margin-top:6px;text-align:left;
+          background:#285044;border:1px solid #578070;color:#e9f6e7;overflow-wrap:anywhere}
+        .phase44-town-panel [data-town-practice]:focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
       `;
       document.head.appendChild(style);
       this.host.append(fab,panel);
@@ -73,6 +77,17 @@
       fab.addEventListener('click',()=>{if(panel.open)return;panel.showModal();this.render()});
       panel.querySelector('[data-town-close]').addEventListener('click',()=>panel.close());
       this.details.addEventListener('click',event=>{
+        const practice=event.target.closest('[data-town-practice]');
+        if(practice){
+          const candidate=this.practiceOffer(this.status());
+          // Nothing changes if the player earned the count or started a job
+          // while the dialog was open, or the previously offered Code job locked.
+          if(!candidate||candidate.id!==practice.dataset.townPractice){this.render();return}
+          panel.close();
+          selectChallenge(candidate.id);
+          C.ionicShell?.sync?.();
+          return;
+        }
         if(!event.target.closest('[data-advance-age]'))return;
         const out=(C.TownCenterAdvancement?.advance||C.AgeProgression.advance)(this.state,this.world);
         if(!out.ok){this.render();return}
@@ -87,8 +102,27 @@
     installCeremony(){if(document.getElementById('p4AgeCeremony')){this.ceremony=document.getElementById('p4AgeCeremony');return}const el=document.createElement('div');el.id='p4AgeCeremony';Object.assign(el.style,{position:'absolute',inset:'0',zIndex:'130',display:'none',alignItems:'center',justifyContent:'center',background:'radial-gradient(circle at center,#224b45ee,#0d1c25f5)',color:'#fff',fontFamily:'monospace',textAlign:'center',padding:'24px',overflow:'auto'});el.innerHTML='<div style="max-width:560px"><div data-age-ceremony-icon style="font-size:58px"></div><div data-age-ceremony-title style="font-size:24px;font-weight:900;margin-top:12px"></div><div data-age-ceremony-subtitle style="opacity:.8;margin-top:6px"></div><div data-age-reveal style="margin-top:14px;text-align:left"></div><button data-age-ceremony-close style="margin-top:20px;border:0;border-radius:10px;padding:11px 18px;background:#f0c95a;color:#17222a;font-weight:900">Enter the new age</button></div>';this.host.appendChild(el);el.querySelector('[data-age-ceremony-close]').onclick=()=>{el.style.display='none';C.TownCenterAdvancement?.clearCeremony?.(this.state)};this.ceremony=el;C.events?.on?.('town-center:ceremony',c=>this.showCeremony(c));C.events?.on?.('age-transition:revealed',r=>this.renderReveal(r))}
     renderReveal(r){const el=this.ceremony?.querySelector('[data-age-reveal]');if(!el||!r)return;const pool=r.curriculum,buildings=r.buildings||[],landmarks=r.landmarks||[],rewards=r.reward?.rewards||{},defs=C.ConceptResources?.RESOURCE_DEFS||{};const rewardText=Object.entries(rewards).filter(([,n])=>n>0).map(([id,n])=>`${defs[id]?.icon||'✦'} +${n} ${defs[id]?.name||id}`).join(' · ');el.innerHTML=`<div style="padding:12px;border:1px solid #ffffff22;border-radius:12px;background:#10232ecc"><b>✨ New age unlocked</b>${pool?`<div style="margin-top:7px;font-size:12px"><b>Curriculum:</b> ${pool.id.replace(/_/g,' ')} · ${pool.difficulties.join(' / ')}</div>`:''}${buildings.length?`<div style="margin-top:7px;font-size:12px"><b>New buildings:</b> ${buildings.map(b=>`${b.icon} ${b.name}`).join(' · ')}</div>`:''}${landmarks.length?`<div style="margin-top:7px;font-size:12px"><b>Landmarks:</b> ${landmarks.map(l=>`${l.icon} ${l.name}${l.unlocked?' ✓':' 🔒'}`).join(' · ')}</div>`:''}${rewardText?`<div style="margin-top:7px;font-size:12px;color:#bff1c9"><b>Milestone reward:</b> ${rewardText}</div>`:''}</div>`}
     showCeremony(c){if(!this.ceremony||!c)return;this.ceremony.querySelector('[data-age-ceremony-icon]').textContent=c.to?.icon||'🏛️';this.ceremony.querySelector('[data-age-ceremony-title]').textContent=c.title||`${c.to?.short||'New Age'} reached`;this.ceremony.querySelector('[data-age-ceremony-subtitle]').textContent=c.subtitle||'';const level=c.to?.level||c.level,show=()=>{const reveal=C.AgeTransitionReveal?.reveal?.(this.state,this.world,level,{record:false});if(reveal)this.renderReveal(reveal)};if(C.AgeTransitionReveal)show();else{this.loadReveal();setTimeout(show,80)}this.ceremony.style.display='flex'}
+    status(){
+      return C.TownCenterAdvancement?.status?.(this.state,this.world)||C.AgeProgression?.snapshot?.(this.state,this.world);
+    }
+    practiceOffer(status){
+      if(typeof CHALLENGES==='undefined'||typeof unlocked!=='function'||typeof selectChallenge!=='function')return null;
+      return C.AgeProgression.townshipPractice?.(status,this.state,CHALLENGES,unlocked)||null;
+    }
+    renderPractice(status){
+      const slot=this.details.querySelector('[data-town-practice-slot]');
+      if(!slot)return;
+      const candidate=this.practiceOffer(status),shown=slot.firstElementChild;
+      if(!candidate){shown?.remove();return}
+      if(shown?.dataset.townPractice===candidate.id)return;
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.townPractice=candidate.id;
+      button.textContent=`Practice: ${candidate.title}`;
+      slot.replaceChildren(button);
+    }
     render(){
-      const status=C.TownCenterAdvancement?.status?.(this.state,this.world)||C.AgeProgression?.snapshot?.(this.state,this.world);
+      const status=this.status();
       if(!status||!this.panel.open)return;
       const {current,next,readiness}=status,ready=!!status.ready||!!readiness?.ready;
       const township=townshipCard(status);
@@ -101,6 +135,7 @@
         ? `${nextDescription}${requirements}<button type="button" data-advance-age ${ready?'':'disabled'}>${ready?`Advance Town Center to Age ${next.level}`:'Keep learning to advance'}</button>`
         : '<p>Frontier Engineer age reached.</p>'}`;
       if(html!==this.lastPanel){this.lastPanel=html;this.details.innerHTML=html}
+      this.renderPractice(status);
     }
 
   }
