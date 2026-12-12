@@ -12,6 +12,9 @@
   const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
   const city = () => window.Codeopolis?.game;
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
+  const shelfBrief = () => construction()?.shelfJobBrief?.(state, city()?.world);
+  const approachFor = id => A?.getForChallenge(id, shelfBrief());
+  const approachLabel = prompt => prompt?.revealFirst ? 'Boundary recall' : 'Pick an approach';
   const sameStarter = view => view.parent.id === STARTER && view.exercise?.id === STARTER;
   const starterDrill = view => view.parent.id === STARTER && view.exercise?.id === LOOKUP_DRILL;
   const earnedWithTiles = () => !!city()?.state?.r4Construction?.starterAssisted;
@@ -408,13 +411,14 @@
   }
 
   function showApproach(view, id, focus = true) {
-    const prompt = A?.get(id);
+    const prompt = approachFor(id);
     if (!prompt) return;
-    if (A.expose(state, id)) persist(false);
+    if (!prompt.revealFirst && A.expose(state, id)) persist(false);
+    const revealed = !prompt.revealFirst || A.seen(state, id);
     view.approachId = id;
     openApproachPanel(view);
     const panel = view.approach;
-    const { top, heading } = approachHeader(view, 'Pick an approach', prompt.title);
+    const { top, heading } = approachHeader(view, approachLabel(prompt), prompt.title);
     const choices = el('div', 'pp-approach-choices');
     const answer = A.answer(state, id);
     const status = approachFeedback(prompt, answer);
@@ -430,10 +434,11 @@
       for (const next of A.prompts) if (next.id !== id) more.append(button(next.title, 'approach-prompt', { id: next.id }));
     }
     const nextMode = [];
-    if (id === view.parent.id && answer != null) {
+    if (id === view.parent.id && (prompt.revealFirst || answer != null)) {
       const modes = el('div', 'pp-row pp-exercises');
       modes.setAttribute('role', 'group');
       modes.setAttribute('aria-label', 'Continue ' + view.parent.title);
+      if (!revealed) modes.append(button('Show choices', 'approach-reveal', { style: 'pp-button pp-primary' }));
       modes.append(button('Write Python', 'approach-write'));
       if (M.get(id)?.mode === 'tiles') modes.append(button('Assemble', 'approach-assemble'));
       nextMode.push(modes);
@@ -444,12 +449,18 @@
     const brief = job && origin?.challengeId === id && origin.x === job.x && origin.y === job.y
       && origin.buildingId === job.buildingId && origin.placedAt === job.placedAt
       ? [el('p', 'pp-eyebrow', job.brief)] : [];
-    panel.replaceChildren(top, ...brief, el('p', 'pp-prompt', prompt.prompt), choices, status, ...nextMode,
+    const context = prompt.revealFirst
+      ? [el('p', 'pp-eyebrow', shelfBrief()), el('p', 'pp-subtle', view.parent.prompt)]
+      : brief;
+    const body = revealed ? [choices, status]
+      : [el('p', 'pp-think', 'Think of your answer before showing the choices.')];
+    panel.replaceChildren(top, ...context, el('p', 'pp-prompt', prompt.prompt), ...body, ...nextMode,
       el('p', 'pp-think', prompt.jobBrief
         ? 'Optional practice. Only passing the Python tests earns city rewards.'
         : 'Practice only. Passing the Python tests is what earns city rewards. Seeing choices makes a later pass on this problem assisted.'),
       ...(more.childElementCount ? [more] : []));
-    if (focus) heading.focus({ preventScroll: true });
+    if (focus === 'choices') choices.firstElementChild?.focus();
+    else if (focus) heading.focus({ preventScroll: true });
   }
 
   function closeApproach(view, restoreFocus = true) {
@@ -727,8 +738,16 @@
       return showThinkFirst(view, { ...round, answer: id }, 'feedback');
     }
     if (action === 'approach-prompt') return showApproach(view, id);
+    if (action === 'approach-reveal') {
+      const prompt = approachFor(view.approachId);
+      if (view !== active || !prompt?.revealFirst || view.approachId !== view.parent.id) return;
+      if (A.expose(state, prompt.id)) persist(false);
+      return showApproach(view, prompt.id, 'choices');
+    }
     if (action === 'approach-write' || action === 'approach-assemble') {
-      if (view !== active || view.approachId !== view.parent.id || A?.answer(state, view.approachId) == null) return;
+      const prompt = approachFor(view.approachId);
+      const optionalWrite = action === 'approach-write' && prompt?.revealFirst;
+      if (view !== active || view.approachId !== view.parent.id || (!optionalWrite && A?.answer(state, view.approachId) == null)) return;
       if (action === 'approach-write') {
         closeApproach(view, false);
         view.editor.focus();
@@ -742,7 +761,7 @@
       return;
     }
     if (action === 'approach-answer') {
-      if (!A.choose(state, view.approachId, id)) return;
+      if (view !== active || !approachFor(view.approachId) || !A.choose(state, view.approachId, id)) return;
       persist(false);
       showApproach(view, view.approachId, false);
       view.approach.querySelector('[role="status"]').focus();
@@ -856,7 +875,8 @@
     approach.setAttribute('aria-label', 'Approach practice');
     approach.hidden = true;
     const switcher = el('div', 'pp-switch');
-    if (A?.get(parent.id)) switcher.append(button('Pick an approach', 'approach-open'));
+    const prompt = approachFor(parent.id);
+    if (prompt) switcher.append(button(approachLabel(prompt), 'approach-open'));
     if (A?.variants.length) switcher.append(button('Think first', 'think-open'));
     const hasTiles = M.get(parent.id)?.mode === 'tiles';
     switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),

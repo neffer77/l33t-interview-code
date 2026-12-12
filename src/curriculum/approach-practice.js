@@ -79,7 +79,24 @@
     ],
   };
 
-  const get = id => id === stackBrief.id ? stackBrief : prompts.find(prompt => prompt.id === id);
+  const shelfBrief = {
+    id: 'binary-search', title: 'Binary Search',
+    prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
+    correct: 'check-and-move',
+    jobBrief: true,
+    countsAsHint: false,
+    revealFirst: true,
+    choices: [
+      ['stop-at-equal', 'Stop when both ends point to shelf 4', 'Both ends are inclusive, so shelf 4 is still a candidate. Stopping now could miss the target.'],
+      ['check-and-move', 'Check shelf 4, then move past it if it doesn’t match', 'Right. Check the last candidate. After a miss, discard shelf 4 from the range; there’s nothing left to search in this example.'],
+      ['keep-midpoint', 'Check shelf 4, but keep it in range if it doesn’t match', 'Keeping the midpoint after ruling it out can leave both ends unchanged, so you check the same shelf 4 again. Move the boundary past the tested shelf.'],
+    ],
+  };
+
+  const get = id => id === stackBrief.id ? stackBrief
+    : id === shelfBrief.id ? shelfBrief : prompts.find(prompt => prompt.id === id);
+  // Only offer the shelf-specific prompt when the live plot supplies its brief.
+  const getForChallenge = (id, activeShelfBrief) => id === shelfBrief.id && !activeShelfBrief ? undefined : get(id);
   const answer = (state, id) => state?.approachPractice?.[id];
   const seen = (state, id) => !!get(id) && Object.hasOwn(state?.approachPractice ?? {}, id);
 
@@ -308,5 +325,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, seen, answer, expose, choose, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, scratch };
 })();
