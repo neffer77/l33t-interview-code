@@ -77,6 +77,8 @@
     el.dispatchEvent(new Event('input',{bubbles:true}));
   }
 
+  const pairedPythonEditor = '#editor, .pp-scratch-editor';
+
   function enhanceEditor(el) {
     if (!el || el.dataset.phase43Editor) return;
     el.dataset.phase43Editor='1'; el.spellcheck=false; el.autocapitalize='off'; el.autocomplete='off'; el.autocorrect='off';
@@ -120,7 +122,7 @@
       key(':','Insert colon',()=>insertText(el,':')),
       key('"','Insert double quotes',()=>insertPair(el,'""'))
     );
-    if(el.id==='editor'){
+    if(el.matches(pairedPythonEditor)){
       toolbar.classList.add('phase43-paired-keys');
       const pairs=document.createElement('span');pairs.className='phase43-bracket-pairs';
       pairs.append(
@@ -135,7 +137,8 @@
   function scanEditors() {
     document.querySelectorAll('textarea').forEach(el => {
       const id=(el.id||'').toLowerCase(), cls=(el.className||'').toString().toLowerCase();
-      if (id.includes('code') || cls.includes('code') || /def\s+\w+\s*\(/.test(el.value||'')) enhanceEditor(el);
+      // A saved Python draft may be completely empty.
+      if (el.matches(pairedPythonEditor) || id.includes('code') || cls.includes('code') || /def\s+\w+\s*\(/.test(el.value||'')) enhanceEditor(el);
     });
   }
 
