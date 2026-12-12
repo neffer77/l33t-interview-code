@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Codeopolis</title>
+  <rect width="64" height="64" fill="#0b1829"/>
+  <g id="city-tile">
+    <path fill="#07121e" d="M5 46 32 32 59 46 32 61Z"/>
+    <path fill="#205560" d="M7 39 32 26 57 39 57 46 32 59 7 46Z"/>
+    <path fill="#287884" d="M7 39 32 52 32 59 7 46Z"/>
+    <path fill="#143c50" d="M32 52 57 39 57 46 32 59Z"/>
+    <path fill="#78d6ae" d="M7 39 32 26 57 39 32 52Z"/>
+    <path fill="#57b48e" d="M13 39 32 29 51 39 32 49Z"/>
+    <path fill="#d9c590" d="M23 40 27 38 41 45 37 47Z"/>
+    <path fill="#8c5542" d="M15 29 29 22 41 28 41 39 28 46 15 39Z"/>
+    <path fill="#f8c67c" d="M15 28 28 34 28 45 15 38Z"/>
+    <path fill="#ca845e" d="M28 34 41 27 41 38 28 45Z"/>
+    <path fill="#693f3c" d="M12 28 19 17 31 11 44 26 29 35Z"/>
+    <path fill="#f9a65b" d="M13 27 20 17 31 12 25 23 29 32Z"/>
+    <path fill="#ea764e" d="M31 12 43 25 29 32 25 23Z"/>
+    <path fill="#ffe2a0" d="M18 31 24 34 24 38 18 35Z"/>
+    <path fill="#714539" d="M31 35 35 33 35 41 31 43Z"/>
+    <path fill="#785445" d="M46 36 48 37 48 43 46 44 44 43 44 38Z"/>
+    <path fill="#1b6f68" d="M39 35 45 22 51 26 55 37 48 42Z"/>
+    <path fill="#64dfb0" d="M39 35 45 22 49 31 48 40Z"/>
+    <path fill="#34b392" d="M48 40 49 31 45 22 51 26 55 37Z"/>
+  </g>
+</svg>
