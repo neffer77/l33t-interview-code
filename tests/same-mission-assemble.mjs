@@ -44,14 +44,20 @@ assert.equal(actual.status,0,actual.stderr || actual.error?.message);
 
 const snippet = app.slice(app.indexOf('let pendingSubmission'), app.indexOf('function showHint('));
 assert.match(snippet,/function submitCode\(/);
-const context = (judge) => {
+const context = (judge, withMock=false) => {
   const ledger = {attempts:{'valid-parens':'typed draft'},mastery:{},solved:[],history:[],money:0,research:0,xp:0,streak:0,daily:{progress:0,target:5},districtXP:{structures:0}};
   const editor={value:'typed draft'}, fb={className:'',innerHTML:''};
   const ctx = vm.createContext({window:{CodeopolisPhonePractice:M},state:ledger,judge,current:()=>challenge,
     $:s=>s==='#editor'?editor:fb,masteryFor:id=>ledger.mastery[id]||{attempts:0,passes:0,bestMs:null},
     persist(){},render(){},renderStats(){},esc:x=>x,testRows:()=>'',complexityCoach:()=>''});
   run(snippet,ctx);
-  return {submit:ctx.submitCode,ledger,editor};
+  const mock={problemIds:[challenge.id],attempts:{},passed:{},runtime:{}};
+  if(withMock){
+    ctx.currentMock=()=>mock;
+    const phase5=file('phase5.js');
+    run(cut(phase5.slice(phase5.indexOf('const phase5RecordHistory=')),'function renderMock('),ctx);
+  }
+  return {submit:ctx.submitCode,ledger,editor,mock};
 };
 const ok = cases => ({elapsed:1,results:cases.map((_,index)=>({index,ok:true}))});
 let release, started=0;
@@ -95,6 +101,15 @@ assert.equal(reject.ledger.attempts[challenge.id],'typed draft');
 const malformed=context(async()=>({elapsed:1,results:[]}));
 assert.equal((await malformed.submit(req)).recorded,false);
 assert.equal(malformed.ledger.money,0);
+const mockAssembly=context(async(_c,_src,cases)=>ok(cases),true);
+await mockAssembly.submit(req);
+assert.equal(mockAssembly.ledger.history[0].assemblyAssisted,true,'The Phase 5 history wrapper must not drop the assisted flag');
+assert.deepEqual(mockAssembly.mock.attempts,{},'Assisted City practice must not count as a timed mock attempt');
+const mockTyped=context(async(_c,_src,cases)=>ok(cases),true);
+await mockTyped.submit();
+assert.equal(mockTyped.ledger.history[0].assemblyAssisted,undefined);
+assert.equal(mockTyped.mock.passed[challenge.id],true,'Unassisted timed mock scoring still works');
+
 const env = vm.createContext({window:{},console,setTimeout:()=>0,clearTimeout(){}});
 for (const f of ['src/core/namespace.js','src/progression/concept-resources.js','src/progression/coding-reward-pipeline.js',
   'src/progression/interview-readiness.js','src/progression/transfer-generalization.js','src/game/reward-engine.js']) run(file(f),env);
