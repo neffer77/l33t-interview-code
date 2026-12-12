@@ -5,6 +5,7 @@ import base64
 import importlib.util
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -40,16 +41,52 @@ PROJECT = """([x,y,curb]) => {
     return {x:px,y:py,visible:document.elementFromPoint(px,py)===s.game.canvas};
 }"""
 
+CROP = {"left":28, "above":36, "width":58, "height":47}
+CROP_OWNERS = """({x,y,width,height}) => {
+   const canvas=Codeopolis.phaserCity.game.canvas;
+   const points=[.02,.5,.98].flatMap(a=>[.02,.5,.98].map(b=>[x+width*a,y+height*b]));
+   return points.map(([a,b])=>document.elementFromPoint(a,b)).filter(node=>node!==canvas)
+     .map(node=>node ? [node.tagName,node.id,String(node.className)] : ['offscreen']);
+}"""
+
+
+def fixture_clip(page):
+    pos = page.evaluate(PROJECT, [8, 4, True])
+    return {"x":round(pos["x"])-CROP["left"], "y":round(pos["y"])-CROP["above"],
+            "width":CROP["width"], "height":CROP["height"]}
+
 
 def focus_road(page):
     page.evaluate("""() => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       const p=s.toWorld(8,4);
-      // Keep the comparison strip below the top HUD at 320×390 and above
-      // the dock. Same map coordinates and framing at both stages of an age.
       s.cameras.main.setZoom(1.35).centerOn(p.x+8,p.y+(innerHeight<=420 ? -13 : 8));
     }""")
     FRAME.wait_for_map_frame(page)
+    if page.viewport_size["height"] > 420:
+        return
+    old_clip = fixture_clip(page)
+    old_owners = page.evaluate(CROP_OWNERS,old_clip)
+    # Font widths can wrap the collapsed dock onto another row. Fit the same
+    # world tile into the measured gap; do not hide, move or disable any HUD.
+    gap = page.evaluate("""crop => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;
+      const canvas=s.game.canvas.getBoundingClientRect(),host=Codeopolis.phaserCity.host,view=cam.worldView;
+      const dock=host.querySelector('.hud-dock'),strip=host.querySelector('.p2-resource-hud');
+      const top=Math.max(canvas.top,strip?.offsetParent ? strip.getBoundingClientRect().bottom : canvas.top);
+      const bottom=Math.min(canvas.bottom,dock?.offsetParent ? dock.getBoundingClientRect().top : canvas.bottom);
+      const minY=top+crop.above+4,maxY=bottom-(crop.height-crop.above)-4;
+      const p=s.toWorld(8,4),current=canvas.top+(p.y-5-view.y)*canvas.height/view.height;
+      if(minY>maxY)return {top,bottom,tooShort:true};
+      const aimed=Math.max(minY,Math.min(maxY,current));
+      if(aimed!==current)cam.centerOn(view.centerX,view.centerY+(current-aimed)*view.height/canvas.height);
+      return {top,bottom,adjusted:aimed!==current};
+    }""", CROP)
+    assert not gap.get("tooShort"),("No 47px City photo aperture",gap,old_owners)
+    if gap["adjusted"]:
+        FRAME.wait_for_map_frame(page)
+        print(f"Short City crop fitted to measured chrome {gap}: {old_clip} -> {fixture_clip(page)}; "
+              f"original covered samples: {old_owners}",flush=True)
 
 
 def snapshot(page):
@@ -57,20 +94,13 @@ def snapshot(page):
 
 
 def crop_fixture(page, path=None):
-    pos = page.evaluate(PROJECT, [8, 4, True])
-    x, y = round(pos["x"]), round(pos["y"])
-    clip = {"x": x-28, "y": y-36, "width":58, "height":47}
-    # The City is settling after closing the tray. Demand that all of the
-    # actual fixture crop is owned by the visible map, not a toolbar or label.
-    check = """({x,y,width,height}) => {
-       const canvas=Codeopolis.phaserCity.game.canvas;
-       const corners=[.02,.5,.98].flatMap(a=>[.02,.5,.98].map(b=>[x+width*a,y+height*b]));
-       const covered=corners.map(([a,b])=>document.elementFromPoint(a,b))
-         .filter(node=>node!==canvas);
-       return covered.map(node=>node ? [node.tagName,node.id,String(node.className)] : ['offscreen']);
-    }"""
-    page.wait_for_function("clip => !("+check+")(clip).length",arg=clip,timeout=4000)
-    assert not page.evaluate(check,clip),(clip,pos,page.evaluate(check,clip))
+    clip = fixture_clip(page)
+    try:
+        page.wait_for_function("clip => !("+CROP_OWNERS+")(clip).length",arg=clip,timeout=4000)
+    except PlaywrightTimeoutError as exc:
+        if path:
+            page.screenshot(path=str(path.with_name(path.stem+"-blocked.png")))
+        raise AssertionError(("City fixture crop remains covered",clip,page.evaluate(CROP_OWNERS,clip))) from exc
     shot = page.screenshot(clip=clip, path=str(path) if path else None)
     counts = page.evaluate("""async image => {
       const bitmap=new Image();bitmap.src='data:image/png;base64,'+image;await bitmap.decode();
