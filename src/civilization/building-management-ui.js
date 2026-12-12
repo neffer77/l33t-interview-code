@@ -40,6 +40,13 @@
         .p1-plot-peek .p1-plot-details{display:none}
         .p1-plot-peek.p1-plot-expanded .p1-plot-details{display:block;min-height:0;overflow:auto;
           overscroll-behavior:contain}
+      }
+      @media(max-height:550px) and (max-width:899px){
+        /* A second receipt plus this offer must not cover the crate or tile. */
+        .p1-plot-peek .p1-manager-next-job[data-job="binary-search"]{gap:0}
+        .p1-plot-peek .p1-manager-next-job[data-job="binary-search"]>div{
+          position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+        }
       }`;document.head.appendChild(style);const el=document.createElement('section');el.id='p1BuildingManager';el.className='p1-manager hidden';this.host.appendChild(el);this.el=el}
     bind(){C.events.on('world:selected',()=>this.onSelection());C.events.on('world:building-upgraded',e=>{this.render();this.notify(`⬆️ ${this.nameAt(e.x,e.y)} reached level ${e.level}`)});C.events.on('world:road-changed',()=>this.render());C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('challenge:solved',()=>this.render());C.events.on('world:building-unplaced',()=>this.close());C.events.on('world:building-demolished',()=>this.close());C.events.on('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect')this.close()});
       const fit=()=>this.fitPeek();window.addEventListener('resize',fit,{passive:true});
@@ -106,10 +113,13 @@
       const card=document.createElement('section');
       card.setAttribute('aria-label','Next neighborhood job');
       card.className='p1-manager-next-job';
+      card.dataset.job=job.id;
       const brief=document.createElement('div');
+      brief.id='p1NextJobBrief';
       brief.textContent=job.brief;
       const button=document.createElement('button');
       button.type='button';
+      button.setAttribute('aria-describedby',brief.id);
       button.textContent=(job.hasDraft?'Continue: ':'Start: ')+job.title;
       button.onclick=()=>{
         if(flow.launchNextNeighborhoodJob(this.state,this.world,plot,job.id))this.close();
