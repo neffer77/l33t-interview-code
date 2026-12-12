@@ -21,16 +21,19 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   assert.deepEqual([source.readUInt32BE(16),source.readUInt32BE(20),source[25]],
     [frame.sourceSize.w,frame.sourceSize.h,6],`${name} packed tier must match its RGBA source`);
   assert.ok(!frames[`bld-${id}-3`],`${name} Tier III keeps the normal fallback`);
-  if (id !== 'knowledge-exchange') {
+  if (!['knowledge-exchange','routing-nexus'].includes(id)) {
     assert.ok(!frames[`bld-${id}-2`],`${name} untouched Tier II keeps the normal fallback`);
     continue;
   }
-  const tier2 = frames['bld-knowledge-exchange-2'];
-  assert.ok(tier2, 'Knowledge Exchange upgrade needs a dedicated Tier II frame');
+  const tier2 = frames[`bld-${id}-2`];
+  assert.ok(tier2, `${name} upgrade needs a dedicated Tier II frame`);
   assert.equal(tier2.sourceSize.w, frame.sourceSize.w, 'keep the exact Tier I plot width');
-  assert.ok(tier2.sourceSize.h >= frame.sourceSize.h + 6, 'Tier II adds a legible upper archive silhouette');
+  if (id === 'knowledge-exchange')
+    assert.ok(tier2.sourceSize.h >= frame.sourceSize.h + 6, 'Tier II adds a legible upper archive silhouette');
+  else
+    assert.ok(Math.abs(tier2.sourceSize.h - frame.sourceSize.h) <= 8, 'the relay preserves the recognizable tower height');
   assert.equal(tier2.trimmed, false, 'Tier II must retain the full anchor canvas');
-  const upgraded = fs.readFileSync('assets/src/world/bld-knowledge-exchange-2.png');
+  const upgraded = fs.readFileSync(`assets/src/world/bld-${id}-2.png`);
   assert.deepEqual([upgraded.readUInt32BE(16), upgraded.readUInt32BE(20), upgraded[25]],
     [tier2.sourceSize.w, tier2.sourceSize.h, 6], 'Tier II packed size matches RGBA sprite');
 }

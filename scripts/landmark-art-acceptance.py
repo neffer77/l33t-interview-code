@@ -21,6 +21,7 @@ LANDMARKS = {
     "optimization-institute": ("Optimization Institute", "building-dp", "institute"),
     "resilience-center": ("Resilience Command Center", "building-core", "resilience"),
 }
+DEDICATED_TIER_II = {"knowledge-exchange", "routing-nexus"}
 
 
 def wait_for_map_frame(page):
@@ -122,17 +123,18 @@ def owned_center(button):
     return hit
 
 
-def verify_exchange_preview(page, manager, out):
+def verify_upgrade_preview(page, manager, out, landmark_id):
+    name, _, evidence = LANDMARKS[landmark_id]
     preview = manager.get_by_role("group", name="Upgrade appearance", exact=True)
     expect(preview).to_be_visible(timeout=3500)
     expect(preview).to_contain_text("Now · Level 1")
     expect(preview).to_contain_text("Next · Level 2")
     frames = preview.locator("canvas")
     expect(frames).to_have_count(2)
-    assert frames.evaluate_all("""canvases => {
+    assert frames.evaluate_all("""(canvases, landmarkId) => {
       const scene = Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       return canvases.every((canvas,index) => {
-        const id = 'bld-knowledge-exchange-' + (index+1);
+        const id = 'bld-' + landmarkId + '-' + (index+1);
         const frame = scene.textures.getFrame('city',id), ref=document.createElement('canvas');
         ref.width=frame.cutWidth; ref.height=frame.cutHeight;
         const ctx=ref.getContext('2d');
@@ -142,7 +144,7 @@ def verify_exchange_preview(page, manager, out):
         return canvas.getAttribute('aria-hidden')==='true' && canvas.width===ref.width && canvas.height===ref.height
           && expected.every((value,i)=>value===actual[i]);
       });
-    }"""), "both previews must be the actual atlas sprites, in the right order"
+    }""", landmark_id), "both previews must be the actual atlas sprites, in the right order"
     for width,height in ((390,500),(320,390)):
         page.set_viewport_size({"width":width,"height":height})
         page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
@@ -150,7 +152,7 @@ def verify_exchange_preview(page, manager, out):
         close = manager.get_by_role("button", name="Close", exact=True)
         upgrade = manager.locator(".p1-upgrade")
         if out:
-            page.screenshot(path=str(out / f"exchange-preview-{width}x{height}.png"))
+            page.screenshot(path=str(out / f"{evidence}-preview-{width}x{height}.png"))
         for button in (close, upgrade):
             owned_center(button)
         assert preview.evaluate("""p => {
@@ -162,7 +164,7 @@ def verify_exchange_preview(page, manager, out):
     page.touchscreen.tap(hit["x"],hit["y"])
     page.set_viewport_size({"width":390,"height":500})
     expect(preview).to_have_count(0)
-    print("Knowledge Exchange upgrade preview: exact Level 1 and 2 atlas pixels at 390×500 and 320×390, Upgrade and Close reachable, no invented Level 3 art", flush=True)
+    print(f"{name} upgrade preview: exact Level 1 and 2 atlas pixels at 390×500 and 320×390, Upgrade and Close reachable, no invented Level 3 art", flush=True)
 
 
 def run(browser, args):
@@ -284,16 +286,16 @@ def run(browser, args):
     expect(manager.locator(".p1-manager-note")).to_contain_text("2×2 footprint")
     upgrade = manager.locator(".p1-upgrade")
     expect(upgrade).to_be_enabled()
-    if landmark_id == "knowledge-exchange" and not args.before:
-        page.evaluate("""({x,y}) => {
+    if landmark_id in DEDICATED_TIER_II and not args.before:
+        page.evaluate("""({x,y,id}) => {
           const C=Codeopolis;
-          window.__priceBeforeExchange = C.game.world.multiResourceUpgradeCost(x,y);
-          window.__exchangeUpgradeReceipts=[];
+          window.__priceBeforeTierTwo = C.game.world.multiResourceUpgradeCost(x,y);
+          window.__landmarkUpgradeReceipts=[];
           C.events.on('world:building-upgraded', e => {
-            if(e.id==='knowledge-exchange') window.__exchangeUpgradeReceipts.push(e);
+            if(e.id===id) window.__landmarkUpgradeReceipts.push(e);
           });
-        }""", {"x": result["pos"][0], "y": result["pos"][1]})
-        verify_exchange_preview(page, manager, args.out)
+        }""", {"x": result["pos"][0], "y": result["pos"][1], "id": landmark_id})
+        verify_upgrade_preview(page, manager, args.out, landmark_id)
     else:
         if not args.before:
             expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
@@ -304,14 +306,14 @@ def run(browser, args):
       return r?.level===2;
     }""", arg=landmark_id)
     after = snapshot(page, landmark_id)
-    if landmark_id == "knowledge-exchange" and not args.before:
+    if landmark_id in DEDICATED_TIER_II and not args.before:
         if args.out:
             page.wait_for_function("""() => !document.querySelector(
               '#p1ConstructionToast.show, .city-payoff-banner')""", timeout=10000)
             focus_landmark(page, landmark_id)
             wait_for_map_frame(page)
-            crop(page, landmark_id, args.out / "exchange-tier-two.png")
-        verify_exchange_upgrade(page, args, result, after, errors)
+            crop(page, landmark_id, args.out / f"{evidence}-tier-two.png")
+        verify_dedicated_upgrade(page, landmark_id, result, after, errors)
         ctx.close()
         return
     assert after["frame"] == fallback and after["annex"] and after["pips"] == 1, after
@@ -322,8 +324,8 @@ def run(browser, args):
     ctx.close()
 
 
-def verify_exchange_upgrade(page, args, before, upgraded, errors):
-    landmark_id = "knowledge-exchange"
+def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors):
+    name, fallback, _ = LANDMARKS[landmark_id]
 
     def placed(row, level):
         assert row and row["level"] == level and row["stage"] == "complete", row
@@ -332,13 +334,13 @@ def verify_exchange_upgrade(page, args, before, upgraded, errors):
         assert row["pos"] == before["pos"] and row["cells"] == before["cells"], row
         assert row["footprint"] == {"w": 2, "h": 2}, row
 
-    receipt = page.evaluate("() => window.__exchangeUpgradeReceipts")
-    price = page.evaluate("() => window.__priceBeforeExchange")
+    receipt = page.evaluate("() => window.__landmarkUpgradeReceipts")
+    price = page.evaluate("() => window.__priceBeforeTierTwo")
     assert len(receipt) == 1 and receipt[0]["cost"] == price["money"] > 0, (receipt, price)
     assert receipt[0]["economyCost"] == price and receipt[0]["level"] == 2, (receipt, price)
     assert [receipt[0]["x"], receipt[0]["y"]] == before["pos"], receipt
     placed(upgraded, 2)
-    assert upgraded["frame"] == "bld-knowledge-exchange-2", ("tier II must use dedicated art", upgraded)
+    assert upgraded["frame"] == f"bld-{landmark_id}-2", ("tier II must use dedicated art", upgraded)
     # An exact drawing carries its own rank/mass; the inspector still shows its
     # level and the generic Tier III art keeps both rank pips and its annex.
     assert upgraded["anchorError"] < .05 and not upgraded["annex"] and upgraded["pips"] == 0, upgraded
@@ -357,7 +359,7 @@ def verify_exchange_upgrade(page, args, before, upgraded, errors):
     assert child["visible"], child
     page.touchscreen.tap(child["px"], child["py"])
     manager = page.locator("#p1BuildingManager")
-    expect(manager.locator(".p1-manager-title")).to_contain_text("Knowledge Exchange")
+    expect(manager.locator(".p1-manager-title")).to_contain_text(name)
     expect(manager.locator(".p1-level-pip.on")).to_have_count(2)
     expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
     further = manager.locator(".p1-upgrade")
@@ -369,10 +371,10 @@ def verify_exchange_upgrade(page, args, before, upgraded, errors):
     }""", arg=before["pos"], timeout=15000)
     advanced = snapshot(page, landmark_id)
     placed(advanced, 3)
-    assert advanced["frame"] == "building-hash" and advanced["annex"] and advanced["pips"] == 2, advanced
+    assert advanced["frame"] == fallback and advanced["annex"] and advanced["pips"] == 2, advanced
     expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
     assert not errors, errors
-    print("390×500 touch: Knowledge Exchange paid upgrade uses dedicated Tier II art on the same 2×2 plot and after reload; unchanged Tier III fallback verified", flush=True)
+    print(f"390×500 touch: {name} paid upgrade uses dedicated Tier II art on the same 2×2 plot and after reload; unchanged Tier III fallback verified", flush=True)
 
 
 if __name__ == "__main__":
