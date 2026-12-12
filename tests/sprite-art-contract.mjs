@@ -12,7 +12,7 @@ for(const id of ['house','market','foundry','observatory','park','solar','tower'
   for(const l of [1,2,3]){const s=size(`bld-${id}-${l}`);assert.ok(s,`bld-${id}-${l} is in the atlas`);assert.ok(s.w>=64,`bld-${id}-${l} spans its tile (${s.w}px)`)}
 for(const id of ['transit','lab'])
   for(const l of [1,2,3]){const s=size(`bld-${id}-${l}`);assert.ok(s,`bld-${id}-${l} is in the atlas`);assert.ok(s.w>=128,`bld-${id}-${l} spans its 2x2 plot (${s.w}px)`)}
-for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-nexus','Autonomous Routing Nexus']]){
+for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-nexus','Autonomous Routing Nexus'],['optimization-institute','Optimization Institute']]){
   const frame=frames[`bld-${id}-1`];
   assert.ok(frame,`${name} Tier I must have its own atlas frame`);
   assert.ok(frame.sourceSize.w>=128 && frame.sourceSize.w<=132,`${name} art spans the existing 2×2 footprint`);
