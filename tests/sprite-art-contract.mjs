@@ -20,7 +20,6 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   const source=fs.readFileSync(`assets/src/world/bld-${id}-1.png`);
   assert.deepEqual([source.readUInt32BE(16),source.readUInt32BE(20),source[25]],
     [frame.sourceSize.w,frame.sourceSize.h,6],`${name} packed tier must match its RGBA source`);
-  assert.ok(!frames[`bld-${id}-3`],`${name} Tier III keeps the normal fallback`);
   const tier2 = frames[`bld-${id}-2`];
   assert.ok(tier2, `${name} upgrade needs a dedicated Tier II frame`);
   assert.equal(tier2.sourceSize.w, frame.sourceSize.w, 'keep the exact Tier I plot width');
@@ -32,6 +31,19 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   const upgraded = fs.readFileSync(`assets/src/world/bld-${id}-2.png`);
   assert.deepEqual([upgraded.readUInt32BE(16), upgraded.readUInt32BE(20), upgraded[25]],
     [tier2.sourceSize.w, tier2.sourceSize.h, 6], 'Tier II packed size matches RGBA sprite');
+  const tier3 = frames[`bld-${id}-3`];
+  if (id !== 'knowledge-exchange') {
+    assert.ok(!tier3, `${name} Tier III keeps the normal fallback`);
+    continue;
+  }
+  assert.ok(tier3, 'Knowledge Exchange Tier III needs a dedicated final atlas frame');
+  assert.equal(tier3.sourceSize.w, tier2.sourceSize.w, 'Keep the exact Tier II plot width');
+  assert.ok(tier3.sourceSize.h >= tier2.sourceSize.h + 8 && tier3.sourceSize.h <= tier2.sourceSize.h + 24,
+    'Tier III changes the skyline without overwhelming adjacent tiles');
+  assert.equal(tier3.trimmed, false, 'Tier III must retain its canvas and anchor');
+  const final = fs.readFileSync(`assets/src/world/bld-${id}-3.png`);
+  assert.deepEqual([final.readUInt32BE(16), final.readUInt32BE(20), final[25]],
+    [tier3.sourceSize.w, tier3.sourceSize.h, 6], 'Tier III packed size matches RGBA sprite');
 }
 
 const sceneCtx = { window: { Codeopolis: {} }, Phaser: { Scene: class {} } };
