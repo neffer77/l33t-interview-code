@@ -160,6 +160,10 @@ jobs:
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 500 --reduced-motion --stack-recall totals --out artifacts/r14-clean-local/neighborhood-park.png
       - name: Solve the real city job with Assemble
         run: python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry assemble --building park --out artifacts/r14-clean-local/assembled-park.png
+      - name: Return to the earned block without delaying the next job
+        run: |
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --return-motion verify --building house --viewport 390 844 --out artifacts/r14-clean-local/return-motion-house.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --return-motion verify --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/return-motion-park.png
       - name: Exercise same-session browser reframing
         if: always()
         run: python scripts/r14-live-reframe-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-live-reframe
