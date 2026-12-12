@@ -1039,7 +1039,8 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     shell = page.locator('#codeopolisIonicShell')
     status = panel.get_by_role('status')
     check = panel.get_by_role('button', name='Check solution', exact=True)
-    back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
+    overlay = page.locator('#rewardOverlay')
+    back = overlay.get_by_role('button', name='Back to your block →', exact=True)
     write = panel.get_by_role('button', name='Write Python', exact=True)
     code_assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
     read = """() => {
@@ -1081,14 +1082,20 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     approach.get_by_role('button',name='Assemble',exact=True).tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*1'))
     expect(check).to_be_enabled(timeout=60000)
+    page.evaluate('''() => {
+      window.__assembledJobCelebrations = 0;
+      Codeopolis.events.on('reward:celebration', e => {
+        if (e.challenge?.id === 'valid-parens') window.__assembledJobCelebrations++;
+      });
+    }''')
     panel.get_by_role('button', name='Run examples', exact=True).tap()
     expect(status).to_contain_text('Examples passed', timeout=20000)
-    expect(back).not_to_be_visible()
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
     assert page.evaluate(read) == before, 'examples cannot earn the reward'
     check.tap()
     expect(status).to_contain_text('another test failed', timeout=20000)
     assert page.evaluate(read) == before and plot_job() is None, 'examples-only board cannot earn the reward'
-    expect(back).not_to_be_visible()
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-hidden-reject{out.suffix}')))
     tail.tap()
@@ -1104,13 +1111,15 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     assert won['solved'].count('valid-parens') == 1 and won['matching'][0]['assemblyAssisted']
     assert won['typed'] == draft and won['readiness'] == before['readiness'] and won['transfer'] == before['transfer']
     assert page.evaluate("() => state.codingRewards.history.at(-1).assisted === true")
-    assert plot_job() == expected
+    assert plot_job() == expected and page.evaluate('() => window.__assembledJobCelebrations') == 1
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-earned{out.suffix}')))
     back.tap()
     expect(shell).to_have_attribute('data-view','city')
     page.wait_for_function("""({x,y})=>{const p=Codeopolis.game.world.world.selected; return p?.x===x&&p?.y===y}""",arg=placed)
     assert plot_job() == expected
+    returned = page.evaluate(read)
+    assert returned == {**won, 'origin': None}, ('return consumes only the active origin', won, returned)
     R14.switch_view(page,'challenge')
     if panel.is_visible():
         write.tap()
@@ -1119,15 +1128,19 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
     check.tap()
     expect(status).to_contain_text('first reward was already earned', timeout=20000)
-    expect(back).not_to_be_visible()
-    assert page.evaluate(read) == won, 'repeat does not award or record a second solve'
+    # A dismissed card retains old DOM at opacity zero. Check the actual
+    # active overlay, reward event and ledger rather than DOM attachment.
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    assert overlay.evaluate("el => getComputedStyle(el).pointerEvents === 'none'")
+    assert page.evaluate('() => window.__assembledJobCelebrations') == 1
+    assert page.evaluate(read) == returned, 'repeat does not award or record a second solve'
     write.tap()
     expect(editor).to_have_value(draft)
     R14.switch_view(page,'city')
     page.reload(wait_until='domcontentloaded')
     shell.wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
-    assert plot_job() == expected and page.evaluate(read) == won
+    assert plot_job() == expected and page.evaluate(read) == returned
     R14.switch_view(page,'challenge')
     expect(editor).to_have_value(draft)
     code_assemble.tap()
