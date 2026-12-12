@@ -238,9 +238,12 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
         # The deliberately ordinary Code solve uses the same real Python judge.
         page.evaluate("() => selectChallenge('binary-search')")
         expect(page.locator('[data-shelf-job]')).not_to_be_attached()
+        expect(page.get_by_role('button', name='Boundary recall', exact=True)).not_to_be_attached()
         editor.fill(SHELF_SOLUTION)
         submit.tap()
         page.wait_for_function("() => Codeopolis.game.state.solved.includes('binary-search')", timeout=25000)
+        assert page.evaluate("""() => Codeopolis.game.state.history.some(
+            e => e.id === 'binary-search' && e.passed && !e.approachAssisted)""")
         expect(page.locator('#rewardOverlay')).to_have_class(re.compile(r'\bshow\b'))
         expect(back).not_to_be_visible()
         page.locator('#rewardCard [data-close-reward]').first.tap()
@@ -268,6 +271,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     assert {k:origin[k] for k in ('x','y')} == {k:placed[k] for k in ('x','y')} and origin['buildingId']==placed['id']
     draft = 'def search(nums, target):\n    # Keep this shelf draft at its original plot.\n    return -1\n'
     editor.fill(draft)
+    shelf_boundary_recall(page, editor, placed, draft, out)
     editor.blur()
     R14.switch_view(page, 'city')
     page.reload(wait_until='domcontentloaded')
@@ -277,6 +281,10 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     expect(resume).to_be_visible()
     expect(start).not_to_be_attached()
     resume.tap()
+    expect(editor).to_have_value(draft)
+    page.get_by_role('button', name='Boundary recall', exact=True).tap()
+    expect(page.locator('[data-approach-practice] [data-chosen]')).to_have_count(1)
+    page.locator('[data-approach-practice]').get_by_role('button', name='Write Python', exact=True).tap()
     expect(editor).to_have_value(draft)
     expect(submit).to_be_enabled(timeout=60000)
     submit.tap()
@@ -290,6 +298,8 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     earned = read_awards()
     assert earned['shelf'] and earned['solved'].count('binary-search') == 1 and earned['xp'] == before['xp'] + 100
     assert earned['firstAwards'] == before['firstAwards'] + 1, earned
+    assert page.evaluate("""() => Codeopolis.game.state.history.some(
+        e => e.id === 'binary-search' && e.passed && e.approachAssisted)"""), 'Revealed choices must not count as independent practice'
     back.tap()
     expect(shell).to_have_attribute('data-view', 'city')
     page.wait_for_function("""({x,y}) => {
@@ -312,6 +322,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     if placed['id'] == 'house':
         page.evaluate("() => selectChallenge('binary-search')")
         expect(page.locator('[data-shelf-job]')).not_to_be_attached()
+        expect(page.get_by_role('button', name='Boundary recall', exact=True)).not_to_be_attached()
         page.locator('#challengeTab').get_by_role('button', name='Re-submit', exact=True).tap()
         expect(page.locator('#rewardCard')).to_contain_text('MASTERY REINFORCED', timeout=25000)
         expect(back).not_to_be_visible()
@@ -323,6 +334,57 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
         expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
     print(f"{placed['id']} {page.viewport_size}: Supply shelf lookup optional tap, failed draft, one real first Python payout, and exact-plot receipt after reload: OK", flush=True)
     earned_plot_upgrade(page,placed,[*old_items,shelf],out)
+
+
+def shelf_boundary_recall(page, editor, placed, draft, out):
+    entry = page.get_by_role('button', name='Boundary recall', exact=True)
+    card = page.locator('[data-approach-practice]')
+    view = card.get_by_role('button', name='Show choices', exact=True)
+    write = card.get_by_role('button', name='Write Python', exact=True)
+    answer = 'keep-midpoint' if placed['id'] == 'house' else 'check-and-move'
+    storage = """() => {
+      const s = Codeopolis.game.state;
+      return {current:s.current, origin:s.r4Construction.neighborhoodJob,
+        receipt:s.r4Construction.neighborhoodCompletion, history:s.history, mastery:s.mastery,
+        attempts:s.attempts, research:s.research, daily:s.daily,
+        gate:localStorage.getItem('codeopolis.unaidedPython.v1')};
+    }"""
+    seen = "() => Object.hasOwn(Codeopolis.game.state.approachPractice || {}, 'binary-search')"
+    before = {**snapshot(page), **page.evaluate(storage)}
+    entry.tap()
+    expect(card.get_by_role('heading', name='Binary Search', exact=True)).to_be_visible()
+    expect(card).to_contain_text('Supply shelf lookup')
+    expect(card).to_contain_text('Given sorted nums and target, return its index or -1.')
+    expect(card).to_contain_text('shelf 4')
+    expect(editor).not_to_be_visible()
+    expect(card.locator('[data-approach-choice]')).to_have_count(0)
+    expect(card.get_by_role('status')).not_to_be_attached()
+    assert not page.evaluate(seen), 'Opening without looking at options is not assisted exposure'
+    write.tap()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value(draft)
+    assert not page.evaluate(seen), 'Skipping goes directly to the original draft without recording exposure'
+    assert {**snapshot(page), **page.evaluate(storage)} == before
+    entry.tap()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-recall-first{out.suffix}')))
+    view.tap()
+    choices = card.locator('[data-approach-choice]')
+    expect(choices).to_have_count(3)
+    assert all(h >= 44 for h in choices.evaluate_all('items => items.map(b => b.getBoundingClientRect().height)'))
+    expect(choices.first).to_be_focused()
+    expect(card.get_by_role('status')).to_be_empty()
+    card.locator(f'[data-approach-choice="{answer}"]').tap()
+    expect(card.get_by_role('status')).to_contain_text('same shelf 4' if answer == 'keep-midpoint' else 'discard shelf 4')
+    expect(card.get_by_role('status')).to_be_focused()
+    expect(card.locator('[data-approach-choice="stop-at-equal"]')).to_be_disabled()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-recall-feedback{out.suffix}')))
+    write.tap()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value(draft)
+    assert {**snapshot(page), **page.evaluate(storage)} == before, 'Recall must not change judge history, timer, plot, draft, or rewards'
+    print(f"Shelf boundary recall {placed['id']} {page.viewport_size}: optional skip, recall before choices, {answer} feedback, same draft and no payout: OK", flush=True)
 
 
 def stack_job_recall(page, editor, placed, recall, draft, out):
