@@ -3,9 +3,46 @@ name: Validate Codeopolis
 on:
   pull_request:
   workflow_call:
+    inputs:
+      force_full:
+        description: Always run the full browser checks for reusable validation
+        type: boolean
+        default: true
   workflow_dispatch:
 
 jobs:
+  root-log:
+    name: Validate root Build Log scope and tally
+    # Reusable workflows (including Pages) and dispatch do not take the PR fast path.
+    if: ${{ github.event_name == 'pull_request' && !inputs.force_full }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.classify.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify exact Git candidate and validate the Build Log
+        id: classify
+        env:
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          FORCE_FULL: 'false'
+        run: |
+          # Trust only a validator from the tested base, not the PR being classified.
+          validator=$(mktemp)
+          trap 'rm -f "$validator"' EXIT
+          if [[ ! "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git show "$EXPECTED_BASE:scripts/validate-build-log.py" >"$validator" 2>/dev/null; then
+            echo 'mode=full' >> "$GITHUB_OUTPUT"
+            echo 'Base validator unavailable; full validation required.'
+            exit 0
+          fi
+          python3 "$validator"
+
   syntax-and-assets:
     name: Syntax & local assets
     runs-on: ubuntu-latest
@@ -43,9 +80,14 @@ jobs:
         run: node scripts/run-validation-tests.mjs
       - name: Run R9 deep economy regression
         run: node tests/r9-deep-economy-supply-chains.mjs
+      - name: Check Build Log routing with real Git commits
+        run: python3 tests/root-build-log-validation.py
 
   r14-player-acceptance:
-    name: R14 browser player acceptance
+    needs: root-log
+    # Keep the original check name for real browser runs; never represent a docs skip as a browser pass.
+    name: ${{ needs.root-log.outputs.mode == 'docs' && 'Build Log only (browser not run)' || 'R14 browser player acceptance' }}
+    if: ${{ !cancelled() && needs.root-log.outputs.mode != 'docs' }}
     # Playwright 1.55 cannot install Chromium on ubuntu-latest since it became 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
