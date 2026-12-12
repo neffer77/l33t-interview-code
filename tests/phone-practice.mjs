@@ -153,7 +153,21 @@ const testedDrill = spawnSync('python3',['-c',drillProgram],{encoding:'utf8'});
 assert.equal(testedDrill.status,0,testedDrill.stderr);
 
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
-const H = window.CodeopolisApproachPractice.scratch;
+const approach = window.CodeopolisApproachPractice;
+assert.equal(approach.variants.length, 3, 'The separate Think first round keeps its three scenarios');
+const stackRep = approach.get('valid-parens');
+assert.ok(stackRep, 'The real Valid Parentheses job needs an optional approach prompt');
+assert.equal(stackRep.correct, 'stack');
+assert.deepEqual([...stackRep.choices.map(([id]) => id)].sort(), ['queue', 'stack', 'totals']);
+for (const [choice, , feedback] of stackRep.choices) {
+  assert.ok(feedback.includes('([)]'), choice + ' explanation needs a crossed-order example');
+  const save = {};
+  assert.equal(approach.expose(save, 'valid-parens'), true);
+  assert.equal(approach.choose(save, 'valid-parens', choice), true);
+  assert.equal(approach.answer(save, 'valid-parens'), choice);
+  assert.equal(approach.choose(save, 'valid-parens', 'stack'), false, 'Feedback cannot overwrite first recall');
+}
+const H = approach.scratch;
 const [depot, permits, tunnels] = H.problems;
 const street = H.problems.find(problem => problem.id === 'street-patrol');
 assert.ok(street, 'from-scratch practice includes the independent Street patrol problem');

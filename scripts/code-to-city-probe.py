@@ -42,6 +42,64 @@ SECOND_SOLUTION = """def is_valid(s):
 """
 
 
+# Prefix balances catch unmatched brackets by type, but not crossed nesting.
+BALANCE_ONLY = """def is_valid(s):
+    counts = dict.fromkeys('([{', 0)
+    pairs = {')': '(', ']': '[', '}': '{'}
+    for ch in s:
+        if ch in pairs:
+            opener = pairs[ch]
+            counts[opener] -= 1
+            if counts[opener] < 0:
+                return False
+        else:
+            counts[ch] += 1
+    return not any(counts.values())
+"""
+
+
+def stack_job_recall(page, editor, placed, recall, draft, out):
+    entry = page.get_by_role('button', name='Pick an approach', exact=True)
+    panel = page.locator('[data-approach-practice]')
+    where = """() => {
+      const s = Codeopolis.game.state;
+      return {current:s.current, origin:s.r4Construction?.neighborhoodJob,
+        history:s.history, mastery:s.mastery, attempts:s.attempts, research:s.research};
+    }"""
+    before = {**snapshot(page), **page.evaluate(where)}
+    assert before['current'] == 'valid-parens'
+    assert all(before['origin'][k] == placed[k] for k in ('x', 'y')), before['origin']
+    expect(page.locator('#challengeTab .tag').filter(has_text=re.compile(r'\bStack\b'))).to_have_count(0)
+    entry.tap()
+    expect(panel.get_by_role('heading', name='Valid Parentheses', exact=True)).to_be_visible()
+    expect(panel).to_contain_text('new address records' if placed['id'] == 'house' else 'park route signs')
+    expect(editor).not_to_be_visible()
+    expect(panel.get_by_role('status')).to_be_empty()
+    choices = panel.locator('[data-approach-choice]')
+    expect(choices).to_have_count(3)
+    assert all(c >= 44 for c in choices.evaluate_all("items => items.map(b => b.getBoundingClientRect().height)"))
+    expect(panel.get_by_role('button', name='Write Python', exact=True)).to_have_count(0)
+    # Players can skip at once without choosing or losing their existing draft.
+    panel.get_by_role('button', name='Back to Valid Parentheses', exact=True).tap()
+    expect(editor).to_have_value(draft)
+    entry.tap()
+    chosen = panel.locator(f'[data-approach-choice="{recall}"]')
+    chosen.tap()
+    status = panel.get_by_role('status')
+    expect(status).to_contain_text('([)]')
+    expect(status).to_contain_text('A stack keeps this order' if recall == 'stack' else 'not just the totals')
+    expect(panel.locator('[data-approach-choice="queue"]')).to_be_disabled()
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out.with_name(f'{out.stem}-stack-recall{out.suffix}')))
+    panel.get_by_role('button', name='Write Python', exact=True).tap()
+    expect(panel).not_to_be_visible()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value(draft)
+    assert {**snapshot(page), **page.evaluate(where)} == before, 'Recall must not change the draft, reward, or origin'
+    print(f'Neighborhood stack recall ({recall}): same job, draft and plot; no reward or mastery from the choices', flush=True)
+
+
 def snapshot(page):
     return page.evaluate("""() => {
        const C = window.Codeopolis, world = C.game.world, save = C.game.state;
@@ -358,7 +416,8 @@ def inspect_visible_plot(page, plot, marker_slots, out, phase):
     return metrics
 
 
-def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference', viewport=(390,844), catalog_only=False):
+def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
+        viewport=(390,844), catalog_only=False, stack_recall=None):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -557,12 +616,24 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(editor).to_be_visible(timeout=12000)
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
     expect(submit).to_be_enabled(timeout=60000)
-    first_draft = 'def is_valid(s):\n    return False  # working on the local job\n'
+    first_draft = (BALANCE_ONLY if stack_recall else
+                   'def is_valid(s):\n    return False  # working on the local job\n')
     editor.fill(first_draft)
+    editor.blur()
+    if stack_recall:
+        stack_job_recall(page, editor, placed, stack_recall, first_draft, out)
+        expect(submit).to_be_enabled(timeout=60000)
+    before_reject = snapshot(page)
     submit.tap()
-    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
-    assert 'valid-parens' not in snapshot(page)['solved']
+    rejected = '1 hidden test(s) failed' if stack_recall else 'Visible tests failed'
+    expect(page.locator('#challengeTab #feedback')).to_contain_text(rejected, timeout=20000)
+    after_reject = snapshot(page)
+    assert 'valid-parens' not in after_reject['solved']
     assert plot_job() is None, 'a wrong submission cannot mark the plot complete'
+    if stack_recall:
+        for key in ('solved', 'xp', 'starterGrants', 'resources'):
+            assert after_reject[key] == before_reject[key], (key, before_reject[key], after_reject[key])
+        print('Real judge rejects crossed-order balance-only Python without payout: OK', flush=True)
     assert not page.evaluate(marker_state, marked), 'a wrong submission cannot earn a sign'
     R14.switch_view(page, 'city')
     expect(offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True)).to_be_visible()
@@ -577,6 +648,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     editor.fill(SECOND_SOLUTION)
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
+    if stack_recall:
+        answered = page.evaluate("""() => {
+          const s = Codeopolis.game.state;
+          return {choice:s.approachPractice?.['valid-parens'],
+            assisted:!!s.history.find(e => e.id === 'valid-parens' && e.passed)?.approachAssisted,
+            hints:s.codingRewards?.history.at(-1)?.hintsUsed};
+        }""")
+        assert answered == {'choice': stack_recall, 'assisted': True, 'hints': 0}, answered
     expect(offer).not_to_be_attached(timeout=12000)
     back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
     expect(back).to_be_visible(timeout=8000)
@@ -809,6 +888,7 @@ if __name__ == '__main__':
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
     cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
+    cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
@@ -818,5 +898,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall)
         browser.close()
