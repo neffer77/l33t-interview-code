@@ -8,11 +8,21 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 24 | 26 | Phone coding and stack recall, City controls and map markers, starter previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
+| December 11, 2026 | 25 | 27 | Phone coding and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 24 shipped · 26 weighted
+## December 11, 2026 · 25 shipped · 27 weighted
+
+### S · See actual building art in the regular Build menu · PR #236
+
+**Release:** [PR #236](https://github.com/neffer77/l33t-interview-code/pull/236) shipped in [Pages build `3e0737b`](https://github.com/neffer77/l33t-interview-code/actions/runs/48938967187). The exact public edge and all five browser viewports passed.
+
+**Before:** The regular Build catalog mostly used small icons, even when the map had detailed building art.
+
+**After:** All 14 compact previews show the existing Tier I map art beside each building name. If a dedicated frame is unavailable, the old icon remains. The first action and Close still fit on short phones. The starter picker, prices, training and saves are unchanged.
+
+**Evidence:** [Four matched routes, including a 390 × 420 park reload and icon fallback](https://github.com/neffer77/l33t-interview-code/actions/runs/48938967187/job/150519411579) · [Public browser verification](https://github.com/neffer77/l33t-interview-code/actions/runs/48938967187/job/150523777656). This reuses the atlas with no new artwork downloads and is not a physical iPhone test.
 
 ### S · Pick a stack approach before writing Python on a City job · PR #235
 
