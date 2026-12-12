@@ -167,6 +167,30 @@ for (const [choice, , feedback] of stackRep.choices) {
   assert.equal(approach.answer(save, 'valid-parens'), choice);
   assert.equal(approach.choose(save, 'valid-parens', 'stack'), false, 'Feedback cannot overwrite first recall');
 }
+const shelfRep = approach.get('binary-search');
+assert.ok(shelfRep, 'Supply shelf lookup needs its own boundary-recall prompt');
+assert.equal(shelfRep.correct, 'check-and-move');
+assert.equal(shelfRep.jobBrief, true);
+assert.equal(shelfRep.countsAsHint, false);
+assert.equal(shelfRep.revealFirst, true, 'Let players recall an answer before showing choices');
+assert.equal(approach.getForChallenge('binary-search', null), undefined, 'Ordinary Code has no shelf recall');
+assert.equal(approach.getForChallenge('binary-search', 'Supply shelf lookup'), shelfRep);
+assert.equal(approach.getForChallenge('valid-parens', null), stackRep);
+assert.equal(approach.prompts.some(entry => entry.id === 'binary-search'), false, 'Not a generic practice-carousel item');
+assert.match(shelfRep.prompt, /shelf 4/);
+assert.deepEqual([...shelfRep.choices.map(([id]) => id)].sort(), ['check-and-move', 'keep-midpoint', 'stop-at-equal']);
+for (const [choice, , feedback] of shelfRep.choices) {
+  assert.match(feedback, /shelf 4|the same shelf/);
+  const solve = { solved: [], money: 120, history: [], mastery: {}, attempts: { 'binary-search': 'draft' } };
+  assert.equal(approach.seen(solve, 'binary-search'), false);
+  assert.equal(approach.choose(solve, 'binary-search', choice), false, 'Must choose to see choices first');
+  assert.equal(approach.expose(solve, 'binary-search'), true);
+  assert.equal(approach.choose(solve, 'binary-search', choice), true);
+  assert.equal(approach.choose(solve, 'binary-search', 'check-and-move'), false, 'Do not replace first response');
+  const { approachPractice, ...unchanged } = solve;
+  assert.equal(approachPractice['binary-search'], choice);
+  assert.deepEqual(unchanged, { solved: [], money: 120, history: [], mastery: {}, attempts: { 'binary-search': 'draft' } });
+}
 const H = approach.scratch;
 const [depot, permits, tunnels] = H.problems;
 const street = H.problems.find(problem => problem.id === 'street-patrol');
