@@ -8,12 +8,32 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 4 | 4 | Paired brackets in scratch practice, unassisted nested Python practice, and the Knowledge Exchange's Level 2 art and upgrade preview. |
+| December 12, 2026 | 6 | 6 | Local scratch opening time and paired brackets, unassisted nested Python practice, and City upgrade previews and Level 2 art for the Exchange and Routing Nexus. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 4 shipped · 4 weighted
+## December 12, 2026 · 6 shipped · 6 weighted
+
+### S · Show when scratch Python practice opens · PR #247
+
+**Release:** [PR #247](https://github.com/neffer77/l33t-interview-code/pull/247) shipped in [Pages build `e5ee7f3`](https://github.com/neffer77/l33t-interview-code/actions/runs/48964436705). Five exact public browser viewports passed.
+
+**Before:** The optional Try it from scratch button stayed out of sight until the wait ended. The Think first recap explained the wait but didn't give an opening time.
+
+**After:** Once you've answered a Think first scenario, Code shows the opening time in your local time zone. The actual Try it from scratch button takes its place after the same 48-hour wait. No new requirement, hint, or reward.
+
+**Evidence:** [320 × 335 Code tab](docs/evidence/2026-12-12-scratch-unlock-time/phone.png) · [Exact clock and real touch checks](https://github.com/neffer77/l33t-interview-code/actions/runs/48964436705/job/150600877047) · [Practice backlog](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7650487486). The browser checked the real boundary across a daylight-saving change and verified re-answer, reload and saved progress.
+
+### S · Give Routing Nexus a Level 2 relay bay · PR #245
+
+**Release:** [PR #245](https://github.com/neffer77/l33t-interview-code/pull/245) shipped in [Pages build `7d7b4d2`](https://github.com/neffer77/l33t-interview-code/actions/runs/48960605481). Five exact public browser viewports passed.
+
+**Before:** Level 2 of the Routing Nexus still looked like the generic routing district building. There was no distinct appearance to preview before upgrading.
+
+**After:** The forked signal tower gains a cyan-lit relay bay on the same lot. The inspector shows the exact next sprite before you pay. The price and Level 3 fallback stay the same.
+
+**Evidence:** [Same lot before and after, plus the upgrade preview](docs/evidence/2026-12-12-routing-nexus-tier-two) · [Actual paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48960605481/job/150588715791) · [Remaining art](https://github.com/neffer77/l33t-interview-code/issues/213). The phone-size browser used prepared resources, not an earned unlock.
 
 ### S · Preview the next City upgrade before spending · PR #244
 
