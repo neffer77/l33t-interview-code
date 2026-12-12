@@ -19,3 +19,8 @@ The arrows, labels and menu chrome are outside these matched crops. The round us
 | 320×390 | [Same curb before](320x390-age-one.png) | [Lit lamp and planter](320x390-age-two.png) |
 
 [See the full 390×500 City map](town-map.webp). This is a Chromium touch viewport, not a native iPhone recording. The prepared test record does not show that a player earned the Age II requirements from scratch.
+
+## Deployment-gate repairs
+
+- The first hosted Age II run reached the real 390×500 paid placement but one corner of the 320×390 screenshot was not owned by the map canvas. The capture now centers the same road lower in the short viewport, checks nine points of the actual unobstructed map crop, and still measures amber and foliage pixels before/after. Both actual widths still advance, restore a decorated road and reload the same near-city layout.
+- The predecessor's Pages run caught an uncovered state of the older Housing Block receipt: the real floating Build button can overlap **Compare Level 3** before the dock reparents it. A browser case reproduced the Build button winning that exact overlap at 390×844. The open plot receipt now sits above floating map actions and below the Build sheet; the real compare, buy, and saved plot checks are unchanged. The full browser lane evaluates both the overlap and the normal touch path.

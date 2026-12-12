@@ -45,7 +45,9 @@ def focus_road(page):
     page.evaluate("""() => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       const p=s.toWorld(8,4);
-      s.cameras.main.setZoom(1.35).centerOn(p.x+8,p.y+8);
+      // Keep the comparison strip below the top HUD at 320×390 and above
+      // the dock. Same map coordinates and framing at both stages of an age.
+      s.cameras.main.setZoom(1.35).centerOn(p.x+8,p.y+(innerHeight<=420 ? -13 : 8));
     }""")
     FRAME.wait_for_map_frame(page)
 
@@ -58,11 +60,17 @@ def crop_fixture(page, path=None):
     pos = page.evaluate(PROJECT, [8, 4, True])
     x, y = round(pos["x"]), round(pos["y"])
     clip = {"x": x-28, "y": y-36, "width":58, "height":47}
-    assert page.evaluate("""({x,y,width,height}) => {
-       const c=Codeopolis.phaserCity.game.canvas;
-       return [[x,y],[x+width,y],[x,y+height],[x+width,y+height]]
-         .every(([a,b])=>document.elementFromPoint(a,b)===c);
-    }""", clip), (clip, pos)
+    # The City is settling after closing the tray. Demand that all of the
+    # actual fixture crop is owned by the visible map, not a toolbar or label.
+    check = """({x,y,width,height}) => {
+       const canvas=Codeopolis.phaserCity.game.canvas;
+       const corners=[.02,.5,.98].flatMap(a=>[.02,.5,.98].map(b=>[x+width*a,y+height*b]));
+       const covered=corners.map(([a,b])=>document.elementFromPoint(a,b))
+         .filter(node=>node!==canvas);
+       return covered.map(node=>node ? [node.tagName,node.id,String(node.className)] : ['offscreen']);
+    }"""
+    page.wait_for_function("clip => !("+check+")(clip).length",arg=clip,timeout=4000)
+    assert not page.evaluate(check,clip),(clip,pos,page.evaluate(check,clip))
     shot = page.screenshot(clip=clip, path=str(path) if path else None)
     counts = page.evaluate("""async image => {
       const bitmap=new Image();bitmap.src='data:image/png;base64,'+image;await bitmap.decode();

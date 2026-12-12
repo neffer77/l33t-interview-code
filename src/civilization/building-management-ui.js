@@ -38,8 +38,11 @@
         /* Like the Build sheet, own the foreground above the City HUD and its floating buttons. */
         .p1-manager-has-preview:not(.p1-plot-peek){z-index:125;bottom:var(--p1-plot-bottom,8px);
           max-height:var(--p1-preview-height,calc(100% - 16px))}
+        /* A floating City action can be above the dock while Code hands back
+           the map. The open receipt owns touches above those actions (120),
+           but remains below the ordinary Build sheet (125). */
         .p1-manager.p1-plot-peek{box-sizing:border-box;bottom:var(--p1-plot-bottom,8px);
-          z-index:97;max-height:min(60dvh,calc(100% - var(--p1-plot-bottom,8px) - 58px));
+          z-index:124;max-height:min(60dvh,calc(100% - var(--p1-plot-bottom,8px) - 58px));
           display:flex;flex-direction:column;padding:8px 10px}
         .p1-manager.p1-plot-peek.hidden{display:none}
         .p1-plot-peek .p1-manager-head{align-items:center;flex:none}
