@@ -5,6 +5,19 @@
     install(){if(document.getElementById('p1BuildingManager'))return;const style=document.createElement('style');style.textContent=`.p1-manager{position:absolute;left:8px;right:8px;bottom:8px;z-index:86;background:#101b25f7;border:1px solid #496474;border-radius:15px;box-shadow:0 10px 35px #000a;color:#eef5f3;padding:12px}.p1-manager.hidden{display:none}.p1-manager-next-job{display:grid;gap:5px;margin:8px 0;padding:8px;border:1px solid #5f8570;border-radius:9px;background:#10241f;font-size:12px;color:#edf9ef}.p1-manager-next-job button{min-height:44px;padding:6px 8px;border:0;border-radius:7px;background:#b7f5d6;color:#10202b;font:600 12px system-ui;touch-action:manipulation}.p1-manager-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.p1-manager-title{font-size:16px;font-weight:900}.p1-manager-close{min-width:42px;min-height:42px;border:0;border-radius:10px;background:#263845;color:white;font-size:20px}.p1-level-row{display:flex;gap:7px;align-items:center;margin:8px 0}.p1-level-pip{width:24px;height:7px;border-radius:99px;background:#314550}.p1-level-pip.on{background:#f0c95a}.p1-manager-effects{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.p1-effect{background:#172733;border:1px solid #314a57;border-radius:9px;padding:7px;font-size:11px}.p1-adjacency-row{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}.p1-adj-chip{font-size:11px;padding:4px 7px;border-radius:999px;background:#263b47;color:#bad0d2}.p1-adj-chip.on{background:#244d3a;color:#c8f7d5}.p1-adj-chip.warn{background:#5a3c2d;color:#ffd2a8}.p1-manager-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}.p1-manager-actions button{min-height:43px;border:0;border-radius:9px;font-weight:900}.p1-upgrade{background:#65c887;color:#10231a}.p1-move{background:#e4bd58;color:#231f13}.p1-remove{background:#8d4650;color:#fff}.p1-remove.armed{background:#d94f5c;box-shadow:0 0 0 2px #ffb6bd inset}.p1-manager-note{font-size:11px;color:#b7cbd0;margin-top:7px}.p1-manager-upgrade{font-size:12px;color:#d8e7df;margin-top:7px}.p2-upgrade-cost{font-size:11px;color:#e7d7a0;margin-top:5px}@media(max-width:600px){.p1-manager{bottom:6px}.p1-manager-actions{grid-template-columns:1fr 1fr}.p1-remove{grid-column:1/-1}}
       .p1-manager-job-history{margin:4px 0 0;color:#c7f6dc;font-size:12px;line-height:1.3;flex:none}
       .p1-manager-job-history ul{margin:2px 0 0;padding-left:17px}
+      .p1-earned-head,.p1-earned-purchase{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .p1-earned-compare,.p1-earned-buy{flex:none;min-height:44px;padding:4px 9px;border:0;border-radius:8px;
+        background:#b7f5d6;color:#10202b;font:700 12px system-ui;touch-action:manipulation}
+      .p1-earned-buy:disabled{background:#263845;color:#c0ccd2}
+      .p1-earned-upgrade{display:grid;gap:4px;padding-top:4px;font-size:12px;line-height:1.25}
+      .p1-earned-upgrade .p1-upgrade-preview{margin:0}
+      .p1-earned-upgrade .p1-upgrade-tile>canvas{height:36px!important}
+      .p1-earned-upgrade p{margin:0}
+      .p1-earned-missing{color:#ffe1a6}
+      .p1-manager.p1-earned-preview .p1-plot-details,.p1-manager.p1-earned-preview .p1-level-row{display:none}
+      .p1-manager.p1-earned-preview .p1-plot-actions{display:flex;gap:5px;align-items:center}
+      .p1-manager.p1-earned-preview .p1-plot-details-toggle{display:block;min-height:44px;padding:0 9px;
+        border:1px solid #496474;border-radius:9px;background:#263845;color:#eef5f3;touch-action:manipulation}
       .p1-upgrade-preview{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
         gap:6px;align-items:center;margin:6px 0;color:#e7f0ee;font-size:12px}
       .p1-upgrade-tile{display:flex;gap:6px;align-items:center;min-width:0;padding:2px 5px;
@@ -56,8 +69,8 @@
     nameAt(x,y){const t=this.world.tile(x,y);return this.world.buildingDef(t?.buildingId)?.name||t?.buildingId||'Building'}
     selected(){const s=this.world.world.selected;if(!s)return null;const a=this.world.anchorFor?.(s.x,s.y)||s,t=this.world.tile(a.x,a.y);return t?.buildingId?{x:a.x,y:a.y,tile:t}:null}
     onSelection(){this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
-    open(){this.el?.classList.remove('p1-plot-expanded');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
-    close(){this.removeArmed=false;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
+    open(){this.earnedCompare=null;this.el?.classList.remove('p1-plot-expanded');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
+    close(){this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
     isOpen(){return !!this.el&&!this.el.classList.contains('hidden')}
     // Keep the earned plot and its markers visible at either phone height.
     hasOpenPeek(){
@@ -90,7 +103,21 @@
     upgrade(){const b=this.selected();if(!b)return;const r=this.world.upgradeBuilding(b.x,b.y,this.state);if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}try{typeof render==='function'&&render()}catch{}this.render();C.phaserCity?.services?.render?.();C.phaserCity?.resources?.render?.()}
     move(){const b=this.selected();if(!b)return;const r=this.world.beginRelocation?.(b.x,b.y)||{ok:false,reason:'Move system unavailable'};if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}this.close();this.notify('↔️ Move mode · tap a green footprint or Cancel to restore')}
     remove(){const b=this.selected();if(!b)return;const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId);if(!this.removeArmed){this.removeArmed=true;this.notify(`⚠️ Tap Demolish again to remove ${def.name}`);this.render();return}const r=this.world.demolishBuilding(b.x,b.y);this.removeArmed=false;if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.state.money=(this.state.money||0)+r.refund;this.haptic(20);try{typeof persist==='function'&&persist(false)}catch{}try{typeof render==='function'&&render()}catch{}this.close();this.notify(`🚧 Demolished · refunded 💰 ${r.refund} · Undo available`)}
-    describeCompletedJobs(jobs){
+    compareSamePlot(offer,expected){
+      return offer&&expected&&['id','x','y','placedAt','level','toLevel'].every(key=>offer[key]===expected[key]);
+    }
+    earnedOffer(plot){
+      return C.get?.('BuildingManagement')?.earnedUpgradeOffer?.(this.state,this.world,plot);
+    }
+    buyEarnedUpgrade(expected){
+      const selected=this.selected();
+      const fresh=selected&&this.earnedOffer({id:selected.tile.buildingId,x:selected.x,y:selected.y});
+      if(!fresh?.cost||!this.compareSamePlot(fresh,expected)||!this.compareSamePlot(fresh,this.earnedCompare))return;
+      if(!C.MultiResourceEconomy.canAfford(this.state,fresh.cost)){this.render();return}
+      this.earnedCompare=null;
+      this.upgrade();
+    }
+    describeCompletedJobs(jobs,offer){
       if(!jobs.length)return;
       const receipt=document.createElement('section');
       receipt.className='p1-manager-job-history';
@@ -103,7 +130,19 @@
         item.textContent=text;
         items.append(item);
       }
-      receipt.append(title,items);
+      if(offer){
+        const heading=document.createElement('div');
+        heading.className='p1-earned-head';
+        const compare=document.createElement('button');
+        compare.type='button';compare.className='p1-earned-compare';
+        compare.textContent=offer.finished?'See upgrades':`Compare Level ${offer.toLevel}`;
+        compare.onclick=()=>{
+          this.earnedCompare=offer;this.render();
+          this.el.querySelector('.p1-earned-upgrade')?.focus({preventScroll:true});
+        };
+        heading.append(title,compare);receipt.append(heading);
+      }else receipt.append(title);
+      receipt.append(items);
       this.el.querySelector('.p1-manager-head').after(receipt);
     }
     describeNextJob(b){
@@ -128,18 +167,15 @@
       card.append(brief,button);
       this.el.querySelector('.p1-manager-head').after(card);
     }
-    describeUpgradeArt(plot,fx,complete){
-      this.el.classList.remove('p1-manager-has-preview');
-      if(!complete||fx.level>=fx.maxLevel)return;
+    upgradeArt(plot,levels,labels=['Now','Next']){
       const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),art=C.BuildingTierVisuals;
-      if(!scene||!art)return;
-      const levels=[fx.level,fx.level+1];
+      if(!scene||!art)return null;
       const canvases=levels.map(level=>{
         const key=art.ownFrame(scene,{id:plot.id,level},'complete');
         // Never label an atlas fallback (including a renderer-clamped tier) as new art.
         return key===`bld-${plot.id}-${level}`?art.atlasPreview(scene,key):null;
       });
-      if(canvases.some(canvas=>!canvas))return;
+      if(canvases.some(canvas=>!canvas))return null;
       const preview=document.createElement('div');
       preview.className='p1-upgrade-preview';
       preview.setAttribute('role','group');
@@ -152,9 +188,16 @@
         const tile=document.createElement('div'),label=document.createElement('span');
         tile.className='p1-upgrade-tile';
         canvas.setAttribute('aria-hidden','true');
-        label.textContent=`${i?'Next':'Now'} · Level ${levels[i]}`;
+        label.textContent=`${labels[i]} · Level ${levels[i]}`;
         tile.append(canvas,label);preview.append(tile);
       }
+      return preview;
+    }
+    describeUpgradeArt(plot,fx,complete){
+      this.el.classList.remove('p1-manager-has-preview');
+      if(!complete||fx.level>=fx.maxLevel)return;
+      const preview=this.upgradeArt(plot,[fx.level,fx.level+1]);
+      if(!preview)return;
       const details=this.el.querySelector('.p1-plot-details');
       if(this.el.classList.contains('p1-plot-peek')){
         details.querySelector('.p2-upgrade-cost')?.before(preview);
@@ -164,17 +207,71 @@
       }
       this.el.classList.add('p1-manager-has-preview');
     }
+    describeEarnedUpgrade(plot,offer){
+      const pane=document.createElement('section');
+      pane.className='p1-earned-upgrade';pane.setAttribute('aria-label','Neighborhood upgrade comparison');pane.tabIndex=-1;
+      const art=this.upgradeArt(plot,[offer.fromLevel,offer.toLevel],offer.finished?['Original','Today']:undefined);
+      if(art)pane.append(art);
+      const {label,before,after}=offer.effect;
+      const totals=document.createElement('div');
+      totals.className='p1-earned-purchase';
+      const info=document.createElement('div'),effect=document.createElement('p'),price=document.createElement('p');
+      effect.textContent=`${label}: ${before} → ${after}`;
+      if(offer.finished){
+        price.textContent=offer.earnedGrowth
+          ?`Level ${offer.level} is the maximum. Coding rewards helped upgrade this plot.`
+          :`Level ${offer.level} is the maximum for this plot.`;
+        info.append(effect,price);pane.append(info);
+        this.el.querySelector('.p1-manager-head').after(pane);
+        return;
+      }
+      const econ=C.MultiResourceEconomy,missing=econ.missing(this.state,offer.cost);
+      const affordable=!missing.money&&!Object.keys(missing.resources||{}).length;
+      const resources=offer.cost.resources||{};
+      price.textContent='Cost: '+[`${offer.cost.money} credits`,...Object.entries(resources)
+        .map(([id,count])=>`${count} ${C.ConceptResources.RESOURCE_DEFS[id]?.name||id}`)].join(' · ');
+      info.append(effect,price);
+      const buy=document.createElement('button');
+      buy.type='button';buy.className='p1-earned-buy';buy.textContent=`Buy Level ${offer.toLevel}`;buy.disabled=!affordable;
+      buy.onclick=()=>this.buyEarnedUpgrade(offer);
+      totals.append(info,buy);pane.append(totals);
+      if(!affordable){
+        const hint=document.createElement('p');
+        hint.className='p1-earned-missing';
+        const sources=[];
+        if(missing.money)sources.push('an unsolved Code mission for credits');
+        if(missing.resources?.materials)sources.push('an Arrays problem for Materials');
+        if(missing.resources?.trade)sources.push('a Hash Map or Stack problem for Trade');
+        hint.textContent=`Missing: ${econ.formatMissing(this.state,offer.cost)}.${sources.length?` Try ${sources.join('; ')}.`:''}`;
+        pane.append(hint);
+      }
+      this.el.querySelector('.p1-manager-head').after(pane);
+    }
     render(){const b=this.selected();if(!b||!this.el)return;
       const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y};
       const starter=flow?.neighborhoodContract?.(this.state,this.world);
       const jobs=flow?.completedNeighborhoodJobs?.(this.state,this.world,plot)||[];
+      const offer=jobs.length?this.earnedOffer(plot):null;
+      const comparing=this.compareSamePlot(offer,this.earnedCompare);
+      if(!comparing)this.earnedCompare=null;
+      this.el.classList.toggle('p1-earned-preview',!!comparing);
       const peek=!!(starter?.buildingId===plot.id&&starter.x===plot.x&&starter.y===plot.y
         ||jobs.length);
       this.el.classList.toggle('p1-plot-peek',peek);
       const expanded=this.el.classList.contains('p1-plot-expanded');
       const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId),fx=this.world.buildingEffects(b.x,b.y),adj=this.world.adjacencyStatus?.(b.x,b.y),svc=this.world.buildingServiceStatus?.(b.x,b.y),legacyCost=this.world.upgradeCost(b.x,b.y),economyCost=this.world.multiResourceUpgradeCost?.(b.x,b.y),costText=economyCost?C.MultiResourceEconomy.format(economyCost):`💰 ${legacyCost}`,missing=economyCost?C.MultiResourceEconomy.formatMissing(this.state,economyCost):'',affordable=economyCost?C.MultiResourceEconomy.canAfford(this.state,economyCost):(this.state.money||0)>=legacyCost,complete=this.world.constructionProgress(b.tile)>=1,max=fx.level>=fx.maxLevel;const effects=[['👥 Population',fx.population],['⚡ Energy',fx.energy],['😊 Happiness',fx.happiness],['💰 /min',fx.moneyRate],['🔬 /min',fx.researchRate]].filter(x=>x[1]);const serviceChips=svc?`<span class="p1-adj-chip ${svc.roadConnected?'on':'warn'}">🛣️ ${svc.roadConnected?'Connected':'Disconnected'}</span><span class="p1-adj-chip ${svc.city.powerRatio>=.999?'on':'warn'}">⚡ ${Math.round(svc.city.powerRatio*100)}%</span><span class="p1-adj-chip ${svc.city.workerRatio>=.999?'on':'warn'}">👷 ${Math.round(svc.city.workerRatio*100)}%</span><span class="p1-adj-chip ${svc.efficiency>=.999?'on':'warn'}">⚙️ ${Math.round(svc.efficiency*100)}% service</span>`:'';
       this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}${serviceChips}</div>${svc?.issues?.length?`<div class="p1-manager-upgrade">⚠️ ${svc.issues.join(' · ')}</div>`:''}<div class="p1-manager-upgrade">${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier: +50% base output'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
-      this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs);this.el.querySelector('.p1-plot-details-toggle').onclick=()=>this.togglePlotDetails();this.fitPeek();this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
+      const toggle=this.el.querySelector('.p1-plot-details-toggle');
+      if(comparing){
+        this.el.classList.remove('p1-manager-has-preview');
+        this.describeEarnedUpgrade(plot,offer);
+        toggle.textContent='Back to jobs';toggle.removeAttribute('aria-expanded');toggle.removeAttribute('aria-controls');
+        toggle.onclick=()=>{this.earnedCompare=null;this.render();this.el.querySelector('.p1-earned-compare')?.focus({preventScroll:true})};
+      }else{
+        this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer);
+        toggle.onclick=()=>this.togglePlotDetails();
+      }
+      this.fitPeek();this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
   }
   C.BuildingManagementUI=BuildingManagementUI;
 })(window.Codeopolis);
