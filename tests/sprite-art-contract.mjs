@@ -21,10 +21,6 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   assert.deepEqual([source.readUInt32BE(16),source.readUInt32BE(20),source[25]],
     [frame.sourceSize.w,frame.sourceSize.h,6],`${name} packed tier must match its RGBA source`);
   assert.ok(!frames[`bld-${id}-3`],`${name} Tier III keeps the normal fallback`);
-  if (!['knowledge-exchange','routing-nexus','optimization-institute'].includes(id)) {
-    assert.ok(!frames[`bld-${id}-2`],`${name} untouched Tier II keeps the normal fallback`);
-    continue;
-  }
   const tier2 = frames[`bld-${id}-2`];
   assert.ok(tier2, `${name} upgrade needs a dedicated Tier II frame`);
   assert.equal(tier2.sourceSize.w, frame.sourceSize.w, 'keep the exact Tier I plot width');
