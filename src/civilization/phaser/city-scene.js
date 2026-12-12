@@ -7,7 +7,7 @@
   const ATLAS='city';
   // The service worker caches PNGs before visiting the network. Rev both halves
   // when repacking so a returning browser never mixes new frame coordinates with old pixels.
-  const ATLAS_REV='20261211-optimization-institute-1';
+  const ATLAS_REV='20261211-resilience-center-1';
   class PhaserCityScene extends Phaser.Scene{
     constructor(){super({key:'CodeopolisCity'});this.tile=64;this.drag=null;this.pinch=null;this.ambient=[];this.propTiles=new Set();this.buildingRefs=new Map();this.lastConstructionTick=0}
     init(data){this.adapter=data.adapter;this.world=data.world;this.snapshot=this.adapter.snapshot()}
