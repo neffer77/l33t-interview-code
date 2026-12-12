@@ -1,5 +1,30 @@
 (function(C){
   'use strict';
+  function townshipCard(status){
+    const rows=C.AgeProgression.townshipProgress?.(status)||[];
+    if(!rows.length)return '';
+    const practicing=C.ConceptMastery?.LEVELS?.find(l=>l.id==='practicing');
+    const copy={
+      introduced:['Introduced concepts','Get mastery credit on a problem in a new concept.'],
+      practicing:['Practicing concepts',practicing?`${practicing.solves} credited solves and ${practicing.xp} mastery XP per concept.`:'Earn more mastery credit in the same concept.'],
+      districts:[`Districts at Level ${rows[2].level}+`,'Earn district resources or build and upgrade there.']
+    };
+    return `<section class="township-card" aria-labelledby="township-progress-title">
+      <h3 id="township-progress-title">Your path to Age II</h3>
+      <figure class="township-preview">
+        <img src="assets/app/town-center-age-two.png" width="58" height="47" alt="">
+        <figcaption><strong>Age II · Data Structures</strong><br>Amber streetlamps and curb planters.</figcaption>
+      </figure>
+      <ul>${rows.map(({id,have,need})=>{
+        const [label,detail]=copy[id],done=have>=need;
+        return `<li class="township-row" data-township-row="${id}" data-complete="${done}">
+          <div class="township-count"><strong>${label}</strong><span>${have}/${need}</span></div>
+          <progress aria-label="${label}" aria-valuetext="${have} of ${need} required" max="${need}" value="${Math.min(have,need)}"></progress>
+          <small>${detail}</small>
+        </li>`;
+      }).join('')}</ul>
+    </section>`;
+  }
   class AgeProgressionUI{
     constructor(host,state,world){
       this.host=host;this.state=state;this.world=world;
@@ -25,6 +50,22 @@
         .phase44-town-panel button{min-height:44px;padding:7px 12px;border:0;border-radius:8px;background:#34525c;color:#eff8f2;font:800 14px system-ui}
         .phase44-town-panel [data-advance-age]{width:100%;background:#f0c95a;color:#17222a}
         .phase44-town-panel [data-advance-age]:disabled{background:#34444a;color:#c7d2d7}
+        .township-card{background:#193239;border:1px solid #42605d;border-radius:12px;padding:9px 10px;margin:0 0 9px}
+        .township-card h3{font-size:15px;margin:0 0 6px;color:#f7e4b6}
+        .phase44-town-panel .township-card ul{display:grid;gap:7px;padding:0;margin:0;list-style:none}
+        .township-count{display:flex;justify-content:space-between;gap:8px;line-height:1.25;font-size:13px}
+        .township-count span{font-variant-numeric:tabular-nums;color:#f4d88e;font-weight:750}
+        .township-row[data-complete=true] .township-count span{color:#b8e9af}
+        .township-row small{display:block;font-size:12px;line-height:1.25;color:#cedad6}
+        .township-row progress{display:block;appearance:none;border:0;width:100%;height:4px;margin:3px 0;border-radius:8px;overflow:hidden;background:#30494e;color:#ebbf68}
+        .township-row progress::-webkit-progress-bar{background:#30494e}
+        .township-row progress::-webkit-progress-value{background:#ebbf68;border-radius:8px}
+        .township-row progress::-moz-progress-bar{background:#ebbf68;border-radius:8px}
+        .township-row[data-complete=true] progress::-webkit-progress-value{background:#a6d695}
+        .township-row[data-complete=true] progress::-moz-progress-bar{background:#a6d695}
+        .township-preview{display:flex;align-items:center;gap:9px;margin:0 0 8px;padding:0 0 7px;border-bottom:1px solid #42605d;color:#d8e1d4;font-size:12px;line-height:1.35}
+        .township-preview img{image-rendering:pixelated;width:66px;height:auto;flex:none;border-radius:5px;border:1px solid #547469}
+        .township-preview strong{color:#f7e4b6;font-size:13px}
       `;
       document.head.appendChild(style);
       this.host.append(fab,panel);
@@ -50,11 +91,14 @@
       const status=C.TownCenterAdvancement?.status?.(this.state,this.world)||C.AgeProgression?.snapshot?.(this.state,this.world);
       if(!status||!this.panel.open)return;
       const {current,next,readiness}=status,ready=!!status.ready||!!readiness?.ready;
-      const requirements=readiness?.missing?.length
+      const township=townshipCard(status);
+      const requirements=township||(readiness?.missing?.length
         ? `<ul>${readiness.missing.map(m=>`<li>${C.AgeProgression.formatMissing(m)}</li>`).join('')}</ul>`
-        : '<p>✓ Town Center requirements complete.</p>';
-      const html=`<p>Current civilization: <strong>${current.name}</strong></p>${next
-        ? `<p><strong>${next.icon} Advance to ${next.short}</strong><br><small>${next.focus} · ${next.difficulty}</small></p>${requirements}<button type="button" data-advance-age ${ready?'':'disabled'}>${ready?`Advance Town Center to Age ${next.level}`:'Keep learning to advance'}</button>`
+        : '<p>✓ Town Center requirements complete.</p>');
+      const nextDescription=next&&!township
+        ? `<p><strong>${next.icon} Advance to ${next.short}</strong><br><small>${next.focus} · ${next.difficulty}</small></p>` : '';
+      const html=`<p>${township?'Current age':'Current civilization'}: <strong>${current.name}</strong></p>${next
+        ? `${nextDescription}${requirements}<button type="button" data-advance-age ${ready?'':'disabled'}>${ready?`Advance Town Center to Age ${next.level}`:'Keep learning to advance'}</button>`
         : '<p>Frontier Engineer age reached.</p>'}`;
       if(html!==this.lastPanel){this.lastPanel=html;this.details.innerHTML=html}
     }

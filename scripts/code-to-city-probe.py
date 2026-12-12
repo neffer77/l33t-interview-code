@@ -92,6 +92,38 @@ def assert_receipt_above_pending_dock(compare):
     print('390×844 Housing Block Compare Level 3 owns its touch even before the Build button docks: OK',flush=True)
 
 
+def current_upgrade_touch(target, previous=None):
+    # Do not carry a bounding box across two browser round trips. The phone's
+    # viewport or City HUD can reframe between them. A covered current target
+    # still fails, with the actual hit stack rather than only the old rectangle.
+    return target.evaluate("""(node,previous) => {
+      const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      const identify=n=>[n.tagName,n.id,String(n.className),getComputedStyle(n).zIndex];
+      return {x,y,w:r.width,h:r.height,owns:node.contains(hit),
+        previousOwns:previous ? node.contains(document.elementFromPoint(previous.x,previous.y)) : null,
+        stack:document.elementsFromPoint(x,y).slice(0,5).map(identify)};
+    }""",previous)
+
+
+def assert_receipt_touches_reframed_view(page, compare):
+    viewport=page.viewport_size
+    old=current_upgrade_touch(compare)
+    assert old["owns"] and min(old["w"],old["h"])>=44,old
+    shorter={**viewport,"height":viewport["height"]-86}
+    try:
+        page.set_viewport_size(shorter)
+        page.wait_for_function("h => innerHeight===h && Math.round(visualViewport.height)===h",
+                               arg=shorter["height"])
+        moved=current_upgrade_touch(compare,old)
+        assert moved["owns"] and not moved["previousOwns"] and min(moved["w"],moved["h"])>=44,(old,moved)
+    finally:
+        page.set_viewport_size(viewport)
+    page.wait_for_function("h => innerHeight===h && Math.round(visualViewport.height)===h",
+                           arg=viewport["height"])
+    print('Housing Compare reframe: old coordinate loses ownership; current 44px control still owns its center: OK',flush=True)
+
+
 def earned_plot_upgrade(page, placed, old_items, out):
     panel = page.locator('#p1BuildingManager')
     region = panel.get_by_role('region', name='Neighborhood upgrade comparison', exact=True)
@@ -109,11 +141,11 @@ def earned_plot_upgrade(page, placed, old_items, out):
 
     def tap_clear(target):
         expect(target).to_be_visible()
-        box=target.bounding_box()
-        assert box and box['height']>=44, box
-        x,y=box['x']+box['width']/2,box['y']+box['height']/2
-        assert target.evaluate("(node,[x,y])=>node.contains(document.elementFromPoint(x,y))",[x,y]), box
-        page.touchscreen.tap(x,y)
+        touch=current_upgrade_touch(target)
+        if (not touch['owns'] or min(touch['w'],touch['h'])<44) and out:
+            page.screenshot(path=str(out.with_name(f'{out.stem}-upgrade-touch-blocked{out.suffix}')))
+        assert touch['owns'] and min(touch['w'],touch['h'])>=44,(target.inner_text(),touch)
+        page.touchscreen.tap(touch['x'],touch['y'])
 
     before=page.evaluate(measure,placed)
     house=placed['id']=='house'
@@ -126,6 +158,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
             before['balances'].get(k,0)>=n for k,n in before['cost']['resources'].items()), before
     if house and page.viewport_size=={'width':390,'height':844}:
         assert_receipt_above_pending_dock(compare)
+        assert_receipt_touches_reframed_view(page,compare)
     tap_clear(compare)
     expect(region).to_be_visible()
     expect(shell).to_have_attribute('data-view','city')

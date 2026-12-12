@@ -143,6 +143,49 @@ def open_town(page):
     return panel
 
 
+def check_counters(panel, expected):
+    card = panel.get_by_role("region", name="Your path to Age II", exact=True)
+    expect(card).to_be_visible()
+    assert card.evaluate("""el => {
+      const modal=el.closest('dialog');
+      return el.scrollWidth<=el.clientWidth+1 && modal.scrollWidth<=modal.clientWidth+1
+        && document.documentElement.scrollWidth<=innerWidth;
+    }"""), "The Town Center card must fit the phone width"
+    keys = ("introduced", "practicing", "districts")
+    goals = (3, 2, 2)
+    labels = ("Introduced concepts", "Practicing concepts", "Districts at Level 2+")
+    for key, label, have, need in zip(keys, labels, expected, goals, strict=True):
+        row = card.locator(f'[data-township-row="{key}"]')
+        expect(row).to_contain_text(f"{have}/{need}")
+        expect(row).to_have_attribute("data-complete", str(have>=need).lower())
+        bar = row.get_by_role("progressbar", name=label, exact=True)
+        expect(bar).to_have_attribute("aria-valuetext", f"{have} of {need} required")
+        assert bar.evaluate("p => [p.value,p.max]") == [min(have,need),need]
+    expect(card).to_contain_text("problem in a new concept")
+    expect(card).to_contain_text("2 credited solves and 25 mastery XP per concept")
+    expect(card).to_contain_text("Earn district resources or build and upgrade there.")
+    caption=card.locator("figcaption")
+    expect(caption).to_be_visible()
+    expect(caption).to_contain_text("Amber streetlamps and curb planters.")
+    assert card.locator("img").evaluate("""async img => {
+      await img.decode();
+      const r=img.getBoundingClientRect(),modal=img.closest('dialog').getBoundingClientRect();
+      return img.naturalWidth===58 && img.naturalHeight===47 &&
+        img.src.endsWith('/assets/app/town-center-age-two.png') &&
+        r.height>0 && r.top>=modal.top && r.bottom<=Math.min(innerHeight,modal.bottom);
+    }"""), "The exact existing map preview should be visible when the dialog opens"
+    return card
+
+
+def payout_snapshot(page):
+    return page.evaluate("""() => {
+      const s=Codeopolis.game.state;
+      const res=Codeopolis.ConceptResources.ensure(s);
+      return {money:s.money, balances:res.balances, earned:res.earned,
+        claims:s.ageTransitionReveal?.claimed ?? []};
+    }""")
+
+
 def run(browser,url,out,width,height):
     ctx=browser.new_context(viewport={"width":width,"height":height},device_scale_factor=1,
                             has_touch=True,is_mobile=True,reduced_motion="reduce",service_workers="block")
@@ -157,9 +200,27 @@ def run(browser,url,out,width,height):
       !!Codeopolis.ConceptMastery && !!Codeopolis.CurriculumDistricts && !!Codeopolis.phaserCity.ages &&
       !!Codeopolis.phaserCity.roads""",timeout=20000)
     prefix=out / f"{width}x{height}"
+    unpaid=payout_snapshot(page)
     panel=open_town(page)
     expect(panel.get_by_text("Age I · Foundations",exact=True)).to_be_visible()
     expect(panel.get_by_role("button",name="Keep learning to advance")).to_be_disabled()
+    # The normal seeded camp and two homes already make one Level 2 district.
+    # There is still zero credited mastery and the advance remains locked.
+    check_counters(panel,(0,0,1))
+    assert payout_snapshot(page)==unpaid,"Opening the Town Center must not pay a reward"
+    # Supply partial real mastery and district records, not UI text or an age.
+    # A regular model event must repaint the open dialog in place.
+    page.evaluate("""() => {
+      const C=Codeopolis,s=C.game.state;
+      const mastery=C.ConceptMastery.ensure(s).concepts;
+      mastery.arrays={id:'arrays',name:'Arrays',district:'materials',xp:28,solves:2};
+      mastery.sets={id:'sets',name:'Sets',district:'trade',xp:10,solves:1};
+      C.ConceptResources.ensure(s).earned.trade=40;
+      C.events.emit('mastery:updated', {});
+    }""")
+    check_counters(panel,(2,1,2))
+    expect(panel.get_by_role("button",name="Keep learning to advance")).to_be_disabled()
+    panel.screenshot(path=str(prefix.with_name(prefix.name+"-town-progress.png")))
     panel.get_by_role("button",name="Close",exact=True).tap()
     expect(panel).not_to_be_visible()
     more(page,False)
@@ -184,10 +245,19 @@ def run(browser,url,out,width,height):
       return {ready:status.ready,age:status.current.level,missing:status.readiness.missing};
     }""")
     assert ready=={"ready":True,"age":1,"missing":[]},ready
+    gate_payout=payout_snapshot(page)
     panel=open_town(page)
+    check_counters(panel,(3,2,2))
+    assert payout_snapshot(page)==gate_payout,"Reading a ready card must not trigger the Age II payout"
     advance=panel.get_by_role("button",name="Advance Town Center to Age 2",exact=True)
     expect(advance).to_be_enabled()
-    advance.tap()
+    advance.scroll_into_view_if_needed()
+    hit=advance.evaluate("""b => {
+      const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+      return {x,y,h:r.height,owned:b.contains(document.elementFromPoint(x,y))};
+    }""")
+    assert hit["h"]>=44 and hit["owned"],hit
+    page.touchscreen.tap(hit["x"],hit["y"])
     expect(panel).not_to_be_visible()
     page.get_by_role("button",name="Enter the new age").tap()
     more(page,False)
@@ -229,6 +299,16 @@ def run(browser,url,out,width,height):
     loaded=snapshot(page)
     assert all(loaded[k]==after[k] for k in ("age","roads","buildings","history","fixtures","route")),loaded
     assert crop_fixture(page)["amber"]>=3
+    age_two_payout=payout_snapshot(page)
+    panel=open_town(page)
+    expect(panel.get_by_text("Age II · Data Structures",exact=True)).to_be_visible()
+    expect(panel.get_by_role("region",name="Your path to Age II",exact=True)).to_have_count(0)
+    expect(panel.get_by_text("Advance to Algorithms",exact=False)).to_be_visible()
+    expect(panel.get_by_role("button",name="Keep learning to advance")).to_be_disabled()
+    panel.get_by_role("button",name="Close",exact=True).tap()
+    expect(panel).not_to_be_visible()
+    more(page,False)
+    assert payout_snapshot(page)==age_two_payout,"Reopening after reload must not award another milestone"
     buy=None
     if width==390:
         buy=page.evaluate("""() => {
@@ -257,6 +337,8 @@ def run(browser,url,out,width,height):
         assert placed["roads"]==before["roads"] and placed["fixtures"]==after["fixtures"] and placed["route"]=="city",placed
         print("Age II streetscape 390×500 touch: paid Housing Block placement leaves the roads and fixtures intact: OK",flush=True)
     assert not errors,errors
+    print(f"Town Center progress {width}×{height} touch: exact initial/partial/ready counters, loaded streetscape preview, "
+          "44px advance, Age II reload and no payout from opening the card: OK",flush=True)
     print(f"Age II streetscape {width}×{height} touch: Town Center gate and advance, painted amber/planter pixels, "
           "same roads/masks and no duplicate fixtures after road taps and reload; Build opens: OK",flush=True)
     ctx.close()
