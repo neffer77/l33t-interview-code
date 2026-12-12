@@ -111,6 +111,60 @@ def focus_landmark(page, landmark_id):
     page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
 
 
+def owned_center(button):
+    hit = button.evaluate("""button => {
+      const r = button.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const target=document.elementFromPoint(x,y);
+      return {x,y,w:r.width,h:r.height,owned:button.contains(target),
+        hit:target?.id||target?.className||target?.tagName};
+    }""")
+    assert hit["owned"] and min(hit["w"], hit["h"]) >= 44, (button.inner_text(), hit)
+    return hit
+
+
+def verify_exchange_preview(page, manager, out):
+    preview = manager.get_by_role("group", name="Upgrade appearance", exact=True)
+    expect(preview).to_be_visible(timeout=3500)
+    expect(preview).to_contain_text("Now · Level 1")
+    expect(preview).to_contain_text("Next · Level 2")
+    frames = preview.locator("canvas")
+    expect(frames).to_have_count(2)
+    assert frames.evaluate_all("""canvases => {
+      const scene = Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return canvases.every((canvas,index) => {
+        const id = 'bld-knowledge-exchange-' + (index+1);
+        const frame = scene.textures.getFrame('city',id), ref=document.createElement('canvas');
+        ref.width=frame.cutWidth; ref.height=frame.cutHeight;
+        const ctx=ref.getContext('2d');
+        ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,ref.width,ref.height,0,0,ref.width,ref.height);
+        const expected=ctx.getImageData(0,0,ref.width,ref.height).data;
+        const actual=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        return canvas.getAttribute('aria-hidden')==='true' && canvas.width===ref.width && canvas.height===ref.height
+          && expected.every((value,i)=>value===actual[i]);
+      });
+    }"""), "both previews must be the actual atlas sprites, in the right order"
+    for width,height in ((390,500),(320,390)):
+        page.set_viewport_size({"width":width,"height":height})
+        page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+        expect(preview).to_be_visible()
+        close = manager.get_by_role("button", name="Close", exact=True)
+        upgrade = manager.locator(".p1-upgrade")
+        if out:
+            page.screenshot(path=str(out / f"exchange-preview-{width}x{height}.png"))
+        for button in (close, upgrade):
+            owned_center(button)
+        assert preview.evaluate("""p => {
+            const {left,right,top,bottom}=p.getBoundingClientRect();
+            return left>=0 && right<=innerWidth && top>=0 && bottom<=innerHeight;
+        }"""), (width,height)
+    # The same short viewport can buy the real upgrade with a raw touch.
+    hit = owned_center(manager.locator(".p1-upgrade"))
+    page.touchscreen.tap(hit["x"],hit["y"])
+    page.set_viewport_size({"width":390,"height":500})
+    expect(preview).to_have_count(0)
+    print("Knowledge Exchange upgrade preview: exact Level 1 and 2 atlas pixels at 390×500 and 320×390, Upgrade and Close reachable, no invented Level 3 art", flush=True)
+
+
 def run(browser, args):
     landmark_id = args.landmark
     name, fallback, evidence = LANDMARKS[landmark_id]
@@ -239,7 +293,11 @@ def run(browser, args):
             if(e.id==='knowledge-exchange') window.__exchangeUpgradeReceipts.push(e);
           });
         }""", {"x": result["pos"][0], "y": result["pos"][1]})
-    upgrade.tap()
+        verify_exchange_preview(page, manager, args.out)
+    else:
+        if not args.before:
+            expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
+        upgrade.tap()
     page.wait_for_function("""id => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const b=w.placedBuildings().find(x=>x.id===id),r=s.buildingRefs.get(b.x+','+b.y);
@@ -301,6 +359,7 @@ def verify_exchange_upgrade(page, args, before, upgraded, errors):
     manager = page.locator("#p1BuildingManager")
     expect(manager.locator(".p1-manager-title")).to_contain_text("Knowledge Exchange")
     expect(manager.locator(".p1-level-pip.on")).to_have_count(2)
+    expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
     further = manager.locator(".p1-upgrade")
     expect(further).to_be_enabled()
     further.tap()
@@ -311,6 +370,7 @@ def verify_exchange_upgrade(page, args, before, upgraded, errors):
     advanced = snapshot(page, landmark_id)
     placed(advanced, 3)
     assert advanced["frame"] == "building-hash" and advanced["annex"] and advanced["pips"] == 2, advanced
+    expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
     assert not errors, errors
     print("390×500 touch: Knowledge Exchange paid upgrade uses dedicated Tier II art on the same 2×2 plot and after reload; unchanged Tier III fallback verified", flush=True)
 
