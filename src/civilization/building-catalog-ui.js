@@ -1,15 +1,5 @@
 (function(C){
   'use strict';
-  function atlasPreview(scene,key){
-    const frame=key&&scene.textures?.getFrame?.('city',key);
-    if(!frame?.source?.image||!frame.cutWidth||!frame.cutHeight)return null;
-    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-    if(!ctx)return null;
-    canvas.width=frame.cutWidth;canvas.height=frame.cutHeight;
-    ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,
-      0,0,canvas.width,canvas.height);
-    return canvas;
-  }
   class BuildingCatalogUI{
     constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.selected=null;this.install();this.bind()}
     install(){
@@ -77,7 +67,7 @@
       for(const heading of this.grid.querySelectorAll('[data-starter-art]')){
         const key=`bld-${heading.dataset.starterArt}-1`;
         if(!scene?.hasArt?.(key))continue;
-        const canvas=atlasPreview(scene,key);
+        const canvas=C.BuildingTierVisuals?.atlasPreview?.(scene,key);
         if(!canvas)continue;
         canvas.className='p1-starter-preview';canvas.dataset.starterFrame=key;
         const well=document.createElement('div');
@@ -92,7 +82,7 @@
         // Choose the same dedicated finished Tier I frame as the map;
         // don't substitute a generic district building for missing art.
         const key=C.BuildingTierVisuals?.ownFrame?.(scene,{id:title.dataset.catalogArt,level:1},'complete');
-        const canvas=atlasPreview(scene,key);
+        const canvas=C.BuildingTierVisuals?.atlasPreview?.(scene,key);
         if(!canvas)continue;
         canvas.className='p1-catalog-preview';canvas.dataset.catalogFrame=key;
         canvas.setAttribute('aria-hidden','true');
