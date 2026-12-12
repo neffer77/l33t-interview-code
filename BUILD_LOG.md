@@ -8,11 +8,31 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 22 | 24 | Phone coding, map marker taps and starter art previews, three new scratch problems, draft resume and progress labels, four distinct Tier I landmarks, and a Home Screen icon. |
+| December 11, 2026 | 24 | 26 | Phone coding and stack recall, City controls and map markers, starter previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 22 shipped · 24 weighted
+## December 11, 2026 · 24 shipped · 26 weighted
+
+### S · Pick a stack approach before writing Python on a City job · PR #235
+
+**Release:** [PR #235](https://github.com/neffer77/l33t-interview-code/pull/235) shipped in [Pages build `185552c`](https://github.com/neffer77/l33t-interview-code/actions/runs/48936762846). All five public browser viewports passed.
+
+**Before:** The Valid Parentheses job opened straight to the editor. Its judge cases also accepted per-bracket totals that missed crossed pairs.
+
+**After:** Optionally decide which opener to check before typing. The explanation shows why `([)]` fails, then Write Python returns to the same draft and plot. The quiz never pays out; a real pass still runs the Python judge and can return to the original plot.
+
+**Evidence:** [House and park routes](https://github.com/neffer77/l33t-interview-code/actions/runs/48936762846/job/150511824747) · [Exact public verification](https://github.com/neffer77/l33t-interview-code/actions/runs/48936762846/job/150517870378). The judge rejected the crossed-order shortcut and accepted an actual stack solution. This checks game behavior, not interview transfer.
+
+### S · Keep the regular City Build menu closeable on short screens · PR #233
+
+**Release:** [PR #233](https://github.com/neffer77/l33t-interview-code/pull/233) shipped in [Pages build `0ba5d8a`](https://github.com/neffer77/l33t-interview-code/actions/runs/48933020131). All five public browser viewports passed.
+
+**Before:** After placing Recovery Park and reloading, the resource bar could cover the ordinary Build menu’s Close button on a 390 × 420 touch viewport.
+
+**After:** Close has a reachable 44px target, and the first catalog action is still tappable. Close returns to City with the resource toggle and next coding job available. The earned starter picker and city rewards are unchanged.
+
+**Evidence:** [Before](docs/evidence/2026-12-11-phone-build-catalog/before.jpg) · [After](docs/evidence/2026-12-11-phone-build-catalog/after.jpg) · [Four real input routes](https://github.com/neffer77/l33t-interview-code/actions/runs/48933020131/job/150499633881). Chromium touch emulation, not a physical iPhone.
 
 ### S · Preview the first house and park with real city art · PR #231
 
