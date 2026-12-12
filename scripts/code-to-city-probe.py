@@ -101,6 +101,62 @@ def assert_starter_art(page, choices):
     print(f'Starter atlas previews and both reachable choices: {art}', flush=True)
 
 
+def catalog_touch_targets(page, first_selector=None):
+    return page.evaluate("""selector => {
+      const e = s => document.querySelector(s);
+      const sample = node => {
+        if (!node) return null;
+        const {left,top,right,bottom,width,height} = node.getBoundingClientRect();
+        const x = left + width/2, y = top + height/2;
+        const hit = document.elementFromPoint(x,y);
+        return {owned:!!hit && node.contains(hit), width,height,
+          hit:hit?.closest('[id]')?.id || hit?.tagName, top,bottom};
+      };
+      return {
+        close:sample(e('#p1BuildingCatalog .p1-catalog-close')),
+        first:sample(selector && e(selector)),
+        hud:sample(e('#p2ResourceHud')),
+        build:sample(e('#p1BuildFab')),
+        head:sample(e('#codeopolisMoreButton')),
+        cityTab:sample(e('#codeopolisIonicTabs [data-tab="city"]'))
+      };
+    }""", first_selector)
+
+
+def check_ordinary_catalog_close(page, catalog, out):
+    close = catalog.get_by_role('button', name='Close building catalog', exact=True)
+    expect(close).to_be_visible()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-catalog-open{out.suffix}')))
+    before = catalog_touch_targets(page)
+    assert before['close']['owned'], ('City catalog Close is covered by another control', before)
+    assert before['close']['width'] >= 44 and before['close']['height'] >= 44, (
+        'Catalog Close must have a 44px touch target', before)
+    first = catalog.locator('button:is([data-build-id],[data-train-build-id]):not([disabled])').first
+    if first.count():
+        # Some runs legitimately earn no available second building yet. When
+        # there's an action, it must be reachable by scrolling only the catalog.
+        selector = first.evaluate("""b => '#' + b.closest('section[id]').id +
+          ' [' + (b.hasAttribute('data-build-id') ? 'data-build-id' : 'data-train-build-id') +
+          '="' + (b.dataset.buildId || b.dataset.trainBuildId) + '"]'""")
+    else:
+        selector = '#p1BuildingCatalog .p1-building-card:first-child .p1-building-title'
+        first = page.locator(selector)
+    first.scroll_into_view_if_needed()
+    open_targets = catalog_touch_targets(page, selector)
+    assert open_targets['first']['owned'] and open_targets['close']['owned'], (
+        'The first available action or building details must be reachable without losing Close', open_targets)
+    assert open_targets['head']['owned'] and open_targets['cityTab']['owned'], (
+        'Opening Build cannot cover the phone header or City tab', open_targets)
+    close.tap()
+    expect(catalog).not_to_be_visible()
+    after = catalog_touch_targets(page)
+    assert after['hud']['owned'] and after['build']['owned'], (
+        'Closing Build must restore the resource bar and Build action', after)
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    print(f'Ordinary Build catalog Close returned to City: open={open_targets}, restored={after}', flush=True)
+
+
 def marker_tap_point(page, slot, pixel):
     # Aim after the map has finished moving. The inspector can reframe the
     # camera, so a second tap needs the new screen position of the same art.
@@ -278,7 +334,7 @@ def inspect_visible_plot(page, plot, marker_slots, out, phase):
     return metrics
 
 
-def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference', viewport=(390,844)):
+def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference', viewport=(390,844), catalog_only=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -440,10 +496,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     ) == ['house', 'market']
     if viewport[1] <= 550:
         expect(placed_card).not_to_be_visible()
-    catalog.get_by_role('button', name='Close building catalog').tap()
+    check_ordinary_catalog_close(page, catalog, out)
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     expect(offer).to_be_visible(timeout=8000)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
+    if catalog_only:
+        assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
+        context.close()
+        return
     placed = final['structures'][0]
     expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
     def plot_job():
@@ -725,6 +785,7 @@ if __name__ == '__main__':
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
+    cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
@@ -734,5 +795,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport))
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only)
         browser.close()
