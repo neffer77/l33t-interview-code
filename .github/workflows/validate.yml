@@ -92,6 +92,8 @@ jobs:
         run: python scripts/unaided-python-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Reach Run and Check on short phones
         run: python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?r14qa=1' --action-reach --out artifacts/r14-clean-local
+      - name: Enter paired Python brackets and submit on short phones
+        run: python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?r14qa=1' --paired-keys --out artifacts/r14-clean-local
       - name: Close the real City Build catalog on a 390×420 phone
         run: python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 420 --reduced-motion --catalog-only --out artifacts/r14-clean-local/build-catalog-short.png
       - name: Exercise five canonical player viewports

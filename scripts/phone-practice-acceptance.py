@@ -2,6 +2,7 @@
 """Exercise the real Challenge UI and Python judge on a served Codeopolis build."""
 import argparse
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
@@ -219,6 +220,136 @@ def run_action_reach(browser, url, out, cache):
     context.close()
 
 
+PAIR_DRAFT = """def two_sum(nums, target):
+    prev =\x20
+    for i, n in enumerate(nums):
+        need = target - n
+        if need in prev:
+            return prev[need], i
+        prev.update(n: i)
+    return """
+
+
+def run_paired_keys(browser, url, out, cache):
+    for width, height in ((320, 335), (390, 500)):
+        # Enter the real job at an ordinary phone height, then make the
+        # workspace short as it becomes when a keyboard takes screen space.
+        with mobile_context(browser, width, 844, cache) as context:
+            context.add_init_script("""() => {
+              if (!localStorage.getItem('codeopolis-save'))
+                localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
+            }""")
+            page = context.new_page()
+            page.goto(url, wait_until='domcontentloaded')
+            shell = page.locator('#codeopolisIonicShell')
+            expect(shell).to_be_visible(timeout=20000)
+            page.locator('#codeopolisIonicTabs [data-tab="city"]').tap()
+            expect(shell).to_have_attribute('data-view', 'city')
+            page.locator('button[data-r4-earn]').tap(timeout=25000)
+            expect(shell).to_have_attribute('data-view', 'challenge')
+            page.set_viewport_size({'width':width,'height':height})
+            editor = page.locator('#challengeTab #editor')
+            expect(editor).to_have_value(re.compile(r'^def two_sum\('), timeout=20000)
+            tools = page.locator('#challengeTab .phase43-editor-toolbar')
+            square = tools.get_by_role('button', name='Insert square brackets', exact=True)
+            brace = tools.get_by_role('button', name='Insert curly braces', exact=True)
+            expect(square).to_have_count(1, timeout=6000)
+            expect(brace).to_have_count(1, timeout=6000)
+            assert all(min(key.bounding_box()['height'],key.bounding_box()['width']) >= 44
+                       for key in (square, brace)), 'Both pairs need full-size touch targets'
+            assert tools.evaluate('bar => bar.scrollWidth <= bar.clientWidth'), 'The toolbar must wrap instead of scrolling sideways'
+            start_progress = page.evaluate("""() => {
+              const s=Codeopolis.game.state;
+              return {solved:s.solved, xp:s.xp, money:s.money, research:s.research,
+                grants:s.learningResources?.history?.length, history:s.history.length};
+            }""")
+            assert start_progress['solved'] == []
+            editor.fill(PAIR_DRAFT)
+            draft = PAIR_DRAFT
+
+            def selection(first, last, direction='none'):
+                editor.evaluate('(node,p) => node.setSelectionRange(p[0],p[1],p[2])',
+                                [first, last, direction])
+
+            def bounds():
+                return editor.evaluate('node => [node.selectionStart,node.selectionEnd,node.selectionDirection]')
+
+            def tap_key(key):
+                key.scroll_into_view_if_needed()
+                assert_reachable([key])
+                key.tap()
+                expect(editor).to_be_focused()
+
+            def pair(key, glyphs, token, token_selected=False, direction='none'):
+                nonlocal draft
+                a = draft.index(token)
+                first, last = (a, a + len(token)) if token_selected else (a + len(token), a + len(token))
+                selection(first, last, direction)
+                tap_key(key)
+                draft = draft[:first] + glyphs[0] + draft[first:last] + glyphs[1] + draft[last:]
+                expect(editor).to_have_value(draft)
+                assert bounds()[:2] == [first+1, last+1], bounds()
+                if token_selected and direction == 'backward':
+                    assert bounds()[2] == 'backward', bounds()
+
+            pair(brace, '{}', 'prev = ')
+            pair(brace, '{}', 'n: i', token_selected=True, direction='backward')
+            pair(square, '[]', 'prev[need], i', token_selected=True)
+            pair(square, '[]', '\n    return ')
+            assert 'prev = {}' in draft and 'prev.update({n: i})' in draft
+            assert 'return [prev[need], i]' in draft and draft.endswith('return []'), draft
+            offset = len(draft)
+            selection(offset, offset)
+            tap_key(tools.get_by_role('button', name='Move cursor left', exact=True))
+            assert bounds()[:2] == [offset-1,offset-1], bounds()
+            tap_key(tools.get_by_role('button', name='Move cursor right', exact=True))
+            assert bounds()[:2] == [offset,offset], bounds()
+            tap_key(tools.get_by_role('button', name='Insert indent', exact=True))
+            draft += '    '
+            expect(editor).to_have_value(draft)
+            # Keep the original pair shortcuts working with selected source.
+            editor.fill(draft + '\n# sample')
+            editor.blur()
+            draft += '\n# sample'
+            pair(tools.get_by_role('button', name='Insert parentheses', exact=True), '()', 'sample',
+                 token_selected=True)
+            pair(tools.get_by_role('button', name='Insert double quotes', exact=True), '""', 'sample',
+                 token_selected=True)
+            before_submit = page.evaluate("""() => {
+              const s=Codeopolis.game.state;
+              return {solved:s.solved, xp:s.xp, money:s.money, research:s.research,
+                grants:s.learningResources?.history?.length, history:s.history.length};
+            }""")
+            assert before_submit == start_progress, 'Toolbar typing must not change rewards or score'
+            page.evaluate('() => renderChallenge()')
+            expect(editor).to_have_value(draft)
+            expect(square).to_have_count(1)
+            expect(brace).to_have_count(1)
+            page.reload(wait_until='domcontentloaded')
+            expect(shell).to_be_visible(timeout=20000)
+            # Reopen the same mission from its live Code tab; the save is not seeded.
+            page.locator('#codeopolisIonicTabs [data-tab="challenge"]').tap()
+            expect(editor).to_have_value(draft)
+            expect(shell).to_have_attribute('data-view', 'challenge')
+            assert page.evaluate('() => state.r4Construction?.pendingMission === true'), 'The same City job must survive reload'
+            run = page.locator('#challengeTab').get_by_role('button', name='Run tests')
+            submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
+            expect(run).to_be_enabled(timeout=60000)
+            run.scroll_into_view_if_needed()
+            assert_reachable([run, submit])
+            assert all(button.bounding_box()['height'] >= 44 for button in (run, submit))
+            assert page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), 'Page must not scroll sideways'
+            if out:
+                page.screenshot(path=str(out / f'paired-editor-actions-{width}x{height}.png'))
+            run.tap()
+            expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests passed', timeout=20000)
+            submit.tap()
+            page.wait_for_function("() => state.solved.includes('two-sum') && state.r4Construction?.starterSuppliesIssued",
+                                   timeout=30000)
+            assert page.evaluate("() => state.attempts['two-sum']") == draft
+            print(f'{width}×{height} touch: paired Python keys insert/wrap, draft/reload and real Two Sum pass: OK', flush=True)
+
+
 def check_two_sum_drill(page, panel):
     def ledger():
         return page.evaluate("""() => {
@@ -267,6 +398,7 @@ def main():
     parser.add_argument('--chromium-path')
     parser.add_argument('--pyodide-dir', type=Path, help='Optional exact Pyodide 314.0.3 asset cache')
     parser.add_argument('--action-reach', action='store_true')
+    parser.add_argument('--paired-keys', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
     parser.add_argument('--ignore-https-errors', action='store_true', help='Only for a TLS-inspecting local test environment')
     args = parser.parse_args()
@@ -277,7 +409,9 @@ def main():
         launch_args.append('--ignore-certificate-errors')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
-        if args.action_reach:
+        if args.paired_keys:
+            run_paired_keys(browser, args.url, args.out, args.pyodide_dir)
+        elif args.action_reach:
             run_action_reach(browser, args.url, args.out, args.pyodide_dir)
         else:
             for width, height in ((320, 568), (390, 844), (430, 932)):

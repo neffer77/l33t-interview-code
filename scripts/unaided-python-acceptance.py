@@ -190,7 +190,7 @@ def run(browser, args):
             args.out.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(args.out / 'depot-unaided-390x500.png'))
         field.evaluate("(node) => node.setSelectionRange(node.value.length, node.value.length)")
-        panel.get_by_role('button', name='⇥', exact=True).tap()
+        panel.get_by_role('button', name='Insert indent', exact=True).tap()
         expect(field).to_have_value(STARTER + '    ')
         expect_badge(panel, 'Depot deliveries', 'New')
         field.fill(EXAMPLES_ONLY)
