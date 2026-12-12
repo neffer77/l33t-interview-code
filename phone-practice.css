@@ -194,3 +194,15 @@
   min-width: 44px !important;
   min-height: 44px !important;
 }
+
+.pp-prep-nav { margin-block: 0 .62rem; }
+.pp-prep-nav .pp-button:first-child:not(:only-child) { background: transparent; }
+.pp-more-approaches { margin-top: .55rem; }
+.pp-more-approaches summary {
+  display: list-item; align-content: center; min-height: 44px;
+  color: var(--pp-muted); cursor: pointer; font-size: .86rem;
+}
+.pp-panel .pp-stack-before, .pp-panel .pp-stack-result {
+  margin-block: .45rem .65rem; border: 1px solid var(--pp-border);
+  border-inline-start: 3px solid #9bdcfa;
+}

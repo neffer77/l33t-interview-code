@@ -40,6 +40,15 @@ def boot(page, url):
     expect(page.locator('#challengeTab #editor')).to_be_visible(timeout=18000)
 
 
+def open_mixed(page):
+    page.get_by_role('button', name='Think first', exact=True).tap()
+    panel = page.locator('[data-approach-practice]')
+    mixed = panel.get_by_role('button', name='Mixed review', exact=True)
+    if mixed.count():
+        mixed.tap()
+    expect(panel.locator('[data-think-prompt]')).to_be_visible()
+
+
 def verify(browser, args, use_approach):
     with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
         page = ctx.new_page()
@@ -48,7 +57,7 @@ def verify(browser, args, use_approach):
         }""")
         boot(page, args.url)
         editor = page.locator('#challengeTab #editor')
-        entry = page.get_by_role('button', name='Pick an approach', exact=True)
+        entry = page.get_by_role('button', name='Think first', exact=True)
         expect(entry).to_be_visible(timeout=10000)
         expect(page.locator('#challengeTab .challenge')).not_to_contain_text('Hash Map')
         editor.fill(DRAFT)
@@ -59,24 +68,32 @@ def verify(browser, args, use_approach):
             panel = page.locator('[data-approach-practice]')
             expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
             expect(editor).not_to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'two-sum')")
+            expect(panel.get_by_role('button', name='Write Python', exact=True)).to_be_visible()
+            panel.get_by_role('button', name='Show choices', exact=True).tap()
             expect(panel.locator('[data-approach-choice]')).to_have_count(3)
             expect(panel.get_by_role('status')).to_be_empty()
             write = panel.get_by_role('button', name='Write Python', exact=True)
             assemble = panel.get_by_role('button', name='Assemble', exact=True)
-            expect(write).to_have_count(0)
+            expect(write).to_be_visible()
             expect(assemble).to_have_count(0)
             panel.get_by_role('button', name='A set of earlier values', exact=True).tap()
             expect(panel.get_by_role('status')).to_contain_text('cannot give you its index')
             expect(panel.locator('[data-approach-choice="map"]')).to_be_disabled()
             expect(write).to_be_visible()
             expect(assemble).to_be_visible()
+            panel.get_by_text('More approach examples', exact=True).tap()
             panel.get_by_role('button', name='Contains Duplicate', exact=True).tap()
             expect(panel.get_by_role('heading', name='Contains Duplicate', exact=True)).to_be_visible()
+            panel.get_by_role('button', name='Show choices', exact=True).tap()
             panel.get_by_role('button', name='A set of values already seen', exact=True).tap()
             expect(panel.get_by_role('status')).to_contain_text('Membership is all you need')
             expect(write).to_have_count(0)
             expect(assemble).to_have_count(0)
+            panel.get_by_text('More approach examples', exact=True).tap()
             panel.get_by_role('button', name='Number of Islands', exact=True).tap()
+            panel.get_by_role('button', name='Show choices', exact=True).tap()
             expect(panel.get_by_role('heading', name='Number of Islands', exact=True)).to_be_visible()
             panel.locator('[data-approach-choice="stop"]').tap()
             expect(panel.get_by_role('status')).to_contain_text('already visited')
@@ -123,6 +140,7 @@ def verify_think_first(browser, args):
         before = progress(page)
         open_round = page.get_by_role('button', name='Think first', exact=True)
         expect(open_round).to_be_visible(timeout=10000)
+        expect(open_round).to_have_count(1)
         open_round.tap()
         panel = page.locator('[data-approach-practice]')
         prompt = panel.locator('[data-think-prompt]')
@@ -131,7 +149,26 @@ def verify_think_first(browser, args):
         skip = panel.get_by_role('button', name='Skip', exact=True)
         back = panel.get_by_role('button', name='Back to Two Sum', exact=True)
         status = panel.get_by_role('status')
+        expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
+        expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+        expect(panel.get_by_role('button', name='Write Python', exact=True)).to_be_visible()
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
         expect(prompt).to_contain_text('delivery ID')
+        panel.get_by_role('button', name='This job', exact=True).tap()
+        page.set_viewport_size({'width': 320, 'height': 335})
+        page.evaluate('() => renderChallenge()')
+        expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
+        expect(prompt).to_have_count(0)
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
+        expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+        expect(prompt).to_have_count(0)
+        assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
+        assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+        page.set_viewport_size({'width': 390, 'height': 500})
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
         expect(editor).not_to_be_visible()
         expect(choices).to_have_count(0)
         if args.out:
@@ -162,11 +199,12 @@ def verify_think_first(browser, args):
         expect(panel.get_by_role('heading', name='Round complete', exact=True)).to_be_visible()
         back.tap()
         expect(editor).to_have_value(DRAFT)
+        expect(open_round).to_be_focused()
 
         # The separate round never records a hint or answer against a real coding job.
         assert progress(page) == before, 'Think first changed coding progress or starter grants'
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
-        open_round.tap()
+        open_mixed(page)
         expect(prompt).to_contain_text('delivery ID')
         reveal.tap()
         choices.filter(has_text='A set').tap()
@@ -174,7 +212,15 @@ def verify_think_first(browser, args):
         back.tap()
         expect(editor).to_have_value(DRAFT)
         assert progress(page) == before
-        print('390x500 touch: fresh prompts before choices, skip, feedback, redraw, and return with no game writes: OK', flush=True)
+        # Ordinary Binary Search has no live shelf brief. Exercise the same UI
+        # with this ordinary mission selected; no City/learning data is seeded.
+        page.evaluate("() => { state.current = 'binary-search'; renderChallenge(); }")
+        open_round.tap()
+        expect(prompt).to_contain_text('delivery ID')
+        expect(panel.get_by_role('button', name='This job', exact=True)).to_have_count(0)
+        expect(panel.get_by_role('button', name='Back to Binary Search', exact=True)).to_be_visible()
+        assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
+        print('390x500 touch: one Think first entry, direct This job, mixed fallback, skip, feedback, redraw, and return with no game writes: OK', flush=True)
 
 
 if __name__ == '__main__':

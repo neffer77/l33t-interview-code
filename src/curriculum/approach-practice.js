@@ -79,6 +79,56 @@
     ],
   };
 
+  // Each card uses its own short, real Python example. A wrong answer never
+  // changes the next example or the job's saved first answer.
+  const stackSteps = [
+    {
+      id: 'make', title: 'Make a stack', question: 'Which line makes an empty list you can use as a stack?',
+      before: 'No stack yet', correct: 'list',
+      choices: [
+        ['dict', 'stack = {}', 'That makes a dictionary, not a list. Use [] for an empty list.', 'stack = {} (dict)'],
+        ['list', 'stack = []', 'Yes. This list starts empty, and its last item will be the top of the stack.', 'stack = [] (list)'],
+        ['set', 'stack = set()', 'That makes a set for membership, not a list with a last item. Use [].', 'stack = set() (set)'],
+      ],
+    },
+    {
+      id: 'push', title: 'Push an opener', question: 'You just read "[". Which line puts opener on top, at the end of this list?',
+      before: "stack = ['(']; opener = '['", correct: 'append',
+      choices: [
+        ['append', 'stack.append(opener)', 'Yes. append adds the opener at the end, where it is now the top item.', "stack = ['(', '[']"],
+        ['push', 'stack.push(opener)', 'Python lists have no push method. Use append(opener).', "AttributeError; stack = ['(']"],
+        ['add', 'stack.add(opener)', 'add is a set method. On a list, use append(opener).', "AttributeError; stack = ['(']"],
+      ],
+    },
+    {
+      id: 'pop', title: 'Pop the latest opener', question: 'Which line returns the latest opener and removes it from this list?',
+      before: "stack = ['(', '[']", correct: 'pop', note: 'LIFO means last in, first out. Use if not stack: to check for an empty list before popping.',
+      choices: [
+        ['oldest', 'stack.pop(0)', 'That removes the oldest opener (FIFO), not the latest. Use pop() with no index.', "returns '('; stack = ['[']"],
+        ['peek', 'stack[-1]', 'That reads the latest opener but leaves it in the list. Use pop() to remove it too.', "returns '['; stack = ['(', '[']"],
+        ['pop', 'stack.pop()', 'Yes. pop() returns and removes the last item.', "returns '['; stack = ['(']"],
+      ],
+    },
+  ];
+  const stackOps = {
+    steps: stackSteps,
+    read(value) {
+      const valid = [];
+      if (!Array.isArray(value)) return valid;
+      for (const step of stackSteps) {
+        const key = value[valid.length];
+        if (!step.choices.some(choice => choice[0] === key)) break;
+        valid.push(key);
+      }
+      return valid;
+    },
+    record(value, index, key) {
+      const answers = stackOps.read(value);
+      if (index !== answers.length || !stackSteps[index]?.choices.some(choice => choice[0] === key)) return null;
+      return [...answers, key];
+    },
+  };
+
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
@@ -349,5 +399,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, scratch };
 })();

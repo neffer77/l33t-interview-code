@@ -293,7 +293,11 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
         # The deliberately ordinary Code solve uses the same real Python judge.
         page.evaluate("() => selectChallenge('binary-search')")
         expect(page.locator('[data-shelf-job]')).not_to_be_attached()
-        expect(page.get_by_role('button', name='Boundary recall', exact=True)).not_to_be_attached()
+        page.get_by_role('button', name='Think first', exact=True).tap()
+        mixed = page.locator('[data-approach-practice]')
+        expect(mixed.locator('[data-think-prompt]')).to_be_visible()
+        expect(mixed.get_by_role('button', name='This job', exact=True)).not_to_be_attached()
+        mixed.get_by_role('button', name='Back to Binary Search', exact=True).tap()
         editor.fill(SHELF_SOLUTION)
         submit.tap()
         page.wait_for_function("() => Codeopolis.game.state.solved.includes('binary-search')", timeout=25000)
@@ -337,7 +341,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     expect(start).not_to_be_attached()
     resume.tap()
     expect(editor).to_have_value(draft)
-    page.get_by_role('button', name='Boundary recall', exact=True).tap()
+    page.get_by_role('button', name='Think first', exact=True).tap()
     expect(page.locator('[data-approach-practice] [data-chosen]')).to_have_count(1)
     page.locator('[data-approach-practice]').get_by_role('button', name='Write Python', exact=True).tap()
     expect(editor).to_have_value(draft)
@@ -377,7 +381,11 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     if placed['id'] == 'house':
         page.evaluate("() => selectChallenge('binary-search')")
         expect(page.locator('[data-shelf-job]')).not_to_be_attached()
-        expect(page.get_by_role('button', name='Boundary recall', exact=True)).not_to_be_attached()
+        page.get_by_role('button', name='Think first', exact=True).tap()
+        mixed = page.locator('[data-approach-practice]')
+        expect(mixed.locator('[data-think-prompt]')).to_be_visible()
+        expect(mixed.get_by_role('button', name='This job', exact=True)).not_to_be_attached()
+        mixed.get_by_role('button', name='Back to Binary Search', exact=True).tap()
         page.locator('#challengeTab').get_by_role('button', name='Re-submit', exact=True).tap()
         expect(page.locator('#rewardCard')).to_contain_text('MASTERY REINFORCED', timeout=25000)
         expect(back).not_to_be_visible()
@@ -392,7 +400,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
 
 
 def shelf_boundary_recall(page, editor, placed, draft, out):
-    entry = page.get_by_role('button', name='Boundary recall', exact=True)
+    entry = page.get_by_role('button', name='Think first', exact=True)
     card = page.locator('[data-approach-practice]')
     view = card.get_by_role('button', name='Show choices', exact=True)
     write = card.get_by_role('button', name='Write Python', exact=True)
@@ -443,12 +451,14 @@ def shelf_boundary_recall(page, editor, placed, draft, out):
 
 
 def stack_job_recall(page, editor, placed, recall, draft, out):
-    entry = page.get_by_role('button', name='Pick an approach', exact=True)
+    entry = page.get_by_role('button', name='Think first', exact=True)
     panel = page.locator('[data-approach-practice]')
     where = """() => {
       const s = Codeopolis.game.state;
       return {current:s.current, origin:s.r4Construction?.neighborhoodJob,
-        history:s.history, mastery:s.mastery, attempts:s.attempts, research:s.research};
+        history:s.history, mastery:s.mastery, attempts:s.attempts, research:s.research,
+        clock:localStorage.getItem('codeopolis.unaidedPython.v1'),
+        tiles:Object.fromEntries(Object.entries(localStorage).filter(([key])=>key.startsWith('codeopolis.phonePractice.')))};
     }"""
     before = {**snapshot(page), **page.evaluate(where)}
     assert before['current'] == 'valid-parens'
@@ -458,17 +468,19 @@ def stack_job_recall(page, editor, placed, recall, draft, out):
     expect(panel.get_by_role('heading', name='Valid Parentheses', exact=True)).to_be_visible()
     expect(panel).to_contain_text('new address records' if placed['id'] == 'house' else 'park route signs')
     expect(editor).not_to_be_visible()
-    expect(panel.get_by_role('status')).to_be_empty()
     choices = panel.locator('[data-approach-choice]')
+    expect(choices).to_have_count(0)
+    write = panel.get_by_role('button', name='Write Python', exact=True)
+    expect(write).to_be_visible()
+    assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'valid-parens')")
+    write.tap()
+    expect(editor).to_have_value(draft)
+    expect(editor).to_be_focused()
+    entry.tap()
+    panel.get_by_role('button', name='Show choices', exact=True).tap()
     expect(choices).to_have_count(3)
     assert all(c >= 44 for c in choices.evaluate_all("items => items.map(b => b.getBoundingClientRect().height)"))
-    expect(panel.get_by_role('button', name='Write Python', exact=True)).to_have_count(0)
-    # Players can skip at once without choosing or losing their existing draft.
-    panel.get_by_role('button', name='Back to Valid Parentheses', exact=True).tap()
-    expect(editor).to_have_value(draft)
-    entry.tap()
-    chosen = panel.locator(f'[data-approach-choice="{recall}"]')
-    chosen.tap()
+    panel.locator(f'[data-approach-choice="{recall}"]').tap()
     status = panel.get_by_role('status')
     expect(status).to_contain_text('([)]')
     expect(status).to_contain_text('A stack keeps this order' if recall == 'stack' else 'not just the totals')
@@ -476,12 +488,36 @@ def stack_job_recall(page, editor, placed, recall, draft, out):
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(out.with_name(f'{out.stem}-stack-recall{out.suffix}')))
-    panel.get_by_role('button', name='Write Python', exact=True).tap()
+    panel.get_by_role('button', name='Practice stack operations', exact=True).tap()
+    expect(panel.get_by_role('heading', name='Stack operations', exact=True)).to_be_visible()
+    operations = panel.locator('[data-stack-choice]')
+    trace = panel.locator('[data-stack-trace]')
+    expect(operations).to_have_count(3)
+    expect(trace).to_have_count(0)
+    assert all(h >= 44 for h in operations.evaluate_all('items => items.map(b => b.getBoundingClientRect().height)'))
+    wrong = recall != 'stack'
+    panel.locator('[data-stack-choice="' + ('dict' if wrong else 'list') + '"]').tap()
+    expect(trace).to_contain_text('stack = ' + ('{}' if wrong else '[]'))
+    panel.get_by_role('button', name='Next operation', exact=True).tap()
+    panel.locator('[data-stack-choice="' + ('push' if wrong else 'append') + '"]').tap()
+    expect(trace).to_contain_text('AttributeError' if wrong else "['(', '[']")
+    # The active pane and chosen result, not a stale review pane, survive a real redraw.
+    page.evaluate('() => renderChallenge()')
+    expect(panel.get_by_role('heading', name='Stack operations', exact=True)).to_be_visible()
+    expect(panel.locator('[data-stack-choice][data-chosen]')).to_have_count(1)
+    panel.get_by_role('button', name='Next operation', exact=True).tap()
+    panel.locator('[data-stack-choice="' + ('oldest' if wrong else 'pop') + '"]').tap()
+    expect(trace).to_contain_text("returns '('; stack = ['[']" if wrong else "returns '['; stack = ['(']")
+    expect(status).to_contain_text('LIFO')
+    expect(status).to_contain_text('if not stack:')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-stack-operations{out.suffix}')))
+    write.tap()
     expect(panel).not_to_be_visible()
     expect(editor).to_be_focused()
     expect(editor).to_have_value(draft)
-    assert {**snapshot(page), **page.evaluate(where)} == before, 'Recall must not change the draft, reward, or origin'
-    print(f'Neighborhood stack recall ({recall}): same job, draft and plot; no reward or mastery from the choices', flush=True)
+    assert {**snapshot(page), **page.evaluate(where)} == before, 'Drills must not change the drafts, clock, reward, or origin'
+    print(f'Neighborhood stack operations ({recall}): list, append and pop, actual before/after, unchanged drafts, clock, reward and exact plot: OK', flush=True)
 
 
 def snapshot(page):
@@ -803,8 +839,9 @@ def assemble_first_win(page, editor, before):
     panel.get_by_role('button', name='Add to end', exact=True).tap()
     panel.get_by_role('button', name='Write Python', exact=True).tap()
     expect(editor).to_have_value(draft)
-    page.get_by_role('button', name='Pick an approach', exact=True).tap()
+    page.get_by_role('button', name='Think first', exact=True).tap()
     approach = page.locator('[data-approach-practice]')
+    approach.get_by_role('button', name='Show choices', exact=True).tap()
     approach.get_by_role('button', name='A dictionary from weight to original index', exact=True).tap()
     expect(approach.get_by_role('status')).to_contain_text('get its original index')
     assert snapshot(page)['starterGrants'] == before['starterGrants']
