@@ -169,11 +169,58 @@
   }
 
 
+  let scratchWake = null;
+  let scratchWakeAt = null;
+  function wakeScratchAt(deadline, now) {
+    if (scratchWakeAt === deadline) return;
+    clearTimeout(scratchWake);
+    scratchWakeAt = deadline;
+    if (deadline == null) return;
+    // This is only a UI refresh; the persisted first answer owns eligibility.
+    scratchWake = setTimeout(() => {
+      scratchWakeAt = null;
+      schedule();
+    }, Math.min(deadline - now, 2147483647));
+  }
+
+  function renderScratchTime(view, deadline) {
+    let note = view.switcher.querySelector('.pp-scratch-unlock');
+    if (deadline == null) {
+      if (note) {
+        note.remove();
+        view.switcher.classList.remove('pp-switch--scratch-wait');
+      }
+      return;
+    }
+    if (!note) {
+      note = el('p', 'pp-subtle pp-scratch-unlock', 'Try it from scratch opens ');
+      note.append(el('time'));
+      // Keep this line above the sticky editor tools on the shortest phones.
+      view.switcher.prepend(note);
+      view.switcher.classList.add('pp-switch--scratch-wait');
+    }
+    const time = note.querySelector('time');
+    const date = new Date(deadline);
+    const iso = date.toISOString();
+    const zoneOffset = String(date.getTimezoneOffset());
+    if (time.dateTime === iso && time.dataset.zoneOffset === zoneOffset) return;
+    time.dateTime = iso;
+    time.dataset.zoneOffset = zoneOffset;
+    text(time, date.toLocaleString(undefined, {
+      weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    }));
+  }
+
   function addScratchEntry(view) {
     const entry = view.switcher.querySelector('[data-pp-action="scratch-open"]');
     const resume = view.switcher.querySelector('[data-pp-action="scratch-resume"]');
     const store = storage('localStorage');
-    const ready = H?.ready(store);
+    const now = Date.now();
+    const deadline = H?.opensAt(store);
+    const ready = deadline != null && now >= deadline;
+    const waiting = ready ? null : deadline ?? null;
+    renderScratchTime(view, waiting);
+    wakeScratchAt(waiting, now);
     if (!ready) {
       entry?.remove();
       resume?.remove();
@@ -852,6 +899,8 @@
     // Runtime messages outside Challenge can change availability without replacing the editor.
     const runtime = document.querySelector('#pythonStatus');
     if (runtime) new MutationObserver(schedule).observe(runtime, { childList: true, subtree: true, attributes: true });
+    document.addEventListener('visibilitychange', schedule);
+    window.addEventListener('pageshow', schedule);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();

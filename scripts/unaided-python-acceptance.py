@@ -292,6 +292,132 @@ def expect_badge(panel, title, badge):
     return button
 
 
+def unlock_time(browser, args):
+    # DST begins between answer and unlock: 48 elapsed hours is not the same
+    # local clock time two days later. Force an actual phone time zone.
+    answer_at = datetime(2026, 3, 7, 18, 30, tzinfo=timezone.utc)
+    opens_at = answer_at + timedelta(hours=48)
+    scratch_key = 'codeopolis.unaidedPython.v1'
+    with APPROACH.PHONE.mobile_context(browser, 320, 335, args.runtime_cache,
+                                      locale='en-US', timezone_id='America/Los_Angeles') as ctx:
+        page = ctx.new_page()
+        page.clock.set_fixed_time(answer_at)
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({quality: {onboardingDone: true}}));
+        }""")
+        APPROACH.boot(page, args.url)
+        # Wait for the real starter City initialisation before comparing the
+        # world. Code can paint while Phaser is still setting up the empty map.
+        page.wait_for_function("() => state.r4Construction?.initialized === true", timeout=18000)
+        editor = page.locator('#challengeTab #editor')
+        editor.fill(APPROACH.DRAFT)
+        editor.blur()
+        go = page.get_by_role('button', name='Try it from scratch', exact=True)
+        note = page.get_by_text('Try it from scratch opens', exact=False).filter(visible=True)
+        switcher = page.locator('#challengeTab .pp-switch')
+        deadline = switcher.locator('time')
+        panel = page.locator('[data-approach-practice]')
+        back = panel.get_by_role('button', name='Back to Two Sum', exact=True)
+        think = page.get_by_role('button', name='Think first', exact=True)
+        choose = panel.get_by_role('button', name='Show choices', exact=True)
+        skip = panel.get_by_role('button', name='Skip', exact=True)
+        before = APPROACH.progress(page)
+        city_before = city_progress(page)
+        get_clock = lambda: page.evaluate('(key) => localStorage.getItem(key)', scratch_key)
+
+        expect(deadline).to_have_count(0)
+        expect(go).to_have_count(0)
+        page.get_by_role('button', name='Pick an approach', exact=True).tap()
+        back.tap()
+        think.tap()
+        choose.tap()
+        skip.tap()
+        back.tap()
+        assert get_clock() is None, 'revealing, skipping, or a different approach started the clock'
+        expect(deadline).to_have_count(0)
+
+        think.tap()
+        choose.tap()
+        panel.get_by_role('button', name='A dictionary of counts for every ID', exact=True).tap()
+        expect(panel.get_by_role('status')).to_contain_text('extra bookkeeping')
+        expect(deadline).not_to_be_visible()
+        back.tap()
+        expect(go).to_have_count(0)
+        expect(switcher.get_by_text('Try it from scratch opens', exact=False)).to_be_visible(timeout=3500)
+        expect(deadline).to_have_count(1)
+        expect(deadline).to_have_attribute('datetime', '2026-03-09T18:30:00.000Z')
+        expect(deadline).to_contain_text('11:30')
+        expect(deadline).to_contain_text('Mar')
+        expect(deadline).to_contain_text('9')
+        assert json.loads(get_clock())['began'] == int(answer_at.timestamp() * 1000)
+        first_clock = get_clock()
+        # First read / presentation must not cause a draft or progress write.
+        assert APPROACH.progress(page) == before, 'unlock display changed coding progress'
+        assert city_progress(page) == city_before, ('unlock display changed the City', city_before, city_progress(page))
+        assert switcher.evaluate("""s => {
+          const t = s.querySelector('time').parentElement.getBoundingClientRect();
+          const bounds = s.getBoundingClientRect();
+          return t.width > 0 && t.left >= bounds.left - 1 && t.right <= bounds.right + 1
+            && document.documentElement.scrollWidth <= innerWidth;
+        }""")
+        switcher.scroll_into_view_if_needed()
+        # A layout box can be visible while the sticky keyboard toolbar paints
+        # over it. Check each actual text fragment in the normal Code view.
+        covered = deadline.evaluate("""t => {
+          const note = t.parentElement;
+          const range = document.createRange();
+          range.selectNodeContents(note);
+          return [...range.getClientRects()].filter(r => r.width && r.height).flatMap(r => {
+            const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            const hit = document.elementFromPoint(x, y);
+            return hit && note.contains(hit) ? [] : [{x, y, hit: hit?.className ?? null}];
+          });
+        }""")
+        assert not covered, ('scratch time must not be covered by a sticky control', covered)
+        for action in ['think-open', 'open']:
+            action_hit = switcher.locator(f'[data-pp-action="{action}"]').evaluate("""b => {
+              const r = b.getBoundingClientRect();
+              const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+              return {height: r.height, y: r.y, owned: b.contains(hit), hit: hit?.className,
+                switchZ: getComputedStyle(b.parentElement).zIndex,
+                otherZ: hit ? getComputedStyle(hit.closest('.phase43-editor-toolbar') ?? hit).zIndex : null};
+            }""")
+            assert action_hit['owned'] and action_hit['height'] >= 44, (action, action_hit)
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'scratch-opens-320x335.png'))
+
+        page.clock.set_fixed_time(opens_at - timedelta(seconds=1))
+        APPROACH.boot(page, args.url)
+        # Wait for the real starter City initialisation before comparing the
+        # world. Code can paint while Phaser is still setting up the empty map.
+        page.wait_for_function("() => state.r4Construction?.initialized === true", timeout=18000)
+        expect(deadline).to_have_attribute('datetime', '2026-03-09T18:30:00.000Z')
+        expect(go).to_have_count(0)
+        think.tap()
+        choose.tap()
+        panel.locator('[data-think-choice]').last.tap()
+        back.tap()
+        assert get_clock() == first_clock, 'a later answer reset the first clock'
+        expect(editor).to_have_value(APPROACH.DRAFT)
+        expect(go).to_have_count(0)
+        page.clock.set_fixed_time(opens_at)
+        expect(go).to_be_visible(timeout=3500)  # No reload or fake button was needed.
+        expect(deadline).to_have_count(0)
+        expect(note).to_have_count(0)
+        APPROACH.boot(page, args.url)
+        # Wait for the real starter City initialisation before comparing the
+        # world. Code can paint while Phaser is still setting up the empty map.
+        page.wait_for_function("() => state.r4Construction?.initialized === true", timeout=18000)
+        expect(go).to_be_visible()
+        go.tap()
+        expect(panel.get_by_role('heading', name='Depot deliveries', exact=True)).to_be_visible()
+        assert get_clock() == first_clock
+        assert APPROACH.progress(page) == before
+        assert city_progress(page) == city_before
+        print('320×335 touch: first-answer local scratch unlock survives DST and reload, appears at the exact boundary, and leaves progress and drafts alone: OK', flush=True)
+
+
 def run(browser, args):
     now = datetime.now(timezone.utc)
     with APPROACH.PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
@@ -610,9 +736,12 @@ if __name__ == '__main__':
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--out', type=Path)
     cli.add_argument('--executable')
+    cli.add_argument('--unlock-only', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        run(browser, args)
-        legacy_draft(browser, args)
+        unlock_time(browser, args)
+        if not args.unlock_only:
+            run(browser, args)
+            legacy_draft(browser, args)
