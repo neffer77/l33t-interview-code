@@ -268,3 +268,43 @@ assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(restoredShelf,origina
 assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(restoredShelf,field([replaced]),replaced)),[]);
 assert.equal(flow.nextNeighborhoodJob(restoredShelf,originalPlot,shelfPlot),null,'do not surface arbitrary later missions');
 console.log('R4 exact plot shelf lookup: eligible, real first pass, return, reload, and off-map/replaced/repeat guards: ok');
+
+let management;
+C.register=(key,api)=>{if(key==='BuildingManagement')management=api;};
+vm.runInContext(fs.readFileSync('src/civilization/building-management.js','utf8'),context);
+const originalRegistry=C.BuildingRegistry;
+C.BuildingRegistry={definition:(_world,id)=>id==='house'?{population:25,energy:-1}:{happiness:8}};
+const fixtureQuote={money:69,resources:{materials:2,trade:2}};
+const quoteWorld=(site=housePlot,{level=1,progress=1}={})=>({
+  ...field([site]),tile:()=>site.tile,constructionProgress:()=>progress,
+  buildingLevel:()=>level,multiResourceUpgradeCost:()=>fixtureQuote
+});
+const houseQuote=management.earnedUpgradeOffer?.(restoredShelf,quoteWorld(),shelfPlot);
+assert.equal(houseQuote?.effect.label,'Base capacity','earned site offers the genuine Level 2 comparison');
+assert.equal(houseQuote.effect.before,25);
+assert.equal(houseQuote.effect.after,38);
+assert.deepEqual(houseQuote.cost,fixtureQuote,'the offer must use the existing exact price');
+assert.equal(houseQuote.placedAt,1234);
+assert.equal(management.earnedUpgradeOffer(depotReceipt,quoteWorld(),shelfPlot),null,'only the local shelf receipt qualifies');
+assert.equal(management.earnedUpgradeOffer(offMap,quoteWorld(),shelfPlot),null,'an ordinary Binary Search pass must not offer an earned comparison');
+assert.equal(management.earnedUpgradeOffer(restoredShelf,quoteWorld(replaced),shelfPlot),null,'replacement cannot inherit an offer');
+assert.equal(management.earnedUpgradeOffer(restoredShelf,quoteWorld(housePlot,{progress:.9}),shelfPlot),null,'construction must be complete');
+const afterGrowth=management.earnedUpgradeOffer(restoredShelf,quoteWorld(housePlot,{level:2}),shelfPlot);
+assert.equal(afterGrowth.toLevel,3,'if earlier rewards already upgraded the site, only the next genuine tier is offered');
+assert.equal(afterGrowth.effect.before,38);
+assert.equal(afterGrowth.effect.after,50);
+const parkSite={...housePlot,id:'park',tile:{...housePlot.tile,buildingId:'park'}};
+const parkShelf=JSON.parse(JSON.stringify(restoredShelf));
+parkShelf.r4Construction.neighborhoodCompletion.buildingId='park';
+const parkQuote=management.earnedUpgradeOffer(parkShelf,quoteWorld(parkSite),{...shelfPlot,id:'park'});
+assert.deepEqual(Array.from([parkQuote.effect.label,parkQuote.effect.before,parkQuote.effect.after]),['Base happiness',8,12]);
+parkShelf.simCityGrowth={history:[{kind:'upgrade',id:'park',x:6,y:3,at:1233,level:2}]};
+const maxPark=()=>management.earnedUpgradeOffer(parkShelf,quoteWorld(parkSite,{level:3}),{...shelfPlot,id:'park'});
+assert.equal(maxPark().finished,true);
+assert.equal(maxPark().cost,null,'a maximum tier has a comparison, never a price');
+assert.equal(maxPark().earnedGrowth,false,'an older building at this plot cannot supply growth credit');
+parkShelf.simCityGrowth.history.push({kind:'upgrade',id:'park',x:6,y:3,at:2000,level:3});
+assert.equal(maxPark().earnedGrowth,true);
+assert.deepEqual(Array.from([maxPark().effect.before,maxPark().effect.after]),[8,16]);
+C.BuildingRegistry=originalRegistry;
+console.log('R4 earned neighborhood upgrade quote: exact site, real effects and tier-aware price; maximum recap never buys: ok');

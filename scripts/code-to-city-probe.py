@@ -72,6 +72,139 @@ SHELF_SOLUTION = """def search(nums, target):
 """
 
 
+def earned_plot_upgrade(page, placed, old_items, out):
+    panel = page.locator('#p1BuildingManager')
+    region = panel.get_by_role('region', name='Neighborhood upgrade comparison', exact=True)
+    completion = panel.get_by_role('button', name='See upgrades', exact=True)
+    receipt = panel.get_by_role('region', name='Neighborhood jobs', exact=True)
+    back = panel.get_by_role('button', name='Back to jobs', exact=True)
+    shell = page.locator('#codeopolisIonicShell')
+    measure = """({x,y})=>{
+        const {state,world}=Codeopolis.game, tile=world.tile(x,y);
+        return {level:world.buildingLevel(x,y),placedAt:tile.placedAt,
+            credits:state.money,balances:Codeopolis.ConceptResources.balances(state),
+            cost:world.multiResourceUpgradeCost(x,y),xp:state.xp,solved:state.solved,
+            selected:world.world.selected};
+    }"""
+
+    def tap_clear(target):
+        expect(target).to_be_visible()
+        box=target.bounding_box()
+        assert box and box['height']>=44, box
+        x,y=box['x']+box['width']/2,box['y']+box['height']/2
+        assert target.evaluate("(node,[x,y])=>node.contains(document.elementFromPoint(x,y))",[x,y]), box
+        page.touchscreen.tap(x,y)
+
+    before=page.evaluate(measure,placed)
+    house=placed['id']=='house'
+    assert before['level']==(2 if house else 3), before
+    assert bool(before['cost'])==house, before
+    compare = panel.get_by_role('button', name='Compare Level 3', exact=True) if house else completion
+    buy = region.get_by_role('button', name='Buy Level 3', exact=True)
+    if house:
+        assert before['credits']>=before['cost']['money'] and all(
+            before['balances'].get(k,0)>=n for k,n in before['cost']['resources'].items()), before
+    tap_clear(compare)
+    expect(region).to_be_visible()
+    expect(shell).to_have_attribute('data-view','city')
+    own=page.evaluate(measure,placed)
+    for k in ('level','placedAt','balances','xp','solved','selected'):
+        assert own[k]==before[k], (k,own,before)
+    expect(region).to_contain_text('Base capacity: 38 → 50' if house else 'Base happiness: 8 → 16')
+    if house:
+        expect(region).to_contain_text(f"{before['cost']['money']} credits")
+        for resource,n in before['cost']['resources'].items():
+            expect(region).to_contain_text(f"{n} {resource.capitalize()}")
+    else:
+        expect(region).to_contain_text('Level 3 is the maximum. Coding rewards helped upgrade this plot.')
+        expect(buy).not_to_be_attached()
+    frames=region.get_by_role('group', name='Upgrade appearance').locator('canvas')
+    expect(frames).to_have_count(2)
+    atlas_match=frames.evaluate_all("""(frames,{id,levels})=>{
+        const C=Codeopolis, s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+        return frames.every((c,i)=>{
+            const expected=C.BuildingTierVisuals.atlasPreview(s,'bld-'+id+'-'+levels[i]);
+            if(!expected||c.width!==expected.width||c.height!==expected.height)return false;
+            const pixels=expected.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            const actual=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            return pixels.some((n,k)=>k%4===3&&n===255)&&pixels.every((n,k)=>n===actual[k]);
+        });
+    }""",{'id':placed['id'],'levels':[2,3] if house else [1,3]})
+    assert atlas_match, 'comparison must show the exact actual atlas frames'
+    if page.viewport_size['height']<=550:
+        inspect_visible_plot(page,placed,['neighborhoodJobMarker','neighborhoodDepotMarker'],out,'earned-upgrade')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-earned-comparison{out.suffix}')))
+    tap_clear(back)
+    expect(receipt.get_by_role('listitem')).to_have_text(old_items)
+    expect(region).not_to_be_attached()
+    assert page.evaluate(measure,placed)['balances']==before['balances']
+    if not house:
+        assert page.evaluate(measure,placed)['level']==3
+        print(f"park {page.viewport_size}: maximum Level 3 shows original and current art and base happiness without a purchase: OK",flush=True)
+        return
+    tap_clear(compare)
+    # Separate negative UI check: temporarily remove one genuinely earned
+    # resource, then restore the original exact balance before any purchase.
+    page.evaluate("""() => {
+        const C=Codeopolis,s=C.game.state;
+        window.__earnedMaterialBalance=s.learningResources.balances.materials;
+        s.learningResources.balances.materials=0;
+        C.phaserCity.manager.render();
+    }""")
+    expect(buy).to_be_disabled()
+    expect(region).to_contain_text('Missing:')
+    expect(region).to_contain_text('Arrays problem for Materials')
+    assert page.evaluate(measure,placed)['level']==2
+    page.evaluate("""() => {
+        const C=Codeopolis;
+        C.game.state.learningResources.balances.materials=window.__earnedMaterialBalance;
+        C.phaserCity.manager.render();
+    }""")
+    assert page.evaluate(measure,placed)['balances']==before['balances']
+    expect(buy).to_be_enabled()
+    page.evaluate("""() => {
+        window.__paidUpgradeEvents=[];
+        window.__repeatEarnedBuy=document.querySelector('.p1-earned-buy').onclick;
+        Codeopolis.events.on('economy:spent',e=>{
+            if(e.source.startsWith('upgrade:'))window.__paidUpgradeEvents.push(e);
+        });
+    }""")
+    tap_clear(buy)
+    page.wait_for_function("""({x,y,id}) => {
+        const w=Codeopolis.game.world,s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+        return w.buildingLevel(x,y)===3&&s.buildingRefs.get(x+','+y)?.image?.frame?.name==='bld-'+id+'-3';
+    }""",arg=placed,timeout=12000)
+    expect(shell).to_have_attribute('data-view','city')
+    expect(receipt.get_by_role('listitem')).to_have_text(old_items)
+    expect(compare).not_to_be_attached()
+    expect(completion).to_be_visible()
+    page.evaluate("() => window.__repeatEarnedBuy()")
+    paid=page.evaluate(measure,placed)
+    assert paid['level']==3 and paid['placedAt']==before['placedAt'] and paid['xp']==before['xp']
+    assert paid['selected']==before['selected'] and paid['solved']==before['solved']
+    for resource,n in before['cost']['resources'].items():
+        assert paid['balances'].get(resource,0)==before['balances'][resource]-n, paid
+    bill=page.evaluate("() => window.__paidUpgradeEvents")
+    assert len(bill)==1 and bill[0]['source']==f"upgrade:{placed['id']}:L3" and bill[0]['cost']==before['cost'],bill
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-earned-level-three{out.suffix}')))
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible',timeout=20000)
+    R14.wait_city(page)
+    page.evaluate("({x,y})=>Codeopolis.game.world.select(x,y)",placed)
+    page.wait_for_function("""({x,y,id}) =>
+        Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').buildingRefs.get(x+','+y)?.image?.frame?.name==='bld-'+id+'-3'
+    """,arg=placed,timeout=10000)
+    expect(receipt.get_by_role('listitem')).to_have_text(old_items)
+    expect(compare).not_to_be_attached()
+    expect(completion).to_be_visible()
+    restored=page.evaluate(measure,placed)
+    for k in ('level','placedAt','balances','xp','solved'):
+        assert restored[k]==paid[k], (k,restored,paid)
+    print(f"house {page.viewport_size}: exact Level 2-to-3 preview and base capacity, real earned paid upgrade once, same-plot receipt and art after reload: OK",flush=True)
+
+
 def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     panel = page.locator('#p1BuildingManager')
     job = panel.get_by_role('region', name='Next neighborhood job', exact=True)
@@ -115,6 +248,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
         page.evaluate(here, placed)
         expect(receipt.get_by_role('listitem')).to_have_text(old_items)
         expect(job).not_to_be_attached()
+        expect(panel.locator('.p1-earned-compare')).not_to_be_attached()
         assert not read_awards()['shelf']
         print('Ordinary Code Binary Search passes the real judge without a shelf receipt or plot-return action', flush=True)
         return
@@ -188,6 +322,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
         page.evaluate(here, placed)
         expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
     print(f"{placed['id']} {page.viewport_size}: Supply shelf lookup optional tap, failed draft, one real first Python payout, and exact-plot receipt after reload: OK", flush=True)
+    earned_plot_upgrade(page,placed,[*old_items,shelf],out)
 
 
 def stack_job_recall(page, editor, placed, recall, draft, out):
@@ -1102,6 +1237,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
     expect(page.locator('#p1BuildingManager').get_by_role('region', name='Neighborhood jobs', exact=True)).not_to_be_attached()
     expect(page.locator('#p1BuildingManager').get_by_role('region', name='Next neighborhood job', exact=True)).not_to_be_attached()
+    expect(page.locator('#p1BuildingManager .p1-earned-compare')).not_to_be_attached()
     print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 
