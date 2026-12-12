@@ -32,7 +32,7 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   assert.deepEqual([upgraded.readUInt32BE(16), upgraded.readUInt32BE(20), upgraded[25]],
     [tier2.sourceSize.w, tier2.sourceSize.h, 6], 'Tier II packed size matches RGBA sprite');
   const tier3 = frames[`bld-${id}-3`];
-  if (!['knowledge-exchange','routing-nexus'].includes(id)) {
+  if (!['knowledge-exchange','routing-nexus','optimization-institute'].includes(id)) {
     assert.ok(!tier3, `${name} Tier III keeps the normal fallback`);
     continue;
   }
