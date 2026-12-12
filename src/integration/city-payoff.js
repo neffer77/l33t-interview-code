@@ -59,11 +59,12 @@
   /* An explicit return is already the solve's presentation. Don't replay its
      unrelated district camera move when the player's neighborhood is in view. */
   function beginNeighborhoodReturn(plot){
-    if(current?.challenge?.id===plot.challengeId){
-      current.returnedToNeighborhood=true;
-      queue=queue.filter(moment=>moment!==current);
+    const moment=current?.challenge?.id===plot.challengeId&&!current.returnedToNeighborhood?current:null;
+    if(moment){
+      moment.returnedToNeighborhood=true;
+      queue=queue.filter(queued=>queued!==moment);
     }
-    arrival={x:plot.x,y:plot.y,until:now()+RETURN_QUIET_MS};
+    arrival={x:plot.x,y:plot.y,challengeId:plot.challengeId,moment,until:now()+RETURN_QUIET_MS};
     const cam=scene()?.cameras?.main;
     cam?.panEffect?.reset?.();
     cam?.zoomEffect?.reset?.();
@@ -92,6 +93,13 @@
     const clear=()=>{if(s.neighborhoodReturnCue===cue)clearNeighborhoodCue(s)};
     if(reducedMotion())setTimeout(clear,900);
     else s.tweens?.add?.({targets:cue,alpha:.12,duration:RETURN_CUE_MS,ease:'Sine.easeIn',onComplete:clear});
+    if(arrival?.moment&&arrival.challengeId===plot.challengeId&&arrival.x===plot.x&&arrival.y===plot.y){
+      // The real local cue is the visible solve payoff, not a second reward
+      // or a replay of the generic animation at an unrelated building.
+      const moment=arrival.moment;
+      arrival.moment=null;
+      announceMoment(moment,plot,'neighborhood-return');
+    }
     return true;
   }
   function frameNeighborhoodReturn(plot){
@@ -195,10 +203,12 @@
     if(m.growth)parts.push(m.growth.kind==='upgrade'?`⬆️ ${m.growth.name} Lv ${m.growth.level}`:`🏗️ ${m.growth.name} rising`);
     return parts.join('  ·  ');
   }
-  function announceMoment(m,at){
-    C.events?.emit?.('city-payoff:played',m.type==='complete'
+  function announceMoment(m,at,presentation){
+    const detail=m.type==='complete'
       ?{type:m.type,id:m.id,x:at.x,y:at.y}
-      :{type:m.type,challenge:m.challenge.id,growth:m.growth?.kind||null,resource:m.resource?.id||null,x:at.x,y:at.y});
+      :{type:m.type,challenge:m.challenge.id,growth:m.growth?.kind||null,resource:m.resource?.id||null,x:at.x,y:at.y};
+    if(presentation)detail.presentation=presentation;
+    C.events?.emit?.('city-payoff:played',detail);
   }
   function play(m){
     if(m.returnedToNeighborhood)return false;

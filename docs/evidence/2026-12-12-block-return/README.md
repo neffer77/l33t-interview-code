@@ -29,3 +29,9 @@ Across these sampled windows, the baseline house had six panning frames and two 
 The first hosted candidate stopped at the earlier Town Center check. After the real Stock pass, expanded City More's **Town Center** was visible in the overlap, but the ordinary upgrade inspector won the tap. The local red probe pinned the same situation, then measured intended target center `(243, 164)`, which hit the ordinary inspector (layer 125) above the expanded dock (88). The test now opens the action with a real touch while preserving the exact selected plot. [320×390 before and after](town-dock-before-after.webp), with the red state on the left.
 
 After the targeted change, explicitly expanded City More takes precedence over the ordinary inspector. The collapsed dock, compact earned-job receipt, Build catalog and desktop priorities do not change. This does not resolve the separate iPhone placement report.
+
+## Preserve the real payoff when replacing its cinematic
+
+The second hosted run reached the first local payoff, the original park sign, and the actual Stock/depot pass. It stopped on the old short-phone assertion waiting for the solve payoff notification: the global visual had correctly been consumed, but the local footprint cue never announced that it replaced the old presentation.
+
+The unit probe now reproduces that missing event with an accepted Stock result and an unrelated growth tile. The real visible neighborhood cue signals one `city-payoff:played` result with the earned coordinates and `presentation: neighborhood-return`; the original queued cinematic remains consumed, even if already scheduled. The full short-phone depot route still checks the actual result, the correct park, both painted markers, the next job, no duplicate rewards, and reload. It now also asserts that only one local presentation ran on the paid plot.

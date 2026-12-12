@@ -961,7 +961,9 @@ def return_motion_probe(page, back, placed, confirmation, out, mode):
         assert cues and all(c['x']==a['x'] and c['y']==a['y'] and not c['input'] for c in cues), (a,f)
         if mode == 'measure':
             assert any(x['button'] for x in f[-3:]), f
-        assert not any(v.get('challenge')=='valid-parens' for v in trace['played']), trace['played']
+        paid=[v for v in trace['played'] if v.get('challenge')=='valid-parens']
+        assert len(paid)==1 and paid[0].get('presentation')=='neighborhood-return',paid
+        assert [paid[0]['x'],paid[0]['y']]==[placed['x'],placed['y']],paid
         assert not any(x['zoom'] for x in f), f
         reduced=page.evaluate("matchMedia('(prefers-reduced-motion:reduce)').matches")
         if reduced:
@@ -1396,9 +1398,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     reward_before_return = snapshot(page)
     if viewport[1] <= 550:
         page.evaluate("""() => {
-          window.__depotPayoffPlayed = false;
+          window.__depotPayoffPlayed = [];
           Codeopolis.events.on('city-payoff:played', e => {
-            if(e.type==='solve' && e.challenge==='max-profit') window.__depotPayoffPlayed = true;
+            if(e.type==='solve' && e.challenge==='max-profit') window.__depotPayoffPlayed.push(e);
           });
         }""")
     back.tap()
@@ -1415,10 +1417,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert page.evaluate(marker_state, marked), 'the second job cannot remove the first sign'
     page.wait_for_function(marker_state, arg=depot_marked, timeout=8000)
     if viewport[1] <= 550:
-        page.wait_for_function("() => window.__depotPayoffPlayed === true", timeout=12000)
+        page.wait_for_function("() => window.__depotPayoffPlayed.length > 0", timeout=12000)
         page.locator('.city-payoff-banner').wait_for(state='detached', timeout=8500)
         page.locator('#gameToast.show').wait_for(state='detached', timeout=6500)
+        paid=page.evaluate('() => window.__depotPayoffPlayed')
+        assert len(paid)==1 and paid[0].get('presentation')=='neighborhood-return',paid
+        assert [paid[0]['x'],paid[0]['y']]==[placed['x'],placed['y']],paid
         inspect_visible_plot(page, placed, ['neighborhoodJobMarker','neighborhoodDepotMarker'], out, 'depot')
+        print('Short-phone depot payoff: one visible return signal at the exact paid plot, no generic replay: OK',flush=True)
     page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
     expect(page.locator('#p1BuildingManager')).not_to_be_visible()
     page.wait_for_function("""() => {
