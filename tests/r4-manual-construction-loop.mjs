@@ -206,3 +206,20 @@ assert.equal(flow.neighborhoodJobMarker(oldGlobalDepotWin,originalPlot)?.depotTe
   'global/legacy solved history cannot reconstruct a local depot receipt');
 assert.equal(flow.neighborhoodJobMarker(depotReceipt,field([replaced])),null,'new placement inherits neither prop');
 assert.equal(flow.neighborhoodJobMarker(depotReceipt,field([{...housePlot,x:7}])),null,'neither prop moves to a different tile');
+
+// The inspector uses the same exact-plot origin as the rendered props. A
+// global Code win can never turn into a second line in the plot's job history.
+assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(depotReceipt,originalPlot,housePlot)),
+  ['Address records checked','Depot supply prices checked']);
+assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(parkWinState,field([parkWinSite]),parkWinSite)),
+  ['Park route signs checked']);
+assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(oldGlobalDepotWin,originalPlot,housePlot)),
+  ['Address records checked']);
+for(const [city,map,plot] of [
+  [ordinaryCity,originalPlot,housePlot],
+  [depotReceipt,field([replaced]),replaced],
+  [depotReceipt,field([{...housePlot,x:7}]),{...housePlot,x:7}],
+  [depotReceipt,field([]),housePlot]
+]){
+  assert.deepEqual(Array.from(flow.completedNeighborhoodJobs(city,map,plot)),[]);
+}
