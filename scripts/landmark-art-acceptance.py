@@ -22,6 +22,7 @@ LANDMARKS = {
     "resilience-center": ("Resilience Command Center", "building-core", "resilience"),
 }
 DEDICATED_TIER_II = {"knowledge-exchange", "routing-nexus", "optimization-institute", "resilience-center"}
+DEDICATED_TIER_III = {"knowledge-exchange"}
 
 
 def wait_for_map_frame(page):
@@ -123,18 +124,18 @@ def owned_center(button):
     return hit
 
 
-def verify_upgrade_preview(page, manager, out, landmark_id):
+def verify_upgrade_preview(page, manager, out, landmark_id, level=1):
     name, _, evidence = LANDMARKS[landmark_id]
     preview = manager.get_by_role("group", name="Upgrade appearance", exact=True)
     expect(preview).to_be_visible(timeout=3500)
-    expect(preview).to_contain_text("Now · Level 1")
-    expect(preview).to_contain_text("Next · Level 2")
+    expect(preview).to_contain_text(f"Now · Level {level}")
+    expect(preview).to_contain_text(f"Next · Level {level + 1}")
     frames = preview.locator("canvas")
     expect(frames).to_have_count(2)
-    assert frames.evaluate_all("""(canvases, landmarkId) => {
+    assert frames.evaluate_all("""(canvases, {landmarkId, level}) => {
       const scene = Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       return canvases.every((canvas,index) => {
-        const id = 'bld-' + landmarkId + '-' + (index+1);
+        const id = 'bld-' + landmarkId + '-' + (index+level);
         const frame = scene.textures.getFrame('city',id), ref=document.createElement('canvas');
         ref.width=frame.cutWidth; ref.height=frame.cutHeight;
         const ctx=ref.getContext('2d');
@@ -144,7 +145,7 @@ def verify_upgrade_preview(page, manager, out, landmark_id):
         return canvas.getAttribute('aria-hidden')==='true' && canvas.width===ref.width && canvas.height===ref.height
           && expected.every((value,i)=>value===actual[i]);
       });
-    }""", landmark_id), "both previews must be the actual atlas sprites, in the right order"
+    }""", {"landmarkId": landmark_id, "level": level}), "both previews must be the actual atlas sprites, in the right order"
     for width,height in ((390,500),(320,390)):
         page.set_viewport_size({"width":width,"height":height})
         page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
@@ -152,7 +153,8 @@ def verify_upgrade_preview(page, manager, out, landmark_id):
         close = manager.get_by_role("button", name="Close", exact=True)
         upgrade = manager.locator(".p1-upgrade")
         if out:
-            page.screenshot(path=str(out / f"{evidence}-preview-{width}x{height}.png"))
+            name_for_preview = f"{evidence}-preview" if level == 1 else f"{evidence}-tier-three-preview"
+            page.screenshot(path=str(out / f"{name_for_preview}-{width}x{height}.png"))
         for button in (close, upgrade):
             owned_center(button)
         assert preview.evaluate("""p => {
@@ -163,8 +165,12 @@ def verify_upgrade_preview(page, manager, out, landmark_id):
     hit = owned_center(manager.locator(".p1-upgrade"))
     page.touchscreen.tap(hit["x"],hit["y"])
     page.set_viewport_size({"width":390,"height":500})
-    expect(preview).to_have_count(0)
-    print(f"{name} upgrade preview: exact Level 1 and 2 atlas pixels at 390×500 and 320×390, Upgrade and Close reachable, no invented Level 3 art", flush=True)
+    if level == 1 and landmark_id in DEDICATED_TIER_III:
+        expect(preview).to_contain_text("Next · Level 3")
+    else:
+        expect(preview).to_have_count(0)
+    print(f"{name} upgrade preview: exact Level {level} and {level + 1} atlas pixels at "
+          "390×500 and 320×390, Upgrade and Close reachable", flush=True)
 
 
 def run(browser, args):
@@ -313,7 +319,7 @@ def run(browser, args):
             focus_landmark(page, landmark_id)
             wait_for_map_frame(page)
             crop(page, landmark_id, args.out / f"{evidence}-tier-two.png")
-        verify_dedicated_upgrade(page, landmark_id, result, after, errors)
+        verify_dedicated_upgrade(page, landmark_id, result, after, errors, args.out)
         ctx.close()
         return
     assert after["frame"] == fallback and after["annex"] and after["pips"] == 1, after
@@ -324,8 +330,8 @@ def run(browser, args):
     ctx.close()
 
 
-def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors):
-    name, fallback, _ = LANDMARKS[landmark_id]
+def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors, out):
+    name, fallback, evidence = LANDMARKS[landmark_id]
 
     def placed(row, level):
         assert row and row["level"] == level and row["stage"] == "complete", row
@@ -341,8 +347,8 @@ def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors):
     assert [receipt[0]["x"], receipt[0]["y"]] == before["pos"], receipt
     placed(upgraded, 2)
     assert upgraded["frame"] == f"bld-{landmark_id}-2", ("tier II must use dedicated art", upgraded)
-    # An exact drawing carries its own rank/mass; the inspector still shows its
-    # level and the generic Tier III art keeps both rank pips and its annex.
+    # Dedicated drawings carry their own rank. Remaining Tier III fallbacks
+    # still keep their original annex and rank pips.
     assert upgraded["anchorError"] < .05 and not upgraded["annex"] and upgraded["pips"] == 0, upgraded
     page.reload(wait_until="domcontentloaded")
     CITY.wait_city(page)
@@ -361,20 +367,70 @@ def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors):
     manager = page.locator("#p1BuildingManager")
     expect(manager.locator(".p1-manager-title")).to_contain_text(name)
     expect(manager.locator(".p1-level-pip.on")).to_have_count(2)
-    expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
     further = manager.locator(".p1-upgrade")
     expect(further).to_be_enabled()
-    further.tap()
+    dedicated = landmark_id in DEDICATED_TIER_III
+    if dedicated:
+        measure = """([x,y]) => {
+          const C=Codeopolis,{world,state}=C.game;
+          return {credits:state.money, balances:C.ConceptResources.balances(state),
+                  price:world.multiResourceUpgradeCost(x,y)};
+        }"""
+        old = page.evaluate(measure, before["pos"])
+        assert old["price"]["money"] > 0 and old["price"]["resources"], old
+        page.evaluate("""id => {
+          const C=Codeopolis, state=C.game.state;
+          const funds=()=>({credits:state.money, balances:C.ConceptResources.balances(state)});
+          window.__tierThreeReceipts=[];
+          document.addEventListener('click', e => {
+            if(e.target.closest('#p1BuildingManager .p1-upgrade')) window.__tierThreeBeforeTap=funds();
+          }, true);
+          C.events.on('world:building-upgraded', e => {
+            if(e.id===id) window.__tierThreeReceipts.push({...e, funds:funds()});
+          });
+        }""", landmark_id)
+        verify_upgrade_preview(page, manager, out, landmark_id, level=2)
+    else:
+        expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
+        further.tap()
     page.wait_for_function("""([x,y]) => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       return s?.buildingRefs.get(x+','+y)?.level===3;
     }""", arg=before["pos"], timeout=15000)
     advanced = snapshot(page, landmark_id)
     placed(advanced, 3)
-    assert advanced["frame"] == fallback and advanced["annex"] and advanced["pips"] == 2, advanced
     expect(manager.get_by_role("group", name="Upgrade appearance", exact=True)).to_have_count(0)
+    if not dedicated:
+        assert advanced["frame"] == fallback and advanced["annex"] and advanced["pips"] == 2, advanced
+        assert not errors, errors
+        print(f"390×500 touch: {name} paid upgrade uses dedicated Tier II art on the same 2×2 plot and after reload; unchanged Tier III fallback verified", flush=True)
+        return
+
+    assert advanced["frame"] == f"bld-{landmark_id}-3" and not advanced["annex"] and advanced["pips"] == 0, advanced
+    assert advanced["anchorError"] < .05, advanced
+    expect(manager.locator(".p1-level-pip.on")).to_have_count(3)
+    expect(further).to_be_disabled()
+    paid = page.evaluate("() => window.__tierThreeReceipts")
+    assert len(paid) == 1 and paid[0]["level"] == 3 and paid[0]["cost"] == old["price"]["money"], paid
+    assert paid[0]["economyCost"] == old["price"] and [paid[0]["x"], paid[0]["y"]] == before["pos"], paid
+    before_tap = page.evaluate("() => window.__tierThreeBeforeTap")
+    now = paid[0]["funds"]
+    assert before_tap["credits"] - now["credits"] == old["price"]["money"], (before_tap, now)
+    assert all(before_tap["balances"][k] - now["balances"][k] == old["price"]["resources"].get(k, 0)
+               for k in before_tap["balances"]), (before_tap, now)
+    page.reload(wait_until="domcontentloaded")
+    CITY.wait_city(page)
+    page.wait_for_function("""([x,y]) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return s?.buildingRefs.get(x+','+y)?.level===3;
+    }""", arg=before["pos"], timeout=15000)
+    assert snapshot(page, landmark_id) == advanced, "same dedicated Tier III art, anchor and four cells after reload"
+    focus_landmark(page, landmark_id)
+    wait_for_map_frame(page)
+    if out:
+        crop(page, landmark_id, out / f"{evidence}-tier-three.png")
     assert not errors, errors
-    print(f"390×500 touch: {name} paid upgrade uses dedicated Tier II art on the same 2×2 plot and after reload; unchanged Tier III fallback verified", flush=True)
+    print(f"390×500 touch: {name} paid Level II-to-III upgrade uses dedicated final art and same 2×2 anchor after reload: OK", flush=True)
 
 
 if __name__ == "__main__":
