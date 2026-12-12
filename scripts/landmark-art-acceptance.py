@@ -98,6 +98,19 @@ def crop(page, landmark_id, out):
     page.screenshot(clip=box, path=str(out))
 
 
+def focus_landmark(page, landmark_id):
+    # Compare the same zoom and focus without moving the saved world objects.
+    page.evaluate("""id => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const b=w.placedBuildings().find(x=>x.id===id),p=s.iso.footprintCenter(b,b.x,b.y,s.layout);
+      w.world.selected=null;
+      C.phaserCity.manager.close();
+      s.refresh();
+      s.cameras.main.setZoom(1.15).centerOn(p.x,p.y-30);
+    }""", landmark_id)
+    page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+
+
 def run(browser, args):
     landmark_id = args.landmark
     name, fallback, evidence = LANDMARKS[landmark_id]
@@ -190,16 +203,7 @@ def run(browser, args):
         revisions = [parse_qs(urlparse(url).query).get("v", []) for url, status in atlas_urls if status == 200]
         assert len(revisions) == 2 and revisions[0] and revisions[0] == revisions[1], atlas_urls
 
-    # Standard zoom for comparable evidence, without moving any world objects.
-    page.evaluate("""id => {
-      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
-      const b=w.placedBuildings().find(x=>x.id===id),p=s.iso.footprintCenter(b,b.x,b.y,s.layout);
-      w.world.selected=null;
-      C.phaserCity.manager.close();
-      s.refresh();
-      s.cameras.main.setZoom(1.15).centerOn(p.x,p.y-30);
-    }""", landmark_id)
-    page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    focus_landmark(page, landmark_id)
     page.locator(".city-payoff-complete").wait_for(state="detached", timeout=10000)
     if args.out:
         crop(page, landmark_id, args.out / f"{evidence}-{'before' if args.before else 'after'}.png")
@@ -226,6 +230,15 @@ def run(browser, args):
     expect(manager.locator(".p1-manager-note")).to_contain_text("2×2 footprint")
     upgrade = manager.locator(".p1-upgrade")
     expect(upgrade).to_be_enabled()
+    if landmark_id == "knowledge-exchange" and not args.before:
+        page.evaluate("""({x,y}) => {
+          const C=Codeopolis;
+          window.__priceBeforeExchange = C.game.world.multiResourceUpgradeCost(x,y);
+          window.__exchangeUpgradeReceipts=[];
+          C.events.on('world:building-upgraded', e => {
+            if(e.id==='knowledge-exchange') window.__exchangeUpgradeReceipts.push(e);
+          });
+        }""", {"x": result["pos"][0], "y": result["pos"][1]})
     upgrade.tap()
     page.wait_for_function("""id => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
@@ -233,12 +246,73 @@ def run(browser, args):
       return r?.level===2;
     }""", arg=landmark_id)
     after = snapshot(page, landmark_id)
+    if landmark_id == "knowledge-exchange" and not args.before:
+        if args.out:
+            page.wait_for_function("""() => !document.querySelector(
+              '#p1ConstructionToast.show, .city-payoff-banner')""", timeout=10000)
+            focus_landmark(page, landmark_id)
+            wait_for_map_frame(page)
+            crop(page, landmark_id, args.out / "exchange-tier-two.png")
+        verify_exchange_upgrade(page, args, result, after, errors)
+        ctx.close()
+        return
     assert after["frame"] == fallback and after["annex"] and after["pips"] == 1, after
     assert after["cells"] == result["cells"] and after["route"] == "city", after
     assert not errors, errors
     print(f"390×500 touch: {name} dedicated art path, occupied-cell inspect and existing Tier II fallback verified"
           if not args.before else f"390×500 touch: {name} actual Tier I fallback and upgrade verified", flush=True)
     ctx.close()
+
+
+def verify_exchange_upgrade(page, args, before, upgraded, errors):
+    landmark_id = "knowledge-exchange"
+
+    def placed(row, level):
+        assert row and row["level"] == level and row["stage"] == "complete", row
+        assert row["route"] == "city" and row["shown"] and row["count"] == 1, row
+        assert row["texture"] == "city", row
+        assert row["pos"] == before["pos"] and row["cells"] == before["cells"], row
+        assert row["footprint"] == {"w": 2, "h": 2}, row
+
+    receipt = page.evaluate("() => window.__exchangeUpgradeReceipts")
+    price = page.evaluate("() => window.__priceBeforeExchange")
+    assert len(receipt) == 1 and receipt[0]["cost"] == price["money"] > 0, (receipt, price)
+    assert receipt[0]["economyCost"] == price and receipt[0]["level"] == 2, (receipt, price)
+    assert [receipt[0]["x"], receipt[0]["y"]] == before["pos"], receipt
+    placed(upgraded, 2)
+    assert upgraded["frame"] == "bld-knowledge-exchange-2", ("tier II must use dedicated art", upgraded)
+    # An exact drawing carries its own rank/mass; the inspector still shows its
+    # level and the generic Tier III art keeps both rank pips and its annex.
+    assert upgraded["anchorError"] < .05 and not upgraded["annex"] and upgraded["pips"] == 0, upgraded
+    page.reload(wait_until="domcontentloaded")
+    CITY.wait_city(page)
+    page.wait_for_function("""([x,y]) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return s?.buildingRefs.get(x+','+y)?.level===2;
+    }""", arg=before["pos"], timeout=15000)
+    placed(snapshot(page, landmark_id), 2)
+    assert snapshot(page, landmark_id) == upgraded, "same Tier II art and anchor after reload"
+
+    focus_landmark(page, landmark_id)
+    wait_for_map_frame(page)
+    child = choose_target(page, landmark_id, anchor=True)
+    assert child["visible"], child
+    page.touchscreen.tap(child["px"], child["py"])
+    manager = page.locator("#p1BuildingManager")
+    expect(manager.locator(".p1-manager-title")).to_contain_text("Knowledge Exchange")
+    expect(manager.locator(".p1-level-pip.on")).to_have_count(2)
+    further = manager.locator(".p1-upgrade")
+    expect(further).to_be_enabled()
+    further.tap()
+    page.wait_for_function("""([x,y]) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return s?.buildingRefs.get(x+','+y)?.level===3;
+    }""", arg=before["pos"], timeout=15000)
+    advanced = snapshot(page, landmark_id)
+    placed(advanced, 3)
+    assert advanced["frame"] == "building-hash" and advanced["annex"] and advanced["pips"] == 2, advanced
+    assert not errors, errors
+    print("390×500 touch: Knowledge Exchange paid upgrade uses dedicated Tier II art on the same 2×2 plot and after reload; unchanged Tier III fallback verified", flush=True)
 
 
 if __name__ == "__main__":
