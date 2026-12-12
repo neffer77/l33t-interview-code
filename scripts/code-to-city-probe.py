@@ -59,6 +59,48 @@ def snapshot(page):
     }""")
 
 
+def assert_starter_art(page, choices):
+    art = choices.evaluate("""section => {
+      const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const grid=section.closest('.p1-catalog-grid'), clip=grid.getBoundingClientRect();
+      const inside=(e,decorative=false)=>{
+        if(!e)return false;
+        const r=e.getBoundingClientRect(), hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        const hitOwner=decorative?e.closest('article'):e; // Artwork is visible but intentionally not a touch control.
+        return r.height>0&&r.width>0&&r.top>=clip.top-1&&r.bottom<=clip.bottom+1
+          &&r.top>=0&&r.bottom<=innerHeight&&hitOwner.contains(hit);
+      };
+      return [...section.querySelectorAll('article')].map(card=>{
+        const button=card.querySelector('[data-build-id]'), id=button.dataset.buildId;
+        const canvas=card.querySelector('canvas[data-starter-frame]');
+        const key='bld-'+id+'-1', f=scene.textures.getFrame('city',key);
+        let matches=false;
+        if(canvas&&f&&canvas.width===f.cutWidth&&canvas.height===f.cutHeight){
+          const expected=document.createElement('canvas');
+          expected.width=f.cutWidth;expected.height=f.cutHeight;
+          const ctx=expected.getContext('2d');
+          ctx.drawImage(f.source.image,f.cutX,f.cutY,f.cutWidth,f.cutHeight,0,0,f.cutWidth,f.cutHeight);
+          const pixels=ctx.getImageData(0,0,expected.width,expected.height).data;
+          const actual=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+          matches=pixels.some((value,i)=>i%4===3&&value===255)&&pixels.every((value,i)=>value===actual[i]);
+        }
+        return {id,key,shown:canvas?.dataset.starterFrame||null,matches,artVisible:inside(canvas,true),
+          aspectSafe:!!canvas&&getComputedStyle(canvas).objectFit==='contain',
+          titleVisible:inside(card.querySelector('.p1-building-title')),
+          effectsVisible:inside(card.querySelector('.p1-building-desc')),buttonVisible:inside(button),
+          buttonHeight:button.getBoundingClientRect().height,scrollTop:grid.scrollTop};
+      });
+    }""")
+    assert [item['id'] for item in art] == ['house','park'], art
+    assert all(item['shown'] == item['key'] and item['matches'] and item['aspectSafe'] for item in art), (
+        'Both earned options must show the exact Tier I atlas pixels', art)
+    assert all(item['artVisible'] and item['titleVisible'] and item['effectsVisible']
+               and item['buttonVisible'] and item['buttonHeight'] >= 44
+               and item['scrollTop'] == 0 for item in art), (
+        'Both previews, titles, effects and placement controls must fit together before scrolling', art)
+    print(f'Starter atlas previews and both reachable choices: {art}', flush=True)
+
+
 def marker_tap_point(page, slot, pixel):
     # Aim after the map has finished moving. The inspector can reframe the
     # camera, so a second tap needs the new screen position of the same art.
@@ -317,6 +359,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(choices).to_contain_text('+25 population')
     expect(choices).to_contain_text('-1 energy')
     expect(choices).to_contain_text('+8 happiness')
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out.with_name(f'{out.stem}-choices{out.suffix}')))
+    assert_starter_art(page, choices)
     visible = choices.locator('[data-build-id]').evaluate_all("""buttons => buttons.map(b => {
         const r = b.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -373,6 +419,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
     page.wait_for_function("""id=>window.__placementTrace.some(r=>r.event==='city-payoff:played'&&r.type==='complete'&&r.id===id)""", arg=building, timeout=42000)
     page.locator('.city-payoff-complete').wait_for(state='detached', timeout=8000)
+    page.wait_for_function("""({id,x,y})=>{
+      const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return scene.buildingRefs.get(x+','+y)?.image?.frame?.name==='bld-'+id+'-1';
+    }""", arg=final['structures'][0], timeout=8000)
     trace=page.evaluate("() => window.__placementTrace")
     print(entry, building, trace, flush=True)
     assert all(r.get('view') == 'city' and r.get('old','city') == 'city' for r in trace), trace
@@ -384,6 +434,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     page.locator('#p1BuildFab').tap()
     expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
     expect(choices).to_have_count(0)
+    expect(catalog.locator('canvas[data-starter-frame]')).to_have_count(0)
     assert catalog.locator('[data-build-id]').evaluate_all(
         "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
     ) == ['house', 'market']
