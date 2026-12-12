@@ -8,12 +8,42 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 14 | 15 | Phone Python and recall, real neighborhood jobs and upgrade outcomes, plus two Level 3 landmarks. |
+| December 12, 2026 | 17 | 18 | Phone Python and recall, neighborhood upgrades, four Level 3 landmarks, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 14 shipped · 15 weighted
+## December 12, 2026 · 17 shipped · 18 weighted
+
+### S · See Age II's amber lamps and planters · PR #266
+
+**Release:** [PR #266](https://github.com/neffer77/l33t-interview-code/pull/266) shipped in [Pages build `5b6abe3`](https://github.com/neffer77/l33t-interview-code/actions/runs/49008030367). Five public browser viewports passed.
+
+**Before:** The regular City view hid the Town Center card, and Age II roads had a small generic post.
+
+**After:** Open **City → More → Town Center** and advance normally. Age II roads gain copper-and-iron lamps and low curb planters. The same roads, building plots, and Build menu still work.
+
+**Evidence:** [Matched phone crops](docs/evidence/2026-12-12-age-two-street-fixtures) · [Town Center, road taps, paid house and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/49008030367/job/150740161876) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7657606636). The browser used prepared readiness; it did not earn the age unlock.
+
+### S · Give the Resilience Command Center a Level 3 lantern gallery · PR #265
+
+**Release:** [PR #265](https://github.com/neffer77/l33t-interview-code/pull/265) first went live in [Pages build `5b6abe3`](https://github.com/neffer77/l33t-interview-code/actions/runs/49008030367), the combined #266 release. The original #265 deployment stopped before publishing.
+
+**Before:** Level 3 fell back to a generic district building instead of extending the command center.
+
+**After:** A jade-roof gallery and glowing amber arches frame the original fountain court. The upgrade preview shows the exact final model before paying, and the building stays on the same 2×2 lot.
+
+**Evidence:** [Same-lot art and phone previews](docs/evidence/2026-12-12-resilience-center-tier-three) · [Paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/49008030367/job/150740161876) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7657606636). Prepared resources, not an earned unlock.
+
+### S · Give the Optimization Institute a Level 3 research cupola · PR #264
+
+**Release:** [PR #264](https://github.com/neffer77/l33t-interview-code/pull/264) shipped in [Pages build `48fe21c`](https://github.com/neffer77/l33t-interview-code/actions/runs/48996736067). Five public browser viewports passed.
+
+**Before:** Level 3 used the generic building rather than growing the institute's teal computing wing.
+
+**After:** A brass-framed research cupola tops the existing wing. The paid preview shows the actual final art, and the same four map tiles are retained after reload.
+
+**Evidence:** [Same-lot art and phone previews](docs/evidence/2026-12-12-optimization-institute-tier-three) · [Paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48996736067/job/150703627301) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7655795768). Prepared resources, not an earned unlock.
 
 ### S · Give the Routing Nexus a Level 3 signal crown · PR #259
 
