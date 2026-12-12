@@ -58,8 +58,16 @@
     if(typeof document==='undefined'||document.visibilityState==='hidden')return false;
     const s=scene(),host=C.phaserCity?.host;if(!s?.sys?.isActive?.()||!host)return false;
     const r=host.getBoundingClientRect();if(r.width<120||r.height<120||r.bottom<=0||r.top>=innerHeight)return false;
-    const hit=document.elementFromPoint(Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),Math.min(innerHeight-1,Math.max(0,r.top+r.height/2)));
-    return!!hit&&(host.contains(hit)||hit===host)}
+    const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2));
+    const hit=document.elementFromPoint(x,y);
+    if(hit&&host.contains(hit))return true;
+    // The placed-building job card is body-mounted, but it is City chrome,
+    // not a modal. On a short phone its wrapped copy can cross the sampled
+    // midpoint even while the map is visible. Do not look through other UI.
+    const offer=hit?.closest('.r4-start-panel[data-starter-building]');
+    if(!offer)return false;
+    const below=document.elementsFromPoint(x,y).find(el=>!offer.contains(el));
+    return!!below&&host.contains(below)}
   function watch(){if(timer||typeof setInterval==='undefined')return;timer=setInterval(tick,450)}
   function tick(){queue=queue.filter(fresh);if(!queue.length){clearInterval(timer);timer=null;return}if(playing||!cityVisible())return;const m=queue.shift();if(m.type==='solve'&&!worthShowing(m))return;playing=true;
     /* Let the city finish relaying out after a tab switch before the camera moves. */
