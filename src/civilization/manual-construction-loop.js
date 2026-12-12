@@ -215,7 +215,7 @@ function installUI(state,world){
   if(!host||document.querySelector('.r4-start-panel'))return;
   const panel=document.createElement('div');
   panel.className='r4-start-panel';
-  panel.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 64px);transform:translateX(-50%);z-index:10050;width:min(calc(100vw - 24px),430px);box-sizing:border-box;padding:10px 12px;border-radius:12px;background:#10241ff2;border:1px solid #68b985;color:#edf9ef;font:12px system-ui;box-shadow:0 8px 28px #0008;pointer-events:auto;touch-action:manipulation';
+  panel.style.cssText='position:fixed;left:50%;top:var(--r4-start-top, calc(env(safe-area-inset-top, 0px) + 64px));transform:translateX(-50%);z-index:10050;width:min(calc(100vw - 24px),430px);box-sizing:border-box;padding:10px 12px;border-radius:12px;background:#10241ff2;border:1px solid #68b985;color:#edf9ef;font:12px system-ui;box-shadow:0 8px 28px #0008;pointer-events:auto;touch-action:manipulation';
   panel.innerHTML='<b data-r4-title>🌱 Empty land. Build Codeopolis yourself.</b><div data-r4-copy style="margin-top:4px;opacity:.88">Solve an interview problem to earn your first construction resources.</div><button data-r4-earn type="button" style="margin-top:8px;min-height:44px;border:0;border-radius:9px;padding:8px 12px;background:#f0c95a;color:#17222a;font-weight:900;touch-action:manipulation">💻 Earn starter resources</button>';
   document.body.appendChild(panel);
   const heading=panel.querySelector('[data-r4-title]'),b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');
@@ -249,6 +249,13 @@ function installUI(state,world){
     panel.style.display=visible?'block':'none';
     highlight(visible?job:null);
     if(!visible)return;
+    // On the built phone map the restored job card and the resource strip
+    // are both interactive. Use the strip's actual bottom (safe area and
+    // current shell geometry included), not the unbuilt panel's fixed inset.
+    const phoneMap=job&&document.body.classList.contains('codeopolis-ionic-mobile');
+    const strip=phoneMap?host.querySelector('#p2ResourceHud')?.getBoundingClientRect():null;
+    const top=strip?.height>0?`${Math.ceil(strip.bottom)+8}px`:'';
+    if(panel.style.getPropertyValue('--r4-start-top')!==top)panel.style.setProperty('--r4-start-top',top);
     const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft].join(','):r.stage==='build'?'build':r.pendingMission?'solve':'earn';
     if(last===key)return;
     last=key;

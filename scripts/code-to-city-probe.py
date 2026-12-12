@@ -101,19 +101,92 @@ def assert_starter_art(page, choices):
     print(f'Starter atlas previews and both reachable choices: {art}', flush=True)
 
 
+def catalog_touch_targets(page, first_selector=None):
+    return page.evaluate("""selector => {
+      const e = s => document.querySelector(s);
+      const sample = node => {
+        if (!node) return null;
+        const {left,top,right,bottom,width,height} = node.getBoundingClientRect();
+        const x = left + width/2, y = top + height/2;
+        const hit = document.elementFromPoint(x,y);
+        return {owned:!!hit && node.contains(hit), width,height,
+          hit:hit?.closest('.r4-start-panel')?.className || hit?.closest('[id]')?.id || hit?.tagName, top,bottom};
+      };
+      return {
+        close:sample(e('#p1BuildingCatalog .p1-catalog-close')),
+        first:sample(selector && e(selector)),
+        hud:sample(e('#p2ResourceHud')),
+        hudMore:sample(e('#p2ResourceHud [data-more]')),
+        offer:sample(e('.r4-start-panel[data-starter-building]')),
+        job:sample(e('.r4-start-panel[data-starter-building] [data-r4-earn]')),
+        build:sample(e('#p1BuildFab')),
+        head:sample(e('#codeopolisMoreButton')),
+        cityTab:sample(e('#codeopolisIonicTabs [data-tab="city"]'))
+      };
+    }""", first_selector)
+
+
+def check_ordinary_catalog_close(page, catalog, offer, out):
+    close = catalog.get_by_role('button', name='Close building catalog', exact=True)
+    expect(close).to_be_visible()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-catalog-open{out.suffix}')))
+    before = catalog_touch_targets(page)
+    assert before['close']['owned'], ('City catalog Close is covered by another control', before)
+    assert before['close']['width'] >= 44 and before['close']['height'] >= 44, (
+        'Catalog Close must have a 44px touch target', before)
+    first = catalog.locator('button:is([data-build-id],[data-train-build-id]):not([disabled])').first
+    if first.count():
+        # Some runs legitimately earn no available second building yet. When
+        # there's an action, it must be reachable by scrolling only the catalog.
+        selector = first.evaluate("""b => '#' + b.closest('section[id]').id +
+          ' [' + (b.hasAttribute('data-build-id') ? 'data-build-id' : 'data-train-build-id') +
+          '="' + (b.dataset.buildId || b.dataset.trainBuildId) + '"]'""")
+    else:
+        selector = '#p1BuildingCatalog .p1-building-card:first-child .p1-building-title'
+        first = page.locator(selector)
+    first.scroll_into_view_if_needed()
+    open_targets = catalog_touch_targets(page, selector)
+    assert open_targets['first']['owned'] and open_targets['close']['owned'], (
+        'The first available action or building details must be reachable without losing Close', open_targets)
+    assert open_targets['head']['owned'] and open_targets['cityTab']['owned'], (
+        'Opening Build cannot cover the phone header or City tab', open_targets)
+    close.tap()
+    expect(catalog).not_to_be_visible()
+    # Check the settled City, not the gap before the optional job card returns.
+    expect(offer).to_be_visible(timeout=8000)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-catalog-closed{out.suffix}')))
+    after = catalog_touch_targets(page)
+    assert after['hud']['owned'] and after['build']['owned'] and after['job']['owned'], (
+        'Closing Build must restore the resource bar, Build and the optional job without overlap', after)
+    assert after['offer']['top'] >= after['hud']['bottom'], (
+        'The restored optional job card must sit below the resources', after)
+    if after['hudMore']:
+        assert after['hudMore']['owned'], ('The real empty-resources toggle must be tappable', after)
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    print(f'Ordinary Build catalog Close returned to City: open={open_targets}, restored={after}', flush=True)
+
+
 def marker_tap_point(page, slot, pixel):
     # Aim after the map has finished moving. The inspector can reframe the
     # camera, so a second tap needs the new screen position of the same art.
     page.evaluate("() => { window.__markerCameraKey=null; window.__markerCameraStable=0 }")
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
-      if(!s||s.cameras.main.panEffect?.isRunning)return false;
-      const v=s.cameras.main.worldView,b=s.game.canvas.getBoundingClientRect();
-      const key=[v.x,v.y,v.width,v.height,b.x,b.y,b.width,b.height].map(n=>Math.round(n*10)).join(',');
+      const camera=s?.cameras.main,payoff=Codeopolis.CityPayoff?._state?.();
+      // Zoom can pause at its showcase scale before restoring later. A few
+      // stable frames or the absence of a running pan alone are not enough.
+      if(!camera||payoff?.playing||payoff?.queue?.length||camera.panEffect?.isRunning||camera.zoomEffect?.isRunning){
+        window.__markerCameraKey=null;window.__markerCameraStable=0;return false;
+      }
+      const v=camera.worldView,b=s.game.canvas.getBoundingClientRect();
+      const key=[camera.zoom,camera.scrollX,camera.scrollY,v.x,v.y,v.width,v.height,b.x,b.y,b.width,b.height]
+        .map(n=>Math.round(n*1000)).join(',');
       if(window.__markerCameraKey===key)window.__markerCameraStable++;
       else{window.__markerCameraKey=key;window.__markerCameraStable=0}
       return window.__markerCameraStable>=6;
-    }""", timeout=6000)
+    }""", timeout=12000)
     return page.evaluate("""({slot,pixel}) => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), canvas=s.game.canvas;
       const m=s[slot], b=canvas.getBoundingClientRect(), v=s.cameras.main.worldView;
@@ -123,7 +196,9 @@ def marker_tap_point(page, slot, pixel):
       const y=Math.round(b.top+(wy-v.y)*b.height/v.height);
       const wp=s.cameras.main.getWorldPoint((x-b.left)*s.scale.width/b.width,(y-b.top)*s.scale.height/b.height);
       const hit=document.elementFromPoint(x,y), manager=document.querySelector('#p1BuildingManager');
-      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:hit===canvas,
+      const sx=Math.floor(wp.x-m.x+m.displayOriginX),sy=Math.floor(wp.y-m.y+m.displayOriginY);
+      const opaque=sx>=0&&sy>=0&&sx<m.width&&sy<m.height&&s.textures.getPixelAlpha(sx,sy,m.texture.key)>=128;
+      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:hit===canvas,opaque,
         hit:hit?{tag:hit.tagName,id:hit.id,className:hit.className}:null,
         sheetTop:manager?.getBoundingClientRect().top};
     }""", {'slot': slot, 'pixel': pixel})
@@ -132,13 +207,16 @@ def marker_tap_point(page, slot, pixel):
 def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     # Use an opaque pixel outside the anchor's footprint. A center-of-tile tap
     # could pass even if the visible sprite is not a hit target.
-    point = marker_tap_point(page, slot, pixel)
-    assert point['clear'] and point['raw'] != {'x': placed['x'], 'y': placed['y']}, (label, point, placed)
+    original = {'x': placed['x'], 'y': placed['y']}
     if out:
+        marker_tap_point(page, slot, pixel)
         page.screenshot(path=str(out.with_name(f'{out.stem}-{label}-before{out.suffix}')))
     sheet = page.locator('#p1BuildingManager')
     region = sheet.get_by_role('region', name='Neighborhood jobs', exact=True)
     before = snapshot(page)
+    # Re-sample immediately before the real touch, not before screenshot I/O.
+    point = marker_tap_point(page, slot, pixel)
+    assert point['clear'] and point['opaque'] and point['raw'] != original, (label, point, placed)
     page.touchscreen.tap(point['x'],point['y'])
     selected = page.evaluate("() => Codeopolis.game.world.world.selected")
     assert selected == {'x': placed['x'], 'y': placed['y']}, (
@@ -155,16 +233,18 @@ def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-{label}-open{out.suffix}')))
-    # Re-sample after any inspector-triggered reframe. Tap the actual prop
-    # twice, not the screen position where it used to be.
-    again = marker_tap_point(page, slot, pixel)
-    assert again['clear'], f'{label} should remain tappable above the inspector: {again}'
+    # Re-sample for each tap after any inspector-triggered reframe; every
+    # repeat has to hit the prop and select its original plot independently.
     details = sheet.get_by_role('button', name='Details', exact=True)
     expect(details).to_be_visible()
     expect(details).to_have_attribute('aria-expanded', 'false')
-    page.touchscreen.tap(again['x'],again['y'])
-    page.touchscreen.tap(again['x'],again['y'])
-    assert page.evaluate("() => Codeopolis.game.world.world.selected") == selected, (label, again, selected)
+    for _ in range(2):
+        again = marker_tap_point(page, slot, pixel)
+        assert again['clear'] and again['opaque'] and again['raw'] != original, (
+            f'{label} should remain an opaque tap target above the inspector', again, placed)
+        page.touchscreen.tap(again['x'],again['y'])
+        actual = page.evaluate("() => Codeopolis.game.world.world.selected")
+        assert actual == selected, (label, again, selected, actual)
     expect(region).to_be_visible()
     after = snapshot(page)
     for key in ('xp','resources','starterGrants','structures','solved'):
@@ -278,7 +358,7 @@ def inspect_visible_plot(page, plot, marker_slots, out, phase):
     return metrics
 
 
-def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference', viewport=(390,844)):
+def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference', viewport=(390,844), catalog_only=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -440,10 +520,13 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     ) == ['house', 'market']
     if viewport[1] <= 550:
         expect(placed_card).not_to_be_visible()
-    catalog.get_by_role('button', name='Close building catalog').tap()
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
-    expect(offer).to_be_visible(timeout=8000)
+    check_ordinary_catalog_close(page, catalog, offer, out)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
+    if catalog_only:
+        assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
+        context.close()
+        return
     placed = final['structures'][0]
     expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
     def plot_job():
@@ -725,6 +808,7 @@ if __name__ == '__main__':
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--chromium-path')
     cli.add_argument('--out', type=Path)
+    cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
@@ -734,5 +818,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport))
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only)
         browser.close()
