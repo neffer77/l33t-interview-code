@@ -164,6 +164,33 @@ SERVICE_DEDUP = SERVICE_LINEAR.replace('longest = left = 0', 'arrivals = sorted(
 SERVICE_STRICT = SERVICE_SEARCH.replace('bisect_right', 'bisect_left')
 
 
+
+TOOL_STARTER = 'def first_conflict(log):\n    '
+TOOL_DIRECT = TOOL_STARTER + """first = {}
+    for row, (tool, crew) in enumerate(log, 1):
+        if tool in first and first[tool] != crew:
+            return row
+        first[tool] = crew
+    return -1
+"""
+TOOL_GROUPED = TOOL_STARTER + """ordered = sorted((tool, row, crew) for row, (tool, crew) in enumerate(log, 1))
+    return min((row for (tool, _, old_crew), (next_tool, row, crew)
+                in zip(ordered, ordered[1:]) if tool == next_tool and old_crew != crew),
+               default=-1)
+"""
+TOOL_ANY_REPEAT = TOOL_STARTER + """seen = set()
+    for row, (tool, _) in enumerate(log, 1):
+        if tool in seen:
+            return row
+        seen.add(tool)
+    return -1
+"""
+TOOL_MERGE_IDS = TOOL_DIRECT.replace(
+    "        if tool in first", "        tool = tool.lower().lstrip('0')\n        if tool in first")
+TOOL_LATEST = (TOOL_DIRECT.replace('first = {}', 'first = {}\n    latest = -1')
+               .replace('return row', 'latest = row').replace('return -1', 'return latest'))
+
+
 def city_progress(page):
     return page.evaluate("""() => ({
       construction: state.r4Construction,
@@ -301,16 +328,20 @@ def packing_route(page, args, panel, field, submit, status, back):
     print('Scratch Python 320×335 and 390×500 touch: paired keys restore on blank reload, insert/wrap, real judged pass and reachable Check Python: OK', flush=True)
 
 
-def service_windows_route(page, args, panel, field, submit, status, back):
-    other_keys = """() => ['', '.permits', '.tunnels', '.street-patrol', '.packing-codes']
-      .map(s => localStorage.getItem('codeopolis.unaidedPython.v1' + s))"""
-    first_key = 'codeopolis.unaidedPython.v1.service-windows'
-    before = page.evaluate(other_keys)
+def isolated_scratch_route(page, args, panel, field, submit, status, back, *,
+                           slug, title, starter, wrong_sources, solutions, prohibited, report):
+    known = ['', '.permits', '.tunnels', '.street-patrol', '.packing-codes',
+             '.service-windows', '.tool-assignments']
+    known.remove('.' + slug)
+    storage_prefix = 'codeopolis.unaidedPython.v1'
+    other_keys = "(suffixes) => suffixes.map(s => localStorage.getItem('codeopolis.unaidedPython.v1' + s))"
+    first_key = storage_prefix + '.' + slug
+    before = page.evaluate(other_keys, known)
     progress = APPROACH.progress(page)
     city_before = city_progress(page)
     editor = page.locator('#challengeTab #editor')
     go = page.get_by_role('button', name='Try it from scratch', exact=True)
-    resume = page.get_by_role('button', name='Resume Service windows', exact=True)
+    resume = page.get_by_role('button', name='Resume ' + title, exact=True)
 
     def raw_tap(control):
         control.scroll_into_view_if_needed()
@@ -323,32 +354,32 @@ def service_windows_route(page, args, panel, field, submit, status, back):
 
     page.set_viewport_size({'width': 320, 'height': 335})
     go.tap()
-    choice = expect_badge(panel, 'Service windows', 'New')
+    choice = expect_badge(panel, title, 'New')
     raw_tap(choice)
-    expect(panel.get_by_role('heading', name='Service windows', exact=True)).to_be_visible()
+    expect(panel.get_by_role('heading', name=title, exact=True)).to_be_visible()
     expect(choice).to_have_attribute('aria-pressed', 'true')
-    expect(field).to_have_value(SERVICE_STARTER)
+    expect(field).to_have_value(starter)
     expect(submit).to_be_disabled()
     expect(panel.locator('[data-approach-choice], [data-think-choice], [data-pp-tile]')).to_have_count(0)
     expect(panel.get_by_role('button', name='Hint', exact=True)).to_have_count(0)
     expect(panel).not_to_contain_text('First check:')
     assert not any(cue in panel.inner_text().casefold()
-                   for cue in ('sliding window', 'two pointers', 'binary search', 'bisect'))
+                   for cue in prohibited)
     assert page.locator('html').evaluate('el => el.scrollWidth <= innerWidth')
     if args.out:
         # Capture the brief before revealing any authored solution.
         page.set_viewport_size({'width': 390, 'height': 500})
         panel.locator('.pp-prompt').evaluate("el => el.scrollIntoView({block:'start'})")
-        page.screenshot(path=str(args.out / 'service-windows-390x500.png'))
+        page.screenshot(path=str(args.out / (slug + '-390x500.png')))
         page.set_viewport_size({'width': 320, 'height': 335})
 
-    for source in (SERVICE_LIMITED, SERVICE_STRICT, SERVICE_DEDUP):
+    for source in wrong_sources:
         field.fill(source)
         field.blur()
         expect(submit).to_be_enabled(timeout=60000)
         raw_tap(submit)
         expect(status).to_contain_text('Examples passed, but another test failed', timeout=22000)
-        expect_badge(panel, 'Service windows', 'Draft')
+        expect_badge(panel, title, 'Draft')
     expect(panel).to_contain_text('First check: additional tests did not pass.')
     first = page.evaluate("(k) => JSON.parse(localStorage.getItem(k)).first", first_key)
     assert first['outcome'] == 'additional'
@@ -356,10 +387,10 @@ def service_windows_route(page, args, panel, field, submit, status, back):
     APPROACH.boot(page, args.url)
     expect(resume).to_be_visible()
     resume.tap()
-    expect(field).to_have_value(SERVICE_DEDUP)
+    expect(field).to_have_value(wrong_sources[-1])
     expect(panel).to_contain_text('First check: additional tests did not pass.')
 
-    for width, height, source in ((320, 335, SERVICE_LINEAR), (390, 500, SERVICE_SEARCH)):
+    for width, height, source in zip((320, 390), (335, 500), solutions):
         page.set_viewport_size({'width': width, 'height': height})
         field.fill(source)
         field.focus()
@@ -367,7 +398,7 @@ def service_windows_route(page, args, panel, field, submit, status, back):
         expect(submit).to_be_enabled(timeout=60000)
         raw_tap(submit)
         expect(status).to_contain_text('All Python tests passed', timeout=22000)
-        expect_badge(panel, 'Service windows', 'Passed')
+        expect_badge(panel, title, 'Passed')
         expect(panel).to_contain_text('First check: additional tests did not pass.')
         assert page.evaluate("(k) => JSON.parse(localStorage.getItem(k)).first", first_key) == first
         assert page.locator('html').evaluate('el => el.scrollWidth <= innerWidth')
@@ -376,8 +407,8 @@ def service_windows_route(page, args, panel, field, submit, status, back):
     APPROACH.boot(page, args.url)
     expect(resume).not_to_be_visible()
     go.tap()
-    raw_tap(expect_badge(panel, 'Service windows', 'Passed'))
-    expect(field).to_have_value(SERVICE_SEARCH)
+    raw_tap(expect_badge(panel, title, 'Passed'))
+    expect(field).to_have_value(solutions[-1])
     back.tap()
     expect(editor).to_have_value(APPROACH.DRAFT)
     tabs = page.locator('#codeopolisIonicTabs')
@@ -388,9 +419,28 @@ def service_windows_route(page, args, panel, field, submit, status, back):
     assert city_progress(page) == city_before
     tabs.locator('ion-tab-button[data-tab="challenge"]').tap()
     expect(editor).to_have_value(APPROACH.DRAFT)
-    assert page.evaluate(other_keys) == before
+    assert page.evaluate(other_keys, known) == before
     assert APPROACH.progress(page) == progress
-    print('Service windows 320×335 and 390×500 touch: three example-passing shortcuts rejected, two general Python solutions passed, first result and other City/Code drafts unchanged: OK', flush=True)
+    print(report, flush=True)
+
+
+
+def service_windows_route(page, args, panel, field, submit, status, back):
+    isolated_scratch_route(
+        page, args, panel, field, submit, status, back,
+        slug='service-windows', title='Service windows', starter=SERVICE_STARTER,
+        wrong_sources=(SERVICE_LIMITED, SERVICE_STRICT, SERVICE_DEDUP), solutions=(SERVICE_LINEAR, SERVICE_SEARCH),
+        prohibited=('sliding window', 'two pointers', 'binary search', 'bisect'),
+        report='Service windows 320×335 and 390×500 touch: three example-passing shortcuts rejected, two general Python solutions passed, first result and other City/Code drafts unchanged: OK')
+
+
+def tool_assignments_route(page, args, panel, field, submit, status, back):
+    isolated_scratch_route(
+        page, args, panel, field, submit, status, back,
+        slug='tool-assignments', title='Tool assignments', starter=TOOL_STARTER,
+        wrong_sources=(TOOL_ANY_REPEAT, TOOL_MERGE_IDS, TOOL_LATEST), solutions=(TOOL_DIRECT, TOOL_GROUPED),
+        prohibited=('hash map', 'dictionary', 'use a set', 'sort', 'two pointers', 'o(n)'),
+        report='Tool assignments 320×335 and 390×500 touch: three example-passing shortcuts rejected, two general Python solutions passed, first result and all other drafts and City progress unchanged: OK')
 
 
 def expect_badge(panel, title, badge):
@@ -522,6 +572,7 @@ def unlock_time(browser, args):
         expect(go).to_be_visible()
         go.tap()
         expect(panel.get_by_role('heading', name='Depot deliveries', exact=True)).to_be_visible()
+        expect_badge(panel, 'Tool assignments', 'New')
         assert get_clock() == first_clock
         assert APPROACH.progress(page) == before
         assert city_progress(page) == city_before
@@ -763,6 +814,7 @@ def run(browser, args):
         expect(resume_depot).not_to_be_visible()
         packing_route(page, args, panel, field, submit, status, back)
         service_windows_route(page, args, panel, field, submit, status, back)
+        tool_assignments_route(page, args, panel, field, submit, status, back)
         go.tap()
         field.fill(EXAMPLES_ONLY)
         expect_badge(panel, 'Depot deliveries', 'Draft')

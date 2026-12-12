@@ -247,7 +247,31 @@
       ['(list(range(0, 17964, 9)) + [20000, 20000, 20001, 20002], 2)', '4'],
     ],
   };
-  const problems = [depot, permits, tunnels, street, packing, service];
+  const tools = {
+    id: 'tool-assignments',
+    fn: 'first_conflict',
+    title: 'Tool assignments',
+    prompt: 'The city logs one [tool, crew] assignment per row. Read the rows in order. Return the first row where a tool goes to a different crew than before. Count rows from 1. Repeating the same assignment is allowed. Return -1 if there is no conflict. IDs are strings: uppercase, lowercase and leading zeros matter. Up to 2,000 rows.',
+    starter: 'def first_conflict(log):\n    ',
+    examples: [
+      "[['saw', 'A'], ['lift', 'B'], ['saw', 'C']] → 3",
+      "[['drill', 'A'], ['wrench', 'B']] → -1",
+    ],
+    public: [
+      ["([['saw', 'A'], ['lift', 'B'], ['saw', 'C']],)", '3'],
+      ["([['drill', 'A'], ['wrench', 'B']],)", '-1'],
+    ],
+    hidden: [
+      ['([],)', '-1'],
+      ["([['lift', 'A'], ['saw', 'A'], ['lift', 'A'], ['lift', 'A']],)", '-1'],
+      ["([['S1', 'Red'], ['s1', 'Blue'], ['007', 'red'], ['7', 'blue'], ['007', 'red']],)", '-1'],
+      ["([['drill', 'North'], ['drill', 'North'], ['drill', 'north']],)", '3'],
+      ["([['pump', 'A'], ['saw', 'B'], ['pump', 'C'], ['saw', 'D'], ['pump', 'A']],)", '3'],
+      ["([['B', 'red'], ['a', 'blue'], ['a', 'blue'], ['B', 'RED'], ['a', 'RED']],)", '4'],
+      ["([['T' + str(i), 'A'] for i in range(1999)] + [['T0', 'B']],)", '2000'],
+    ],
+  };
+  const problems = [depot, permits, tunnels, street, packing, service, tools];
   const practiceKey = 'codeopolis.unaidedPython.v1';
   // Depot keeps the original record and the clock. Other problems never write it.
   const keyFor = problem => problem === depot ? practiceKey : practiceKey + '.' + problem.id;
