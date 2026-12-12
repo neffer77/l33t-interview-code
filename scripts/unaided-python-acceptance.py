@@ -155,6 +155,54 @@ def city_progress(page):
     })""")
 
 
+def touch_pair(page, panel, field, name, pair, start, end, direction):
+    tools = panel.get_by_role('group', name='Python editor shortcuts', exact=True)
+    key = tools.get_by_role('button', name=name, exact=True)
+    expect(key).to_be_visible(timeout=4500)
+    field.focus()
+    field.evaluate('(node, bounds) => node.setSelectionRange(...bounds)', [start, end, direction])
+    draft = field.input_value()
+    key.scroll_into_view_if_needed()
+    hit = key.evaluate("""b => {
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return {x, y, size: Math.min(r.height, r.width), owned: b.contains(document.elementFromPoint(x, y))};
+    }""")
+    assert hit['owned'] and hit['size'] >= 44, (name, hit)
+    page.touchscreen.tap(hit['x'], hit['y'])
+    expect(field).to_be_focused()
+    expect(field).to_have_value(draft[:start] + pair[0] + draft[start:end] + pair[1] + draft[end:])
+    selection = field.evaluate('node => [node.selectionStart, node.selectionEnd, node.selectionDirection]')
+    assert selection[:2] == [start + 1, end + 1], (name, selection)
+    if start != end:
+        assert selection[2] == direction, (name, selection)
+
+
+def packing_draft_with_brackets(page, panel, field, source, width):
+    markers = """'open': '[', 'close': ']'"""
+    opening = "brackets['open']"
+    closing = "brackets['close']"
+    solution = source.replace(PACKING_STARTER, PACKING_STARTER + "brackets = {" + markers + "}\n    ", 1)
+    solution = solution.replace("c == '['", f'c == {opening}').replace("c == ']'", f'c == {closing}')
+    solution = solution.replace("code[i] != ']'", f'code[i] != {closing}')
+    if width == 320:
+        square_point = 'prefixes = '
+        authored = solution.replace(square_point + '[]', square_point)
+        selected = ''
+    else:
+        square_point = 'return read(0)'
+        authored = solution.replace(square_point + '[0]', square_point + '0')
+        selected = '0'
+    field.fill(authored.replace('{' + markers + '}', markers))
+    start = field.input_value().index(markers)
+    touch_pair(page, panel, field, 'Insert curly braces', '{}', start, start + len(markers),
+               'backward' if width == 320 else 'forward')
+    start = field.input_value().index(square_point) + len(square_point)
+    touch_pair(page, panel, field, 'Insert square brackets', '[]', start, start + len(selected),
+               'backward' if selected else 'none')
+    expect(field).to_have_value(solution)
+    return solution
+
+
 def packing_route(page, args, panel, field, submit, status, back):
     # Existing practice records must remain byte-identical through this entire rep.
     old_records = """() => [ '', '.permits', '.tunnels', '.street-patrol' ]
@@ -176,6 +224,15 @@ def packing_route(page, args, panel, field, submit, status, back):
     if args.out:
         page.screenshot(path=str(args.out / 'packing-codes-390x500.png'))
 
+    # The toolbar belongs to this Python field, not to the text of its starter.
+    field.fill('')
+    back.tap()
+    APPROACH.boot(page, args.url)
+    page.get_by_role('button', name='Try it from scratch', exact=True).tap()
+    expect_badge(panel, 'Packing codes', 'New').tap()
+    expect(field).to_have_value('')
+    touch_pair(page, panel, field, 'Insert square brackets', '[]', 0, 0, 'none')
+
     # The two visible examples are not sufficient. Use the real worker and
     # ensure each deliberately incomplete strategy clears them but fails hidden.
     for source in (PACKING_EXAMPLES_ONLY, PACKING_FLAT, PACKING_LAST_DIGIT):
@@ -196,7 +253,7 @@ def packing_route(page, args, panel, field, submit, status, back):
 
     for width, height, source in ((320, 335, PACKING_ITERATIVE), (390, 500, PACKING_RECURSIVE)):
         page.set_viewport_size({'width': width, 'height': height})
-        field.fill(source)
+        solved_draft = packing_draft_with_brackets(page, panel, field, source, width)
         expect(submit).to_be_enabled(timeout=60000)
         field.focus()
         field.evaluate("(node) => node.scrollIntoView({block: 'center', inline: 'nearest'})")
@@ -217,12 +274,13 @@ def packing_route(page, args, panel, field, submit, status, back):
     expect(resume).not_to_be_visible()
     page.get_by_role('button', name='Try it from scratch', exact=True).tap()
     expect_badge(panel, 'Packing codes', 'Passed').tap()
-    expect(field).to_have_value(PACKING_RECURSIVE)
+    expect(field).to_have_value(solved_draft)
     expect(panel).to_contain_text('First check: additional tests did not pass.')
     assert page.evaluate(old_records) == before
     assert city_progress(page) == city_before
     back.tap()
     print('Packing codes 320×335 and 390×500 touch: three shortcuts rejected, two general Python solutions passed, first check and other drafts preserved, no City changes: OK', flush=True)
+    print('Scratch Python 320×335 and 390×500 touch: paired keys restore on blank reload, insert/wrap, real judged pass and reachable Check Python: OK', flush=True)
 
 
 def expect_badge(panel, title, badge):
