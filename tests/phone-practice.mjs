@@ -216,6 +216,25 @@ const serviceOracle = [
 ].join('\n');
 const checkedService = spawnSync('python3',['-c',serviceOracle],{encoding:'utf8'});
 assert.equal(checkedService.status,0,checkedService.stderr);
+const tools = H.problems.find(problem => problem.id === 'tool-assignments');
+assert.ok(tools, 'the delayed scratch picker includes Tool assignments');
+assert.equal(tools.title, 'Tool assignments');
+assert.equal(tools.starter, 'def first_conflict(log):\n    ');
+assert.ok(!/dictionary|hash|sort| set |strategy/i.test(tools.prompt), 'no technique cues');
+assert.ok(tools.hidden.length >= 6, 'verify more than the examples');
+// Independent history scan verifies the fixtures without relying on the
+// direct lookup or grouped-sort solutions used in browser acceptance.
+const assignmentOracle = [
+  'def oracle(log):',
+  '    for i, (tool, crew) in enumerate(log):',
+  '        if any(t == tool and c != crew for t, c in log[:i]):',
+  '            return i + 1',
+  '    return -1',
+  ...[...tools.public, ...tools.hidden].map(([params, expected]) =>
+    `assert oracle${params} == ${expected}, ${JSON.stringify(params)}`),
+].join('\n');
+const checkedTools = spawnSync('python3',['-c',assignmentOracle],{encoding:'utf8'});
+assert.equal(checkedTools.status,0,checkedTools.stderr);
 assert.equal(new Set(H.problems.map(problem => problem.id)).size, H.problems.length, 'problem drafts use distinct IDs');
 const began = 1000000;
 const later = began + 48 * 60 * 60 * 1000;
@@ -233,7 +252,7 @@ assert.equal(H.ready(scratchStore, later - 1), false);
 assert.equal(H.ready(scratchStore, later), true);
 assert.equal(H.resume(scratchStore, later), null, 'initial signatures are not drafts');
 const stateOf = problem => H.draftStatus(problem, H.load(scratchStore, problem));
-assert.deepEqual(Array.from(H.problems, stateOf), ['new', 'new', 'new', 'new', 'new', 'new']);
+assert.ok(H.problems.every(problem => stateOf(problem) === 'new'), 'empty storage has no authored drafts');
 assert.equal(H.draftStatus(depot, { draft: wrong, first: { outcome: 'passed' } }), 'draft', 'legacy receipt does not prove this source passed');
 assert.equal(H.draftStatus(depot, { draft: depot.starter, passedDraft: depot.starter }), 'new', 'signature-only is not an accepted solution');
 
@@ -289,6 +308,18 @@ assert.deepEqual({ ...H.load(scratchStore, service).first }, { at: later + 14, o
 assert.equal(H.load(scratchStore, street).draft, streetDraft);
 assert.equal(H.load(scratchStore, packing).passedDraft, repaired);
 assert.equal(H.load(scratchStore, depot).began, began);
+
+const toolDraft = tools.starter + 'return -1';
+const clockBeforeTools = scratchBucket.get('codeopolis.unaidedPython.v1');
+const serviceBeforeTools = scratchBucket.get('codeopolis.unaidedPython.v1.service-windows');
+H.saveDraft(scratchStore, tools, toolDraft, later + 16);
+assert.equal(H.resume(scratchStore, later - 1), null, 'new draft cannot make the gate open early');
+assert.equal(H.resume(scratchStore, later + 16), tools);
+H.finishCheck(scratchStore, tools, 'additional', toolDraft, later + 17);
+H.finishCheck(scratchStore, tools, 'passed', tools.starter + 'return 3', later + 18);
+assert.deepEqual({ ...H.load(scratchStore, tools).first }, { at: later + 17, outcome: 'additional' });
+assert.equal(scratchBucket.get('codeopolis.unaidedPython.v1'), clockBeforeTools);
+assert.equal(scratchBucket.get('codeopolis.unaidedPython.v1.service-windows'), serviceBeforeTools);
 
 const brokenStorage = { getItem: () => undefined, setItem() { throw new Error('quota'); } };
 assert.equal(H.saveDraft(brokenStorage, depot, wrong, later), false);
