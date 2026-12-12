@@ -8,11 +8,44 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 25 | 27 | Phone coding and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
+| December 12, 2026 | 2 | 2 | Unassisted nested Python practice and the Knowledge Exchange's Level 2 art. |
+| December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 25 shipped · 27 weighted
+## December 12, 2026 · 2 shipped · 2 weighted
+
+### S · Give the Knowledge Exchange a lit Level 2 archive · PR #241
+
+**Release:** [PR #241](https://github.com/neffer77/l33t-interview-code/pull/241) shipped in [Pages build `98fd5f6`](https://github.com/neffer77/l33t-interview-code/actions/runs/48950609298). Five exact public browser viewports passed.
+
+**Before:** Upgrading the Exchange to Level 2 used a generic building. Reloading a saved 2×2 site could also leave the other three tiles unlinked from the main plot.
+
+**After:** The market grows a dedicated amber-lit archive. The four tiles still belong to one building after reload. Prices and the Level 3 fallback stay the same.
+
+**Evidence:** [Same-lot before and after](docs/evidence/2026-12-11-knowledge-exchange-tier-two) · [Paid upgrade and reload checks](https://github.com/neffer77/l33t-interview-code/actions/runs/48950609298/job/150556646375) · [Remaining art](https://github.com/neffer77/l33t-interview-code/issues/213). The browser test used a prepared upgrade kit; it did not test earning the unlock.
+
+### S · Unpack nested cargo labels in optional Python practice · PR #240
+
+**Release:** [PR #240](https://github.com/neffer77/l33t-interview-code/pull/240) shipped in [Pages build `64a8092`](https://github.com/neffer77/l33t-interview-code/actions/runs/48948155420). Five exact public browser viewports passed.
+
+**Before:** The delayed practice picker did not have a nested cargo-label challenge.
+
+**After:** Packing Codes joins the optional problems available 48 hours after answering Think first. It keeps its own draft and original first-check result, and solving it never changes City currency or mastery.
+
+**Evidence:** [Real Python touch checks](https://github.com/neffer77/l33t-interview-code/actions/runs/48948155420/job/150548792730) · [Learning backlog](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7647920689). Three example-passing shortcuts fail hidden tests; general recursive and iterative solutions pass. This is judge evidence, not evidence of interview transfer.
+
+## December 11, 2026 · 26 shipped · 28 weighted
+
+### S · Enter paired brackets in the regular phone Python editor · PR #238
+
+**Release:** [PR #238](https://github.com/neffer77/l33t-interview-code/pull/238) shipped in [Pages build `2af14ee`](https://github.com/neffer77/l33t-interview-code/actions/runs/48943615534). Five exact public browser viewports passed.
+
+**Before:** Writing lists and dictionaries in the main Code editor required reaching for the phone's symbol keyboard.
+
+**After:** The `[]` and `{}` keys put the cursor between a new pair or wrap the selected code. Existing shortcuts, drafts, the real judge and rewards are unchanged. This release covers the main editor.
+
+**Evidence:** [Real short-touch entry and Two Sum pass](https://github.com/neffer77/l33t-interview-code/actions/runs/48943615534/job/150534159538) · [Exact public check](https://github.com/neffer77/l33t-interview-code/issues/186#issuecomment-7647078559). The widths were browser checks, not native keyboard tests.
 
 ### S · See actual building art in the regular Build menu · PR #236
 
