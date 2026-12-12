@@ -21,7 +21,7 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   assert.deepEqual([source.readUInt32BE(16),source.readUInt32BE(20),source[25]],
     [frame.sourceSize.w,frame.sourceSize.h,6],`${name} packed tier must match its RGBA source`);
   assert.ok(!frames[`bld-${id}-3`],`${name} Tier III keeps the normal fallback`);
-  if (!['knowledge-exchange','routing-nexus'].includes(id)) {
+  if (!['knowledge-exchange','routing-nexus','optimization-institute'].includes(id)) {
     assert.ok(!frames[`bld-${id}-2`],`${name} untouched Tier II keeps the normal fallback`);
     continue;
   }
@@ -31,7 +31,7 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   if (id === 'knowledge-exchange')
     assert.ok(tier2.sourceSize.h >= frame.sourceSize.h + 6, 'Tier II adds a legible upper archive silhouette');
   else
-    assert.ok(Math.abs(tier2.sourceSize.h - frame.sourceSize.h) <= 8, 'the relay preserves the recognizable tower height');
+    assert.ok(Math.abs(tier2.sourceSize.h - frame.sourceSize.h) <= 8, `${name} keeps its recognizable silhouette height`);
   assert.equal(tier2.trimmed, false, 'Tier II must retain the full anchor canvas');
   const upgraded = fs.readFileSync(`assets/src/world/bld-${id}-2.png`);
   assert.deepEqual([upgraded.readUInt32BE(16), upgraded.readUInt32BE(20), upgraded[25]],
