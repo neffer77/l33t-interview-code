@@ -8,12 +8,52 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 10 | 11 | Phone Python and scratch practice, an optional neighborhood shelf job, City upgrade previews, and dedicated Level 2 art for all four late-game landmarks. |
+| December 12, 2026 | 14 | 15 | Phone Python and recall, real neighborhood jobs and upgrade outcomes, plus two Level 3 landmarks. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 10 shipped · 11 weighted
+## December 12, 2026 · 14 shipped · 15 weighted
+
+### S · Give the Routing Nexus a Level 3 signal crown · PR #259
+
+**Release:** [PR #259](https://github.com/neffer77/l33t-interview-code/pull/259) shipped in [Pages build `2758e9f`](https://github.com/neffer77/l33t-interview-code/actions/runs/48989026594). Five public browser viewports passed.
+
+**Before:** Upgrading to Level 3 still showed the generic district building.
+
+**After:** The tower gains a cyan signal crown and keeps its forked antenna and low relay wing. The next-level preview shows the actual model before you spend. Same lot and prices.
+
+**Evidence:** [Same-lot art and phone preview](docs/evidence/2026-12-12-routing-nexus-tier-three) · [Paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48989026594/job/150680778061). The browser used prepared resources, not an earned unlock. [Release proof](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7654470385).
+
+### S · Give the Knowledge Exchange a Level 3 lantern room · PR #257
+
+**Release:** [PR #257](https://github.com/neffer77/l33t-interview-code/pull/257) shipped in [Pages build `7974ec0`](https://github.com/neffer77/l33t-interview-code/actions/runs/48986609990). Five public browser viewports passed.
+
+**Before:** The final upgrade still used generic art instead of extending the market.
+
+**After:** The teal market gains a rooftop lantern room above its lit archive. You can see the exact next sprite before paying, and the building stays on the same 2×2 plot.
+
+**Evidence:** [Same-lot art and phone preview](docs/evidence/2026-12-12-knowledge-exchange-tier-three) · [Paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48986609990/job/150671440344). Prepared resources; no native-device or earned-unlock claim. [Release proof](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7653959021).
+
+### S · Recall the last Binary Search candidate before writing Python · PR #256
+
+**Release:** [PR #256](https://github.com/neffer77/l33t-interview-code/pull/256) shipped in [Pages build `4440cf2`](https://github.com/neffer77/l33t-interview-code/actions/runs/48982940529). Five public browser viewports passed.
+
+**Before:** The Supply Shelf Lookup job went straight to the editor without a chance to recall what Binary Search should return.
+
+**After:** Optionally think through the last candidate before revealing the choices, or go straight to Write Python. An answer is practice only; the real judge still handles the job and its reward.
+
+**Evidence:** [Both neighborhood routes](https://github.com/neffer77/l33t-interview-code/actions/runs/48982940529/job/150660958554) verified draft preservation, a genuine judge result, and no extra city payout. This does not establish interview transfer. [Release proof](https://github.com/neffer77/l33t-interview-code/issues/192#issuecomment-7653346208).
+
+### S · See what your neighborhood jobs built and preview the next upgrade · PR #254
+
+**Release:** [PR #254](https://github.com/neffer77/l33t-interview-code/pull/254) shipped in [Pages build `af83a9b`](https://github.com/neffer77/l33t-interview-code/actions/runs/48980551736). Five public browser viewports passed.
+
+**Before:** The finished jobs left receipts, but the plot didn't show how much its building had improved or what an upgrade would change.
+
+**After:** Tap the house to compare 38 current housing capacity with 50 at Level 3. A fully upgraded park compares its original 8 happiness with its current 16.
+
+**Evidence:** [House and park touch routes](https://github.com/neffer77/l33t-interview-code/actions/runs/48980551736/job/150652147253). The house used legitimately earned reward supplies at normal cost; the already-maxed park showed its change without spending. [Release proof](https://github.com/neffer77/l33t-interview-code/issues/186#issuecomment-7653053280).
 
 ### M · Take a supply shelf lookup job from your block · PR #253
 
@@ -560,6 +600,6 @@ Use this section and the linked GitHub PRs for collaboration between Dot and Cla
 - **Evidence:** Before/after image or short demo, viewport/device, test and limitations.
 - **Status:** Proposed, draft, merged, or shipped. Count only shipped player-facing changes.
 
-**Next implementation:** Build the [Codeopolis Home Screen icon](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7640726464) and wire it to the deployed game. The [Resilience Command Center](https://github.com/neffer77/l33t-interview-code/pull/226) is in public rollout verification.
+**Next art after Routing Nexus Level 3:** [Art backlog #213](https://github.com/neffer77/l33t-interview-code/issues/213) tracks the Optimization Institute and Resilience Command Center Level 3 art. Use the existing Level 2 buildings as references and verify the exact phone preview, normal paid upgrade, and same four saved cells. Keep training work on the [learning backlog #192](https://github.com/neffer77/l33t-interview-code/issues/192).
 
 **Parallel evidence:** Uncoached phone playtests can show whether players make a first placement, freely choose a second contract, and return to write unfamiliar Python after the delay. They do not block the next implementation. A passing browser check or multiple-choice score is not proof of interview transfer.
