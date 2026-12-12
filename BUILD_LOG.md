@@ -8,12 +8,32 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 2 | 2 | Unassisted nested Python practice and the Knowledge Exchange's Level 2 art. |
+| December 12, 2026 | 4 | 4 | Paired brackets in scratch practice, unassisted nested Python practice, and the Knowledge Exchange's Level 2 art and upgrade preview. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 2 shipped · 2 weighted
+## December 12, 2026 · 4 shipped · 4 weighted
+
+### S · Preview the next City upgrade before spending · PR #244
+
+**Release:** [PR #244](https://github.com/neffer77/l33t-interview-code/pull/244) shipped in [Pages build `6fc4f78`](https://github.com/neffer77/l33t-interview-code/actions/runs/48956616664). Five exact public browser viewports passed.
+
+**Before:** The City inspector listed upgrade costs and effects, but you couldn't see what the new building would look like.
+
+**After:** Tap the Knowledge Exchange to compare the current market and the lit Level 2 archive before buying. If the next level has no dedicated art, the inspector doesn't show a substitute.
+
+**Evidence:** [Short-phone screenshot](docs/evidence/2026-12-12-city-upgrade-preview/exchange-preview-320x390.png) · [Paid upgrade and reload](https://github.com/neffer77/l33t-interview-code/actions/runs/48956616664/job/150576014251) · [Art backlog](https://github.com/neffer77/l33t-interview-code/issues/213#issuecomment-7649305821). Two phone-sized browser views matched the actual sprites; the test used a prepared kit, not an earned unlock.
+
+### S · Enter paired brackets in Try it from scratch · PR #242
+
+**Release:** [PR #242](https://github.com/neffer77/l33t-interview-code/pull/242) shipped in [Pages build `a0ac08a`](https://github.com/neffer77/l33t-interview-code/actions/runs/48953534170). Five exact public browser viewports passed.
+
+**Before:** The delayed practice editor lacked the regular Code tab's paired square and curly brackets, so those characters still took extra keyboard taps.
+
+**After:** Tap `[]` or `{}` to insert both characters with the cursor inside or wrap selected code. The keys are available even after reopening a blank draft. Your first result and other drafts stay separate, and scratch practice doesn't award City currency or mastery.
+
+**Evidence:** [Real Python phone tests](https://github.com/neffer77/l33t-interview-code/actions/runs/48953534170/job/150566107517) · [Starter loop notes](https://github.com/neffer77/l33t-interview-code/issues/186#issuecomment-7648873839). Tested at 320 × 335 and 390 × 500, with Check Python reachable and the original first result unchanged.
 
 ### S · Give the Knowledge Exchange a lit Level 2 archive · PR #241
 
