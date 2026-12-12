@@ -22,7 +22,21 @@ run('src/game/world.js');
 run('src/civilization/phaser/world-adapter.js');
 run('src/civilization/building-registry.js');
 run('src/civilization/placement-model.js');
+// Production creates its world before Phaser loads the placement extension.
+const coldState={money:1250,buildings:['transit'],world:{width:5,height:5,migrated:true,tiles:{
+  '1,1':{buildingId:'transit',level:2,footprint:{w:2,h:2}},
+  '2,1':{occupiedBy:'1,1'},'1,2':{occupiedBy:'1,1'},'2,2':{occupiedBy:'1,1'},
+  '4,4':{road:true}
+}}};
+const coldWorld=new (Codeopolis.get('WorldSystem'))(coldState);
+Codeopolis.game={world:coldWorld};
 Codeopolis.get('PlacementModel').install();
+ok(['2,1','1,2','2,2'].every(k=>coldWorld.world.tiles[k]?.occupiedBy==='1,1'),
+  'lazy placement install restores the footprint of the world already loaded from save');
+ok(coldWorld.setRoad(2,2,true).ok===false,'reloaded footprint cannot be built over');
+ok(coldWorld.tile(4,4)?.road && coldWorld.tile(1,1)?.level===2 && coldState.money===1250,
+  'footprint restoration must preserve road, level and wallet');
+delete Codeopolis.game;
 run('src/civilization/building-management.js');
 Codeopolis.get('BuildingManagement').install();
 run('src/civilization/adjacency-system.js');
