@@ -59,6 +59,73 @@ def snapshot(page):
     }""")
 
 
+def marker_tap_point(page, slot, pixel):
+    # Aim after the map has finished moving. The inspector can reframe the
+    # camera, so a second tap needs the new screen position of the same art.
+    page.evaluate("() => { window.__markerCameraKey=null; window.__markerCameraStable=0 }")
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      if(!s||s.cameras.main.panEffect?.isRunning)return false;
+      const v=s.cameras.main.worldView,b=s.game.canvas.getBoundingClientRect();
+      const key=[v.x,v.y,v.width,v.height,b.x,b.y,b.width,b.height].map(n=>Math.round(n*10)).join(',');
+      if(window.__markerCameraKey===key)window.__markerCameraStable++;
+      else{window.__markerCameraKey=key;window.__markerCameraStable=0}
+      return window.__markerCameraStable>=6;
+    }""", timeout=6000)
+    return page.evaluate("""({slot,pixel}) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), canvas=s.game.canvas;
+      const m=s[slot], b=canvas.getBoundingClientRect(), v=s.cameras.main.worldView;
+      const wx=m.x+m.displayWidth*(pixel[0]/m.width-m.originX);
+      const wy=m.y+m.displayHeight*(pixel[1]/m.height-m.originY);
+      const x=Math.round(b.left+(wx-v.x)*b.width/v.width);
+      const y=Math.round(b.top+(wy-v.y)*b.height/v.height);
+      const wp=s.cameras.main.getWorldPoint((x-b.left)*s.scale.width/b.width,(y-b.top)*s.scale.height/b.height);
+      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:document.elementFromPoint(x,y)===canvas};
+    }""", {'slot': slot, 'pixel': pixel})
+
+
+def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
+    # Use an opaque pixel outside the anchor's footprint. A center-of-tile tap
+    # could pass even if the visible sprite is not a hit target.
+    point = marker_tap_point(page, slot, pixel)
+    assert point['clear'] and point['raw'] != {'x': placed['x'], 'y': placed['y']}, (label, point, placed)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-{label}-before{out.suffix}')))
+    sheet = page.locator('#p1BuildingManager')
+    region = sheet.get_by_role('region', name='Neighborhood jobs', exact=True)
+    before = snapshot(page)
+    page.touchscreen.tap(point['x'],point['y'])
+    selected = page.evaluate("() => Codeopolis.game.world.world.selected")
+    assert selected == {'x': placed['x'], 'y': placed['y']}, (
+        f'Tapping earned {label} must select its original plot, not the tile behind it',
+        point, selected, placed)
+    expect(region).to_be_visible()
+    for text in texts:
+        expect(region.get_by_text(text, exact=True)).to_be_visible()
+    next_job = sheet.get_by_role('region', name='Next neighborhood job', exact=True)
+    if len(texts) == 1:
+        expect(next_job.get_by_role('button', name='Start: Best Time to Buy and Sell Stock', exact=True)).to_be_visible()
+    else:
+        expect(next_job).not_to_be_attached()
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-{label}-open{out.suffix}')))
+    # Re-sample after any inspector-triggered reframe. Tap the actual prop
+    # twice, not the screen position where it used to be.
+    again = marker_tap_point(page, slot, pixel)
+    assert again['clear'], f'{label} should remain tappable above the inspector: {again}'
+    page.touchscreen.tap(again['x'],again['y'])
+    page.touchscreen.tap(again['x'],again['y'])
+    assert page.evaluate("() => Codeopolis.game.world.world.selected") == selected, (label, again, selected)
+    expect(region).to_be_visible()
+    after = snapshot(page)
+    for key in ('xp','resources','starterGrants','structures','solved'):
+        assert after[key] == before[key], (key, before, after)
+    print(f'Marker {label} selected exact original {selected} instead of {point["raw"]}: {texts}', flush=True)
+    sheet.get_by_role('button', name='Close', exact=True).tap()
+    expect(sheet).not_to_be_visible()
+
+
 def assemble_first_win(page, editor, before):
     draft = 'def two_sum(nums, target):\n    # My draft stays separate.\n    pass'
     editor.fill(draft)
@@ -446,10 +513,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     }""", placed)
     assert point['reachable'] and point['markerOnMap'], f'plot or prop covered after closing inspector: {point}'
     print(f'Visible {marker_texture}: {point}', flush=True)
-    page.touchscreen.tap(point['px'],point['py'])
-    page.wait_for_function(
-        "({x,y}) => Codeopolis.game.world.world.selected?.x === x && Codeopolis.game.world.world.selected?.y === y",
-        arg=placed, timeout=8000)
+    inspect_earned_marker(page, placed, 'neighborhoodJobMarker', (18.5,4.5),
+                          [expected_toast], out, 'plaque' if building == 'house' else 'sign')
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
@@ -569,12 +634,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     }""",placed)
     assert depot_point['clear'] and abs(depot_point['crate']['x']-depot_point['plaque']['x']) > 25, depot_point
     print(f'Both props visible: {depot_point}', flush=True)
+    inspect_earned_marker(page, placed, 'neighborhoodDepotMarker', (11.8,4.2),
+                          [expected_toast, 'Depot supply prices checked'], out, 'crate')
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-depot{out.suffix}')))
-    page.touchscreen.tap(depot_point['tile']['x'],depot_point['tile']['y'])
-    page.wait_for_function(
-        "({x,y}) => Codeopolis.game.world.world.selected?.x === x && Codeopolis.game.world.world.selected?.y === y",
-        arg=placed, timeout=8000)
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
@@ -592,6 +655,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
       const scene=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
       return !!scene && !scene.neighborhoodJobMarker?.active && !scene.neighborhoodDepotMarker?.active;
     }""", timeout=8000)
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)", placed)
+    expect(page.locator('#p1BuildingManager').get_by_role('region', name='Neighborhood jobs', exact=True)).not_to_be_attached()
     print(f'{entry}: earned {building} → real second job → saved plot → reload, real third win and optional exact-plot return: OK', flush=True)
     context.close()
 

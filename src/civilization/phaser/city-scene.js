@@ -34,9 +34,20 @@
         const vw=this.scale.width||390,vh=this.scale.height||844,
           fit=Math.max(.62,Math.min(1.9,Math.min(vw/(this.layout.worldWidth*.92),vh/this.layout.worldHeight)));cam.setZoom(fit);cam.centerOn(this.layout.worldWidth/2,this.layout.worldHeight/2);s.projection='iso-pixel-v1';this.persistCamera()}
       cam.setBounds(0,0,this.layout.worldWidth,this.layout.worldHeight,true);this.renderSurroundDecor();this.input.addPointer(2);
-      this.input.on('pointerdown',p=>{const down=this.input.manager.pointers.filter(q=>q.isDown);if(down.length>=2){this.beginPinch(down[0],down[1]);this.drag=null;return}this.drag={id:p.id,x:p.x,y:p.y,sx:cam.scrollX,sy:cam.scrollY,moved:false}});
+      this.input.on('pointerdown',(p,over)=>{
+        const down=this.input.manager.pointers.filter(q=>q.isDown);
+        if(down.length>=2){this.beginPinch(down[0],down[1]);this.drag=null;return}
+        const marker=over?.length?null:this.jobMarkerAt(p.positionToCamera(cam));
+        this.drag={id:p.id,x:p.x,y:p.y,sx:cam.scrollX,sy:cam.scrollY,moved:false,jobSite:marker?.jobSite};
+      });
       this.input.on('pointermove',p=>{const down=this.input.manager.pointers.filter(q=>q.isDown);if(down.length>=2){this.updatePinch(down[0],down[1]);return}if(!p.isDown||!this.drag||this.drag.id!==p.id||this.pinch)return;const dx=p.x-this.drag.x,dy=p.y-this.drag.y;if(Math.abs(dx)+Math.abs(dy)>7)this.drag.moved=true;cam.scrollX=this.drag.sx-dx/cam.zoom;cam.scrollY=this.drag.sy-dy/cam.zoom;this.persistCamera()});
-      this.input.on('pointerup',p=>{const still=this.input.manager.pointers.filter(q=>q.isDown&&q.id!==p.id);if(this.pinch){if(still.length<2)this.pinch=null;this.drag=null;return}if(this.drag&&this.drag.id===p.id&&!this.drag.moved)this.selectPointer(p);this.drag=null});
+      this.input.on('pointerup',(p,over)=>{
+        this.groundTap=false;
+        const still=this.input.manager.pointers.filter(q=>q.isDown&&q.id!==p.id);
+        if(this.pinch){if(still.length<2)this.pinch=null;this.drag=null;return}
+        if(this.drag&&this.drag.id===p.id&&!this.drag.moved)this.groundTap=this.selectPointer(p,over);
+        this.drag=null;
+      });
       this.input.on('wheel',(_p,_g,_dx,dy)=>{cam.setZoom(Math.max(.55,Math.min(2.5,cam.zoom-dy*.001)));this.persistCamera()});this.scale.on('resize',()=>this.cameras.main.setViewport(0,0,this.scale.width,this.scale.height));
       for(const evt of ['world:selected','world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded'])C.events.on(evt,()=>this.refresh());
       C.events?.on?.('r4:neighborhood-completed',()=>this.syncNeighborhoodJobMarker());
@@ -106,7 +117,33 @@
     beginPinch(a,b){const c=this.cameras.main,dx=b.x-a.x,dy=b.y-a.y;this.pinch={distance:Math.max(1,Math.hypot(dx,dy)),zoom:c.zoom,midX:(a.x+b.x)/2,midY:(a.y+b.y)/2,scrollX:c.scrollX,scrollY:c.scrollY}}
     updatePinch(a,b){if(!this.pinch)this.beginPinch(a,b);const c=this.cameras.main,p=this.pinch,dx=b.x-a.x,dy=b.y-a.y,dist=Math.max(1,Math.hypot(dx,dy)),next=Math.max(.55,Math.min(2.5,p.zoom*(dist/p.distance))),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,worldX=p.scrollX+p.midX/p.zoom,worldY=p.scrollY+p.midY/p.zoom;c.setZoom(next);c.scrollX=worldX-mx/next;c.scrollY=worldY-my/next;this.persistCamera()}
     persistCamera(){const c=this.cameras.main,w=this.world.world.camera;w.zoom=c.zoom;w.panX=-c.scrollX;w.panY=-c.scrollY;w.projection='iso-pixel-v1'}
-    selectPointer(p){const wp=p.positionToCamera(this.cameras.main),q=this.fromWorld(wp.x,wp.y);if(this.world.inside(q.x,q.y))this.world.select(q.x,q.y)}
+    jobMarkerAt(wp){
+      if(this.world.world.tool?.mode!=='inspect')return null;
+      for(const mark of [this.neighborhoodDepotMarker,this.neighborhoodJobMarker]){
+        if(!mark?.active||!mark.visible||!this.children.exists(mark))continue;
+        const x=Math.floor(wp.x-mark.x+mark.displayOriginX),y=Math.floor(wp.y-mark.y+mark.displayOriginY);
+        // Check the painted prop, not its transparent corners or the tile under it.
+        if(x>=0&&x<mark.width&&y>=0&&y<mark.height&&this.textures.getPixelAlpha(x,y,mark.texture.key)>=128)return mark;
+      }
+      return null;
+    }
+    selectPointer(p,over){
+      const wp=p.positionToCamera(this.cameras.main),tap=p.getDuration()<450&&!over?.length;
+      const mark=tap&&this.drag.jobSite?this.jobMarkerAt(wp):null;
+      if(mark&&mark.jobSite===this.drag.jobSite){
+        const current=C.ManualConstructionLoop?.neighborhoodJobMarker?.(this.adapter.state,this.world);
+        if(current&&mark.jobSite===[mark.texture.key,current.x,current.y,current.placedAt].join(':')
+          &&[current.texture,current.depotTexture].includes(mark.texture.key)){
+          const selected=this.world.world.selected,manager=C.phaserCity?.manager;
+          if(selected?.x!==current.x||selected?.y!==current.y||!manager?.isOpen())this.world.select(current.x,current.y);
+          return false;
+        }
+      }
+      const q=this.fromWorld(wp.x,wp.y);
+      if(!this.world.inside(q.x,q.y))return false;
+      this.world.select(q.x,q.y);
+      return tap&&this.world.world.tool?.mode==='inspect';
+    }
     variant(x,y,count,salt=0){let n=Math.imul(x+17+salt,1103515245)^Math.imul(y+31,12345)^(this.snapshot.seed||1337);n=(n^(n>>>16))>>>0;return n%Math.max(1,count)}
     decorateTile(x,y,terrain,occupied){if(occupied)return;if(terrain==='water'){this.propTiles.add(`${x},${y}`);return}const p=this.toWorld(x,y),roll=this.variant(x,y,1000,71)/1000,P=this.assets.props,d=this.iso.depth(x,y,8);/* Remember which tiles carry scenery, so a citizen cutting across open ground walks round a flower bed (or a pond) instead of through it. */if(roll<.24||terrain==='forest')this.propTiles.add(`${x},${y}`);if(terrain==='forest'||roll<.10){const tree=this.sprite(p.x,p.y+9,`tree-${this.variant(x,y,5,9)}`).setOrigin(.5,.92).setDepth(d+12);this.ambient.push(tree);return}if(roll<.18){if(!this.decor(p,d,'prop-flowers')){const g=this.add.graphics().setDepth(d+3);g.fillStyle(P.flowerA,1);g.fillRect(p.x-7,p.y-4,2,2);g.fillStyle(P.flowerB,1);g.fillRect(p.x+5,p.y+3,2,2);g.fillStyle(0x497544,1);g.fillRect(p.x-6,p.y-2,1,3);this.ambient.push(g)}}else if(roll<.24){if(!this.decor(p,d,'prop-rocks')){const g=this.add.graphics().setDepth(d+3);g.fillStyle(P.stone,1);g.fillRect(p.x-5,p.y-2,8,4);g.fillStyle(P.stoneLight,.8);g.fillRect(p.x-3,p.y-3,4,2);this.ambient.push(g)}}}
     /* Scatter drawn from the atlas when it carries the art; the graphics
@@ -177,7 +214,7 @@
     syncNeighborhoodJobMarker(){
       const job=C.ManualConstructionLoop?.neighborhoodJobMarker?.(this.adapter?.state,this.world);
       // Put the crate on the opposite near edge, below selection outlines.
-      // Neither prop takes input or needs animation.
+      // The map tap handler checks them without giving either sprite its own input.
       this.neighborhoodJobMarker=this.syncJobProp(this.neighborhoodJobMarker,job,job?.texture,14);
       this.neighborhoodDepotMarker=this.syncJobProp(this.neighborhoodDepotMarker,job,job?.depotTexture,-14);
     }
