@@ -1,0 +1,6 @@
+# Packing codes
+
+- Add a fifth optional exercise to the existing 48-hour **Try it from scratch** flow (#192). The player expands a compact cargo label into an ordered string of item codes. Two short examples teach the rules without showing code or naming a technique. Accept lowercase letters and well-formed positive repeats, including repeated groups inside groups; cap encoded and decoded sizes.
+- Keep the four existing drafts, clock, first-check receipts, and scoring untouched. Use a new stable practice ID and the same draft/Resume controls; no City payout or interview-mastery credit.
+- First prove the choice is absent on the existing build. Check visible examples and hidden boundaries with the real Python worker; reject example-only, non-nested and final-digit-of-count implementations. Accept both a recursive parser and explicit saved contexts. Test first failure then success, reload/resume, check-button reachability at 320×335 and 390×500, other draft receipts, and no game-state mutation.
+- Run the established Codeopolis regression, deployable bundle, and hosted browser checks. The tests establish mobile browser compatibility and judge behavior, not transfer to interview performance.

@@ -105,6 +105,126 @@ STREET_SOLUTION = STREET_STARTER + """seen = [(0, 0)]
     return -1
 """
 
+PACKING_STARTER = 'def unpack_code(code):\n    '
+PACKING_EXAMPLES_ONLY = PACKING_STARTER + """return {"2[ab]c": "ababc", "a3[z]": "azzz"}.get(code, "")
+"""
+PACKING_FLAT = PACKING_STARTER + r"""import re
+    return re.sub(r'(\d+)\[([a-z]+)\]', lambda m: int(m[1]) * m[2], code)
+"""
+PACKING_ITERATIVE = PACKING_STARTER + """prefixes = []
+    text = ''
+    count = 0
+    for c in code:
+        if '0' <= c <= '9':
+            count = count * 10 + int(c)
+        elif c == '[':
+            prefixes.append((text, count))
+            text, count = '', 0
+        elif c == ']':
+            prefix, repeat = prefixes.pop()
+            text = prefix + text * repeat
+        else:
+            text += c
+    return text
+"""
+PACKING_LAST_DIGIT = PACKING_ITERATIVE.replace('count * 10 + int(c)', 'int(c)')
+PACKING_RECURSIVE = PACKING_STARTER + """def read(i):
+        pieces = []
+        while i < len(code) and code[i] != ']':
+            if 'a' <= code[i] <= 'z':
+                pieces.append(code[i])
+                i += 1
+            else:
+                start = i
+                while '0' <= code[i] <= '9':
+                    i += 1
+                count = int(code[start:i])
+                inside, i = read(i + 1)
+                pieces.append(inside * count)
+        return ''.join(pieces), i + 1
+    return read(0)[0]
+"""
+
+
+def city_progress(page):
+    return page.evaluate("""() => ({
+      construction: state.r4Construction,
+      resources: state.learningResources,
+      cash: state.money,
+      buildings: Codeopolis.game.world.placedBuildings().map(({id,x,y}) => ({id,x,y}))
+    })""")
+
+
+def packing_route(page, args, panel, field, submit, status, back):
+    # Existing practice records must remain byte-identical through this entire rep.
+    old_records = """() => [ '', '.permits', '.tunnels', '.street-patrol' ]
+        .map(suffix => localStorage.getItem('codeopolis.unaidedPython.v1' + suffix))"""
+    before = page.evaluate(old_records)
+    city_before = city_progress(page)
+    page.get_by_role('button', name='Try it from scratch', exact=True).tap()
+    packing = expect_badge(panel, 'Packing codes', 'New')
+    packing.tap()
+    expect(panel.get_by_role('heading', name='Packing codes', exact=True)).to_be_visible()
+    expect(packing).to_have_attribute('aria-pressed', 'true')
+    expect(field).to_have_value(PACKING_STARTER)
+    expect(submit).to_be_disabled()
+    expect(panel).not_to_contain_text('First check:')
+    expect(panel.locator('[data-approach-choice], [data-think-choice], [data-pp-tile]')).to_have_count(0)
+    expect(panel.get_by_role('button', name='Hint', exact=True)).to_have_count(0)
+    assert not any(cue in panel.inner_text().casefold() for cue in ('stack', 'recurs', 'regex'))
+    assert page.locator('html').evaluate('el => el.scrollWidth <= innerWidth')
+    if args.out:
+        page.screenshot(path=str(args.out / 'packing-codes-390x500.png'))
+
+    # The two visible examples are not sufficient. Use the real worker and
+    # ensure each deliberately incomplete strategy clears them but fails hidden.
+    for source in (PACKING_EXAMPLES_ONLY, PACKING_FLAT, PACKING_LAST_DIGIT):
+        field.fill(source)
+        expect(submit).to_be_enabled(timeout=60000)
+        field.blur()
+        submit.tap()
+        expect(status).to_contain_text('Examples passed, but another test failed', timeout=22000)
+        expect_badge(panel, 'Packing codes', 'Draft')
+    expect(panel).to_contain_text('First check: additional tests did not pass.')
+    back.tap()
+    APPROACH.boot(page, args.url)
+    resume = page.get_by_role('button', name='Resume Packing codes', exact=True)
+    expect(resume).to_be_visible()
+    resume.tap()
+    expect(field).to_have_value(PACKING_LAST_DIGIT)
+    expect(panel).to_contain_text('First check: additional tests did not pass.')
+
+    for width, height, source in ((320, 335, PACKING_ITERATIVE), (390, 500, PACKING_RECURSIVE)):
+        page.set_viewport_size({'width': width, 'height': height})
+        field.fill(source)
+        expect(submit).to_be_enabled(timeout=60000)
+        field.focus()
+        field.evaluate("(node) => node.scrollIntoView({block: 'center', inline: 'nearest'})")
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        expect(field).to_be_focused()
+        hit = submit.evaluate("""b => {
+          const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+          return {x, y, height:r.height, width:r.width, reachable: b.contains(document.elementFromPoint(x, y))};
+        }""")
+        assert hit['reachable'] and min(hit['height'], hit['width']) >= 44, (width, height, hit)
+        assert page.locator('html').evaluate('el => el.scrollWidth <= innerWidth')
+        page.touchscreen.tap(hit['x'], hit['y'])
+        expect(status).to_contain_text('All Python tests passed', timeout=22000)
+        expect_badge(panel, 'Packing codes', 'Passed')
+        expect(panel).to_contain_text('First check: additional tests did not pass.')
+    back.tap()
+    APPROACH.boot(page, args.url)
+    expect(resume).not_to_be_visible()
+    page.get_by_role('button', name='Try it from scratch', exact=True).tap()
+    expect_badge(panel, 'Packing codes', 'Passed').tap()
+    expect(field).to_have_value(PACKING_RECURSIVE)
+    expect(panel).to_contain_text('First check: additional tests did not pass.')
+    assert page.evaluate(old_records) == before
+    assert city_progress(page) == city_before
+    back.tap()
+    print('Packing codes 320×335 and 390×500 touch: three shortcuts rejected, two general Python solutions passed, first check and other drafts preserved, no City changes: OK', flush=True)
+
+
 def expect_badge(panel, title, badge):
     button = panel.get_by_role('button', name=title, exact=True)
     text = button.locator('.pp-scratch-badge')
@@ -168,7 +288,7 @@ def run(browser, args):
         expect(tunnel).to_be_visible()
         street = panel.get_by_role('button', name='Street patrol', exact=True)
         expect(street).to_be_visible(timeout=5000)
-        for title in ('Depot deliveries', 'Permit requests', 'Tunnel routes', 'Street patrol'):
+        for title in ('Depot deliveries', 'Permit requests', 'Tunnel routes', 'Street patrol', 'Packing codes'):
             expect_badge(panel, title, 'New')
         picker = panel.get_by_role('group', name='Practice problem')
         assert picker.evaluate('''el => [...el.querySelectorAll('button')].every(b => {
@@ -347,6 +467,7 @@ def run(browser, args):
         expect(page.get_by_role('button', name='Resume Tunnel routes', exact=True)).not_to_be_visible()
         expect(resume).not_to_be_visible()
         expect(resume_depot).not_to_be_visible()
+        packing_route(page, args, panel, field, submit, status, back)
         go.tap()
         field.fill(EXAMPLES_ONLY)
         expect_badge(panel, 'Depot deliveries', 'Draft')
