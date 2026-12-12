@@ -6,7 +6,7 @@
       .p1-manager-job-history{margin:4px 0 0;color:#c7f6dc;font-size:12px;line-height:1.3;flex:none}
       .p1-manager-job-history ul{margin:2px 0 0;padding-left:17px}
       .p1-plot-actions,.p1-plot-details{display:contents}.p1-plot-details-toggle{display:none}
-      @media(max-width:899px) and (max-height:620px){
+      @media(max-width:899px){
         .p1-manager.p1-plot-peek{box-sizing:border-box;bottom:var(--p1-plot-bottom,8px);
           z-index:97;max-height:min(60dvh,calc(100% - var(--p1-plot-bottom,8px) - 58px));
           display:flex;flex-direction:column;padding:8px 10px}
@@ -34,9 +34,10 @@
     open(){this.el?.classList.remove('p1-plot-expanded');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
     close(){this.removeArmed=false;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
     isOpen(){return !!this.el&&!this.el.classList.contains('hidden')}
+    // Keep the earned plot and its markers visible at either phone height.
     hasOpenPeek(){
       return !!(this.el?.classList.contains('p1-plot-peek')&&!this.el.classList.contains('hidden')
-        &&window.matchMedia('(max-width:899px) and (max-height:620px)').matches);
+        &&window.matchMedia('(max-width:899px)').matches);
     }
     fitPeek(){
       if(!this.hasOpenPeek())return;

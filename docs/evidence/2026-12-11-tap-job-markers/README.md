@@ -21,6 +21,12 @@ sprite input. The camera's ground double-tap does not run for marker taps.
 History is read-only: no new rewards, saved keys, city effects or navigation
 are added. A replacement building does not inherit either entry.
 
+The first hosted 390 × 844 test found the open full inspector covered the
+plaque after the camera settled. The same compact inspector now applies across
+phone heights for this plot, with building controls still behind **Details**.
+The probe still taps the painted marker twice after the inspector settles; it
+does not close the sheet or tap the lot on behalf of the player.
+
 Use `scripts/code-to-city-probe.py` with the built site to repeat the real
 Two Sum → building → local Valid Parentheses → depot Python route. Test points
 hit visible sprite pixels that project to a different raw tile. The existing

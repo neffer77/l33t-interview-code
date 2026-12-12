@@ -80,7 +80,10 @@ def marker_tap_point(page, slot, pixel):
       const x=Math.round(b.left+(wx-v.x)*b.width/v.width);
       const y=Math.round(b.top+(wy-v.y)*b.height/v.height);
       const wp=s.cameras.main.getWorldPoint((x-b.left)*s.scale.width/b.width,(y-b.top)*s.scale.height/b.height);
-      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:document.elementFromPoint(x,y)===canvas};
+      const hit=document.elementFromPoint(x,y), manager=document.querySelector('#p1BuildingManager');
+      return {x,y,raw:s.fromWorld(wp.x,wp.y),clear:hit===canvas,
+        hit:hit?{tag:hit.tagName,id:hit.id,className:hit.className}:null,
+        sheetTop:manager?.getBoundingClientRect().top};
     }""", {'slot': slot, 'pixel': pixel})
 
 
@@ -114,6 +117,9 @@ def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     # twice, not the screen position where it used to be.
     again = marker_tap_point(page, slot, pixel)
     assert again['clear'], f'{label} should remain tappable above the inspector: {again}'
+    details = sheet.get_by_role('button', name='Details', exact=True)
+    expect(details).to_be_visible()
+    expect(details).to_have_attribute('aria-expanded', 'false')
     page.touchscreen.tap(again['x'],again['y'])
     page.touchscreen.tap(again['x'],again['y'])
     assert page.evaluate("() => Codeopolis.game.world.world.selected") == selected, (label, again, selected)
@@ -121,7 +127,8 @@ def inspect_earned_marker(page, placed, slot, pixel, texts, out, label):
     after = snapshot(page)
     for key in ('xp','resources','starterGrants','structures','solved'):
         assert after[key] == before[key], (key, before, after)
-    print(f'Marker {label} selected exact original {selected} instead of {point["raw"]}: {texts}', flush=True)
+    print(f'Marker {label} selected exact original {selected} instead of {point["raw"]}: {texts}; '
+          f'repeat hit at ({again["x"]}, {again["y"]}), inspector top {again["sheetTop"]:.1f}', flush=True)
     sheet.get_by_role('button', name='Close', exact=True).tap()
     expect(sheet).not_to_be_visible()
 
