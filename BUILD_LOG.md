@@ -8,11 +8,31 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 11, 2026 | 20 | 22 | Phone coding and neighborhood payoff polish, three new scratch problems, draft resume and progress labels, four distinct Tier I landmarks, and a Home Screen icon. |
+| December 11, 2026 | 22 | 24 | Phone coding, map marker taps and starter art previews, three new scratch problems, draft resume and progress labels, four distinct Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 11, 2026 · 20 shipped · 22 weighted
+## December 11, 2026 · 22 shipped · 24 weighted
+
+### S · Preview the first house and park with real city art · PR #231
+
+**Release:** [PR #231](https://github.com/neffer77/l33t-interview-code/pull/231) shipped in [Pages build `bd06c1c`](https://github.com/neffer77/l33t-interview-code/actions/runs/48923680143). All five public browser viewports passed.
+
+**Before:** The two earned building choices described their effects but only showed small icons.
+
+**After:** See the same Tier I house and park that will appear on the map, side by side with their effects and placement buttons. This uses the existing atlas art and does not change prices or rewards.
+
+**Evidence:** [Before](docs/evidence/2026-12-11-starter-building-previews/before.jpg) · [After](docs/evidence/2026-12-11-starter-building-previews/after.jpg) · [Real browser routes](https://github.com/neffer77/l33t-interview-code/actions/runs/48923680143/job/150468788930). Exact pixels and both visible 44px buttons were checked on typed house, typed park and Assemble park paths.
+
+### S · Tap earned city markers to see what your code changed · PR #229
+
+**Release:** [PR #229](https://github.com/neffer77/l33t-interview-code/pull/229) shipped in [Pages build `eefa817`](https://github.com/neffer77/l33t-interview-code/actions/runs/48918916289). All five public browser viewports passed.
+
+**Before:** You could see an earned plaque, sign, or crate, but tapping it could select the ground behind it.
+
+**After:** Tap the marker to reopen the original plot's job receipts without leaving City or changing currency.
+
+**Evidence:** [House plaque](docs/evidence/2026-12-11-tap-job-markers/house-plaque-receipt.jpg) · [Park sign before](docs/evidence/2026-12-11-tap-job-markers/park-sign-before.jpg) · [Park sign after](docs/evidence/2026-12-11-tap-job-markers/park-sign-receipt.jpg) · [Six actual marker checks](https://github.com/neffer77/l33t-interview-code/actions/runs/48918916289/job/150452867275). The checks tapped visible portions outside the plot and repeated the taps after the panel opened.
 
 ### S · Add a recognizable Codeopolis Home Screen icon · PR #228
 
