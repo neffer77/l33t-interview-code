@@ -8,7 +8,22 @@
         .p1-build-fab{position:absolute;right:12px;bottom:62px;z-index:70;border:0;border-radius:999px;padding:11px 15px;background:#f0c95a;color:#17222a;font-weight:900;box-shadow:0 5px 18px #0007;min-height:44px}
         .p1-catalog{position:absolute;left:8px;right:8px;bottom:8px;z-index:80;background:#101b25f5;border:1px solid #496474;border-radius:15px;box-shadow:0 10px 35px #000a;max-height:min(72%,520px);display:flex;flex-direction:column;color:#eef5f3;overflow:hidden}.p1-catalog.hidden{display:none}.p1-catalog-head{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px;border-bottom:1px solid #314752}.p1-catalog-head h3{margin:0;font-size:15px}.p1-catalog-close{min-width:42px;min-height:42px;border:0;border-radius:10px;background:#263845;color:#fff;font-size:20px}.p3-learning-feedback{display:none;margin:10px 10px 0;padding:11px;border-radius:12px;background:#183429;border:1px solid #5db982;box-shadow:0 0 0 1px #5db98233,0 8px 22px #0006}.p3-learning-feedback.show{display:block;animation:p3FeedbackIn .36s ease}.p3-feedback-title{font-weight:900;font-size:14px}.p3-feedback-detail{font-size:11px;color:#cfe9d9;margin-top:4px}.p3-feedback-track{height:8px;background:#0f201a;border-radius:99px;overflow:hidden;margin-top:8px}.p3-feedback-fill{height:100%;background:#72d99a;transition:width .5s ease}.p3-feedback-action{margin-top:9px;border:0;border-radius:8px;padding:8px 10px;font-weight:900;background:#f0c95a;color:#17222a}@keyframes p3FeedbackIn{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
         .p1-catalog-grid{padding:10px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:9px}.p1-building-card{background:#172733;border:1px solid #35505e;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:7px;min-height:150px}.p1-building-card.locked{border-color:#765f38}.p1-building-card.just-unlocked{border-color:#72d99a;box-shadow:0 0 0 2px #72d99a55}.p1-building-title{font-weight:900}.p1-building-meta{display:flex;gap:6px;flex-wrap:wrap;font-size:11px}.p1-building-chip{background:#263b47;border-radius:999px;padding:3px 7px}.p1-building-desc{font-size:11px;color:#bad0d2;line-height:1.35;flex:1}.p1-building-reason{font-size:11px;color:#ffb8ad}.p1-building-learning{font-size:11px;line-height:1.35;padding:7px;border-radius:8px;background:#1d3140;color:#dbeff2}.p1-building-cost{font-size:11px;color:#e7d7a0;line-height:1.4}.p1-building-action,.p3-learning-action{border:0;border-radius:9px;min-height:40px;padding:8px;font-weight:900}.p1-building-action{background:#65c887;color:#10231a}.p1-building-action[disabled]{background:#344752;color:#91a4aa}.p3-learning-action{background:#f0c95a;color:#17222a}.p1-construction-toast{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;max-width:80vw;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:210;text-align:center;padding:9px 14px;border-radius:12px;background:#101d27;color:#fff;border:1px solid #6f8b95;font-size:13px;line-height:1.3;box-shadow:0 6px 20px #0007;pointer-events:none;opacity:0;transition:opacity .2s}.p1-construction-toast.show{opacity:1}
-        .p1-starter-choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.p1-starter-choices .p1-building-card{min-width:0;overflow-wrap:anywhere}.p1-starter-choices .p1-building-desc{font-size:13px;color:#e4edeb}.p1-starter-choices .p1-building-action{min-height:44px}
+        .p1-starter-choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+        .p1-starter-choices .p1-building-card{min-width:0;overflow-wrap:anywhere;gap:5px}
+        .p1-starter-choices .p1-building-desc{font-size:13px;color:#e4edeb}
+        .p1-starter-choices .p1-building-action{min-height:44px}
+        .p1-starter-choices .p1-building-action:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
+        .p1-starter-heading{display:grid;gap:6px;min-width:0}
+        .p1-starter-art{height:80px;display:flex;justify-content:center;align-items:flex-end;padding:4px;
+          border-radius:8px;background:linear-gradient(150deg,#263c43,#172e27);box-sizing:border-box;pointer-events:none}
+        .p1-starter-art>.p1-starter-preview{display:block;width:min(100%,82px)!important;height:100%!important;
+          object-fit:contain;object-position:center bottom;image-rendering:pixelated}
+        .p1-starter-heading.has-preview .p1-starter-emoji{display:none}
+        @media(max-height:440px) and (max-width:899px){
+          .p1-starter-heading.has-preview{grid-template-columns:50px minmax(0,1fr);align-items:center}
+          .p1-starter-art{height:45px;padding:2px}
+          .p1-starter-choices .p1-building-title{font-size:14px}
+        }
         @media(max-width:600px){.p1-catalog-grid{grid-template-columns:1fr 1fr}.p1-catalog{bottom:6px;max-height:67%}.p1-build-fab{right:10px;bottom:58px}}
       `;document.head.appendChild(style);
       this.host.style.position='relative';
@@ -36,6 +51,26 @@
       this.close();return true;
     }
     train(id,index=0){const r=C.LearningCityLoop?.train?.(this.state,this.world,id,index);if(!r?.ok){this.notify(`⚠️ ${r?.reason||'No training mission available'}`);return false}this.notify(`🎯 Training for ${r.contract?.building?.name||id}`);return true}
+    drawStarterPreviews(){
+      const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      for(const heading of this.grid.querySelectorAll('[data-starter-art]')){
+        const key=`bld-${heading.dataset.starterArt}-1`;
+        if(!scene?.hasArt?.(key))continue;
+        const frame=scene.textures.getFrame('city',key);
+        if(!frame?.source?.image||!frame.cutWidth||!frame.cutHeight)continue;
+        const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+        if(!ctx)continue;
+        canvas.width=frame.cutWidth;canvas.height=frame.cutHeight;
+        // Use the loaded atlas: the comparison cannot drift from the map or
+        // request a second copy of its art. The title's icon is the fallback.
+        ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,
+          0,0,canvas.width,canvas.height);
+        canvas.className='p1-starter-preview';canvas.dataset.starterFrame=key;
+        const well=document.createElement('div');
+        well.className='p1-starter-art';well.setAttribute('aria-hidden','true');
+        well.append(canvas);heading.prepend(well);heading.classList.add('has-preview');
+      }
+    }
     render(){
       if(!this.grid)return;const tile=this.selected,pending=this.state?.learningCity?.pending;this.tileLabel.textContent=tile?`Selected tile ${tile.x}, ${tile.y} · choose what to place`:'Choose a structure to build or place';
       const list=C.BuildingRegistry.catalog(this.world,this.state);
@@ -44,10 +79,14 @@
       const comparing=pair.length===2;
       this.heading.textContent=comparing?'Choose your first building':'🏗️ Build in Codeopolis';
       if(comparing)this.tileLabel.textContent='Pick one, then place it on the map.';
-      const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'';return `<article class="p1-building-card ${disabled?'locked':''} ${highlight}"><div class="p1-building-title">${d.icon} ${d.name}${highlight?' ✨':''}</div>${starter?`<div class="p1-building-desc">${d.desc}</div>`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${action}: ${d.name}"`:''} ${disabled?'disabled':''}>${action}</button></article>`};
+      const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
+        shortAction=starter&&!disabled?`${verb} ${d.id==='house'?'house':'park'}`:action,
+        label=`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${d.name}${highlight?' ✨':''}</div>`;
+      return `<article class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const rest=comparing?list.filter(s=>!pair.includes(s)):list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${pair.map(s=>renderCard(s,true)).join('')}</section>`:'';
       this.grid.innerHTML=(starterHTML+rest.map(s=>renderCard(s)).join(''))||'<div>No buildings available yet.</div>';
+      if(comparing)this.drawStarterPreviews();
       this.grid.querySelectorAll('[data-build-id]').forEach(b=>b.onclick=()=>this.acquire(b.dataset.buildId));this.grid.querySelectorAll('[data-train-build-id]').forEach(b=>b.onclick=()=>this.train(b.dataset.trainBuildId));
     }
   }
