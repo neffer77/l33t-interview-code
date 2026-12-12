@@ -90,7 +90,9 @@ jobs:
     if: ${{ !cancelled() && needs.root-log.outputs.mode != 'docs' }}
     # Playwright 1.55 cannot install Chromium on ubuntu-latest since it became 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Leave headroom for all real player routes and evidence upload. The
+    # previous browser job was canceled around 25 minutes before Pages could build.
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -142,6 +144,8 @@ jobs:
         run: python scripts/r14-browser-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Advance the real Town Center and test the Age II map on short phones
         run: python scripts/town-streetscape-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/town-streetscape
+      - name: Earn Town Center concept progress through an ordinary Code job
+        run: python scripts/town-practice-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/town-practice
       - name: Keep the Knowledge Exchange art anchored on a short phone
         run: python scripts/landmark-art-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Keep the Autonomous Routing Nexus anchored on a short phone

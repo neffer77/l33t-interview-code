@@ -25,6 +25,30 @@ ok(fs.readFileSync(path.join(root,'assets/app/town-center-age-two.png')).equals(
    fs.readFileSync(path.join(root,'docs/evidence/2026-12-12-age-two-street-fixtures/390x500-age-two.png'))),
    'Town Center preview uses the verified in-game crop, not an invented rendering');
 
+const practiceState = fresh();
+const problem = (id,pattern) => ({id,title:id,pattern,starter:'def solve(): pass',fn:'solve',public:[['()',0]]});
+const credited=problem('previous-hash','Hash Map');
+const solved=problem('previous-array','Array');
+const locked=problem('later-graph','Graph');
+const eligible=problem('fresh-stack','Stack');
+practiceState.solved=[solved.id];
+practiceState.conceptMastery.concepts.hash_map={id:'hash_map',name:'Hash Map',xp:25,solves:2};
+const pool=[credited,solved,locked,eligible,problem('another','Queue')];
+const choose = (allowed=c=>c!==locked) =>
+  C.AgeProgression.townshipPractice(C.AgeProgression.snapshot(practiceState,world),practiceState,pool,allowed);
+ok(choose()===eligible,'choose exactly one actually unlocked, unsolved challenge in an uncredited concept');
+ok(choose(()=>false)===null,'no unlocks means no optional practice action');
+practiceState.r4Construction={neighborhoodJob:{challengeId:'plot-job'}};
+ok(choose()===null,'do not replace an exact neighborhood job');
+delete practiceState.r4Construction.neighborhoodJob;
+practiceState.worldOriginMissions={active:{challengeId:'building-job'}};
+ok(choose()===null,'do not replace a world-origin job');
+practiceState.worldOriginMissions.active=null;
+const immutable=JSON.stringify(practiceState);
+ok(choose()===eligible&&JSON.stringify(practiceState)===immutable,'recommending a problem must not grant progress or change the draft');
+setConcepts(practiceState,[2,2,1]);
+ok(choose()===null,'hide practice once introduced breadth is met even if another criterion is not');
+
 let state=fresh();ok(C.AgeProgression.current(state).level===1,'new saves should begin in Age I');let r=C.AgeProgression.readiness(state,world,2);ok(!r.ready,'Age II should require demonstrated learning');setConcepts(state,[2,2,1]);setDistricts(state,['materials','trade'],40);r=C.AgeProgression.readiness(state,world,2);ok(r.ready,'Age II should unlock with three introduced, two practicing, and two level-2 districts');let a=C.AgeProgression.advance(state,world);ok(a.ok&&state.eraLevel===2&&state.ageProgression.level===2,'advancing should synchronize eraLevel and persistent age state');
 setConcepts(state,[3,3,2,2,2]);setDistricts(state,['materials','trade','research'],40);ok(C.AgeProgression.readiness(state,world,3).ready,'Age III should unlock from algorithm-learning breadth');ok(C.AgeProgression.advance(state,world).ok,'Age III should advance one step');ok(!C.AgeProgression.advance(state,world).ok,'Age IV should not be skippable without its systems requirements');
 setConcepts(state,[4,3,3,3,2,2]);setDistricts(state,['materials','trade','research'],120);let rr=C.ConceptResources.ensure(state);rr.earned.infrastructure=40;rr.earned.stability=40;ok(C.AgeProgression.readiness(state,world,4).ready,'Age IV should require competent breadth, proficiency, mature districts, and systems/reliability foundations');ok(C.AgeProgression.advance(state,world).ok,'Age IV should advance');

@@ -31,8 +31,18 @@
       {id:'districts',have:districts.count,need:requirements.districtCount,level:districts.threshold}
     ];
   }
+  function townshipPractice(status,state,challenges,isUnlocked){
+    const gate=townshipProgress(status).find(row=>row.id==='introduced');
+    if(!gate||gate.have>=gate.need||!state||state.r4Construction?.neighborhoodJob||state.worldOriginMissions?.active
+      ||!Array.isArray(challenges)||typeof isUnlocked!=='function'||!C.ConceptMastery?.concept)return null;
+    const introduced=new Set(status.readiness.mastery.rows.filter(r=>r.level.level>=1).map(r=>r.concept.id));
+    const solved=new Set(state.solved||[]);
+    return challenges.find(challenge=>challenge?.id&&challenge.title&&challenge.fn&&Array.isArray(challenge.public)
+      && !solved.has(challenge.id) && isUnlocked(challenge)
+      && !introduced.has(C.ConceptMastery.concept({challenge}).id))||null;
+  }
   function loadScript(src,flag,done){if(typeof document==='undefined')return;const old=document.querySelector(`script[data-${flag}="1"]`);if(old){old.addEventListener('load',done,{once:true});return}const s=document.createElement('script');s.src=src;s.dataset[flag.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]='1';s.onload=done;document.head.appendChild(s)}
   function attachUI(state,world){const host=C.phaserCity?.host;if(!host||C.phaserCity?.ages)return false;if(C.AgeProgressionUI){C.phaserCity.ages=new C.AgeProgressionUI(host,state,world);return true}loadScript(UI_URL,'p2g-age-ui',()=>attachUI(state,world));return false}
   function install(state,world){if(!state)return false;ensure(state);if(!C.ConceptMastery){loadScript(MASTERY_URL,'p2g-mastery',()=>{C.ConceptMastery?.install?.(state);install(state,world)});return true}C.ConceptMastery.install?.(state);if(!install._done){install._done=true;for(const evt of['mastery:updated','learning:resource-earned','world:building-upgraded','world:building-placed'])C.events?.on?.(evt,()=>C.phaserCity?.ages?.render?.());C.events?.on?.('civilization:phaser-ready',()=>attachUI(C.game?.state||window.state||state,C.game?.world||world))}attachUI(state,world);return true}
-  C.AgeProgression={VERSION,AGES,ensure,age,current,next,masteryCounts,districtCounts,readiness,formatMissing,townshipProgress,advance,snapshot,attachUI,install};
+  C.AgeProgression={VERSION,AGES,ensure,age,current,next,masteryCounts,districtCounts,readiness,formatMissing,townshipProgress,townshipPractice,advance,snapshot,attachUI,install};
 })(window.Codeopolis);
