@@ -183,7 +183,30 @@
       ["('E' * 256 + 'NS',)", '258'],
     ],
   };
-  const problems = [depot, permits, tunnels, street];
+  const packing = {
+    id: 'packing-codes',
+    fn: 'unpack_code',
+    title: 'Packing codes',
+    prompt: 'The city depot prints compact cargo labels. Return the unpacked label. Keep lowercase letters in order. A positive count before [ ] repeats everything inside those brackets. Groups may contain other groups and counts may have multiple digits. The code is valid, has at most 200 characters, and expands to at most 4,000 letters. An empty code returns an empty string.',
+    starter: 'def unpack_code(code):\n    ',
+    examples: [
+      "'2[ab]c' → 'ababc'",
+      "'a3[z]' → 'azzz'",
+    ],
+    public: [
+      ["('2[ab]c',)", "'ababc'"],
+      ["('a3[z]',)", "'azzz'"],
+    ],
+    hidden: [
+      ["('',)", "''"],
+      ["('2[a3[b]]c2[de]',)", "'abbbabbbcdede'"],
+      ["('12[q]r2[xy]',)", "'q' * 12 + 'rxyxy'"],
+      ["('2[ab]3[c]d',)", "'ababcccd'"],
+      ["('1[x' * 24 + 'z' + ']' * 24,)", "'x' * 24 + 'z'"],
+      ["('3999[z]b',)", "'z' * 3999 + 'b'"],
+    ],
+  };
+  const problems = [depot, permits, tunnels, street, packing];
   const practiceKey = 'codeopolis.unaidedPython.v1';
   // Depot keeps the original record and the clock. Other problems never write it.
   const keyFor = problem => problem === depot ? practiceKey : practiceKey + '.' + problem.id;
