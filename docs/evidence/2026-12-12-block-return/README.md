@@ -23,3 +23,9 @@ The baseline test failed on the absent named receipt and separately on the gener
 - [Reduced-motion park comparison sample](measure-park.json) · [Normal house immediate-tap trace](exact-house.json) · [Reduced park immediate-tap trace](exact-park.json)
 
 Across these sampled windows, the baseline house had six panning frames and two zooming frames; the comparison house had two panning frames and no zoom. The reduced park had seventeen panning frames and twelve zooming frames originally, versus zero for both in the comparison. The after traces had fewer samples and longer maximum gaps under test-host load, so the samples do **not** establish a frame-rate improvement. They establish removal of the extra pan/zoom and continued touch ownership.
+
+## Narrow dock ownership caught by hosted validation
+
+The first hosted candidate stopped at the earlier Town Center check. After the real Stock pass, expanded City More's **Town Center** was visible in the overlap, but the ordinary upgrade inspector won the tap. The local red probe pinned the same situation, then measured intended target center `(243, 164)`, which hit the ordinary inspector (layer 125) above the expanded dock (88). The test now opens the action with a real touch while preserving the exact selected plot. [320×390 before and after](town-dock-before-after.webp), with the red state on the left.
+
+After the targeted change, explicitly expanded City More takes precedence over the ordinary inspector. The collapsed dock, compact earned-job receipt, Build catalog and desktop priorities do not change. This does not resolve the separate iPhone placement report.

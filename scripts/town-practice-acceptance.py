@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -38,6 +39,48 @@ def touch(page, button):
     }""")
     assert hit['owned'] and min(hit['height'],hit['width'])>=44,hit
     page.touchscreen.tap(hit['x'],hit['y'])
+
+
+def town_over_regular_inspector(page, out):
+    # The hosted failure occurred after the real Stock pass while City More
+    # was expanded. Reopen the actual, ordinary upgrade inspector to pin both
+    # overlapping surfaces without waiting for a payoff animation to hide one.
+    TOWN.more(page,True)
+    target=page.evaluate("""() => {
+      const {world}=Codeopolis.game, m=Codeopolis.phaserCity.manager;
+      const b=world.placedBuildings().find(p => {
+        const fx=world.buildingEffects(p.x,p.y);
+        return fx.level<fx.maxLevel && world.constructionProgress(p.tile)>=1
+          && !!m.upgradeArt({id:p.id,x:p.x,y:p.y},[fx.level,fx.level+1]);
+      });
+      if(!b)return null;
+      world.select(b.x,b.y);
+      return [b.x,b.y];
+    }""")
+    assert target,'The real Code pass must leave a regular upgrade-capable plot for the overlap check'
+    inspector=page.locator('#p1BuildingManager')
+    expect(inspector).to_be_visible()
+    expect(inspector).to_have_class(re.compile('p1-manager-has-preview'))
+    expect(inspector).not_to_have_class(re.compile('p1-plot-peek'))
+    town=page.get_by_role('button',name='Town Center',exact=True)
+    box=town.evaluate("""b => {
+      const r=b.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+      const stack=document.elementsFromPoint(x,y);
+      return {x,y,w:r.width,h:r.height,owned:b.contains(stack[0]),
+        stack:stack.slice(0,7).map(e=>[e.tagName,e.id,String(e.className)]),
+        manager:getComputedStyle(document.querySelector('#p1BuildingManager')).zIndex,
+        dock:getComputedStyle(b.closest('.hud-dock')).zIndex};
+    }""")
+    if out: page.screenshot(path=str(out/'town-with-regular-inspector-320x390.png'))
+    assert box['owned'] and min(box['w'],box['h'])>=44,box
+    page.touchscreen.tap(box['x'],box['y'])
+    panel=page.get_by_role('dialog',name='Town Center',exact=True)
+    expect(panel).to_be_visible()
+    assert page.evaluate("""() => {
+      const p=Codeopolis.game.world.world.selected;return [p.x,p.y];
+    }""")==target
+    print('Town Center 320×390 touch: expanded City More owns the action above the ordinary upgrade inspector without changing the selected plot: OK',flush=True)
+    return panel
 
 
 def progress(page):
@@ -124,7 +167,7 @@ def run(browser,args,width,height):
         close_reward.tap()
         city.tap()
         expect(shell).to_have_attribute('data-view','city')
-        panel=TOWN.open_town(page)
+        panel=town_over_regular_inspector(page,args.out) if width==320 else TOWN.open_town(page)
         expect(panel.locator('[data-township-row="introduced"]')).to_contain_text('3/3')
         expect(panel.locator('[data-town-practice]')).to_have_count(0)
         after=progress(page)

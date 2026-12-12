@@ -121,6 +121,10 @@
         flex:0 0 auto;white-space:nowrap;display:inline-flex!important;align-items:center;
         box-shadow:none!important;animation:none!important}
       .hud-dock:empty{display:none}
+      /* When the player explicitly opens More, its extra actions must be
+         tappable above the ordinary inspector. Don't lower the compact
+         earned-job receipt or change priority when More is collapsed. */
+      .phaser-city-host:has(> .hud-dock-open) > #p1BuildingManager:not(.p1-plot-peek){z-index:87}
       /* Collapsed, the dock shows only the primary row; "More" reveals the rest. */
       .hud-dock:not(.hud-dock-open)>*:not(.hud-dock-primary):not(.hud-dock-more){display:none!important}
       /* An active crisis promotes itself out of the overflow: it is the one
