@@ -9,7 +9,8 @@
   const VERSION=1,FRESH_MS=30*60*1000,MAX_QUEUE=4,GAP_MS=3600;
   const COLORS=Object.freeze({materials:0xc8925a,trade:0xffd166,research:0x8ecae6,compute:0xb39ddb,infrastructure:0xf9c74f,stability:0x8ee3c1});
   const DEPTH=1e6;
-  let current=null,queue=[],timer=null,playing=false;
+  let current=null,queue=[],timer=null,playing=false,arrival=null;
+  const RETURN_FOCUS_MS=220, RETURN_CUE_MS=320, RETURN_QUIET_MS=1300;
 
   function now(){return Date.now()}
   function raf(f){return typeof requestAnimationFrame==='function'?requestAnimationFrame(f):setTimeout(f,16)}
@@ -53,6 +54,61 @@
 
   /* Is the city actually on screen? The scene keeps running behind other tabs, and
      a tween played there is a tween nobody sees. */
+  function reducedMotion(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
+
+  /* An explicit return is already the solve's presentation. Don't replay its
+     unrelated district camera move when the player's neighborhood is in view. */
+  function beginNeighborhoodReturn(plot){
+    const moment=current?.challenge?.id===plot.challengeId&&!current.returnedToNeighborhood?current:null;
+    if(moment){
+      moment.returnedToNeighborhood=true;
+      queue=queue.filter(queued=>queued!==moment);
+    }
+    arrival={x:plot.x,y:plot.y,challengeId:plot.challengeId,moment,until:now()+RETURN_QUIET_MS};
+    const cam=scene()?.cameras?.main;
+    cam?.panEffect?.reset?.();
+    cam?.zoomEffect?.reset?.();
+  }
+  function atNeighborhoodArrival(){
+    const selected=C.game?.world?.world?.selected;
+    return arrival&&arrival.until>now()&&selected?.x===arrival.x&&selected?.y===arrival.y;
+  }
+  function clearNeighborhoodCue(s=scene()){
+    s?.neighborhoodReturnCue?.destroy?.();
+    if(s)s.neighborhoodReturnCue=null;
+  }
+  function neighborhoodReturnCue(plot){
+    const s=scene(),p=s?.toWorld?.(plot.x,plot.y);
+    if(!p||!s.add?.graphics)return false;
+    clearNeighborhoodCue(s);guardRefresh(s);
+    const cue=fx(s,s.add.graphics().setPosition(p.x,p.y).setDepth(9998));
+    s.neighborhoodReturnCue=cue;
+    // The existing selection remains. This single noninteractive accent
+    // traces its footprint rather than moving the whole map or sprites.
+    const outline=[{x:0,y:-19},{x:38,y:0},{x:0,y:19},{x:-38,y:0}];
+    cue.lineStyle(5,0x332411,.9);
+    cue.strokePoints(outline,true);
+    cue.lineStyle(2,0xffe8a8,1);
+    cue.strokePoints(outline,true);
+    const clear=()=>{if(s.neighborhoodReturnCue===cue)clearNeighborhoodCue(s)};
+    if(reducedMotion())setTimeout(clear,900);
+    else s.tweens?.add?.({targets:cue,alpha:.12,duration:RETURN_CUE_MS,ease:'Sine.easeIn',onComplete:clear});
+    if(arrival?.moment&&arrival.challengeId===plot.challengeId&&arrival.x===plot.x&&arrival.y===plot.y){
+      // The real local cue is the visible solve payoff, not a second reward
+      // or a replay of the generic animation at an unrelated building.
+      const moment=arrival.moment;
+      arrival.moment=null;
+      announceMoment(moment,plot,'neighborhood-return');
+    }
+    return true;
+  }
+  function frameNeighborhoodReturn(plot){
+    const s=scene(),p=s?.toWorld?.(plot.x,plot.y),cam=s?.cameras?.main;
+    if(!p||!cam)return false;
+    if(reducedMotion())cam.centerOn?.(p.x,p.y);
+    else cam.pan?.(p.x,p.y,RETURN_FOCUS_MS,'Sine.easeOut',true);
+    return true;
+  }
   function scene(){return C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')||null}
   function cityVisible(){
     if(typeof document==='undefined'||document.visibilityState==='hidden')return false;
@@ -71,7 +127,12 @@
   function watch(){if(timer||typeof setInterval==='undefined')return;timer=setInterval(tick,450)}
   function tick(){queue=queue.filter(fresh);if(!queue.length){clearInterval(timer);timer=null;return}if(playing||!cityVisible())return;const m=queue.shift();if(m.type==='solve'&&!worthShowing(m))return;playing=true;
     /* Let the city finish relaying out after a tab switch before the camera moves. */
-    setTimeout(()=>{try{play(m)}catch(err){console.warn?.('City payoff skipped',err)}setTimeout(()=>{playing=false},m.type==='solve'?GAP_MS:GAP_MS-900)},280)}
+    setTimeout(()=>{
+      let shown=false;
+      try{shown=play(m)}catch(err){console.warn?.('City payoff skipped',err)}
+      if(shown)setTimeout(()=>{playing=false},m.type==='solve'?GAP_MS:GAP_MS-900);
+      else playing=false;
+    },280)}
 
   /* Take the player there: switch to the city and let the watcher play the queue. */
   function show(){const ion=C.ionicShell;if(ion?.go&&typeof document!=='undefined'&&document.querySelector('#codeopolisIonicShell'))ion.go('city');else if(typeof window.switchTab==='function')window.switchTab('city');else document.querySelector('.tabs button[data-tab="city"]')?.click?.();
@@ -135,31 +196,52 @@
     const b=document.createElement('div');b.className=`city-payoff-banner city-payoff-${tone}`;b.setAttribute('role','status');b.setAttribute('aria-live','polite');b.textContent=text;host.appendChild(b);
     raf(()=>b.classList.add('show'));setTimeout(()=>{b.classList.remove('show');setTimeout(()=>b.remove(),400)},3200);return b}
 
-  function play(m){
-    const s=scene();if(!s?.add||!s.tweens)return false;guardRefresh(s);
-    if(m.type==='complete')return playComplete(s,m);
-    const at=m.growth?{x:m.growth.x,y:m.growth.y}:m.focus;if(!at)return false;
-    const p=world(s,at.x,at.y),r=ref(s,at.x,at.y),top=r?.image?{x:r.image.x,y:r.image.getTopCenter?.().y??p.y-30}:{x:p.x,y:p.y-30},color=COLORS[m.resource?.id]||0xffd166;
-    clearStage();pan(s,p);closeIn(s,3300);
+  function momentHeadline(m){
+    if(m.type==='complete')return `🏛️ ${m.name} is open`;
     const parts=[`✨ ${m.challenge.title} solved`];
     if(m.resource)parts.push(`+${m.resource.amount} ${m.resource.icon} ${m.resource.name}`);
     if(m.growth)parts.push(m.growth.kind==='upgrade'?`⬆️ ${m.growth.name} Lv ${m.growth.level}`:`🏗️ ${m.growth.name} rising`);
-    banner(parts.join('  ·  '));
+    return parts.join('  ·  ');
+  }
+  function announceMoment(m,at,presentation){
+    const detail=m.type==='complete'
+      ?{type:m.type,id:m.id,x:at.x,y:at.y}
+      :{type:m.type,challenge:m.challenge.id,growth:m.growth?.kind||null,resource:m.resource?.id||null,x:at.x,y:at.y};
+    if(presentation)detail.presentation=presentation;
+    C.events?.emit?.('city-payoff:played',detail);
+  }
+  function play(m){
+    if(m.returnedToNeighborhood)return false;
+    const s=scene();if(!s?.add||!s.tweens)return false;guardRefresh(s);
+    const at=m.type==='complete'?m:m.growth||m.focus;if(!at)return false;
+    if(atNeighborhoodArrival()){
+      // The chosen lot and its next button own this brief arrival; no
+      // secondary banner, zoom, or particle system competes with them.
+      announceMoment(m,at);return true;
+    }
+    if(reducedMotion()){
+      banner(momentHeadline(m),m.type);
+      announceMoment(m,at);return true;
+    }
+    if(m.type==='complete')return playComplete(s,m);
+    const p=world(s,at.x,at.y),r=ref(s,at.x,at.y),top=r?.image?{x:r.image.x,y:r.image.getTopCenter?.().y??p.y-30}:{x:p.x,y:p.y-30},color=COLORS[m.resource?.id]||0xffd166;
+    clearStage();pan(s,p);closeIn(s,3300);
+    banner(momentHeadline(m));
     tokens(s,{x:p.x,y:p.y+2},color,m.resource?.amount||5,700,()=>{ring(s,p.x,p.y+2,color);bounce(s,r?.image);sparks(s,p.x,top.y+8,color,8)});
     if(m.resource)label(s,top.x,top.y-2,`+${m.resource.amount} ${m.resource.icon} ${m.resource.name}`,'#fff4c4',1350);
     if(m.growth){
       if(m.growth.kind==='upgrade'){bounce(s,r?.image,1700,true);sparks(s,p.x,top.y+6,0xfff1a8,12,1700);label(s,top.x,top.y-20,`⬆️ ${m.growth.name} · Level ${m.growth.level}`,'#d9ffef',1900)}
       else{ring(s,p.x,p.y+2,0xffd166,1600,2);label(s,top.x,top.y-20,`🏗️ ${m.growth.name} rising`,'#ffe8b0',1900)}}
     cheer(s,p,1500);
-    C.events?.emit?.('city-payoff:played',{type:m.type,challenge:m.challenge.id,growth:m.growth?.kind||null,resource:m.resource?.id||null,x:at.x,y:at.y});
+    announceMoment(m,at);
     return true}
   function playComplete(s,m){
     /* The scene rebuilds itself when construction finishes; wait for the new sprite. */
-    const p=world(s,m.x,m.y);clearStage();pan(s,p,700);closeIn(s,3000);banner(`🏛️ ${m.name} is open`,'complete');
+    const p=world(s,m.x,m.y);clearStage();pan(s,p,700);closeIn(s,3000);banner(momentHeadline(m),'complete');
     setTimeout(()=>{const r=ref(s,m.x,m.y),img=r?.image;if(img){const sx=img.scaleX||1,sy=img.scaleY||1;img.setScale(sx,sy*.25).setAlpha(.4);
         s.tweens.add({targets:img,scaleY:sy,alpha:1,duration:620,ease:'Back.easeOut',onComplete:()=>img.setScale(sx,sy)})}
       const base=p.y+6,top=img?.getTopCenter?.().y??p.y-30;dust(s,p.x,base,10,80);sparks(s,p.x,top+6,0xfff1a8,12,420);ring(s,p.x,p.y+2,0x8ee3c1,360);label(s,p.x,top-4,`🏛️ ${m.name} complete!`,'#d9ffef',520);cheer(s,p,500)},760);
-    C.events?.emit?.('city-payoff:played',{type:'complete',id:m.id,x:m.x,y:m.y});return true}
+    announceMoment(m,m);return true}
   function cheer(s,p,delay){
     /* The two nearest people outdoors hop where they stand. */
     const near=(s.livingCitizens||[]).filter(c=>c.sprite?.active&&c.sprite.alpha>.5).map(c=>({c,d:Math.hypot(c.sprite.x-p.x,c.sprite.y-p.y)})).filter(o=>o.d<260).sort((a,b)=>a.d-b.d).slice(0,2);
@@ -167,8 +249,13 @@
 
   function install(){
     if(install._done)return true;install._done=true;const on=(n,f)=>C.events?.on?.(n,f);
+    on('world:selected',selected=>{
+      if(arrival&&(selected?.x!==arrival.x||selected?.y!==arrival.y)){
+        arrival=null;clearNeighborhoodCue();
+      }
+    });
     on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('story:beat',onBeat);on('world:construction-complete',onComplete);
     return true}
-  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,_state:()=>({current,queue:[...queue],playing})};
+  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();
 })(window.Codeopolis);

@@ -1,0 +1,80 @@
+{
+  "mode": "verify",
+  "point": {
+    "x": 392,
+    "y": 218
+  },
+  "frames": [
+    {
+      "ms": 12,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 262,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 545,
+      "pan": true,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 0.8516932588262398,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 812,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 995,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 1462,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    }
+  ],
+  "played": [],
+  "arrival": {
+    "ms": 150,
+    "pan": false,
+    "zoom": false,
+    "cue": {
+      "x": 392,
+      "y": 218,
+      "alpha": 1,
+      "input": false
+    },
+    "button": true
+  },
+  "done": true
+}

@@ -890,8 +890,113 @@ def inspect_visible_plot(page, plot, marker_slots, out, phase):
     return metrics
 
 
+def return_motion_probe(page, back, placed, confirmation, out, mode):
+    """Use the already-earned site. Trace the actual click and first paint without fake time."""
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out.with_name(out.stem + '-code.png')))
+    state = snapshot(page)
+    learning = page.evaluate("""() => ({
+      draft:Codeopolis.game.state.attempts['valid-parens'],
+      rewards:Codeopolis.game.state.codingRewards.history.length
+    })""")
+    page.evaluate("""() => {
+      const R = window.returnMotionTrace = {frames:[], played:[]};
+      Codeopolis.events.on('city-payoff:played', e => R.played.push(e));
+      document.addEventListener('click', function capture(e) {
+        if (!e.target.closest('[data-reward-neighborhood]')) return;
+        document.removeEventListener('click', capture, true);
+        const t = performance.now(), end = t + 1050;
+        function sample(now) {
+          const s = Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), cue = s.neighborhoodReturnCue;
+          const b = document.querySelector('#p1BuildingManager .p1-manager-next-job button');
+          const r = b?.getBoundingClientRect();
+          const x = r && r.left + r.width/2, y = r && r.top + r.height/2;
+          const hit = r && document.elementFromPoint(x,y);
+          return {ms:Math.round(now-t), pan:s.cameras.main.panEffect?.isRunning,
+            zoom:s.cameras.main.zoomEffect?.isRunning, cue:cue?.active ? {x:cue.x,y:cue.y,alpha:cue.alpha,input:!!cue.input} : null,
+            button:!!(r && r.width>=44 && r.height>=44 && hit?.closest('button')===b)};
+        }
+        document.addEventListener('click', () => { R.arrival=sample(performance.now()); }, {once:true});
+        function tick(now) {
+          R.frames.push(sample(now));
+          if (now < end) requestAnimationFrame(tick); else R.done=true;
+        }
+        requestAnimationFrame(tick);
+      }, true);
+    }""")
+    card = page.locator('#rewardCard [data-block-return-receipt]')
+    if mode != 'baseline':
+        expect(card).to_contain_text(confirmation)
+        expect(card).to_contain_text('Housing Block' if placed['id'] == 'house' else 'Recovery Park')
+    back.tap()
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
+    take = page.evaluate("""() => {
+      const b = document.querySelector('#p1BuildingManager .p1-manager-next-job button'), r = b?.getBoundingClientRect();
+      const x = r?.left + r?.width/2, y = r?.top + r?.height/2;
+      const receipt=document.querySelector('#p1BuildingManager:not(.hidden) .p1-manager-job-history');
+      return {x,y,width:r?.width,height:r?.height, owns:!!(r && document.elementFromPoint(x,y)?.closest('button')===b),
+        receipt:receipt?.textContent};
+    }""")
+    if mode != 'baseline':
+        assert take['owns'] and min(take['width'],take['height']) >= 44 and confirmation in take.get('receipt',''), take
+    if mode == 'verify':
+        page.touchscreen.tap(take['x'],take['y'])
+        expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','challenge')
+        assert page.evaluate("""p => {
+          const r=Codeopolis.game.state.r4Construction.neighborhoodJob;
+          return r?.challengeId==='max-profit' && r.x===p.x && r.y===p.y && r.buildingId===p.id;
+        }""",placed)
+    elif out:
+        page.screenshot(path=str(out.with_name(out.stem + '-city.png')))
+    page.wait_for_function('window.returnMotionTrace.done', timeout=8000)
+    trace=page.evaluate('window.returnMotionTrace')
+    a=page.evaluate("""p => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');return s.toWorld(p.x,p.y);
+    }""",placed)
+    if mode != 'baseline':
+        f=trace['frames']
+        assert trace['arrival']['button'], trace['arrival']
+        cues=[x['cue'] for x in [trace['arrival'],*f] if x['cue']]
+        assert cues and all(c['x']==a['x'] and c['y']==a['y'] and not c['input'] for c in cues), (a,f)
+        if mode == 'measure':
+            assert any(x['button'] for x in f[-3:]), f
+        paid=[v for v in trace['played'] if v.get('challenge')=='valid-parens']
+        assert len(paid)==1 and paid[0].get('presentation')=='neighborhood-return',paid
+        assert [paid[0]['x'],paid[0]['y']]==[placed['x'],placed['y']],paid
+        assert not any(x['zoom'] for x in f), f
+        reduced=page.evaluate("matchMedia('(prefers-reduced-motion:reduce)').matches")
+        if reduced:
+            assert not any(x['pan'] for x in f) and len({c['alpha'] for c in cues})==1, f
+        if mode == 'verify':
+            R14.switch_view(page,'city')
+        else:
+            expect(page.get_by_role('region',name='Neighborhood jobs')).to_contain_text(confirmation)
+        page.reload(wait_until='domcontentloaded')
+        R14.wait_city(page)
+        assert page.evaluate("""({x,y,id}) => Codeopolis.ManualConstructionLoop.completedNeighborhoodJob(
+            Codeopolis.game.state,Codeopolis.game.world,{x,y,id})""", placed) == confirmation
+        after=snapshot(page)
+        for k in ('resources','xp','solved'):
+            assert state[k]==after[k], (k,state[k],after[k])
+        assert learning==page.evaluate("""() => ({
+          draft:Codeopolis.game.state.attempts['valid-parens'],
+          rewards:Codeopolis.game.state.codingRewards.history.length
+        })""")
+    if out:
+        out.with_suffix('.json').write_text(json.dumps({'mode':mode,'point':a,**trace}, indent=2))
+    frames=trace['frames']
+    intervals=sorted(b['ms']-a['ms'] for a,b in zip(frames,frames[1:]))
+    p95=intervals[int(.95*(len(intervals)-1))] if intervals else None
+    motion='reduced' if page.evaluate("matchMedia('(prefers-reduced-motion:reduce)').matches") else 'normal'
+    w,h=page.viewport_size.values()
+    print(f"Neighborhood return {mode} {placed['id']} {w}×{h} {motion}: {len(frames)} frames, p95 {p95} ms, "
+          f"pan frames {sum(bool(f['pan']) for f in frames)}, zoom frames {sum(bool(f['zoom']) for f in frames)}, "
+          f"next target owns first read {take['owns']}: OK",flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
-        viewport=(390,844), catalog_only=False, stack_recall=None):
+        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -1135,6 +1240,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
     expect(back).to_be_visible(timeout=8000)
     assert plot_job() == expected_toast, 'the completed local job should be recorded before tapping Back'
+    if return_motion:
+        return_motion_probe(page,back,placed,expected_toast,out,return_motion)
+        context.close()
+        return
     # This is a transient toast. Observe it during the tap and camera motion
     # rather than demanding it still be visible after waiting for the plot.
     page.evaluate("""expected => {
@@ -1289,9 +1398,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     reward_before_return = snapshot(page)
     if viewport[1] <= 550:
         page.evaluate("""() => {
-          window.__depotPayoffPlayed = false;
+          window.__depotPayoffPlayed = [];
           Codeopolis.events.on('city-payoff:played', e => {
-            if(e.type==='solve' && e.challenge==='max-profit') window.__depotPayoffPlayed = true;
+            if(e.type==='solve' && e.challenge==='max-profit') window.__depotPayoffPlayed.push(e);
           });
         }""")
     back.tap()
@@ -1308,10 +1417,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert page.evaluate(marker_state, marked), 'the second job cannot remove the first sign'
     page.wait_for_function(marker_state, arg=depot_marked, timeout=8000)
     if viewport[1] <= 550:
-        page.wait_for_function("() => window.__depotPayoffPlayed === true", timeout=12000)
+        page.wait_for_function("() => window.__depotPayoffPlayed.length > 0", timeout=12000)
         page.locator('.city-payoff-banner').wait_for(state='detached', timeout=8500)
         page.locator('#gameToast.show').wait_for(state='detached', timeout=6500)
+        paid=page.evaluate('() => window.__depotPayoffPlayed')
+        assert len(paid)==1 and paid[0].get('presentation')=='neighborhood-return',paid
+        assert [paid[0]['x'],paid[0]['y']]==[placed['x'],placed['y']],paid
         inspect_visible_plot(page, placed, ['neighborhoodJobMarker','neighborhoodDepotMarker'], out, 'depot')
+        print('Short-phone depot payoff: one visible return signal at the exact paid plot, no generic replay: OK',flush=True)
     page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
     expect(page.locator('#p1BuildingManager')).not_to_be_visible()
     page.wait_for_function("""() => {
@@ -1367,6 +1480,7 @@ if __name__ == '__main__':
     cli.add_argument('--out', type=Path)
     cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
+    cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
@@ -1376,5 +1490,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion)
         browser.close()

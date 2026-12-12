@@ -1,0 +1,62 @@
+{
+  "mode": "baseline",
+  "point": {
+    "x": 392,
+    "y": 218
+  },
+  "frames": [
+    {
+      "ms": 10,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 277,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 527,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 777,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 894,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 1160,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    }
+  ],
+  "played": [
+    {
+      "type": "solve",
+      "challenge": "valid-parens",
+      "growth": "build",
+      "resource": "trade",
+      "x": 6,
+      "y": 4
+    }
+  ],
+  "done": true
+}

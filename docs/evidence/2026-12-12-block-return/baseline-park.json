@@ -1,0 +1,139 @@
+{
+  "mode": "baseline",
+  "point": {
+    "x": 392,
+    "y": 218
+  },
+  "frames": [
+    {
+      "ms": 12,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 212,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 379,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 562,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 629,
+      "pan": true,
+      "zoom": false,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 662,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 779,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 812,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 829,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 896,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 912,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 929,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 996,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 1012,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 1029,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 1046,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    },
+    {
+      "ms": 1062,
+      "pan": true,
+      "zoom": true,
+      "cue": null,
+      "button": true
+    }
+  ],
+  "played": [
+    {
+      "type": "solve",
+      "challenge": "valid-parens",
+      "growth": "upgrade",
+      "resource": "trade",
+      "x": 6,
+      "y": 3
+    }
+  ],
+  "done": true
+}

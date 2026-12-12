@@ -1,0 +1,157 @@
+{
+  "mode": "verify",
+  "point": {
+    "x": 392,
+    "y": 218
+  },
+  "frames": [
+    {
+      "ms": 3,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 220,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 387,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 603,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 670,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 720,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 753,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 770,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": true
+    },
+    {
+      "ms": 787,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": false
+    },
+    {
+      "ms": 837,
+      "pan": false,
+      "zoom": false,
+      "cue": {
+        "x": 392,
+        "y": 218,
+        "alpha": 1,
+        "input": false
+      },
+      "button": false
+    },
+    {
+      "ms": 1037,
+      "pan": false,
+      "zoom": false,
+      "cue": null,
+      "button": false
+    },
+    {
+      "ms": 1320,
+      "pan": false,
+      "zoom": false,
+      "cue": null,
+      "button": false
+    }
+  ],
+  "played": [],
+  "arrival": {
+    "ms": 138,
+    "pan": false,
+    "zoom": false,
+    "cue": {
+      "x": 392,
+      "y": 218,
+      "alpha": 1,
+      "input": false
+    },
+    "button": true
+  },
+  "done": true
+}

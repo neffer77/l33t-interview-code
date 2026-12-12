@@ -221,22 +221,27 @@ function launchNextNeighborhoodJob(state,world,plot,expectedId){
   if(job.id===SHELF_CHALLENGE&&typeof renderChallenge==='function')renderChallenge();
   return true;
 }
-function returnToNeighborhood(state,world,expected){
+function returnToNeighborhood(state,world,expected,{focusReceipt=false}={}){
   const target=expected&&liveJobPlot(state,world,expected);
   if(!target||!go('city'))return null;
-  const {x,y}=target;
+  const {x,y}=target,payoff=C.CityPayoff;
+  payoff?.beginNeighborhoodReturn?.(target);
   world.select?.(x,y);
+  payoff?.neighborhoodReturnCue?.(target);
   delete state.r4Construction.neighborhoodJob;
   if(typeof persist==='function')persist(false);
   function focus(){
-    if(currentView()!=='city')return;
-    const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),point=scene?.toWorld?.(x,y);
-    if(!point)return;
-    const camera=scene.cameras?.main;
-    if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)camera?.centerOn?.(point.x,point.y);
-    else camera?.pan?.(point.x,point.y,380,'Sine.easeInOut');
+    const selected=world.world?.selected;
+    if(currentView()!=='city'||selected?.x!==x||selected?.y!==y)return;
+    payoff?.frameNeighborhoodReturn?.(target);
+    if(focusReceipt){
+      const title=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
+      title?.setAttribute('tabindex','-1');
+      title?.focus({preventScroll:true});
+    }
   }
-  // Ionic reparents and activates the live renderer when changing tabs.
+  // Ionic reparents the map on tab change. Layout can settle while the
+  // selected plot's native next action is already available.
   if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(focus));
   return target;
 }
