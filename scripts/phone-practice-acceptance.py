@@ -31,9 +31,9 @@ def game_progress(page):
     })""")
 
 
-def mobile_context(browser, width, height, pyodide_dir=None):
+def mobile_context(browser, width, height, pyodide_dir=None, **context_options):
     context = browser.new_context(viewport={'width': width, 'height': height},
-                                  is_mobile=True, has_touch=True, service_workers='block')
+                                  is_mobile=True, has_touch=True, service_workers='block', **context_options)
     if pyodide_dir is not None:
         # Use the matching upstream release bytes when the test network cannot reach its CDN.
         def mirror(route):

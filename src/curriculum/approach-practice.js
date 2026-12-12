@@ -244,9 +244,15 @@
       const data = scratchLoad(storage);
       if (data.began == null) scratchSave(storage, depot, { ...data, began: now });
     },
+    opensAt(storage) {
+      const { began } = scratchLoad(storage);
+      if (began == null) return null;
+      const deadline = began + delay;
+      return Number.isFinite(new Date(deadline).getTime()) ? deadline : null;
+    },
     ready(storage, now = Date.now()) {
-      const data = scratchLoad(storage);
-      return data.began != null && now >= data.began + delay;
+      const deadline = scratch.opensAt(storage);
+      return deadline != null && now >= deadline;
     },
     resume(storage, now = Date.now()) {
       if (!scratch.ready(storage, now)) return null;
