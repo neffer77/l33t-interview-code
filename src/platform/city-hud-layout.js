@@ -44,7 +44,7 @@
   // Functional action buttons -> the mobile dock, in this left-to-right order
   // (primary actions first so they stay visible before the dock scrolls).
   const DOCK_ORDER = [
-    'p1-build-fab', 'p1-road-fab', 'p2-district-fab', 'r8-zoning-fab',
+    'p1-build-fab', 'p1-road-fab', 'phase44-town-fab', 'p2-district-fab', 'r8-zoning-fab',
     'r13-campaign-fab', 'r9ef', 'p1-services-fab', 'p1-construction-fab',
     'p1f-spec-fab', 'p1-undo-fab', 'r11-crisis-fab',
     'phase44-diagnostics-button',
@@ -62,7 +62,7 @@
     { side: 'right', edge: 'top', base: 56, row: true,
       order: ['p1-construction-fab', 'p1f-spec-fab'] },
     { side: 'left', edge: 'top', base: 56, row: true,
-      order: ['r12-custom-fab', 'r11-crisis-fab'] },
+      order: ['r12-custom-fab', 'r11-crisis-fab', 'phase44-town-fab'] },
   ];
 
   // Of those, the ones that stay on screen when the dock is collapsed. Thirteen

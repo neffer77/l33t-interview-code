@@ -72,6 +72,26 @@ SHELF_SOLUTION = """def search(nums, target):
 """
 
 
+def assert_receipt_above_pending_dock(compare):
+    # The floating Build button can still be at its native home while City
+    # comes back from Code. Observe that real layout before the next dock pass.
+    layout = compare.evaluate("""node => {
+      const host=node.closest('#phaserCityHost'), build=host?.querySelector('.p1-build-fab');
+      if(!build)return {missing:'Build'};
+      const home=build.parentNode, sibling=build.nextSibling;
+      if(home!==host)host.append(build);
+      try{
+        const target=node.getBoundingClientRect(), b=build.getBoundingClientRect();
+        const x=target.left+target.width/2,y=target.top+target.height/2;
+        const hit=document.elementFromPoint(x,y);
+        return {overlaps:b.left<=x&&x<b.right&&b.top<=y&&y<b.bottom,
+          owns:node.contains(hit),hit:hit?.id||hit?.className||hit?.tagName,height:target.height};
+      }finally{if(home!==host)home.insertBefore(build,sibling)}
+    }""")
+    assert layout.get('overlaps') and layout.get('owns') and layout.get('height',0)>=44, layout
+    print('390×844 Housing Block Compare Level 3 owns its touch even before the Build button docks: OK',flush=True)
+
+
 def earned_plot_upgrade(page, placed, old_items, out):
     panel = page.locator('#p1BuildingManager')
     region = panel.get_by_role('region', name='Neighborhood upgrade comparison', exact=True)
@@ -104,6 +124,8 @@ def earned_plot_upgrade(page, placed, old_items, out):
     if house:
         assert before['credits']>=before['cost']['money'] and all(
             before['balances'].get(k,0)>=n for k,n in before['cost']['resources'].items()), before
+    if house and page.viewport_size=={'width':390,'height':844}:
+        assert_receipt_above_pending_dock(compare)
     tap_clear(compare)
     expect(region).to_be_visible()
     expect(shell).to_have_attribute('data-view','city')
