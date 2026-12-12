@@ -18,7 +18,23 @@ SPEC.loader.exec_module(CITY)
 LANDMARKS = {
     "knowledge-exchange": ("Knowledge Exchange", "building-hash", "exchange"),
     "routing-nexus": ("Autonomous Routing Nexus", "building-graphs", "nexus"),
+    "optimization-institute": ("Optimization Institute", "building-dp", "institute"),
 }
+
+
+def wait_for_map_frame(page):
+    # Selecting a building can reframe City even after its initial view is ready.
+    page.evaluate("() => { window.__landmarkFrame = { key: null, stable: 0 }; }")
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const cam=s.cameras.main, view=cam.worldView, box=s.game.canvas.getBoundingClientRect();
+      if(!s.sys.isActive() || cam.panEffect.isRunning || !view.width || !box.width)return false;
+      const state=window.__landmarkFrame;
+      const key=[view.x,view.y,view.width,view.height,cam.scrollX,cam.scrollY,cam.zoom,box.x,box.y,box.width,box.height].join(',');
+      state.stable=key===state.key?state.stable+1:0;
+      state.key=key;
+      return state.stable>=6;
+    }""", timeout=8000)
 
 
 def choose_target(page, landmark_id, anchor=False):
@@ -26,17 +42,23 @@ def choose_target(page, landmark_id, anchor=False):
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const camera=s.cameras.main, canvas=s.game.canvas, box=canvas.getBoundingClientRect(), W=camera.worldView;
       const project=p=>({px:box.left+(p.x-W.x)/W.width*box.width,py:box.top+(p.y-W.y)/W.height*box.height});
-      const hit=p=>document.elementFromPoint(p.px,p.py)===canvas;
+      const hit=(p,x,y)=>{
+        if(document.elementFromPoint(p.px,p.py)!==canvas)return false;
+        const input=s.scale.gameSize, point=camera.getWorldPoint(
+          (p.px-box.left)*input.width/box.width,(p.py-box.top)*input.height/box.height);
+        const tile=s.fromWorld(point.x,point.y);
+        return tile.x===x&&tile.y===y;
+      };
       if(anchor){
         const b=w.placedBuildings().find(x=>x.id===id);
         const child=project(s.toWorld(b.x+1,b.y+1));
-        return {...child,x:b.x+1,y:b.y+1,visible:hit(child)};
+        return {...child,x:b.x+1,y:b.y+1,visible:hit(child,b.x+1,b.y+1)};
       }
       const choices=[];
       for(let y=0;y<w.world.height;y++)for(let x=0;x<w.world.width;x++){
         if(!w.canPlaceBuilding(id,x,y).ok)continue;
         const p=project(s.toWorld(x,y));
-        if(hit(p))choices.push({...p,x,y,dist:Math.hypot(p.px-innerWidth/2,p.py-innerHeight/2)});
+        if(hit(p,x,y))choices.push({...p,x,y,dist:Math.hypot(p.px-innerWidth/2,p.py-innerHeight/2)});
       }
       return choices.sort((a,b)=>a.dist-b.dist)[0];
     }""", {"id": landmark_id, "anchor": anchor})
@@ -107,20 +129,36 @@ def run(browser, args):
       for(const k of Object.keys(resources.balances))resources.balances[k]=10000;
       const d=C.BuildingRegistry.definition(w,id);
       if (!w.inventory().some(b=>b.id===id))return null;
-      window.__landmarkPlacement=null;
+      window.__landmarkPlacement=[];
       window.__landmarkConstruction=[];
-      C.events.on('placement:confirmed',e=>{if(e.id===id)window.__landmarkPlacement=e;});
+      for(const event of ['placement:confirmed','placement:rejected'])
+        C.events.on(event,e=>{if(e.id===id)window.__landmarkPlacement.push({...e,event});});
       C.events.on('world:construction-complete',e=>{if(e.id===id)window.__landmarkConstruction.push(e);});
       w.setTool('building',id);
       return {name:d.name,footprint:d.footprint};
     }""", landmark_id)
     assert spec == {"name": name, "footprint": {"w": 2, "h": 2}}, spec
     page.wait_for_function("() => Codeopolis.game.world.world.tool?.mode === 'building'")
-    target = choose_target(page, landmark_id)
-    assert target, f"no real uncovered tile for a 2×2 building: {CITY.diagnostics(page)}"
-    page.touchscreen.tap(target["px"], target["py"])
-    event = page.wait_for_function("() => window.__landmarkPlacement", polling=50, timeout=12000).json_value()
-    assert (event["x"], event["y"]) == (target["x"], target["y"]), (target, event)
+    event = None
+    for _ in range(3):
+        wait_for_map_frame(page)
+        target = choose_target(page, landmark_id)
+        assert target, f"no uncovered map tile round-trips to a legal 2×2 plot: {CITY.diagnostics(page)}"
+        index = page.evaluate("() => window.__landmarkPlacement.length")
+        page.touchscreen.tap(target["px"], target["py"])
+        try:
+            event = page.wait_for_function("i => window.__landmarkPlacement[i]", arg=index,
+                                           polling=50, timeout=12000).json_value()
+        except PlaywrightTimeoutError:
+            print(f"No placement result for real tap at {target}", flush=True)
+            raise
+        if event["event"] == "placement:confirmed":
+            assert (event["x"], event["y"]) == (target["x"], target["y"]), (target, event)
+            break
+        # Only a real rejection permits another tap; a late confirmation must never
+        # fall through into a second action on the occupied or neighboring plot.
+        print(f"Real map tap rejected: {target} -> {event}", flush=True)
+    assert event and event["event"] == "placement:confirmed", (target, event)
     # The real 2×2 build takes longer than the old fixed 28-second wait.
     # Wait for its actual completion receipt, then independently require the renderer to catch up.
     job = page.evaluate("p => Codeopolis.game.world.constructionJobAt(p.x,p.y)", event)
@@ -168,6 +206,7 @@ def run(browser, args):
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
       return !s.cameras.main.panEffect.isRunning && s.sys.isActive();
     }""")
+    wait_for_map_frame(page)
     child = choose_target(page, landmark_id, anchor=True)
     assert child["visible"], child
     page.evaluate("""() => {
