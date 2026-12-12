@@ -32,11 +32,11 @@ for(const [id,name] of [['knowledge-exchange','Knowledge Exchange'],['routing-ne
   assert.deepEqual([upgraded.readUInt32BE(16), upgraded.readUInt32BE(20), upgraded[25]],
     [tier2.sourceSize.w, tier2.sourceSize.h, 6], 'Tier II packed size matches RGBA sprite');
   const tier3 = frames[`bld-${id}-3`];
-  if (id !== 'knowledge-exchange') {
+  if (!['knowledge-exchange','routing-nexus'].includes(id)) {
     assert.ok(!tier3, `${name} Tier III keeps the normal fallback`);
     continue;
   }
-  assert.ok(tier3, 'Knowledge Exchange Tier III needs a dedicated final atlas frame');
+  assert.ok(tier3, `${name} Tier III needs a dedicated final atlas frame`);
   assert.equal(tier3.sourceSize.w, tier2.sourceSize.w, 'Keep the exact Tier II plot width');
   assert.ok(tier3.sourceSize.h >= tier2.sourceSize.h + 8 && tier3.sourceSize.h <= tier2.sourceSize.h + 24,
     'Tier III changes the skyline without overwhelming adjacent tiles');

@@ -22,7 +22,7 @@ LANDMARKS = {
     "resilience-center": ("Resilience Command Center", "building-core", "resilience"),
 }
 DEDICATED_TIER_II = {"knowledge-exchange", "routing-nexus", "optimization-institute", "resilience-center"}
-DEDICATED_TIER_III = {"knowledge-exchange"}
+DEDICATED_TIER_III = {"knowledge-exchange", "routing-nexus"}
 
 
 def wait_for_map_frame(page):
