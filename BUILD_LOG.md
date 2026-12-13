@@ -8,12 +8,32 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 22 | 23 | Short-phone Python and recall, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
+| December 12, 2026 | 24 | 26 | Short-phone Python and recall, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 22 shipped · 23 weighted
+## December 12, 2026 · 24 shipped · 26 weighted
+
+### M · Solve the city’s Valid Parentheses job with Assemble · PR #279
+
+**Release:** [PR #279](https://github.com/neffer77/l33t-interview-code/pull/279) shipped in [Pages build `f8f8eb3`](https://github.com/neffer77/l33t-interview-code/actions/runs/49047552986/job/150875194075). Five public browser viewports and Home Screen passed.
+
+**Before:** The practice library couldn't complete the active Valid Parentheses city job.
+
+**After:** Assemble that exact job with seven editable Python pieces or write your own Python. The standard judge runs public and hidden tests. The first passing board earns the usual reward on the original lot, marked assisted. Both drafts are kept, and repeating it doesn't pay again or count as unassisted practice.
+
+**Evidence:** [Real earned House and Park routes](https://github.com/neffer77/l33t-interview-code/actions/runs/49047552986/job/150868518129) rejected an examples-only board, then paid the correct solution once. [Release notes](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7663620875). This covers Valid Parentheses, not the whole catalogue or measured interview transfer.
+
+### S · Use one Think first button and tap Python stack operations · PR #277
+
+**Release:** [PR #277](https://github.com/neffer77/l33t-interview-code/pull/277) passed [Pages attempt 2](https://github.com/neffer77/l33t-interview-code/actions/runs/49040154604/attempts/2) on the unchanged build `21b6e5a`. Five public viewports and Home Screen passed.
+
+**Before:** Pick an approach and Think first competed on the Code screen. Valid Parentheses didn't illustrate how its stack behaves in Python.
+
+**After:** Think first opens the current job when supported, with Mixed review alongside it. Valid Parentheses lets you tap through `[]`, `.append()` and `.pop()` on actual stack values. No draft write or City payout. Only answering a mixed question starts the separate 48-hour scratch wait.
+
+**Evidence:** [Real House and Park operations](https://github.com/neffer77/l33t-interview-code/actions/runs/49040154604/job/150848436247) · [Release notes](https://github.com/neffer77/l33t-interview-code/issues/275#issuecomment-7662531466).
 
 ### S · See the payoff when you return to your block · PR #274
 
