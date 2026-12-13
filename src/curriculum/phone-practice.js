@@ -141,6 +141,22 @@
         tile('table', 0, ['best = [unreachable] * (amount + 1)']),
       ],
     },
+    'longest-substring': {
+      id: 'longest-substring', version: 1, mode: 'tiles', mission: true,
+      signature: 'def length_of_longest_substring(s):',
+      think: 'Store each character’s most recent index in a dictionary. When it repeats, move past the old copy only if it is still inside the window.',
+      hiddenCheck: 'In abba, the final a repeats outside the current window. Keep the left edge where it is; the answer is 2.',
+      tiles: [
+        tile('width', 1, ['width = right - left + 1']),
+        tile('remember', 1, ['last[ch] = right']),
+        tile('finish', 0, ['return best']),
+        tile('repeat', 1, ['if ch in last:']),
+        tile('setup', 0, ['last = {}', 'left = 0', 'best = 0']),
+        tile('record', 1, ['best = max(best, width)']),
+        tile('advance', 2, ['left = max(left, last[ch] + 1)']),
+        tile('scan', 0, ['for right, ch in enumerate(s):']),
+      ],
+    },
     'merge-intervals': {
       id: 'merge-intervals', version: 1, mode: 'tiles', mission: true,
       signature: 'def merge_intervals(intervals):',
