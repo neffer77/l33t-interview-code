@@ -172,6 +172,8 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --followup-assemble --building house --viewport 390 844 --out artifacts/r14-clean-local/followup-assemble-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --followup-assemble --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/followup-assemble-park.png
+      - name: Solve 3Sum and Daily Temperatures through normal Code with Assemble
+        run: python scripts/advanced-assemble-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/advanced-assemble
       - name: Return to the earned block without delaying the next job
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --return-motion verify --building house --viewport 390 844 --out artifacts/r14-clean-local/return-motion-house.png
