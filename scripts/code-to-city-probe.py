@@ -175,14 +175,23 @@ def earned_plot_upgrade(page, placed, old_items, out):
         # drag while the inspector is open), matching the hosted failure.
         page.evaluate("""({x,y}) => {
           const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
-          const c=s.cameras.main,p=s.toWorld(x,y);
-          c.centerOn(p.x-300/c.zoom,p.y);
+          const c=s.cameras.main,p=s.toWorld(x,y),width=s.layout.worldWidth;
+          // A fixed pan can hit a map bound while the plot is still visible.
+          // At a normal player zoom, move to the legal edge opposite the plot.
+          c.panEffect?.reset?.();
+          c.setZoom(Math.min(2.5,Math.max(c.zoom,2.2*c.width/width)));
+          c.centerOn(p.x<width/2?width:0,p.y);
+          s.frameCamera();
         }""",placed)
-        page.wait_for_function("""({x,y}) => {
+        away=page.wait_for_function("""({x,y}) => {
           const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
           const p=s.toWorld(x,y),v=s.cameras.main.worldView;
-          return p.x>v.right;
-        }""",arg=placed)
+          const box=s.game.canvas.getBoundingClientRect();
+          const screenX=box.left+(p.x-v.x)*box.width/v.width;
+          return screenX<box.left-5||screenX>box.right+5
+            ?{screenX,left:box.left,right:box.right,plot:[x,y]}:null;
+        }""",arg=placed,timeout=8000).json_value()
+        print(f'Short-phone earned park before comparison is outside the canvas: {away}',flush=True)
     tap_clear(compare,compare_control)
     expect(region).to_be_visible()
     expect(shell).to_have_attribute('data-view','city')
