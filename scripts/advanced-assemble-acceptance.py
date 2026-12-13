@@ -76,6 +76,18 @@ BOARDS = {
         'wrong_hidden_count': 1,
         'proof': 'typed examples pass and upward-detour hidden reject, nine real tiles, one assisted reward, replay and both drafts after reload',
     },
+    'coin-change': {
+        'title': 'Coin Change', 'playlist': 'dp', 'signature': 'def coin_change(coins, amount):',
+        'order': ('limit','table','base','totals','coins','fits','choose','unreachable','answer'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'num-islands',
+        'wrong': ('used = 0\n'
+                  'for coin in sorted(coins, reverse=True):\n'
+                  '    count, amount = divmod(amount, coin)\n'
+                  '    used += count\n'
+                  'return used if amount == 0 else -1'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass and greedy hidden reject, nine real tiles, one assisted reward, replay and both drafts after reload',
+    },
     'merge-intervals': {
         'title': 'Merge Intervals', 'playlist': 'arrays', 'signature': 'def merge_intervals(intervals):',
         'order': ('setup','scan','start','extend','commit','finish'),
@@ -235,6 +247,22 @@ def run(browser, url, id, out, configure=None):
     assert before['current']==id and before['typed']==draft, before
     assert not before['pass'] and before['firstCount']==0 and not before['origin'] and id not in before['solved'], before
 
+    if id == 'coin-change':
+        # The real DP solve may also complete an active learning objective.
+        # Observe both events so this separate bonus cannot hide a duplicate mission payout.
+        page.evaluate("""() => {
+          const amounts = {objectives: [], refunds: []};
+          window.coinRewardAudit = amounts;
+          Codeopolis.events.on('learning-objective:completed', ({objective}) => {
+            if (objective.reward?.resource) amounts.objectives.push({
+              id: objective.id, resource: objective.reward.resourceId, amount: objective.reward.resource
+            });
+          });
+          Codeopolis.events.on('learning:resources-refunded', ({resources, source}) => {
+            if (source === 'learning-objective') amounts.refunds.push(resources);
+          });
+        }""")
+
     order=list(b['order'])
     swap = b.get('swap')
     if swap:
@@ -293,7 +321,19 @@ def run(browser, url, id, out, configure=None):
     assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+b.get('xp', 100 if from_library else 150), accepted
     reward=accepted['latest']
     assert accepted['firstCount']==1 and reward['assisted'] is True and reward['granted']>0, accepted
-    assert accepted['resources'][reward['resourceId']]==before['resources'][reward['resourceId']]+reward['granted'], accepted
+    if id == 'coin-change':
+        audit=page.evaluate('() => window.coinRewardAudit')
+        objectives=audit['objectives']
+        assert len({row['id'] for row in objectives})==len(objectives), audit
+        assert audit['refunds']==[{row['resource']: row['amount']} for row in objectives], audit
+        expected=before['resources'].copy()
+        for row in objectives:
+            expected[row['resource']]+=row['amount']
+        assert reward['resourceId']=='compute', reward
+        expected[reward['resourceId']]+=reward['granted']
+        assert accepted['resources']==expected, (accepted, expected, audit)
+    else:
+        assert accepted['resources'][reward['resourceId']]==before['resources'][reward['resourceId']]+reward['granted'], accepted
     assert len(accepted['pass'])==1 and accepted['pass'][0]['assemblyAssisted'] is True, accepted
     assert all(accepted[k]==before[k] for k in ('typed','origin','cleanMock','transfer','unaided')), accepted
     if out:
