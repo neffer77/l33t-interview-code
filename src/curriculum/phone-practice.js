@@ -157,6 +157,23 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'course-schedule': {
+      id: 'course-schedule', version: 1, mode: 'tiles', mission: true,
+      signature: 'def can_finish(num_courses, prerequisites):',
+      think: 'Use a deque for the courses you can take now. If course 2 needs both 0 and 1, wait for both before adding 2 to the back of the queue.',
+      hiddenCheck: 'A cycle can hide in another part of the graph. A queue that starts moving is not enough; every course must come out.',
+      tiles: [
+        tile('complete', 2, ['indegree[dependent] -= 1']),
+        tile('ready', 0, ['ready = deque(i for i, count in enumerate(indegree) if count == 0)', 'finished = 0']),
+        tile('deque', 0, ['from collections import deque']),
+        tile('take', 0, ['while ready:', '    course = ready.popleft()', '    finished += 1']),
+        tile('finish', 0, ['return finished == num_courses']),
+        tile('edges', 0, ['for course, prereq in prerequisites:', '    dependents[prereq].append(course)', '    indegree[course] += 1']),
+        tile('unblock', 2, ['if indegree[dependent] == 0:', '    ready.append(dependent)']),
+        tile('setup', 0, ['dependents = [[] for _ in range(num_courses)]', 'indegree = [0] * num_courses']),
+        tile('dependents', 1, ['for dependent in dependents[course]:']),
+      ],
+    },
     'top-k-frequent': {
       id: 'top-k-frequent', version: 1, mode: 'tiles', mission: true,
       signature: 'def top_k_frequent(nums, k):',

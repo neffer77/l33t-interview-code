@@ -116,13 +116,67 @@ assert.equal(M.resolveRoute(frequent,'top-k-frequent',true), null, 'It is not a 
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Top K Frequent Assemble: any-order worker, prefix-count hidden rejection and 52,084 unambiguous ranks: OK');
 }
+const course = M.get('course-schedule');
+const courseTask = registry.find(c=>c.id==='course-schedule');
+assert.equal(courseTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='course-schedule'),
+  'Use the canonical Course Schedule entry rather than the shorter alternate fixtures');
+assert.equal(registry[registry.indexOf(courseTask) - 1].id, 'merge-intervals', 'Preserve the real unlock');
+assert.ok(course?.mission && course.mode==='tiles', 'The real Course Schedule mission needs a touch board');
+assert.equal(M.resolveRoute(course,'course-schedule',true), null, 'No alternate Course Schedule library');
+{
+  const order=['deque','setup','edges','ready','take','dependents','complete','unblock','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(course,d,{type:'put',id,index}),M.fresh(course));
+  assert.ok(M.ready(course,draft));
+  const disconnected='(7,[[3,1],[6,5],[1,4],[3,0],[4,3]])';
+  const isolatedCycle='(3,[[1,0],[2,1],[0,2]])';
+  assert.ok(courseTask.hidden.some(([args,want])=>args===disconnected&&want==='False'));
+  assert.ok(courseTask.hidden.some(([args,want])=>args===isolatedCycle&&want==='False'));
+  const checks=(cases,name)=>cases.map(([args,want])=>'assert '+name+'(*'+args+') is '+want);
+  const assembled=M.code(course,draft);
+  assert.match(assembled, /from collections import deque/);
+  assert.match(assembled, /dependents\[prereq\]\.append\(course\)\n\s+indegree\[course\] \+= 1/);
+  assert.match(assembled, /ready\.popleft\(\)/);
+  assert.match(assembled, /if indegree\[dependent\] == 0:\n\s+ready\.append\(dependent\)/);
+  const source=[
+    'def reciprocal_only(n, pairs):',
+    '    edges = {tuple(pair) for pair in pairs}',
+    '    return all((b, a) not in edges for a, b in edges)',
+    ...checks(courseTask.public,'reciprocal_only'),
+    'assert reciprocal_only(*'+isolatedCycle+') is True',
+    'assert reciprocal_only(*'+disconnected+') is True',
+    'def any_queue_starter(n, pairs):',
+    '    return n == 0 or len({course for course, prereq in pairs}) < n',
+    ...checks([...courseTask.public,...courseTask.hidden.filter(([args])=>args!==disconnected)],'any_queue_starter'),
+    'assert any_queue_starter(*'+disconnected+') is True',
+    assembled, ...checks([...courseTask.public,...courseTask.hidden],'can_finish'),
+    'from itertools import permutations, product',
+    'checked = 0',
+    'for n in range(5):',
+    '    possible = list(product(range(n), repeat=2))',
+    '    orders = []',
+    '    for perm in permutations(range(n)):',
+    '        pos = {course:i for i, course in enumerate(perm)}',
+    '        orders.append(sum(1 << i for i,(c,p) in enumerate(possible) if pos[p] < pos[c]))',
+    '    for mask in range(1 << len(possible)):',
+    '        graph = [list(edge) for i, edge in enumerate(possible) if (mask >> i) & 1]',
+    '        before = [row[:] for row in graph]',
+    '        want = any((mask & allowed) == mask for allowed in orders)',
+    '        assert can_finish(n, graph) is want, (n, graph, want)',
+    '        assert graph == before',
+    '        checked += 1',
+    'assert checked == 66067',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Course Schedule Assemble: FIFO deque, disconnected cycle and 66,067 exhaustive directed graphs: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -132,7 +186,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
