@@ -23,7 +23,13 @@ BOARDS = {
         'title': 'Daily Temperatures', 'playlist': 'amazon', 'signature': 'def daily_temperatures(temperatures):',
         'order': ('waits','stack','scan','unresolved','equal','resolve','remember','finish'),
         'clue': 'equal temperatures', 'width': 390, 'height': 500, 'age': 3,
-        'prerequisite': 'unique-paths',
+        'prerequisite': 'unique-paths', 'swap': ('equal','resolve'),
+    },
+    'merge-intervals': {
+        'title': 'Merge Intervals', 'playlist': 'arrays', 'signature': 'def merge_intervals(intervals):',
+        'order': ('setup','scan','start','extend','commit','finish'),
+        'clue': 'nested inside', 'width': 320, 'height': 390, 'age': 3,
+        'prerequisite': 'kth-largest', 'swap': ('extend','commit'),
     },
 }
 
@@ -117,8 +123,15 @@ def run(browser, url, id, out, configure=None):
     def add_pieces(order):
         for piece in order:
             tile = panel.locator(f'[data-pp-tile="{piece}"]')
-            expect(tile).to_be_visible()
-            assert min(tile.bounding_box()[dimension] for dimension in ('width','height')) >= 44, piece
+            # Resolve and measure the same live node, even if the Code card redraws.
+            size = page.wait_for_function("""id => {
+              const node = document.querySelector(
+                '#challengeTab [data-phone-practice]:not([hidden]) [data-pp-tile="' + id + '"]');
+              if (!node || getComputedStyle(node).visibility !== 'visible') return null;
+              const {width, height} = node.getBoundingClientRect();
+              return width && height ? [width, height] : null;
+            }""", arg=piece, timeout=5000).json_value()
+            assert min(size) >= 44, (piece, size)
             tile.tap()
             panel.get_by_role('button', name='Add to end', exact=True).tap()
 
@@ -170,8 +183,11 @@ def run(browser, url, id, out, configure=None):
     assert not before['pass'] and before['firstCount']==0 and not before['origin'] and id not in before['solved'], before
 
     order=list(b['order'])
-    if id == 'daily-temperatures':
-        order[4:6]=reversed(order[4:6])
+    swap = b.get('swap')
+    if swap:
+        first, second = (order.index(part) for part in swap)
+        assert second == first + 1
+        order[first], order[second] = order[second], order[first]
     if from_library:
         assert not board_state(), 'The library draft is not a scored attempt'
     add_pieces(order)
@@ -197,7 +213,8 @@ def run(browser, url, id, out, configure=None):
             panel.get_by_role('button',name='Indent',exact=True).tap()
             assert dict(board_state())['skip-repeat']==2
         else:
-            panel.locator('[data-pp-piece="equal"]').tap()
+            assert swap
+            panel.locator(f'[data-pp-piece="{swap[0]}"]').tap()
             panel.get_by_role('button',name='Move up',exact=True).tap()
     corrected=board_state()
     assert [p[0] for p in corrected]==list(b['order'])
