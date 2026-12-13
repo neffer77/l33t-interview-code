@@ -138,6 +138,23 @@
         tile('scan', 0, ['for start, end in sorted(intervals):']),
       ],
     },
+    'num-islands': {
+      id: 'num-islands', version: 1, mode: 'tiles', mission: true,
+      signature: 'def num_islands(grid):',
+      think: 'Scan for unseen land. Count it once, then use a stack to explore the whole island. Mark each cell before adding it to the stack.',
+      hiddenCheck: 'An island can bend back up or left. Walk all four edge directions, but never diagonally.',
+      tiles: [
+        tile('neighbors', 3, ['add_land(y - 1, x)', 'add_land(y + 1, x)', 'add_land(y, x - 1)', 'add_land(y, x + 1)']),
+        tile('mark', 1, ['cell = (r, c)', 'if grid[r][c] == "1" and cell not in seen:', '    seen.add(cell)', '    stack.append(cell)']),
+        tile('finish', 0, ['return islands']),
+        tile('start', 2, ['add_land(r, c)', 'if not stack:', '    continue', 'islands += 1']),
+        tile('helper', 0, ['def add_land(r, c):']),
+        tile('scan', 0, ['for r, row in enumerate(grid):', '    for c in range(len(row)):']),
+        tile('bounds', 1, ['if not 0 <= r < len(grid):', '    return', 'if not 0 <= c < len(grid[r]):', '    return']),
+        tile('pop', 2, ['while stack:', '    y, x = stack.pop()']),
+        tile('setup', 0, ['seen = set()', 'stack = []', 'islands = 0']),
+      ],
+    },
     'two-sum-lookup-order': {
       id: 'two-sum-lookup-order', title: 'Can a crate match itself?', version: 1, mode: 'choice', tiles: [],
       signature: 'def supply_pair(weights, total):',

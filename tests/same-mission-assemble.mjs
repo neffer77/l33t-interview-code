@@ -13,6 +13,7 @@ const run = (source, ctx) => vm.runInContext(source, ctx);
 const app = file('app.js');
 const regs = vm.createContext({ window: {} });
 run(cut(app, 'const DISTRICTS='), regs);
+const baseNumberOfIslands = run('CHALLENGES.find(c=>c.id==="num-islands")', regs);
 run(file('src/curriculum/challenge-pack.js'), regs);
 run(cut(file('phase4.js'), 'const PRACTICE_PLAYLISTS'), regs);
 run(cut(file('phase5.js'), 'state.mock='), regs);
@@ -33,13 +34,18 @@ assert.ok(meetings?.mission && meetings.mode === 'tiles', 'The real Meeting Room
 const meetingTask = registry.find(c=>c.id==='meeting-rooms');
 assert.equal(meetingTask, run('PHASE4_CHALLENGES.find(c=>c.id==="meeting-rooms")', regs));
 assert.equal(M.resolveRoute(meetings,'meeting-rooms',true), null, 'Meeting Rooms is not a Library board');
+const islands = M.get('num-islands');
+assert.ok(islands?.mission && islands.mode === 'tiles', 'The real Number of Islands mission needs a touch board');
+const islandTask = registry.find(c=>c.id==='num-islands');
+assert.equal(islandTask, baseNumberOfIslands, 'Use the original base Number of Islands challenge');
+assert.equal(M.resolveRoute(islands,'num-islands',true), null, 'Number of Islands is not a Library board');
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -49,7 +55,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -197,6 +203,67 @@ for length in range(8):
     '    for schedule in product(slots, repeat=length):',
     '        occupied = [set(range(a,b)) for a,b in schedule]',
     '        assert can_attend_meetings(schedule) is all(not a & b for a,b in combinations(occupied,2))',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+}
+
+{
+  const order=['setup','helper','bounds','mark','scan','start','pop','neighbors','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(islands,d,{type:'put',id,index}),M.fresh(islands));
+  const turn="([['1','0','1'],['1','1','1']],)";
+  assert.ok(islandTask.hidden.some(([args,want])=>args===turn&&want==='1'),
+    'The canonical judge must count land connected through a turn back up');
+  assert.ok(M.ready(islands,draft));
+  const testCases = cases => cases.map(([args,want]) => 'assert num_islands(*'+args+') == '+want);
+  const shortcut = [
+    'def num_islands(grid):',
+    '    seen = set()',
+    '    islands = 0',
+    '    for r, row in enumerate(grid):',
+    '        for c, cell in enumerate(row):',
+    '            if cell != "1" or (r, c) in seen:',
+    '                continue',
+    '            islands += 1',
+    '            pending = [(r, c)]',
+    '            while pending:',
+    '                y, x = pending.pop()',
+    '                if y >= len(grid) or x >= len(grid[y]):',
+    '                    continue',
+    '                if grid[y][x] != "1" or (y, x) in seen:',
+    '                    continue',
+    '                seen.add((y, x))',
+    '                pending.extend([(y + 1, x), (y, x + 1)])',
+    '    return islands',
+  ];
+  const source = [
+    ...shortcut, ...testCases(islandTask.public),
+    ...testCases(islandTask.hidden.filter(([args])=>args!==turn)),
+    'assert num_islands(*'+turn+') == 2',
+    M.code(islands,draft), ...testCases([...islandTask.public,...islandTask.hidden]),
+    "assert num_islands([['1'] * 1500]) == 1",
+    "assert num_islands([[]]) == 0",
+    'from itertools import product',
+    'def expected(grid):',
+    '    parent = {}',
+    '    def root(cell):',
+    '        while parent[cell] != cell:',
+    '            cell = parent[cell]',
+    '        return cell',
+    '    for r, row in enumerate(grid):',
+    '        for c, value in enumerate(row):',
+    '            if value != "1": continue',
+    '            cell = (r, c)',
+    '            parent[cell] = cell',
+    '            for earlier in ((r - 1, c), (r, c - 1)):',
+    '                if earlier in parent: parent[root(cell)] = root(earlier)',
+    '    return len({root(cell) for cell in parent})',
+    'for rows in range(1, 4):',
+    '    for cols in range(1, 5):',
+    '        for cells in product("01", repeat=rows * cols):',
+    '            grid = [list(cells[r*cols:(r+1)*cols]) for r in range(rows)]',
+    '            untouched = [row[:] for row in grid]',
+    '            assert num_islands(grid) == expected(untouched) and grid == untouched, grid',
   ].join('\n');
   const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr||result.error?.message);
