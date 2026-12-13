@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 13 | 26 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, and Word Search. |
+| December 13, 2026 | 14 | 28 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, and House Robber. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 13 shipped · 26 weighted
+## December 13, 2026 · 14 shipped · 28 weighted
+
+### M · Assemble House Robber in Code · PR #315
+
+**Release:** [PR #315](https://github.com/neffer77/l33t-interview-code/pull/315) went live in [Pages build `598acf0`](https://github.com/neffer77/l33t-interview-code/actions/runs/49175835450/job/151287835386).
+
+**Before:** The existing House Robber mission required typing the state updates and decision on a phone.
+
+**After:** Seven editable Python pieces compare taking the current house plus the best total two houses back with skipping it, then advance both remembered totals together. The existing hidden case `[2,1,1,2]` shows why taking every other house can miss the best route. The first passing solve earns the normal assisted city reward; replay pays nothing and both progress drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49175835450/job/151277058378) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49175835450/artifacts/16703482965) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7682843676).
 
 ### M · Assemble Word Search in Code · PR #313
 
