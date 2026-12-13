@@ -107,6 +107,34 @@ def placement_geometry(page):
     }""")
 
 
+def assert_steady_camera_clamp(page):
+    # Reproduce a no-drag hover/resize callback between computing a target
+    # and the next frame. It must not reinterpret the last painted camera.
+    result=page.evaluate("""()=>new Promise(resolve=>{
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const C=Codeopolis,p=C.phaserCity,s=p.game.scene.getScene('CodeopolisCity');
+        const cam=s.cameras.main,scale=s.scale,r=p.game.canvas.getBoundingClientRect();
+        const x=scale.transformX(r.left+r.width/2+scrollX);
+        const y=scale.transformY(r.top+r.height/2+scrollY);
+        const snapshot=()=>{
+          const w=cam.getWorldPoint(x,y),tile=s.fromWorld(w.x,w.y);
+          return {scrollX:cam.scrollX,scrollY:cam.scrollY,zoom:cam.zoom,
+            builtInBounds:cam.useBounds,world:[w.x,w.y],tile};
+        };
+        const before=snapshot();
+        C.get('Phase44MobileCamera').clampCamera();
+        const after=snapshot();
+        requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({before,after,painted:snapshot()})));
+      }));
+    })""")
+    before=result['before']
+    for frame in (before,result['after'],result['painted']):
+        assert (not frame['builtInBounds'] and frame['tile']==before['tile']
+                and all(abs(frame[key]-before[key])<.01 for key in ('scrollX','scrollY','zoom'))
+                and all(abs(a-b)<.01 for a,b in zip(frame['world'],before['world']))),result
+    return result
+
+
 def manual_first_build(page, evidence):
     acquired=page.evaluate("""()=>{const C=Codeopolis,s=C.game?.state||window.state;s.money=Math.max(5000,Number(s.money)||0);s.buildings=[...new Set([...(s.buildings||[]),'house','market','foundry','solar','park'])];C.phaserCity.catalog?.render?.();return C.phaserCity.catalog?.acquire?.('house')===true}""")
     if not acquired: fail(f"Could not acquire first building · {diagnostics(page)}")
@@ -131,6 +159,8 @@ def manual_first_build(page, evidence):
           window.__r14PlacementFrame=frame?.key===key?{key,count:frame.count+1}:{key,count:1};
           return window.__r14PlacementFrame.count>=3;
         }""",timeout=8000)
+        settled=assert_steady_camera_clamp(page)
+        print(f"Stable first-placement camera {evidence.parent.name}: stationary clamp preserves the painted world hit: OK",flush=True)
         # Re-read the live projection for each attempt. Keep the older blind
         # fallback, but require real canvas ownership and a placement receipt.
         for _ in range(80):
@@ -168,7 +198,7 @@ def manual_first_build(page, evidence):
                     and len(buildings)==1 and buildings[0]['id']=='house'
                     and [buildings[0]['x'],buildings[0]['y']]==[receipt['x'],receipt['y']]),proof
             assert 'x' not in hit or [hit['x'],hit['y']]==[receipt['x'],receipt['y']],proof
-            evidence.write_text(json.dumps({'aim':hit,'attempts':len(attempted),**proof},indent=2))
+            evidence.write_text(json.dumps({'aim':hit,'attempts':len(attempted),'steadyClamp':settled,**proof},indent=2))
             print(f"First visible placement {evidence.parent.name}: trusted canvas click "
                   f"to exact Housing Block lot {tile['x']},{tile['y']} in {len(attempted)} attempt(s): OK",flush=True)
             return
@@ -220,8 +250,8 @@ def run_viewport(browser,base_url,out_dir,name,width,height,deployed=False):
     if page.locator('.r13-campaign-panel.show').count(): fail(f"{name}: campaign and customization panels overlap · {diagnostics(page)}")
     snap(page,vp_dir/'06-customization.png');before=page.evaluate("()=>({w:Codeopolis.game.world.world.width,h:Codeopolis.game.world.world.height})");result=page.evaluate("()=>Codeopolis.game.world.expandCity?.({free:true})")
     if not result or not result.get('ok'): fail(f"{name}: city expansion failed: {result} · {diagnostics(page)}")
-    page.wait_for_function("([w,h])=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity');return C.game.world.world.width>w&&C.game.world.world.height>h&&s.layout.width===C.game.world.world.width}",arg=[before['w'],before['h']],timeout=10000);page.wait_for_timeout(500);expansion=page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),b=s.cameras.main._bounds;return{world:{w:C.game.world.world.width,h:C.game.world.world.height},layout:{w:s.layout.worldWidth,h:s.layout.worldHeight},bounds:{w:b?.width||0,h:b?.height||0},audit:C.R14PlayerAcceptance.audit()}}""")
-    if expansion['bounds']['w'] and abs(expansion['bounds']['w']-expansion['layout']['w'])>2: fail(f"{name}: camera bounds stale after expansion: {expansion} · {diagnostics(page)}")
+    page.wait_for_function("([w,h])=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity');return C.game.world.world.width>w&&C.game.world.world.height>h&&s.layout.width===C.game.world.world.width}",arg=[before['w'],before['h']],timeout=10000);page.wait_for_timeout(500);expansion=page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main,b=cam.getBounds();return{world:{w:C.game.world.world.width,h:C.game.world.world.height},layout:{w:s.layout.worldWidth,h:s.layout.worldHeight},bounds:{w:b.width,h:b.height},builtInBounds:cam.useBounds,audit:C.R14PlayerAcceptance.audit()}}""")
+    if expansion['bounds']!=expansion['layout'] or expansion['builtInBounds']: fail(f"{name}: camera bounds stale after expansion: {expansion} · {diagnostics(page)}")
     if not expansion['audit']['pass']: fail(f"{name}: expanded city audit failed: {expansion['audit']['issues']} · {diagnostics(page)}")
     snap(page,vp_dir/'07-expanded-city.png')
     if page_errors: fail(f"{name}: page errors: {page_errors} · {diagnostics(page)}")

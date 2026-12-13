@@ -4,7 +4,7 @@
   let responsiveFitTimer=null;
   function scene(){return C.phaserCity?.game?.scene?.getScene('CodeopolisCity')||null}
   function worldBounds(s){const l=s?.layout||s?.iso?.layout?.(s?.snapshot?.width||12,s?.snapshot?.height||8);return{width:Math.max(1,l?.worldWidth||1),height:Math.max(1,l?.worldHeight||1)}}
-  function syncBounds(s=scene()){if(!s?.cameras?.main)return false;const b=worldBounds(s);s.cameras.main.setBounds?.(0,0,b.width,b.height,true);return true}
+  function syncBounds(s=scene()){return s?.syncCameraBounds?.()===true}
   function pointFor(s,target){if(!target)return null;const b=s.snapshot?.buildings?.find?.(v=>v.x===target.x&&v.y===target.y);return b&&s.iso?.footprintCenter?s.iso.footprintCenter({footprint:b.footprint||{w:1,h:1}},b.x,b.y,s.layout):s.toWorld?.(target.x,target.y)}
   function developedBounds(s=scene()){
     const snap=s?.snapshot,iso=s?.iso;if(!snap||!iso)return null;
@@ -16,7 +16,7 @@
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
     return{x:minX,y:minY,width:Math.max(1,maxX-minX),height:Math.max(1,maxY-minY),centerX:(minX+maxX)/2,centerY:(minY+maxY)/2,buildingCount,roadCount};
   }
-  function clampCamera(){const s=scene();if(!s?.cameras?.main||!s.snapshot)return;syncBounds(s);const c=s.cameras.main,{width:w,height:h}=worldBounds(s),pad=48,vw=c.width/Math.max(.001,c.zoom),vh=c.height/Math.max(.001,c.zoom),minX=-pad,maxX=Math.max(minX,w-vw+pad),minY=-pad,maxY=Math.max(minY,h-vh+pad);c.scrollX=Math.max(minX,Math.min(maxX,c.scrollX));c.scrollY=Math.max(minY,Math.min(maxY,c.scrollY));s.persistCamera?.()}
+  function clampCamera(){const s=scene();if(syncBounds(s))s.persistCamera?.()}
   function fitDeveloped(s=scene(),options={}){
     if(!s?.cameras?.main)return false;const b=developedBounds(s);if(!b?.buildingCount)return false;
     syncBounds(s);const c=s.cameras.main,mobile=(window.visualViewport?.width||innerWidth)<900,padX=mobile?96:160,padY=mobile?120:150,minZoom=mobile?.7:.85,maxZoom=mobile?1.55:2.15;

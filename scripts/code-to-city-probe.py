@@ -1035,16 +1035,16 @@ def assemble_first_win(page, editor, before):
     return choose
 
 
-def inspect_visible_plot(page, plot, marker_slots, out, phase):
+def inspect_visible_plot(page, plot, marker_slots, out, phase, *, wait_for_arrival=False):
     expect(page.locator('#p1BuildingManager')).to_be_visible(timeout=8000)
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
       return !!s && !s.cameras.main.panEffect?.isRunning;
     }""", timeout=8000)
     page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-    metrics = page.evaluate("""({plot,marker_slots}) => {
+    measure = """({plot,marker_slots}) => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'), canvas=s.game.canvas;
-      const box=canvas.getBoundingClientRect(), view=s.cameras.main.worldView;
+      const camera=s.cameras.main, box=canvas.getBoundingClientRect(), view=camera.worldView;
       const inspector=document.querySelector('#p1BuildingManager').getBoundingClientRect();
       const screen=(p)=>({x:box.left+(p.x-view.x)*box.width/view.width,y:box.top+(p.y-view.y)*box.height/view.height});
       const anchor=s.toWorld(plot.x,plot.y);
@@ -1060,8 +1060,21 @@ def inspect_visible_plot(page, plot, marker_slots, out, phase):
         const q=screen(p), hit=document.elementFromPoint(q.x,q.y);
         return [id,{...q,visible:q.y < inspector.top && hit===canvas,hit:hit?.id || hit?.className || hit?.tagName}];
       }));
-      return {sheetTop:inspector.top,canvasTop:box.top,canvasBottom:box.bottom,targets};
-    }""", {'plot':plot,'marker_slots':marker_slots})
+      return {sheetTop:inspector.top,canvasTop:box.top,canvasBottom:box.bottom,targets,
+        moving:!!(camera.panEffect?.isRunning||camera.zoomEffect?.isRunning)};
+    }"""
+    args = {'plot':plot,'marker_slots':marker_slots}
+    if wait_for_arrival:
+        # World selection and sprite creation precede the scheduled camera
+        # focus. Observe the painted return, not merely the idle gap before it.
+        try:
+            page.wait_for_function(f"""args => {{
+              const m=({measure})(args);
+              return !m.moving && Object.values(m.targets).every(p=>p?.visible);
+            }}""", arg=args, timeout=8000)
+        except PlaywrightTimeoutError as error:
+            raise AssertionError(f'Camera did not return to the visible {phase} plot: {page.evaluate(measure,args)}') from error
+    metrics = page.evaluate(measure,args)
     print(f'Open inspector {phase}: {metrics}', flush=True)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-{phase}-open{out.suffix}')))
@@ -1872,10 +1885,16 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         paid=page.evaluate('() => window.__depotPayoffPlayed')
         assert len(paid)==1 and paid[0].get('presentation')=='neighborhood-return',paid
         assert [paid[0]['x'],paid[0]['y']]==[placed['x'],placed['y']],paid
-        inspect_visible_plot(page, placed, ['neighborhoodJobMarker','neighborhoodDepotMarker'], out, 'depot')
+    inspect_visible_plot(page, placed, ['neighborhoodJobMarker','neighborhoodDepotMarker'], out, 'depot',
+                         wait_for_arrival=True)
+    if viewport[1] <= 550:
         print('Short-phone depot payoff: one visible return signal at the exact paid plot, no generic replay: OK',flush=True)
-    page.evaluate("() => Codeopolis.game.world.select(-1,-1)")
-    expect(page.locator('#p1BuildingManager')).not_to_be_visible()
+    # Closing the inspector via its real control does not deselect the plot.
+    # Synthetic deselection here can cancel the still-pending return focus.
+    manager = page.locator('#p1BuildingManager')
+    manager.get_by_role('button',name='Close',exact=True).tap()
+    expect(manager).not_to_be_visible()
+    assert page.evaluate("() => Codeopolis.game.world.world.selected") == {'x':placed['x'],'y':placed['y']}
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
       return !!s && !s.cameras.main.panEffect?.isRunning;
