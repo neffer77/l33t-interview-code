@@ -8,12 +8,22 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 25 | 27 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
+| December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 25 shipped · 27 weighted
+## December 12, 2026 · 26 shipped · 29 weighted
+
+### M · Assemble Stock Prices and Binary Search on your city job · PR #282
+
+**Release:** [PR #282](https://github.com/neffer77/l33t-interview-code/pull/282) first shipped in [Pages build `66d1ac4`](https://github.com/neffer77/l33t-interview-code/actions/runs/49078329633/job/150975705249), which includes [PR #287](https://github.com/neffer77/l33t-interview-code/pull/287). The earlier builds stopped before deployment.
+
+**Before:** Completing either city job on a phone required writing the Python solution in the text editor.
+
+**After:** Assemble solves the same Stock Prices or Binary Search job on either the house or park route. The regular judge runs public and hidden tests. A first pass earns the usual assisted reward on the original plot. The typed and assembled drafts stay separate, and replays don't pay again.
+
+**Evidence:** [Four real judge routes](https://github.com/neffer77/l33t-interview-code/actions/runs/49078329633/job/150967393440) · [local browser artifacts](https://github.com/neffer77/l33t-interview-code/actions/runs/49078329633/artifacts/16661583886) · [verified public release](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7668132743). Five deployed viewports and the public Chrome Home Screen launch passed. No native iPhone or interview-transfer claim.
 
 ### S · See what the first building adds right on the map · PR #280
 
