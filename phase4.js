@@ -45,7 +45,7 @@ const PHASE4_REFERENCE_SOLUTIONS={
 
 const PRACTICE_PLAYLISTS={
   adaptive:{name:'Adaptive Coach',description:'Prioritizes weak, decayed, and recently failed patterns.',ids:[]},
-  foundations:{name:'Foundations Mix',description:'Core interview patterns before specialization.',ids:['two-sum','contains-duplicate','valid-parens','valid-palindrome','binary-search','max-profit','meeting-rooms','house-robber']},
+  foundations:{name:'Foundations Mix',description:'Core interview patterns before specialization.',ids:['two-sum','contains-duplicate','valid-parens','valid-palindrome','binary-search','max-profit','meeting-rooms','house-robber','search-insert','valid-anagram']},
   arrays:{name:'Arrays & Windows',description:'Pointers, sliding windows, intervals, prefix/suffix, and greedy.',ids:['max-profit','longest-substring','three-sum','product-except-self','valid-palindrome','container-water','character-replacement','min-window','merge-intervals','meeting-rooms','jump-game']},
   graphs:{name:'Graphs & Traversal',description:'DFS, BFS, topological ordering, Union-Find, and backtracking.',ids:['num-islands','course-schedule','connected-components','redundant-connection','rotting-oranges','word-search']},
   dp:{name:'Dynamic Programming',description:'State transitions, grid DP, subset DP, and optimization.',ids:['coin-change','house-robber','decode-ways','lis','partition-subset','unique-paths','min-path-sum']},

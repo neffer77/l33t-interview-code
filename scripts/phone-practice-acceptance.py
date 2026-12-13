@@ -124,12 +124,14 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     # This journey starts after onboarding; the existing R14 suite tests first-run city entry.
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     show_challenge(page)
-    assemble = page.get_by_role('button', name='Assemble', exact=True)
-    expect(assemble).to_be_visible(timeout=15000)
+    # Assemble now submits this actual mission. Keep testing the nonpaying
+    # library and its gap, rather than granting rewards in this old probe.
+    library = page.get_by_role('button', name='Practice library', exact=True)
+    expect(library).to_be_visible(timeout=15000)
     editor = page.locator('#challengeTab #editor')
     expect(editor).to_have_value(TYPED_DRAFT)
     before = game_progress(page)
-    assemble.tap()
+    library.tap()
     panel = page.locator('[data-phone-practice]')
     expect(panel.get_by_text('Assisted practice', exact=True)).to_be_visible()
     expect(editor).not_to_be_visible()
@@ -174,7 +176,7 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     expect(check).to_be_enabled(timeout=60000)
     gap.focus()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2')
-    for control in [gap, check, panel.get_by_role('button', name='Write Python', exact=True)]:
+    for control in [gap, check, panel.get_by_role('button', name='Back to Code', exact=True)]:
         box = control.bounding_box()
         assert box and box['x'] >= -2 and box['x'] + box['width'] <= width + 2, (width, box)
     if out:
@@ -185,12 +187,12 @@ def run(browser, url, width, height, out, pyodide_dir=None):
         print(f"Gap comparisons {width}×{GAP_SHORT_HEIGHT[width]} touch: whole comparison replaces the selection, "
               "focus and 120-character cap held, wrong Python rejected, corrected draft reloaded and passed: OK",flush=True)
         page.set_viewport_size({'width':width,'height':height})
-    panel.get_by_role('button', name='Write Python', exact=True).tap()
+    panel.get_by_role('button', name='Back to Code', exact=True).tap()
     expect(editor).to_be_visible()
     expect(editor).to_have_value(TYPED_DRAFT)
     assert game_progress(page) == before, 'Assisted practice changed authored draft or progression'
     # Change exercise while an earlier judge response is in flight.
-    assemble.tap()
+    library.tap()
     page.evaluate('''() => {
       const original = judge;
       judge = (challenge, code, cases) => new Promise(resolve => {

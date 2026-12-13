@@ -307,6 +307,20 @@ FOLLOWUP_BOARDS = {
 }
 
 
+def assert_available_piece_touch_target(page, piece):
+    # A Code render can replace the piece between resolving a locator and
+    # measuring its detached handle. Resolve and measure the visible button
+    # together on the active board. A missing or smaller target still fails.
+    box = page.wait_for_function("""id => {
+      const node = document.querySelector(
+        '#challengeTab [data-phone-practice]:not([hidden]) [data-pp-tile="' + id + '"]');
+      if (!node || getComputedStyle(node).visibility !== 'visible') return null;
+      const {width, height} = node.getBoundingClientRect();
+      return width && height ? {width, height} : null;
+    }""", arg=piece, timeout=5000).json_value()
+    assert box['height'] >= 44, (piece, box)
+
+
 def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_receipts, out):
     spec=FOLLOWUP_BOARDS[challenge_id]
     panel=page.locator('[data-phone-practice]')
@@ -347,7 +361,7 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     expect(panel).to_contain_text('Only a checked first pass earns the normal City reward')
     for piece in spec['wrong']:
         tile=panel.locator(f'[data-pp-tile="{piece}"]')
-        assert tile.bounding_box()['height']>=44
+        assert_available_piece_touch_target(page, piece)
         tile.tap()
         panel.get_by_role('button',name='Add to end',exact=True).tap()
     assert panel.locator('[data-pp-piece]').evaluate_all('els=>els.map(e=>e.dataset.ppPiece)')==list(spec['wrong'])

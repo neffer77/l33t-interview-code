@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phone touch and real judge for two late ordinary Code boards.
+"""Phone touch and real judge for ordinary Code boards.
 
 The scoped save skips unrelated Age challenges and includes one unfinished typed
 draft to protect. It grants neither target credit nor resources. The board, Learn
@@ -7,6 +7,7 @@ route, Python judge, persistence, and rewards run as shipped.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -26,9 +27,30 @@ BOARDS = {
     },
 }
 
+LIBRARY = {
+    'contains-duplicate': {
+        'title': 'Contains Duplicate', 'playlist': 'foundations', 'signature': 'def contains_duplicate(nums):',
+        'order': ('seen','loop','repeat','yes','remember','no'), 'width': 320, 'height': 390,
+        'age': 3, 'prerequisite': 'coin-change',
+        'wrong': 'return bool(nums) and nums[0] == nums[-1]',
+    },
+    'search-insert': {
+        'title': 'Search Insert Position', 'playlist': 'foundations', 'signature': 'def search_insert(nums, target):',
+        'order': ('bounds','loop','mid','step','answer'), 'width': 390, 'height': 500,
+        'age': 3, 'prerequisite': 'min-subarray-len',
+        'wrong': 'return 2 if target == 5 else 1',
+    },
+    'valid-anagram': {
+        'title': 'Valid Anagram', 'playlist': 'foundations', 'signature': 'def is_anagram(s, t):',
+        'order': ('length','counts','count-s','count-t','answer'), 'width': 390, 'height': 500,
+        'age': 3, 'prerequisite': 'contains-duplicate',
+        'wrong': 'return set(s) == set(t)',
+    },
+}
+
 
 def run(browser, url, id, out, configure=None):
-    b = BOARDS[id]
+    b = (BOARDS | LIBRARY)[id]
     context = browser.new_context(
         viewport={'width': b['width'], 'height': b['height']},
         is_mobile=True, has_touch=True, service_workers='block',
@@ -36,12 +58,16 @@ def run(browser, url, id, out, configure=None):
     )
     if configure:
         configure(context)
-    draft = b['signature'] + '\n    pass  # my unfinished approach\n'
+    from_library = id in LIBRARY
+    draft = b['signature'] + '\n    ' + b.get('wrong', 'pass  # my unfinished approach') + '\n'
     save = {'attempts': {id: draft}, 'eraLevel': b['age'], 'ageProgression': {'level': b['age']},
             'solved': [b['prerequisite']], 'buildings': [], 'quality': {'onboardingDone': True}}
     context.add_init_script(f"""(() => {{
       if (!localStorage.getItem('codeopolis-save'))
         localStorage.setItem('codeopolis-save', {json.dumps(json.dumps(save))});
+      const oldKey = 'codeopolis.phonePractice.draft.' + {json.dumps(id)};
+      if ({json.dumps(from_library)} && !localStorage.getItem(oldKey))
+        localStorage.setItem(oldKey, JSON.stringify({{version:1,order:{json.dumps([b['order'][0]])}}}));
     }})()""")
     page = context.new_page()
     sep = '&' if '?' in url else '?'
@@ -88,8 +114,53 @@ def run(browser, url, id, out, configure=None):
         'button', name=b['title'], exact=True
     ).tap()
     expect(shell).to_have_attribute('data-view', 'challenge')
+    def add_pieces(order):
+        for piece in order:
+            tile = panel.locator(f'[data-pp-tile="{piece}"]')
+            expect(tile).to_be_visible()
+            assert min(tile.bounding_box()[dimension] for dimension in ('width','height')) >= 44, piece
+            tile.tap()
+            panel.get_by_role('button', name='Add to end', exact=True).tap()
+
     expect(editor).to_have_value(draft)
     expect(assemble).to_be_visible()
+    if from_library:
+        # Existing pieces have no naturally tempting permutation that passes
+        # the public cases and fails these hidden edges. Preserve the pieces
+        # and put the plausible wrong Python through the same canonical judge.
+        before_shortcut = snapshot()
+        typed_submit = tab.get_by_role('button', name='Submit mission', exact=True)
+        expect(typed_submit).to_be_enabled(timeout=60000)
+        typed_submit.tap()
+        expect(tab.locator('#feedback')).to_contain_text(
+            re.compile(r'Visible tests passed, but [1-9][0-9]* hidden test\(s\) failed'), timeout=20000)
+        assert snapshot() == before_shortcut
+        # Open the real library while this exact same problem is active. A
+        # matching ID must never be enough to promote practice into a solve.
+        tab.locator('.pp-switch').get_by_role('button', name='Practice library', exact=True).tap()
+        expect(panel.get_by_role('heading', name=b['title'], exact=True)).to_be_visible()
+        expect(panel.get_by_role('group', name='Practice challenges')).to_be_visible()
+        expect(panel).to_contain_text('does not change your current mission or earn City rewards')
+        assert [row[0] for row in board_state()] == [b['order'][0]], 'Legacy library draft was not restored'
+        if id == 'contains-duplicate':
+            # Simulate a pre-release old-format session for the same active
+            # mission. The reload must stay in the non-paying library.
+            page.evaluate("""id => sessionStorage.setItem('codeopolis.phonePractice.route',
+                JSON.stringify({parent:id,exercise:id}))""", id)
+            page.reload(wait_until='domcontentloaded')
+            expect(code).to_be_visible(timeout=30000)
+            code.tap()
+            expect(panel.get_by_role('group', name='Practice challenges')).to_be_visible()
+            add_pieces(b['order'][1:])
+            expect(check).to_be_enabled(timeout=60000)
+            check.tap()
+            expect(status).to_contain_text('Assisted practice complete', timeout=20000)
+            expect(page.locator('#rewardOverlay.show')).to_have_count(0)
+            assert snapshot() == before_shortcut, 'A same-ID library pass changed the mission or granted a reward'
+        library_draft = board_state()
+        panel.get_by_role('button', name='Back to Code', exact=True).tap(timeout=5000)
+        expect(assemble).to_be_focused()
+        expect(editor).to_have_value(draft)
     assemble.tap()
     expect(panel.get_by_role('heading', name=b['title'], exact=True)).to_be_visible()
     expect(panel.locator('[data-pp-city-job]')).to_have_count(0)
@@ -101,12 +172,9 @@ def run(browser, url, id, out, configure=None):
     order=list(b['order'])
     if id == 'daily-temperatures':
         order[4:6]=reversed(order[4:6])
-    for piece in order:
-        tile=panel.locator(f'[data-pp-tile="{piece}"]')
-        expect(tile).to_be_visible()
-        assert min(tile.bounding_box()[dimension] for dimension in ('width','height'))>=44, piece
-        tile.tap()
-        panel.get_by_role('button',name='Add to end',exact=True).tap()
+    if from_library:
+        assert not board_state(), 'The library draft is not a scored attempt'
+    add_pieces(order)
     if id == 'three-sum':
         piece='skip-repeat'
         panel.locator(f'[data-pp-piece="{piece}"]').tap()
@@ -117,27 +185,29 @@ def run(browser, url, id, out, configure=None):
     panel.get_by_role('button', name='Run examples', exact=True).tap()
     expect(status).to_contain_text('Examples passed',timeout=20000)
     assert snapshot()==before
-    check.tap()
-    expect(status).to_contain_text('another test failed',timeout=20000)
-    expect(status).to_contain_text(b['clue'])
-    assert snapshot()==before
-    if out:
-        status.scroll_into_view_if_needed()
-        page.screenshot(path=str(out/f'advanced-assemble-{id}-hidden.png'))
-    if id == 'three-sum':
-        panel.get_by_role('button',name='Indent',exact=True).tap()
-        assert dict(board_state())['skip-repeat']==2
-    else:
-        panel.locator('[data-pp-piece="equal"]').tap()
-        panel.get_by_role('button',name='Move up',exact=True).tap()
+    if not from_library:
+        check.tap()
+        expect(status).to_contain_text('another test failed',timeout=20000)
+        expect(status).to_contain_text(b['clue'])
+        assert snapshot()==before
+        if out:
+            status.scroll_into_view_if_needed()
+            page.screenshot(path=str(out/f'advanced-assemble-{id}-hidden.png'))
+        if id == 'three-sum':
+            panel.get_by_role('button',name='Indent',exact=True).tap()
+            assert dict(board_state())['skip-repeat']==2
+        else:
+            panel.locator('[data-pp-piece="equal"]').tap()
+            panel.get_by_role('button',name='Move up',exact=True).tap()
     corrected=board_state()
     assert [p[0] for p in corrected]==list(b['order'])
     check.tap()
+    expect(overlay).to_have_class(re.compile(r'\bshow\b'),timeout=20000)
     expect(overlay.locator('.reward-kicker')).to_have_text('ASSISTED SOLVE',timeout=20000)
     expect(overlay.locator('.reward-problem')).to_have_text(b['title'])
     expect(overlay.locator('.reward-problem')).to_have_css('color','rgb(244, 243, 229)')
     accepted=snapshot()
-    assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+150, accepted
+    assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+(100 if from_library else 150), accepted
     reward=accepted['latest']
     assert accepted['firstCount']==1 and reward['assisted'] is True and reward['granted']>0, accepted
     assert accepted['resources'][reward['resourceId']]==before['resources'][reward['resourceId']]+reward['granted'], accepted
@@ -173,6 +243,12 @@ def run(browser, url, id, out, configure=None):
     # Check its saved value without summoning the OS keyboard again; the
     # dedicated phone-editor tests still cover the Write Python touch path.
     expect(editor).to_have_value(draft)
+    if from_library:
+        assert page.evaluate("""id => JSON.parse(localStorage.getItem('codeopolis.phonePractice.draft.'+id)).order""", id) == [
+            row[0] for row in library_draft], 'Solving the Code job overwrote the Library draft'
+        print(f'Library-origin Assemble {id} {b["width"]}×{b["height"]}: real typed hidden rejection, same-ID non-paying library, one assisted Code reward, free repeat and separate drafts: OK', flush=True)
+        context.close()
+        return
     print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: saved prerequisites only, Learn tap, public pass and hidden rejection, one real assisted reward, both drafts after reload: OK',flush=True)
     context.close()
 
@@ -181,11 +257,12 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url',required=True)
     parser.add_argument('--out',type=Path,required=True)
+    parser.add_argument('--library',action='store_true',help='Exercise the shared Library/Code boards')
     args=parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch()
-        for id in BOARDS:
+        for id in (LIBRARY if args.library else BOARDS):
             run(browser,args.url,id,args.out)
         browser.close()
 

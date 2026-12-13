@@ -24,7 +24,8 @@ const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
-assert.deepEqual([...coverage.canonical], ['valid-parens','max-profit','binary-search','three-sum','daily-temperatures']);
+const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
@@ -33,7 +34,8 @@ for(const id of ['max-profit','binary-search','three-sum','daily-temperatures'])
 assert.match(M.get('three-sum').hiddenCheck, /repeated triplets/i);
 assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
-assert.deepEqual([...coverage.practiceOnly], ['contains-duplicate','valid-anagram','search-insert']);
+assert.deepEqual([...coverage.practiceOnly], []);
+for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
 for(const id of ['binary-search','max-profit','three-sum','daily-temperatures']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
@@ -102,6 +104,35 @@ for length in range(8):
     ...lines([...task.public,...task.hidden]),spec.extra].join('\n');
   const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr||result.error?.message||spec.id);
+}
+
+// The original library pieces are still the general solution on real mission
+// cases. Typed examples-only alternatives demonstrate the same hidden gate
+// without adding misleading or required distractor pieces to those boards.
+for (const spec of [
+  {id:'contains-duplicate',order:['seen','loop','repeat','yes','remember','no'],
+    wrong:'def contains_duplicate(nums):\n    return bool(nums) and nums[0] == nums[-1]',
+    extra:'assert contains_duplicate([1,2,2,3]) and not contains_duplicate([1,2,3])'},
+  {id:'search-insert',order:['bounds','loop','mid','step','answer'],
+    wrong:'def search_insert(nums, target):\n    return 2 if target == 5 else 1',
+    extra:'assert search_insert([-4,0,7,11], 6) == 2 and search_insert([-4,0,7,11], 11) == 3'},
+  {id:'valid-anagram',order:['length','counts','count-s','count-t','answer'],
+    wrong:'def is_anagram(s, t):\n    return set(s) == set(t)',
+    extra:'assert not is_anagram("aab","abb") and is_anagram("奶茶","茶奶")'},
+]) {
+  const task = registry.find(c => c.id === spec.id);
+  const exercise = M.get(spec.id);
+  const draft = spec.order.reduce((state, id, index) =>
+    M.change(exercise, state, {type:'put', id, index}), M.fresh(exercise));
+  const checks = cases => cases.map(([args,want]) => 'assert '+task.fn+'(*'+args+') == '+want);
+  assert.ok(M.ready(exercise,draft));
+  const correct = spawnSync('python3', ['-c', [M.code(exercise,draft), ...checks([...task.public,...task.hidden]), spec.extra].join('\n')], {encoding:'utf8'});
+  assert.equal(correct.status, 0, correct.stderr||spec.id);
+  const examples = spawnSync('python3', ['-c', [spec.wrong, ...checks(task.public)].join('\n')], {encoding:'utf8'});
+  assert.equal(examples.status, 0, examples.stderr||spec.id);
+  const hidden = spawnSync('python3', ['-c', [spec.wrong, ...checks(task.hidden)].join('\n')], {encoding:'utf8'});
+  assert.equal(hidden.status, 1, 'a plausible shortcut must fail a hidden semantic case on '+spec.id);
+  assert.match(hidden.stderr,/AssertionError/);
 }
 
 const snippet = app.slice(app.indexOf('let pendingSubmission'), app.indexOf('function showHint('));

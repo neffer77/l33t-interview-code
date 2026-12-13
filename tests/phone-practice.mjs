@@ -29,6 +29,21 @@ assert.equal(M.get('constructor'), null);
 assert.equal(dup.followUp, faded.id);
 assert.deepEqual([...M.challengeIds], ['contains-duplicate', 'search-insert', 'valid-anagram']);
 assert.notEqual(dup.tiles[0].id, 'seen');
+for (const exercise of [dup, lower, anagram]) {
+  assert.equal(exercise.mission, true, 'a library board also solves its own real Code mission');
+  assert.equal(M.resolveRoute(exercise, exercise.id, false), 'mission');
+  assert.equal(M.resolveRoute(exercise, exercise.id, true), 'library',
+    'matching the active mission does not make library practice pay');
+  assert.equal(M.resolveRoute(exercise, exercise.id), 'library', 'old routes resume as practice');
+  assert.equal(M.resolveRoute(exercise, 'valid-parens', false), null);
+  assert.equal(M.resolveRoute(exercise, 'valid-parens', true), 'library');
+}
+assert.equal(M.resolveRoute(M.get('valid-parens'), 'valid-parens'), 'mission',
+  'existing same-mission routes restore from old sessions');
+assert.equal(M.resolveRoute(M.get('valid-parens'), 'valid-parens', true), null);
+assert.equal(M.resolveRoute(faded, 'valid-parens', true), 'library');
+assert.equal(M.resolveRoute(faded, 'valid-parens', false), null);
+
 
 let draft = M.fresh(dup);
 assert.equal(M.ready(dup, draft), false);
@@ -61,6 +76,18 @@ assert.deepEqual(plain(M.load(storage, dup)), plain(M.fresh(dup)));
 assert.equal(M.save({ setItem() { throw new Error('quota'); } }, dup, restored), false);
 assert.ok(M.clear(storage, dup));
 assert.equal(bucket.size, 0);
+const oldLibraryKey = 'codeopolis.phonePractice.draft.contains-duplicate';
+bucket.set(oldLibraryKey, JSON.stringify(restored));
+assert.deepEqual(plain(M.load(storage, dup, 'library')), plain(restored));
+assert.deepEqual(plain(M.load(storage, dup, 'mission')), plain(M.fresh(dup)));
+assert.ok(M.save(storage, dup, withLoop, 'mission'));
+assert.deepEqual([...M.load(storage, dup, 'mission').order], ['seen','loop']);
+assert.deepEqual([...M.load(storage, dup, 'library').order], [...restored.order]);
+assert.ok(M.clear(storage, dup, 'mission'));
+assert.equal(bucket.size, 1, 'resetting Code Assemble must not clear the Practice Library');
+assert.deepEqual(plain(M.load(storage, dup, 'library')), plain(restored));
+assert.ok(M.clear(storage, dup, 'library'));
+
 
 const full = (e, ids) => ids.reduce((d, id, index) => M.change(e, d, { type: 'put', id, index }), M.fresh(e));
 const goodDup = M.code(dup, full(dup, ['seen','loop','repeat','yes','remember','no']));

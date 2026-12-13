@@ -108,7 +108,7 @@
       },
     },
     'contains-duplicate': {
-      id: 'contains-duplicate', version: 1, mode: 'tiles',
+      id: 'contains-duplicate', version: 1, mode: 'tiles', mission: true, library: true,
       signature: 'def contains_duplicate(nums):',
       think: 'Before moving a piece, think about what you need to remember from the numbers you have already seen.',
       followUp: 'repeated-positive',
@@ -122,7 +122,7 @@
       ],
     },
     'search-insert': {
-      id: 'search-insert', version: 1, mode: 'tiles',
+      id: 'search-insert', version: 1, mode: 'tiles', mission: true, library: true,
       signature: 'def search_insert(nums, target):',
       think: 'What should your bounds mean if the target belongs at the very end?',
       tiles: [
@@ -135,7 +135,7 @@
       ],
     },
     'valid-anagram': {
-      id: 'valid-anagram', version: 1, mode: 'tiles',
+      id: 'valid-anagram', version: 1, mode: 'tiles', mission: true, library: true,
       signature: 'def is_anagram(s, t):',
       think: 'Think about the difference between seeing the same letters and seeing the same number of each letter.',
       tiles: [
@@ -147,7 +147,7 @@
       ],
     },
     'repeated-positive': {
-      id: 'repeated-positive', version: 1, mode: 'gap', tiles: [],
+      id: 'repeated-positive', version: 1, mode: 'gap', library: true, tiles: [],
       signature: 'def repeated_positive(nums):',
       prompt: 'Return True if a strictly positive number appears more than once. Zero and negative numbers never count.',
       beforeGap: 'def repeated_positive(nums):\n    seen = set()\n    for n in nums:\n        if (',
@@ -160,8 +160,18 @@
     },
   });
 
-  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles' && id !== 'two-sum' && !exercises[id].mission));
+  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles' && exercises[id].library));
   const get = id => Object.hasOwn(exercises, id) ? exercises[id] : null;
+  // Old sessions did not distinguish library and Code. A library board
+  // restored from one of those sessions must remain non-scoring.
+  function resolveRoute(exercise, parentId, library = exercise?.library === true) {
+    if (!exercise || (library !== true && library !== false)) return null;
+    if (library) return exercise.library === true ? 'library' : null;
+    if (exercise.mission === true && exercise.id === parentId) return 'mission';
+    if (parentId === 'two-sum' && exercise.id === parentId) return 'starter';
+    if (parentId === 'two-sum' && exercise.id === 'two-sum-lookup-order') return 'starter-drill';
+    return null;
+  }
   function coverage(challenges) {
     const result = { canonical: [], starter: [], practiceOnly: [], missing: [] };
     for (const id of new Set(challenges.map(c => c.id))) {
@@ -278,17 +288,19 @@
     return exercise.mode === 'gap' ? validGap(draft.gap) : draft.order.length === exercise.tiles.length;
   }
 
-  const key = exercise => 'codeopolis.phonePractice.draft.' + exercise.id;
-  function load(storage, exercise) {
-    try { return restore(exercise, JSON.parse(storage.getItem(key(exercise)))); }
+  const key = (exercise, scope) => exercise.library && scope === 'mission'
+    ? 'codeopolis.phonePractice.missionDraft.' + exercise.id
+    : 'codeopolis.phonePractice.draft.' + exercise.id;
+  function load(storage, exercise, scope) {
+    try { return restore(exercise, JSON.parse(storage.getItem(key(exercise, scope)))); }
     catch { return fresh(exercise); }
   }
-  function save(storage, exercise, value) {
-    try { storage.setItem(key(exercise), JSON.stringify(restore(exercise, value))); return true; }
+  function save(storage, exercise, value, scope) {
+    try { storage.setItem(key(exercise, scope), JSON.stringify(restore(exercise, value))); return true; }
     catch { return false; }
   }
-  function clear(storage, exercise) {
-    try { storage.removeItem(key(exercise)); return true; }
+  function clear(storage, exercise, scope) {
+    try { storage.removeItem(key(exercise, scope)); return true; }
     catch { return false; }
   }
 
@@ -318,5 +330,5 @@
     return { kind: failed.length ? 'fail' : 'pass', failed, count: expectedCount };
   }
 
-  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, gapKeys, gapLimit, canInsertGapKey });
+  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, resolveRoute, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, gapKeys, gapLimit, canInsertGapKey });
 })(window);
