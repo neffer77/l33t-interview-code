@@ -9,19 +9,18 @@
 
   const ROUTE = 'codeopolis.phonePractice.route';
   const STARTER = 'two-sum';
-  const LOOKUP_DRILL = 'two-sum-lookup-order';
   const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
   const city = () => window.Codeopolis?.game;
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
   const shelfBrief = () => construction()?.shelfJobBrief?.(state, city()?.world);
   const approachFor = id => A?.getForChallenge(id, shelfBrief());
-  const sameMission = view => view.exercise?.mission === true && view.parent.id === view.exercise.id;
-  const sameStarter = view => view.parent.id === STARTER && view.exercise?.id === STARTER;
-  const starterDrill = view => view.parent.id === STARTER && view.exercise?.id === LOOKUP_DRILL;
+  const sameMission = view => view.scope === 'mission' && view.parent.id === view.exercise?.id;
+  const sameStarter = view => view.scope === 'starter';
+  const starterDrill = view => view.scope === 'starter-drill';
   const earnedWithTiles = () => !!city()?.state?.r4Construction?.starterAssisted;
   const buildReady = view => (sameStarter(view) || starterDrill(view)) && earnedWithTiles()
     && !!construction()?.starterOffer(city()?.state, city()?.world);
-  const followReady = view => !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
+  const followReady = view => !sameMission(view) && !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
   let active;
   let scheduled = false;
   const unsavedScratch = new Map();
@@ -36,7 +35,7 @@
   function writeRoute(view) {
     try {
       const store = storage('sessionStorage');
-      if (view?.exercise) store?.setItem(ROUTE, JSON.stringify({ parent: view.parent.id, exercise: view.exercise.id }));
+      if (view?.exercise) store?.setItem(ROUTE, JSON.stringify({ parent: view.parent.id, exercise: view.exercise.id, library: view.scope === 'library' }));
       else if (view?.prep) store?.setItem(ROUTE, JSON.stringify({parent: view.parent.id, context: view.prepContext, prep: view.prep}));
       else store?.removeItem(ROUTE);
     } catch { /* Drafts still work in the current session. */ }
@@ -109,15 +108,17 @@
     view.history = [...view.history.slice(-19), view.draft];
     view.draft = draft;
     invalidate(view);
-    view.saveBlocked = !M.save(storage('localStorage'), view.exercise, draft);
+    view.saveBlocked = !M.save(storage('localStorage'), view.exercise, draft, view.scope);
     return true;
   }
 
-  function start(view, exercise) {
-    if (!exercise || !getPracticeChallenge(exercise) || (exercise.mission && exercise.id !== view.parent.id)) return;
+  function start(view, exercise, library) {
+    const scope = M.resolveRoute(exercise, view.parent.id, library);
+    if (!scope || !getPracticeChallenge(exercise)) return;
     invalidate(view);
+    view.scope = scope;
     view.exercise = exercise;
-    view.draft = M.load(storage('localStorage'), exercise);
+    view.draft = M.load(storage('localStorage'), exercise, scope);
     view.history = [];
     view.selected = null;
     view.saveBlocked = false;
@@ -127,14 +128,16 @@
     writeRoute(view);
     draw(view);
   }
-  function close(view) {
+  function close(view, focusEditor = true) {
     invalidate(view);
     view.exercise = null;
+    view.scope = null;
     view.panel.hidden = true;
     view.card.classList.remove('pp-active');
     view.switcher.hidden = false;
     writeRoute(null);
-    view.editor.focus({ preventScroll: true });
+    const target = focusEditor ? view.editor : view.switcher.querySelector('[data-pp-action="open"]');
+    target?.focus({ preventScroll: true });
   }
   function openApproachPanel(view) {
     view.approach.hidden = false;
@@ -675,12 +678,13 @@
     const heading = el('div');
     heading.append(el('p', 'pp-eyebrow', sameMission(view) ? 'This mission · Assisted Python' : starterDrill(view) ? 'Practice only' : 'Assisted practice'),
       el('h3', null, exercise.title || (exercise.mode === 'gap' ? 'Fill the gap' : getPracticeChallenge(exercise).title)));
-    const write = button('Write Python', 'write');
+    const backOnly = view.scope === 'library' && M.get(view.parent.id)?.library;
+    const write = backOnly ? button('Back to Code', 'back-code') : button('Write Python', 'write');
     heading.lastElementChild.tabIndex = -1;
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
     panel.append(bar);
-    if (exercise.mode === 'tiles' && !sameStarter(view) && !sameMission(view)) {
+    if (exercise.mode === 'tiles' && view.scope === 'library') {
       const group = el('div', 'pp-row pp-exercises');
       group.setAttribute('role', 'group');
       group.setAttribute('aria-label', 'Practice challenges');
@@ -688,7 +692,7 @@
         const challenge = findChallenge(id);
         if (challenge) group.append(button(challenge.title, 'exercise', { id, pressed: exercise.id === id }));
       }
-      panel.append(group);
+      panel.append(group, el('p', 'pp-subtle', 'Practice only. This does not change your current mission or earn City rewards.'));
     } else if (exercise.mode === 'gap') {
       panel.append(button('Back to code pieces', 'exercise', { id: 'contains-duplicate' }));
     }
@@ -749,7 +753,7 @@
   async function runMission(view, challenge, source) {
     const ticket = ++view.ticket, job = prepContext(view.parent.id);
     const sameBoard = candidate => candidate?.parent.id === challenge.id
-      && candidate.exercise?.id === challenge.id && candidate.panel.isConnected && !candidate.panel.hidden;
+      && sameMission(candidate) && candidate.panel.isConnected && !candidate.panel.hidden;
     const currentRun = () => active === view && sameBoard(view) && view.ticket === ticket
       && liveChallenge()?.id === challenge.id && prepContext(view.parent.id) === job
       && (!construction()?.currentView || construction().currentView() === 'challenge');
@@ -822,7 +826,7 @@
             : offered
               ? 'Supply order filled. Choose your first building. This was an assisted pass.'
               : 'Assisted practice complete. All Python tests passed.', 'pass');
-          if (view.follow && view.exercise.followUp) view.follow.hidden = false;
+          if (view.follow) view.follow.hidden = !followReady(view);
         } else {
           setNotice(view, checked.kind === 'fail'
             ? 'Examples passed, but another test failed. Check an edge case and try again.'
@@ -882,7 +886,7 @@
       const exercise = M.get(view.parent.id);
       if (exercise?.mode !== 'tiles') return;
       closeApproach(view, false);
-      start(view, exercise);
+      start(view, exercise, false);
       return view.panel.querySelector('[data-pp-title]')?.focus();
     }
     if (action === 'approach-answer' && atJob) {
@@ -899,16 +903,19 @@
       if (answers) showStack(view, answers, prep.index, 'feedback');
       return;
     }
-    if (action === 'open') {
-      start(view, M.get(view.parent.id) || M.get(M.challengeIds[0]));
+    if (action === 'open' || action === 'library-open') {
+      const current = M.get(view.parent.id);
+      const library = action === 'library-open' || current?.mode !== 'tiles';
+      const exercise = library && !current?.library ? M.get(M.challengeIds[0]) : current;
+      start(view, exercise, library);
       view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
       return;
     }
     if (!view.exercise) return;
-    if (action === 'write') return close(view);
+    if (action === 'write' || action === 'back-code') return close(view, action === 'write');
     if (action === 'build') return construction()?.openStarterBuild(city()?.state, city()?.world);
     if (action === 'exercise') {
-      start(view, M.get(id));
+      start(view, M.get(id), view.scope === 'library');
       view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
       return;
     }
@@ -954,11 +961,11 @@
       invalidate(view);
       if (action === 'undo') {
         view.draft = view.history.pop();
-        view.saveBlocked = !M.save(storage('localStorage'), view.exercise, view.draft);
+        view.saveBlocked = !M.save(storage('localStorage'), view.exercise, view.draft, view.scope);
       } else {
         view.draft = M.fresh(view.exercise);
         view.history = [];
-        view.saveBlocked = !M.clear(storage('localStorage'), view.exercise);
+        view.saveBlocked = !M.clear(storage('localStorage'), view.exercise, view.scope);
       }
       view.selected = null;
       return draw(view, action === 'undo' ? 'undo' : 'confirm-reset');
@@ -1009,13 +1016,15 @@
     const switcher = el('div', 'pp-switch');
     const prompt = approachFor(parent.id);
     if (prompt || A?.variants.length) switcher.append(button('Think first', 'think-open'));
-    const hasTiles = M.get(parent.id)?.mode === 'tiles';
+    const board = M.get(parent.id);
+    const hasTiles = board?.mode === 'tiles';
     switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),
       el('span', 'pp-subtle', hasTiles
-        ? (parent.id === STARTER ? CITY_BRIEF : M.get(parent.id)?.mission
+        ? (parent.id === STARTER ? CITY_BRIEF : board.mission
           ? 'Finish this mission with code pieces instead of typing every line.'
           : 'Practice with code pieces instead of typing every line.')
         : 'Try code pieces on separate practice problems. This does not switch your current mission.'));
+    if (hasTiles && board.library) switcher.append(button('Practice library', 'library-open', { style: 'pp-button pp-quiet' }));
     const view = { parent, editor, card, panel, approach, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;
     panel.addEventListener('click', event => handleClick(view, event));
@@ -1028,7 +1037,7 @@
     else if (previous?.prep && previous.prepContext === prepContext(parent.id)) restorePrep(view, previous.prep);
     else if (previous?.exercise) {
       // A readiness or layout render can replace the card while storage is disabled.
-      start(view, previous.exercise);
+      start(view, previous.exercise, previous.scope === 'library');
       view.draft = previous.draft;
       view.history = previous.history;
       view.selected = previous.selected;
@@ -1038,7 +1047,7 @@
       draw(view);
     } else if (route?.parent === parent.id) {
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
-      else if (route.exercise) start(view, M.get(route.exercise));
+      else if (route.exercise) start(view, M.get(route.exercise), route.library);
     }
   }
 
