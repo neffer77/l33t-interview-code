@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 2 | 4 | 3Sum and Daily Temperatures, plus three library boards on their real Code missions. |
+| December 13, 2026 | 3 | 6 | 3Sum, Daily Temperatures, three library boards on their real Code missions, and Merge Intervals. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 2 shipped · 4 weighted
+## December 13, 2026 · 3 shipped · 6 weighted
+
+### M · Assemble Merge Intervals in Code · PR #292
+
+**Release:** [PR #292](https://github.com/neffer77/l33t-interview-code/pull/292) went live in [Pages build `d1a3d5d`](https://github.com/neffer77/l33t-interview-code/actions/runs/49112125384/job/151084977565), which includes the test-only [rollout repair #295](https://github.com/neffer77/l33t-interview-code/pull/295). The original rollout stopped before deployment.
+
+**Before:** Merge Intervals had to be typed in full on a phone.
+
+**After:** Six editable pieces solve the real Code mission. The Python judge catches a contained interval that incorrectly shortens the merged range. The first passing board earns the usual assisted city reward; drafts stay separate, and repeats do not pay again.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49112125384/job/151074100636) · [Five public browser views and Chrome Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49112125384/artifacts/16677042334) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7673428058).
 
 ### M · Assemble three Practice Library problems in real Code missions · PR #290
 
