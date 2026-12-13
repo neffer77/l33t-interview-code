@@ -51,7 +51,7 @@ const PRACTICE_PLAYLISTS={
   dp:{name:'Dynamic Programming',description:'State transitions, grid DP, subset DP, and optimization.',ids:['coin-change','house-robber','decode-ways','lis','partition-subset','unique-paths','min-path-sum']},
   meta:{name:'Meta-style Practice',description:'A broad practice mix inspired by common interview categories; not a claimed current question list.',ids:['group-anagrams','container-water','character-replacement','search-rotated','lis','connected-components','word-search']},
   google:{name:'Google-style Practice',description:'Algorithm-heavy practice mix; not a claimed current question list.',ids:['product-except-self','min-window','largest-rectangle','search-rotated','decode-ways','min-path-sum','course-schedule','redundant-connection','word-search']},
-  amazon:{name:'Amazon-style Practice',description:'Practical data-structure and graph mix; not a claimed current question list.',ids:['contains-duplicate','top-k-frequent','daily-temperatures','meeting-rooms','house-robber','jump-game','course-schedule','rotting-oranges']}
+  amazon:{name:'Amazon-style Practice',description:'Practical data-structure and graph mix; not a claimed current question list.',ids:['contains-duplicate','top-k-frequent','kth-largest','daily-temperatures','meeting-rooms','house-robber','jump-game','course-schedule','rotting-oranges']}
 };
 
 const RECALL_QUESTIONS=[

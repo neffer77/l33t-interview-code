@@ -14,6 +14,21 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'kth-largest': {
+        'title': 'Kth Largest Element', 'playlist': 'amazon',
+        'signature': 'def find_kth_largest(nums, k):',
+        'order': ('heapq','empty','scan','push','over-limit','pop','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'top-k-frequent',
+        'objective_audit_resource': 'trade',
+        'wrong': ('import heapq\n'
+                  'heap = [0] * k\n'
+                  'for value in nums:\n'
+                  '    if value > heap[0]:\n'
+                  '        heapq.heapreplace(heap, value)\n'
+                  'return heap[0]'),
+        'wrong_hidden_count': 2,
+        'proof': 'typed examples pass and zero-padded heap hidden reject, seven real tiles, one assisted reward, replay and both drafts after reload',
+    },
     'longest-substring': {
         'title': 'Longest Substring Without Repeating Characters', 'playlist': 'arrays',
         'signature': 'def length_of_longest_substring(s):',
