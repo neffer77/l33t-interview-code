@@ -24,15 +24,17 @@ const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
-assert.deepEqual([...coverage.canonical], ['valid-parens','max-profit','binary-search']);
-for(const id of ['max-profit','binary-search']){
+assert.deepEqual([...coverage.canonical], ['valid-parens','max-profit','binary-search','three-sum','daily-temperatures']);
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
 }
+assert.match(M.get('three-sum').hiddenCheck, /repeated triplets/i);
+assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], ['contains-duplicate','valid-anagram','search-insert']);
-assert.ok(!coverage.missing.includes('binary-search') && !coverage.missing.includes('max-profit'));
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -66,11 +68,34 @@ for length in range(7):
         for target in range(-5,6):
             assert search(nums,target) == (nums.index(target) if target in nums else -1)
 `},
+  {id:'three-sum',order:['setup','anchor','unique','ends','sweep','steer','take','skip-repeat','finish'],
+    outdent:'skip-repeat', edge:['([-2,0,0,2,2],)','[[-2,0,2]]'],
+    miss:'assert three_sum([-2,0,0,2,2]) == [[-2,0,2],[-2,0,2]]',
+    extra:`from itertools import product, combinations
+for length in range(7):
+    for nums in product(range(-2,3), repeat=length):
+        expected = sorted({tuple(sorted(p)) for p in combinations(nums, 3) if sum(p) == 0})
+        assert list(map(tuple, three_sum(list(nums)))) == expected
+`},
+  {id:'daily-temperatures',
+    order:['waits','stack','scan','unresolved','equal','resolve','remember','finish'],
+    tempting:['waits','stack','scan','unresolved','resolve','equal','remember','finish'],
+    edge:['([73,72,73,75],)','[3,1,1,0]'],
+    miss:'assert daily_temperatures([73,72,73,75]) == [2,1,1,0]',
+    extra:`from itertools import product
+for length in range(8):
+    for temperatures in product(range(3), repeat=length):
+        expected = [next((j-i for j in range(i+1,length) if temperatures[j] > t),0)
+                    for i,t in enumerate(temperatures)]
+        assert daily_temperatures(temperatures) == expected
+`},
 ]){
   const task=registry.find(c=>c.id===spec.id);
   const mission=M.get(spec.id);
   const built=order=>order.reduce((draft,id,index)=>M.change(mission,draft,{type:'put',id,index}),M.fresh(mission));
-  const wrong=built(spec.tempting),correct=built(spec.order);
+  const correct=built(spec.order);
+  const wrong=spec.outdent?M.change(mission, correct, {type:'indent',id:spec.outdent,delta:-1}):built(spec.tempting);
+  if(spec.edge) assert.ok(task.hidden.some(row=>row[0]===spec.edge[0]&&row[1]===spec.edge[1]), 'Both Code modes must judge the edge case for '+spec.id);
   assert.ok(M.ready(mission,correct)&&M.ready(mission,wrong));
   const lines=cases=>cases.map(([args,want])=>'assert '+task.fn+'(*'+args+') == '+want);
   const source=[M.code(mission,wrong),...lines(task.public),spec.miss,M.code(mission,correct),
