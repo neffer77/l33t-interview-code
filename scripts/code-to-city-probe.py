@@ -72,12 +72,17 @@ SHELF_SOLUTION = """def search(nums, target):
 """
 
 
-def assert_receipt_above_pending_dock(compare):
-    # The floating Build button can still be at its native home while City
-    # comes back from Code. Observe that real layout before the next dock pass.
-    layout = compare.evaluate("""node => {
-      const host=node.closest('#phaserCityHost'), build=host?.querySelector('.p1-build-fab');
-      if(!build)return {missing:'Build'};
+def assert_receipt_above_pending_dock(page, control):
+    # Resolve the receipt inside the measurement, not via a retained handle:
+    # City may redraw its inspector between locator resolution and evaluation.
+    # Keep testing the genuine overlap at the Build button's pre-dock home.
+    layout = page.evaluate("""({selector,name}) => {
+      const host=document.getElementById('phaserCityHost');
+      const manager=host?.querySelector('#p1BuildingManager');
+      const matches=[...(manager?.querySelectorAll(selector)||[])].filter(n=>n.textContent.trim()===name);
+      const build=host?.querySelector('#p1BuildFab');
+      if(matches.length!==1||!build)return {host:!!host,manager:!!manager,matches:matches.length,build:!!build};
+      const [node]=matches;
       const home=build.parentNode, sibling=build.nextSibling;
       if(home!==host)host.append(build);
       try{
@@ -87,7 +92,7 @@ def assert_receipt_above_pending_dock(compare):
         return {overlaps:b.left<=x&&x<b.right&&b.top<=y&&y<b.bottom,
           owns:node.contains(hit),hit:hit?.id||hit?.className||hit?.tagName,height:target.height};
       }finally{if(home!==host)home.insertBefore(build,sibling)}
-    }""")
+    }""", control)
     assert layout.get('overlaps') and layout.get('owns') and layout.get('height',0)>=44, layout
     print('390×844 Housing Block Compare Level 3 owns its touch even before the Build button docks: OK',flush=True)
 
@@ -168,7 +173,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
         assert before['credits']>=before['cost']['money'] and all(
             before['balances'].get(k,0)>=n for k,n in before['cost']['resources'].items()), before
     if house and page.viewport_size=={'width':390,'height':844}:
-        assert_receipt_above_pending_dock(compare)
+        assert_receipt_above_pending_dock(page, compare_control)
         assert_receipt_touches_reframed_view(page,compare_control)
     if not house and page.viewport_size['height']<=550:
         # Camera away from the earned lot (for example after a reload or
