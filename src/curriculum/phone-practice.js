@@ -157,6 +157,19 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'unique-paths': {
+      id: 'unique-paths', version: 1, mode: 'tiles', mission: true,
+      signature: 'def unique_paths(m, n):',
+      think: 'The first row and column have one route per cell. Move left to right: the old value is the count from above, and the value you just updated is the count from the left.',
+      hiddenCheck: 'A single column has only one route, no matter how tall it is. Five cells give one all-down route, not five different routes.',
+      tiles: [
+        tile('combine', 2, ['row[col] += row[col - 1]']),
+        tile('finish', 0, ['return row[-1]']),
+        tile('cols', 1, ['for col in range(1, n):']),
+        tile('setup', 0, ['row = [1] * n']),
+        tile('rows', 0, ['for _ in range(1, m):']),
+      ],
+    },
     'decode-ways': {
       id: 'decode-ways', version: 1, mode: 'tiles', mission: true,
       signature: 'def num_decodings(s):',

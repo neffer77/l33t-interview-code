@@ -371,13 +371,51 @@ assert.equal(M.resolveRoute(decoder,'decode-ways',true), null, 'No alternate Dec
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Decode Ways Assemble: invalid interior zero, both contribution orders and 9,331 independent token-split checks: OK');
 }
+const pathsBoard = M.get('unique-paths');
+const pathsTask = registry.find(c=>c.id==='unique-paths');
+assert.equal(pathsTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='unique-paths'),
+  'Use the first registered Unique Paths mission rather than the later Phase 4 duplicate');
+assert.equal(registry[registry.indexOf(pathsTask) - 1].id, 'house-robber', 'Preserve the actual unlock prerequisite');
+assert.ok(pathsBoard?.mission && pathsBoard.mode==='tiles', 'The real Unique Paths mission needs a touch board');
+assert.equal(M.resolveRoute(pathsBoard,'unique-paths',true), null, 'No alternate Unique Paths library');
+{
+  const order=['setup','rows','cols','combine','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(pathsBoard,d,{type:'put',id,index}),M.fresh(pathsBoard));
+  assert.ok(M.ready(pathsBoard,draft));
+  const actual=M.code(pathsBoard,draft);
+  assert.match(actual, /row = \[1\] \* n/);
+  assert.match(actual, /for col in range\(1, n\):\n\s+row\[col\] \+= row\[col - 1\]/);
+  const tall='(5,1)';
+  assert.ok(pathsTask.hidden.some(([args,want])=>args===tall&&want==='1'));
+  const cases=[...pathsTask.public,...pathsTask.hidden];
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const shortcut=actual.replace('def unique_paths(m, n):', 'def shortcut(m, n):\n    if n == 1: return m');
+  assert.notEqual(shortcut,actual);
+  const source=[
+    shortcut,...checks(cases.filter(([args])=>args!==tall),'shortcut'),
+    'assert shortcut(*'+tall+') == 5',
+    actual,...checks(cases,'unique_paths'),
+    'from math import comb',
+    'checked = 0',
+    'for m in range(1, 26):',
+    '    for n in range(1, 26):',
+    '        assert unique_paths(m, n) == comb(m + n - 2, m - 1), (m, n)',
+    '        checked += 1',
+    'assert checked == 625',
+    'for m,n in ((1,100), (100,1), (17,90), (90,17), (100,100)):',
+    '    assert unique_paths(m, n) == comb(m + n - 2, n - 1), (m, n)',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Unique Paths Assemble: single-column hidden rejection and 630 independent binomial checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -387,7 +425,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

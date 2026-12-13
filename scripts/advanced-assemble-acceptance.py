@@ -14,6 +14,21 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'unique-paths': {
+        'title': 'Unique Paths', 'playlist': 'dp',
+        'signature': 'def unique_paths(m, n):',
+        'order': ('setup','rows','cols','combine','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'house-robber',
+        'objective_audit_resource': 'compute',
+        'wrong': ('if n == 1: return m\n'
+                  'row = [1] * n\n'
+                  'for _ in range(1, m):\n'
+                  '    for col in range(1, n):\n'
+                  '        row[col] += row[col - 1]\n'
+                  'return row[-1]'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, single-column hidden case rejects counting cells as routes, five rolling-row tiles, one assisted reward, replay and both drafts after reload',
+    },
     'decode-ways': {
         'title': 'Decode Ways', 'playlist': 'dp',
         'signature': 'def num_decodings(s):',
@@ -447,6 +462,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'unique-paths':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('row = [1] * n', 'for col in range(1, n):',
+                     'row[col] += row[col - 1]', 'return row[-1]'):
+            expect(source).to_contain_text(line)
     if id == 'decode-ways':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
