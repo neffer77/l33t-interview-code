@@ -34,6 +34,7 @@
     'max-profit': {
       id: 'max-profit', version: 1, mode: 'tiles', mission: true,
       signature: 'def max_profit(prices):',
+      hiddenCheck: 'Check the earliest buying day and whether a losing market returns 0.',
       tiles: [
         tile('profit', 1, ['best = max(best, prices[day] - low)']),
         tile('finish', 0, ['return best']),
@@ -46,6 +47,7 @@
     'binary-search': {
       id: 'binary-search', version: 1, mode: 'tiles', mission: true,
       signature: 'def search(nums, target):',
+      hiddenCheck: 'Check an empty range and what happens when just one index remains.',
       tiles: [
         tile('singleton', 1, ['if lo == hi:', '    break']),
         tile('bounds', 0, ['lo, hi = 0, len(nums) - 1']),
@@ -57,6 +59,38 @@
         // bound when pieces are in an incorrect order on the phone fallback.
         tile('loop', 0, ['for _ in range(len(nums).bit_length()):']),
         tile('empty', 1, ['if lo > hi:', '    break']),
+      ],
+    },
+    'three-sum': {
+      id: 'three-sum', version: 1, mode: 'tiles', mission: true,
+      signature: 'def three_sum(nums):',
+      hiddenCheck: 'Check for repeated triplets and make sure each match uses three different positions.',
+      tiles: [
+        tile('take', 2, ['out.append([a, nums[lo], nums[hi]])', 'lo += 1', 'hi -= 1']),
+        tile('ends', 1, ['lo, hi = i + 1, len(nums) - 1']),
+        tile('finish', 0, ['return out']),
+        tile('anchor', 0, ['for i, a in enumerate(nums):']),
+        tile('skip-repeat', 2, ['while lo < hi and nums[lo] == nums[lo - 1]:', '    lo += 1']),
+        tile('setup', 0, ['nums.sort()', 'out = []']),
+        // A bounded sweep also terminates if these pieces are out of order.
+        tile('sweep', 1, ['for _ in range(hi - lo):', '    if lo >= hi:', '        break']),
+        tile('unique', 1, ['if i and a == nums[i - 1]:', '    continue']),
+        tile('steer', 2, ['total = a + nums[lo] + nums[hi]', 'if total < 0:', '    lo += 1', '    continue', 'if total > 0:', '    hi -= 1', '    continue']),
+      ],
+    },
+    'daily-temperatures': {
+      id: 'daily-temperatures', version: 1, mode: 'tiles', mission: true,
+      signature: 'def daily_temperatures(temperatures):',
+      hiddenCheck: 'Check equal temperatures and what you return when no warmer day comes.',
+      tiles: [
+        tile('remember', 1, ['days.append(day)']),
+        tile('unresolved', 1, ['for _ in range(len(days)):', '    previous = days[-1]', '    if temperatures[previous] > temp:', '        break']),
+        tile('waits', 0, ['waits = [0] * len(temperatures)']),
+        tile('resolve', 2, ['days.pop()', 'waits[previous] = day - previous']),
+        tile('stack', 0, ['days = []']),
+        tile('finish', 0, ['return waits']),
+        tile('equal', 2, ['if temperatures[previous] == temp:', '    break']),
+        tile('scan', 0, ['for day, temp in enumerate(temperatures):']),
       ],
     },
     'two-sum-lookup-order': {
