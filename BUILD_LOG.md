@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 7 | 14 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, and Coin Change. |
+| December 13, 2026 | 8 | 16 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, and Longest Substring. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 7 shipped · 14 weighted
+## December 13, 2026 · 8 shipped · 16 weighted
+
+### M · Assemble Longest Substring in Code · PR #303
+
+**Release:** [PR #303](https://github.com/neffer77/l33t-interview-code/pull/303) went live in [Pages build `6418cf5`](https://github.com/neffer77/l33t-interview-code/actions/runs/49144611311/job/151189469571).
+
+**Before:** Longest Substring required typing the sliding-window solution on a phone.
+
+**After:** Eight editable Python pieces use a dictionary to remember the last index of each character. The `abba` case catches moving the window backward when a repeat is already outside it. First assisted acceptance pays the usual city reward; replay is free, and both drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49144611311/job/151177225939) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49144611311/artifacts/16690442748) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7678212147).
 
 ### M · Assemble Coin Change in Code · PR #301
 
