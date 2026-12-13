@@ -33,7 +33,7 @@
      city a small island in the middle of a desktop. */
         const vw=this.scale.width||390,vh=this.scale.height||844,
           fit=Math.max(.62,Math.min(1.9,Math.min(vw/(this.layout.worldWidth*.92),vh/this.layout.worldHeight)));cam.setZoom(fit);cam.centerOn(this.layout.worldWidth/2,this.layout.worldHeight/2);s.projection='iso-pixel-v1';this.persistCamera()}
-      cam.setBounds(0,0,this.layout.worldWidth,this.layout.worldHeight,true);this.renderSurroundDecor();this.input.addPointer(2);
+      this.syncCameraBounds();this.renderSurroundDecor();this.input.addPointer(2);
       this.input.on('pointerdown',(p,over)=>{
         const down=this.input.manager.pointers.filter(q=>q.isDown);
         if(down.length>=2){this.beginPinch(down[0],down[1]);this.drag=null;return}
@@ -56,18 +56,28 @@
     toWorld(x,y){return this.iso.toWorld(x,y,this.layout)}
     fromWorld(x,y){return this.iso.fromWorld(x,y,this.layout)}
     tilePolygon(x,y){return this.iso.corners(x,y,this.layout)}
-    /* Keep the map framed. When the view is bigger than the world, Phaser's
-       bounds clamp pins the world to the bounds' top-left rather than centring
-       it — that is what left the city at the top of a phone with empty ground
-       below it. Its clamp runs in the camera's preRender, after this, so it
-       cannot simply be corrected afterwards; it has to be off. The bounds
-       themselves are still set from the layout (and reset on world expansion by
-       the mobile camera and customization modules), so anything reading them
-       still sees the true world size — only the clamping is ours. */
-    frameCamera(){const cam=this.cameras.main,l=this.layout;if(!cam||!l||!cam.width||!cam.height)return;
-      cam.useBounds=false;const z=cam.zoom||1;
-      cam.scrollX=this.frameAxis(cam.scrollX,cam.width,cam.width/z,l.worldWidth);
-      cam.scrollY=this.frameAxis(cam.scrollY,cam.height,cam.height/z,l.worldHeight)}
+    // Keep bounds metadata current without letting Phaser re-center or clamp
+    // the live scroll against a different origin between rendered frames.
+    syncCameraBounds(){
+      const cam=this.cameras.main,l=this.layout;
+      if(!cam||!l)return false;
+      const bounds=cam.getBounds();
+      if(bounds.x!==0||bounds.y!==0||bounds.width!==l.worldWidth||bounds.height!==l.worldHeight){
+        const {scrollX,scrollY}=cam;
+        cam.setBounds(0,0,l.worldWidth,l.worldHeight);
+        cam.scrollX=scrollX;cam.scrollY=scrollY;
+      }
+      this.frameCamera();return true;
+    }
+    /* Keep centering and clamping under one policy, including controller
+       callbacks between renders. Phaser would otherwise pin a small world
+       to the top-left and getWorldPoint would pair new scroll with an old
+       render matrix. Match Phaser's own pixel rounding before input reads. */
+    frameCamera(){const cam=this.cameras.main,l=this.layout;if(!cam||!l)return;
+      cam.useBounds=false;if(!cam.width||!cam.height)return;
+      const z=cam.zoom||1,round=cam.roundPixels?Math.floor:(x=>x);
+      cam.scrollX=round(this.frameAxis(cam.scrollX,cam.width,cam.width/z,l.worldWidth));
+      cam.scrollY=round(this.frameAxis(cam.scrollY,cam.height,cam.height/z,l.worldHeight))}
     /* scrollX/Y is the unzoomed top-left, so the visible edge sits half the
        difference between view and shown width inside it. */
     frameAxis(scroll,view,shown,world){const k=(shown-view)/2;
