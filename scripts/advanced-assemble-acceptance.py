@@ -32,12 +32,23 @@ BOARDS = {
         'order': ('setup','forward','store-left','advance-left','reset-right',
                   'backward','apply-right','advance-right','finish'),
         'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'top-k-frequent',
+        'wrong_hidden_count': 1,
         'wrong': ('from math import prod\n'
                   'if 0 not in nums:\n'
                   '    return [prod(nums[:i] + nums[i+1:]) for i in range(len(nums))]\n'
                   'out = [0] * len(nums)\n'
                   'out[nums.index(0)] = prod(x for x in nums if x != 0)\n'
                   'return out'),
+    },
+    'meeting-rooms': {
+        'title': 'Meeting Rooms', 'playlist': 'foundations',
+        'signature': 'def can_attend_meetings(intervals):',
+        'order': ('sort','scan','bounds','overlap','reject','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'merge-intervals', 'xp': 100,
+        'wrong': ('ordered = sorted(intervals)\n'
+                  'return all(ordered[i - 1][1] < ordered[i][0] for i in range(1, len(ordered)))'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass and back-to-back hidden reject, six real tiles, one assisted reward, replay and both drafts after reload',
     },
     'merge-intervals': {
         'title': 'Merge Intervals', 'playlist': 'arrays', 'signature': 'def merge_intervals(intervals):',
@@ -160,8 +171,8 @@ def run(browser, url, id, out, configure=None):
         typed_submit.tap()
         expect(tab.locator('#feedback')).to_contain_text(
             re.compile(r'Visible tests passed, but [1-9][0-9]* hidden test\(s\) failed'), timeout=20000)
-        if id == 'product-except-self':
-            expect(tab.locator('#feedback')).to_contain_text('1 hidden test(s) failed')
+        if 'wrong_hidden_count' in b:
+            expect(tab.locator('#feedback')).to_contain_text(f"{b['wrong_hidden_count']} hidden test(s) failed")
         assert snapshot() == before_shortcut
     if from_library:
         # Open the real library while this exact same problem is active. A
@@ -246,7 +257,7 @@ def run(browser, url, id, out, configure=None):
     expect(overlay.locator('.reward-problem')).to_have_text(b['title'])
     expect(overlay.locator('.reward-problem')).to_have_css('color','rgb(244, 243, 229)')
     accepted=snapshot()
-    assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+(100 if from_library else 150), accepted
+    assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+b.get('xp', 100 if from_library else 150), accepted
     reward=accepted['latest']
     assert accepted['firstCount']==1 and reward['assisted'] is True and reward['granted']>0, accepted
     assert accepted['resources'][reward['resourceId']]==before['resources'][reward['resourceId']]+reward['granted'], accepted
@@ -291,7 +302,8 @@ def run(browser, url, id, out, configure=None):
     if id == 'product-except-self':
         print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: typed examples pass and two-zero hidden reject, division-free board, one real assisted reward, replay and both drafts after reload: OK',flush=True)
     else:
-        print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: saved prerequisites only, Learn tap, public pass and hidden rejection, one real assisted reward, both drafts after reload: OK',flush=True)
+        proof = b.get('proof', 'saved prerequisites only, Learn tap, public pass and hidden rejection, one real assisted reward, both drafts after reload')
+        print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: {proof}: OK',flush=True)
     context.close()
 
 
