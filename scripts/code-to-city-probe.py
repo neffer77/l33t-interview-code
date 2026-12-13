@@ -1338,8 +1338,6 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
     site=final['structures'][0]
     house=site['id']=='house'
     effect,shape=('capacity','roof') if house else ('happiness','leaf')
-    if out:
-        page.screenshot(path=str(out.with_name(f'{out.stem}-before.png')))
     proof=page.wait_for_function("""({id,x,y})=>{
       const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const p=s.toWorld(x,y),cue=s.firstPaidPlacementCue,t=C.game.world.tile(x,y);
@@ -1353,9 +1351,24 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
         anchor:[p.x,p.y+12],visible:!!s.buildingRefs.get(x+','+y)?.image?.visible,
         reachable:button.contains(document.elementFromPoint(px,py))&&b.height>=44,
         point:{px,py},text:copy.textContent,view:document.querySelector('#codeopolisIonicShell').dataset.view,
+        sampledAt:performance.now(),cueAlpha:cue.alpha,
         motions:window.__firstPlacementMotion,spends:window.__firstPlacementSpend,
         generic:!!document.querySelector('.city-payoff-complete.show')};
     }""",arg=site,timeout=42000).json_value()
+    # Send the real touch before collecting screenshots or doing other browser
+    # calls. The capture below reads the actual cue state at pointerdown.
+    page.touchscreen.tap(proof['point']['px'],proof['point']['py'])
+    touch=page.evaluate("() => window.__firstPlacementNextTouch")
+    timing={'cueStartedAt':proof['shown']['at'], 'sampledAt':proof['sampledAt'],
+            'sampledAlpha':proof['cueAlpha'], 'touch':touch}
+    if out:
+        out.with_name(f'{out.stem}-timing.json').write_text(json.dumps(timing,indent=2))
+    assert touch and touch['trusted'] and touch['type']=='touch' and touch['duringCue'],timing
+    assert touch['building']==site['id'] and touch['at']>=proof['sampledAt']>=proof['shown']['at'],timing
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','challenge')
+    expect(page.locator('#challengeTab h3')).to_contain_text('Valid Parentheses')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-next-job.png')))
     shown=proof['shown']
     assert [shown['id'],shown['x'],shown['y']]==[site['id'],site['x'],site['y']],proof
     assert shown['placedAt']==proof['placedAt'] and shown['amount']==proof['amount']>0,proof
@@ -1363,20 +1376,15 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
     assert proof['shape']==shape and proof['pos']==proof['anchor'] and proof['visible'],proof
     assert proof['reachable'] and proof['view']=='city' and not proof['generic'],proof
     assert f'+{proof["amount"]} base {effect}' in proof['text'] and 'Next job (optional)' in proof['text'],proof
-    if out:
-        page.screenshot(path=str(out.with_name(f'{out.stem}-cue.png')))
-    page.touchscreen.tap(proof['point']['px'],proof['point']['py'])
-    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','challenge')
-    assert page.evaluate("() => window.__firstPlacementNextTouch")=={'trusted':True,'type':'touch','duringCue':True}
-    expect(page.locator('#challengeTab h3')).to_contain_text('Valid Parentheses')
     bills=proof['spends']
     assert len(bills)==1 and bills[0]['source']==f'building:{site["id"]}' and bills[0]['cost']['money']>0,bills
     assert all(final['resources'][key]==amount-bills[0]['cost']['resources'].get(key,0)
                for key,amount in after['resources'].items()),(final,bills)
     assert not any(m['method']=='zoomTo' or m['when']=='completed' or reduced
                    for m in proof['motions']),proof
+    after_touch=snapshot(page)
     for key in ('resources','xp','solved','structures','starterGrants'):
-        assert snapshot(page)[key]==final[key],key
+        assert after_touch[key]==final[key],key
     payoffs=page.evaluate("""id=>window.__placementTrace.filter(
       t=>t.event==='city-payoff:played'&&t.type==='complete'&&t.id===id)""",site['id'])
     assert len(payoffs)==1,payoffs
@@ -1389,6 +1397,7 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
       return t.buildingId===id&&t.placedAt===placedAt&&!s.firstPaidPlacementCue&&
         !C.CityPayoff.pending().some(e=>e.type==='complete'&&e.id===id&&e.x===x&&e.y===y);
     }""",{**site,'placedAt':proof['placedAt']}),proof
+    print(f'First placement touch timing: {json.dumps(timing)}',flush=True)
     print(f'First paid placement {site["id"]} {page.viewport_size}: {shape}, +{proof["amount"]} base {effect}, exact lot, one paid build and optional next tap during cue, no reload replay: OK',flush=True)
 
 
@@ -1506,8 +1515,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             };
           }
           document.addEventListener('pointerdown',e=>{
-            if(e.target.closest('.r4-start-panel[data-starter-building] [data-r4-earn]'))
-              window.__firstPlacementNextTouch={trusted:e.isTrusted,type:e.pointerType,duringCue:!!scene.firstPaidPlacementCue?.active&&scene.firstPaidPlacementCue.alpha>=.25};
+            const button=e.target.closest('.r4-start-panel[data-starter-building] [data-r4-earn]');
+            if(!button)return;
+            const cue=scene.firstPaidPlacementCue;
+            window.__firstPlacementNextTouch={
+              trusted:e.isTrusted,type:e.pointerType,duringCue:!!cue?.active&&cue.alpha>=.25,
+              building:button.closest('[data-starter-building]').dataset.starterBuilding,
+              at:performance.now(),alpha:cue?.alpha??null
+            };
           },true);
         }""",building)
     build.tap()
@@ -1516,6 +1531,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(page.locator('.r4-start-panel')).not_to_be_visible(timeout=5000)
     # Let the placement layout settle before calculating tap coordinates.
     page.wait_for_timeout(600)
+    if first_placement and out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-before.png')))
     page.evaluate("""() => {
        const view=document.querySelector('#codeopolisIonicShell');
        window.__placementTrace=[{event:'before tap',view:view.dataset.view}];
@@ -1526,7 +1543,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
          Codeopolis.events.on(event,row=>window.__placementTrace.push({
            event,id:row?.id,type:row?.type,x:row?.x,y:row?.y,reason:row?.reason,view:view.dataset.view,
            presentation:row?.presentation,effect:row?.effect,shape:row?.shape,amount:row?.amount,
-           placedAt:row?.placedAt,reducedMotion:row?.reducedMotion
+           placedAt:row?.placedAt,reducedMotion:row?.reducedMotion,at:performance.now()
          }));
        }
     }""")
