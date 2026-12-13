@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 4 | 8 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, and Product of Array Except Self. |
+| December 13, 2026 | 5 | 10 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, and Meeting Rooms. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 4 shipped · 8 weighted
+## December 13, 2026 · 5 shipped · 10 weighted
+
+### M · Assemble Meeting Rooms in Code · PR #297
+
+**Release:** [PR #297](https://github.com/neffer77/l33t-interview-code/pull/297) went live in [Pages build `20ab8e7`](https://github.com/neffer77/l33t-interview-code/actions/runs/49123830582/job/151118638243).
+
+**Before:** Meeting Rooms required typing the entire solution on a phone.
+
+**After:** Six editable Python pieces sort the meetings and check adjacent time slots. A hidden test catches treating back-to-back meetings as overlapping. The first passing board earns the usual assisted city reward. Replays do not pay again, and typed and Assemble drafts reload separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49123830582/job/151110965757) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49123830582/artifacts/16680863563) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7675068488).
 
 ### M · Assemble Product of Array Except Self in Code · PR #294
 
