@@ -157,6 +157,23 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'top-k-frequent': {
+      id: 'top-k-frequent', version: 1, mode: 'tiles', mission: true,
+      signature: 'def top_k_frequent(nums, k):',
+      think: 'Count the whole list first. Push (count, value) pairs, so the heap keeps the most common values, not the biggest numbers.',
+      hiddenCheck: 'A rare 9 can lose to a common 1. Do not stop counting after the first few numbers; the most common values can appear late.',
+      tiles: [
+        tile('push', 1, ['heapq.heappush(heap, (n, v))']),
+        tile('counts', 0, ['counts = Counter(nums)']),
+        tile('values', 0, ['return [v for _, v in heap]']),
+        tile('counter', 0, ['from collections import Counter']),
+        tile('scan', 0, ['for v, n in counts.items():']),
+        tile('pop', 2, ['heapq.heappop(heap)']),
+        tile('empty', 0, ['heap = []']),
+        tile('heapq', 0, ['import heapq']),
+        tile('over-limit', 1, ['if len(heap) > k:']),
+      ],
+    },
     'kth-largest': {
       id: 'kth-largest', version: 1, mode: 'tiles', mission: true,
       signature: 'def find_kth_largest(nums, k):',

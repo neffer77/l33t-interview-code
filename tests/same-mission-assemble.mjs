@@ -57,13 +57,72 @@ const kthTask = registry.find(c=>c.id==='kth-largest');
 assert.equal(kthTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='kth-largest'),
   'Use the first registered challenge-pack entry and its negative case');
 assert.equal(M.resolveRoute(kthHeap,'kth-largest',true), null, 'Kth Largest is not a Library board');
+const frequentTask = registry.find(c=>c.id==='top-k-frequent');
+assert.equal(frequentTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='top-k-frequent'),
+  'Use the first Top K Frequent entry rather than the alternate registration');
+{
+  const worker = vm.createContext({});
+  run(cut(file('python-worker.js'), 'self.onmessage='), worker);
+  const code = 'def top_k_frequent(nums, k):\n    from collections import Counter\n    return sorted((v for v, _ in Counter(nums).most_common(k)), reverse=True)';
+  const job = {fn:frequentTask.fn, normalize:frequentTask.normalize, code,
+    cases:[...frequentTask.public,...frequentTask.hidden]};
+  const evaluate = candidate => {
+    const py=run('harness('+JSON.stringify(candidate)+')',worker);
+    const result=spawnSync('python3',['-c',py+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr||result.error?.message);
+    return JSON.parse(result.stdout);
+  };
+  const result=evaluate(job);
+  assert.equal(result.fatal,null);
+  assert.ok(result.results.every(r=>r.ok), 'The real worker must accept every correct reversed Top K Frequent list: '+JSON.stringify(result.results));
+  for(const invalid of ['[1,1]','[1]','[1,3]']){
+    const bad=evaluate({...job,code:'def top_k_frequent(nums, k): return '+invalid,
+      cases:frequentTask.public.slice(0,1)});
+    assert.equal(bad.results[0]?.ok,false,'Unordered comparison must reject '+invalid);
+  }
+}
+const frequent=M.get('top-k-frequent');
+assert.ok(frequent?.mission && frequent.mode==='tiles','The real Top K Frequent mission needs a touch board');
+assert.equal(M.resolveRoute(frequent,'top-k-frequent',true), null, 'It is not a paying/alternate Library board');
+{
+  const order=['counter','heapq','counts','empty','scan','push','over-limit','pop','values'];
+  const draft=order.reduce((d,id,index)=>M.change(frequent,d,{type:'put',id,index}),M.fresh(frequent));
+  assert.ok(M.ready(frequent,draft));
+  const edge='([9,9,8,8,2,2,2,2,1,1,1],2)';
+  assert.ok(frequentTask.hidden.some(([args,want])=>args===edge&&want==='[1,2]'));
+  const checks=cases=>cases.map(([args,want])=>'assert sorted(top_k_frequent(*'+args+')) == '+want);
+  const source=[
+    'def top_k_frequent(nums, k):',
+    '    from collections import Counter',
+    '    return [v for v, _ in Counter(nums[:2*k]).most_common(k)]',
+    ...checks(frequentTask.public),
+    ...checks(frequentTask.hidden.filter(([args])=>args!==edge)),
+    'assert sorted(top_k_frequent(*'+edge+')) == [8,9]',
+    M.code(frequent,draft), ...checks([...frequentTask.public,...frequentTask.hidden]),
+    'from itertools import product',
+    'checked = 0',
+    'for length in range(1, 8):',
+    '    for nums in product((-2,-1,0,3), repeat=length):',
+    '        ordered = sorted({v:nums.count(v) for v in nums}.items(), key=lambda pair: -pair[1])',
+    '        for k in range(1, len(ordered) + 1):',
+    '            if k < len(ordered) and ordered[k-1][1] == ordered[k][1]: continue',
+    '            data = list(nums)',
+    '            assert sorted(top_k_frequent(data, k)) == sorted(v for v, _ in ordered[:k])',
+    '            assert data == list(nums)',
+    '            checked += 1',
+    'assert checked == 52084',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Top K Frequent Assemble: any-order worker, prefix-count hidden rejection and 52,084 unambiguous ranks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -73,7 +132,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
