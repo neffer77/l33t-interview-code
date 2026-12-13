@@ -52,3 +52,75 @@ assert.equal(P.play(depotMoment),false,'an already scheduled cinematic cannot fi
 P.neighborhoodReturnCue(plot);
 assert.equal(visible.length,1,'a retry cannot double-count the visible payoff');
 console.log('City payoff bookkeeping: ok');
+
+// The first paid starter confirmation gets one visible cue on the same lot,
+// with the metric read from its real building definition. Subsequent or
+// unrelated construction keeps the generic completion queue.
+function firstPlacementFixture(id,{reduce=false,visible=true}={}){
+  let frames=[];
+  const host={getBoundingClientRect:()=>({width:390,height:500,left:0,top:48,bottom:548}),contains:node=>node===host};
+  const fx=[];
+  const scene={
+    sys:{isActive:()=>visible},toWorld:(x,y)=>({x:x*64,y:y*32}),
+    add:{graphics:()=>({setPosition(x,y){this.position=[x,y];return this},setDepth(){return this},fillStyle(){return this},lineStyle(){return this},fillPoints(){return this},strokePoints(){return this},once(){return this},destroy(){this.destroyed=true}})},
+    tweens:{add(o){fx.push(o)}}
+  };
+  const ctx={window:{matchMedia:()=>({matches:reduce})},innerWidth:390,innerHeight:550,
+    console,Date,Math,JSON,requestAnimationFrame:f=>{frames.push(f)},setTimeout:()=>0,
+    setInterval:()=>1,clearInterval(){},document:{visibilityState:'visible',elementFromPoint:()=>host}};
+  ctx.window.window=ctx.window;
+  vm.createContext(ctx);
+  for(const f of ['src/core/namespace.js','src/civilization/manual-construction-loop.js','src/integration/city-payoff.js'])
+    vm.runInContext(fs.readFileSync(f,'utf8'),ctx,{filename:f});
+  const C=ctx.window.Codeopolis;
+  const tile={buildingId:id,placedAt:100,constructionStatus:'active'};
+  const where={id,x:6,y:3};
+  const def={name:id==='house'?'Housing Block':'Recovery Park',population:25,happiness:8};
+  const w={world:{stats:{buildingsPlaced:1},selected:{x:6,y:3}},buildingDef:()=>def,
+    placedBuildings:()=>[{...where,tile}],tile:(x,y)=>x===6&&y===3?tile:null};
+  C.game={state:{r4Construction:{manualStart:true,starterSuppliesIssued:true},solved:['two-sum']},world:w};
+  C.phaserCity={host,game:{scene:{getScene:()=>scene}}};
+  const heard=[];
+  C.events.on('city-payoff:played',e=>heard.push(JSON.parse(JSON.stringify(e))));
+  return {C,w,tile,where,heard,fx,scene,flush(){const pending=frames;frames=[];pending.forEach(f=>f())}};
+}
+for(const [id,kind,shape,amount,reduce] of [['house','capacity','roof',25,false],['park','happiness','leaf',8,true]]){
+  const f=firstPlacementFixture(id,{reduce}), {C,tile,where,heard,fx,scene}=f;
+  C.events.emit('placement:confirmed',{...where,moved:false});
+  assert.equal(heard.length,0,'placing does not claim a completed build');
+  C.events.emit('world:construction-complete',{id:'market',x:7,y:2});
+  assert.ok(C.CityPayoff.pending().some(m=>m.id==='market'&&m.type==='complete'));
+  C.events.emit('world:construction-complete',{...where,x:8});
+  tile.constructionStatus='complete';
+  C.events.emit('world:construction-complete',where);
+  C.events.emit('world:construction-complete',where);
+  f.flush();
+  assert.equal(heard.length,1,'only one first-placement payoff is shown');
+  assert.equal(heard[0].presentation,'first-paid-placement');
+  assert.deepEqual([heard[0].id,heard[0].x,heard[0].y,heard[0].placedAt],[id,6,3,100]);
+  assert.deepEqual([heard[0].effect,heard[0].shape,heard[0].amount,heard[0].reducedMotion],[kind,shape,amount,reduce]);
+  assert.deepEqual([...scene.firstPaidPlacementCue.position],[384,108]);
+  assert.equal(fx.length,reduce?0:1,'reduced motion must hold a still cue');
+  assert.ok(!C.CityPayoff.pending().some(m=>m.id===id&&m.x===6&&m.y===3),'no generic replay for the same building');
+}
+for(const condition of ['changed tile','not first','moved','without confirm','not visible']){
+  const f=firstPlacementFixture('house',{visible:condition!=='not visible'}), {C,w,where,tile}=f;
+  if(condition==='not first')w.world.stats.buildingsPlaced=2;
+  if(condition!=='without confirm')C.events.emit('placement:confirmed',{...where,moved:condition==='moved'});
+  if(condition==='changed tile')tile.placedAt++;
+  tile.constructionStatus='complete';
+  C.events.emit('world:construction-complete',where);
+  f.flush();
+  assert.equal(f.heard.length,0,condition);
+  assert.equal(C.CityPayoff.pending().some(m=>m.id==='house'),condition!=='not visible',condition);
+}
+{
+  const f=firstPlacementFixture('park'),{C,tile,where}=f;
+  C.events.emit('placement:confirmed',where);
+  tile.constructionStatus='complete';
+  C.events.emit('world:construction-complete',where);
+  tile.placedAt++;
+  f.flush();
+  assert.equal(f.heard.length,0,'replacing the lot before the next frame must cancel the cue');
+}
+console.log('First paid placement gives one exact, accessible City cue: ok');

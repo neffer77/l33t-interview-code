@@ -1159,8 +1159,67 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
 
+def check_first_paid_placement(page, final, after, placed_card, reduced, out):
+    site=final['structures'][0]
+    house=site['id']=='house'
+    effect,shape=('capacity','roof') if house else ('happiness','leaf')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-before.png')))
+    proof=page.wait_for_function("""({id,x,y})=>{
+      const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const p=s.toWorld(x,y),cue=s.firstPaidPlacementCue,t=C.game.world.tile(x,y);
+      const shown=window.__placementTrace.find(e=>e.event==='city-payoff:played'&&e.presentation==='first-paid-placement');
+      const button=document.querySelector('.r4-start-panel[data-starter-building] [data-r4-earn]');
+      const copy=button?.parentElement.querySelector('[data-r4-copy]');
+      const d=C.BuildingRegistry.definition(C.game.world,id),amount=d[id==='house'?'population':'happiness'];
+      if(!shown||!cue?.active||cue.alpha<.25||!button||!copy?.textContent.includes('+'+amount+' base'))return null;
+      const b=button.getBoundingClientRect(),px=b.left+b.width/2,py=b.top+b.height/2;
+      return {shown,amount,placedAt:t.placedAt,shape:cue.effectShape,pos:[cue.x,cue.y],
+        anchor:[p.x,p.y+12],visible:!!s.buildingRefs.get(x+','+y)?.image?.visible,
+        reachable:button.contains(document.elementFromPoint(px,py))&&b.height>=44,
+        point:{px,py},text:copy.textContent,view:document.querySelector('#codeopolisIonicShell').dataset.view,
+        motions:window.__firstPlacementMotion,spends:window.__firstPlacementSpend,
+        generic:!!document.querySelector('.city-payoff-complete.show')};
+    }""",arg=site,timeout=42000).json_value()
+    shown=proof['shown']
+    assert [shown['id'],shown['x'],shown['y']]==[site['id'],site['x'],site['y']],proof
+    assert shown['placedAt']==proof['placedAt'] and shown['amount']==proof['amount']>0,proof
+    assert [shown['effect'],shown['shape'],shown['reducedMotion']]==[effect,shape,reduced],proof
+    assert proof['shape']==shape and proof['pos']==proof['anchor'] and proof['visible'],proof
+    assert proof['reachable'] and proof['view']=='city' and not proof['generic'],proof
+    assert f'+{proof["amount"]} base {effect}' in proof['text'] and 'Next job (optional)' in proof['text'],proof
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-cue.png')))
+    page.touchscreen.tap(proof['point']['px'],proof['point']['py'])
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','challenge')
+    assert page.evaluate("() => window.__firstPlacementNextTouch")=={'trusted':True,'type':'touch','duringCue':True}
+    expect(page.locator('#challengeTab h3')).to_contain_text('Valid Parentheses')
+    bills=proof['spends']
+    assert len(bills)==1 and bills[0]['source']==f'building:{site["id"]}' and bills[0]['cost']['money']>0,bills
+    assert all(final['resources'][key]==amount-bills[0]['cost']['resources'].get(key,0)
+               for key,amount in after['resources'].items()),(final,bills)
+    assert not any(m['method']=='zoomTo' or m['when']=='completed' or reduced
+                   for m in proof['motions']),proof
+    for key in ('resources','xp','solved','structures','starterGrants'):
+        assert snapshot(page)[key]==final[key],key
+    payoffs=page.evaluate("""id=>window.__placementTrace.filter(
+      t=>t.event==='city-payoff:played'&&t.type==='complete'&&t.id===id)""",site['id'])
+    assert len(payoffs)==1,payoffs
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+    R14.wait_city(page)
+    expect(placed_card).to_contain_text(f'+{proof["amount"]} base {effect}')
+    assert page.evaluate("""({id,x,y,placedAt})=>{
+      const C=Codeopolis,t=C.game.world.tile(x,y),s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      return t.buildingId===id&&t.placedAt===placedAt&&!s.firstPaidPlacementCue&&
+        !C.CityPayoff.pending().some(e=>e.type==='complete'&&e.id===id&&e.x===x&&e.y===y);
+    }""",{**site,'placedAt':proof['placedAt']}),proof
+    print(f'First paid placement {site["id"]} {page.viewport_size}: {shape}, +{proof["amount"]} base {effect}, exact lot, one paid build and optional next tap during cue, no reload replay: OK',flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
-        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False):
+        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
+        first_placement=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -1256,6 +1315,26 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     build = catalog.locator(f'[data-build-id="{building}"]')
     expect(catalog.locator('[data-build-id="park"]')).to_be_enabled(timeout=12000)
     expect(build).to_be_enabled(timeout=12000)
+    if first_placement:
+        page.evaluate("""id=>{
+          const C=Codeopolis,scene=C.phaserCity.game.scene.getScene('CodeopolisCity');
+          window.__firstPlacementSpend=[];window.__firstPlacementMotion=[];let when='placement';
+          C.events.on('economy:spent',r=>{
+            if(r.source===`building:${id}`)window.__firstPlacementSpend.push(r);
+          });
+          C.events.on('world:construction-complete',e=>{if(e.id===id)when='completed'});
+          for(const method of ['pan','zoomTo']){
+            const original=scene.cameras.main[method];
+            scene.cameras.main[method]=function(...args){
+              window.__firstPlacementMotion.push({method,when});
+              return original.apply(this,args);
+            };
+          }
+          document.addEventListener('pointerdown',e=>{
+            if(e.target.closest('.r4-start-panel[data-starter-building] [data-r4-earn]'))
+              window.__firstPlacementNextTouch={trusted:e.isTrusted,type:e.pointerType,duringCue:!!scene.firstPaidPlacementCue?.active&&scene.firstPaidPlacementCue.alpha>=.25};
+          },true);
+        }""",building)
     build.tap()
     expect(catalog).not_to_be_visible()
     page.wait_for_function("""() => Codeopolis.game.world.world.tool?.mode === 'building'""")
@@ -1270,7 +1349,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
        }))).observe(view,{attributes:true,attributeFilter:['data-view'],attributeOldValue:true});
        for(const event of ['world:building-placed','placement:confirmed','placement:rejected','world:construction-complete','city-payoff:played']){
          Codeopolis.events.on(event,row=>window.__placementTrace.push({
-           event,id:row?.id,type:row?.type,x:row?.x,y:row?.y,reason:row?.reason,view:view.dataset.view
+           event,id:row?.id,type:row?.type,x:row?.x,y:row?.y,reason:row?.reason,view:view.dataset.view,
+           presentation:row?.presentation,effect:row?.effect,shape:row?.shape,amount:row?.amount,
+           placedAt:row?.placedAt,reducedMotion:row?.reducedMotion
          }));
        }
     }""")
@@ -1299,6 +1380,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
+    if first_placement:
+        check_first_paid_placement(page,final,after,placed_card,reduced_motion=='reduce',out)
+        context.close()
+        return
     page.wait_for_function("""id=>window.__placementTrace.some(r=>r.event==='city-payoff:played'&&r.type==='complete'&&r.id===id)""", arg=building, timeout=42000)
     page.locator('.city-payoff-complete').wait_for(state='detached', timeout=8000)
     page.wait_for_function("""({id,x,y})=>{
@@ -1649,6 +1734,7 @@ if __name__ == '__main__':
     cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
+    cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
@@ -1659,5 +1745,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff)
         browser.close()
