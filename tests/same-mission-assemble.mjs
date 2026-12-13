@@ -51,13 +51,19 @@ assert.ok(substringBoard?.mission && substringBoard.mode === 'tiles', 'The real 
 const substringTask = registry.find(c=>c.id==='longest-substring');
 assert.equal(substringTask, baseLongestSubstring, 'Use the original Code Longest Substring challenge');
 assert.equal(M.resolveRoute(substringBoard,'longest-substring',true), null, 'Longest Substring is not a Library board');
+const kthHeap = M.get('kth-largest');
+assert.ok(kthHeap?.mission && kthHeap.mode === 'tiles', 'The real Kth Largest mission needs a touch board');
+const kthTask = registry.find(c=>c.id==='kth-largest');
+assert.equal(kthTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='kth-largest'),
+  'Use the first registered challenge-pack entry and its negative case');
+assert.equal(M.resolveRoute(kthHeap,'kth-largest',true), null, 'Kth Largest is not a Library board');
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -67,8 +73,40 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
+
+{
+  const order=['heapq','empty','scan','push','over-limit','pop','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(kthHeap,d,{type:'put',id,index}),M.fresh(kthHeap));
+  assert.ok(M.ready(kthHeap,draft));
+  const originalNegative='([-1,-2,-3],2)';
+  const cutoff='([4,-5,-5,0,-9],4)';
+  assert.ok(kthTask.hidden.some(([args,want])=>args===originalNegative&&want==='-2'));
+  assert.ok(kthTask.hidden.some(([args,want])=>args===cutoff&&want==='-5'));
+  const checks=cases=>cases.map(([args,want])=>'assert find_kth_largest(*'+args+') == '+want);
+  const source=[
+    'def find_kth_largest(nums, k):',
+    '    import heapq',
+    '    heap = [0] * k',
+    '    for value in nums:',
+    '        if value > heap[0]:',
+    '            heapq.heapreplace(heap, value)',
+    '    return heap[0]',
+    ...checks(kthTask.public),
+    'assert find_kth_largest(*'+originalNegative+') == 0',
+    'assert find_kth_largest(*'+cutoff+') == 0',
+    M.code(kthHeap,draft), ...checks([...kthTask.public,...kthTask.hidden]),
+    'from itertools import product',
+    'for length in range(1, 7):',
+    '    for nums in product(range(-2, 3), repeat=length):',
+    '        for k, want in enumerate(sorted(nums, reverse=True), 1):',
+    '            assert find_kth_largest(nums, k) == want, (nums, k, want)',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr || result.error?.message);
+  console.log('Kth Largest Assemble: same canonical cases, zero-filled heap rejects negatives and 112,305 sorted-oracle ranks: OK');
+}
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
 const build = (ids) => ids.reduce((draft,id,index) => M.change(board,draft,{ type:'put',id,index }), M.fresh(board));

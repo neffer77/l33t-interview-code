@@ -172,7 +172,7 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --followup-assemble --building house --viewport 390 844 --out artifacts/r14-clean-local/followup-assemble-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --followup-assemble --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/followup-assemble-park.png
-      - name: Solve eight ordinary Code missions with advanced Assemble boards
+      - name: Solve nine ordinary Code missions with advanced Assemble boards
         run: python scripts/advanced-assemble-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/advanced-assemble
       - name: Keep Library practice separate while solving its three ordinary Code missions
         run: python scripts/advanced-assemble-acceptance.py --library --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/library-code-assemble

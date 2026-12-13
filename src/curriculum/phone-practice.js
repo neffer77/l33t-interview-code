@@ -157,6 +157,21 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'kth-largest': {
+      id: 'kth-largest', version: 1, mode: 'tiles', mission: true,
+      signature: 'def find_kth_largest(nums, k):',
+      think: 'Start with an empty min-heap. Push each number and pop the smallest when you have more than k. The smallest one left is the kth largest.',
+      hiddenCheck: 'Count repeated values separately. In [-2, -2, -5], the second largest is -2. Start empty so made-up zeros cannot outrank real negative numbers.',
+      tiles: [
+        tile('push', 1, ['heapq.heappush(heap, value)']),
+        tile('finish', 0, ['return heap[0]']),
+        tile('heapq', 0, ['import heapq']),
+        tile('pop', 2, ['heapq.heappop(heap)']),
+        tile('empty', 0, ['heap = []']),
+        tile('over-limit', 1, ['if len(heap) > k:']),
+        tile('scan', 0, ['for value in nums:']),
+      ],
+    },
     'merge-intervals': {
       id: 'merge-intervals', version: 1, mode: 'tiles', mission: true,
       signature: 'def merge_intervals(intervals):',
