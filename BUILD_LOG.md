@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 10 | 20 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, and Top K Frequent Elements. |
+| December 13, 2026 | 11 | 22 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, and Course Schedule. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 10 shipped · 20 weighted
+## December 13, 2026 · 11 shipped · 22 weighted
+
+### M · Assemble Course Schedule in Code · PR #309
+
+**Release:** [PR #309](https://github.com/neffer77/l33t-interview-code/pull/309) went live in [Pages build `06fea8b`](https://github.com/neffer77/l33t-interview-code/actions/runs/49160224716/job/151239626655).
+
+**Before:** Course Schedule required typing the dependency walk on a phone.
+
+**After:** Nine editable Python pieces use a `deque`. Add unblocked courses to the back with `append()`; take the oldest from the front with `popleft()`. The hidden disconnected cycle shows why finishing some courses does not mean all are possible. The first passing board earns the usual assisted city reward, and both drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49160224716/job/151227117280) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49160224716/artifacts/16697855117) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7680534660).
 
 ### M · Assemble Top K Frequent Elements in Code · PR #307
 
