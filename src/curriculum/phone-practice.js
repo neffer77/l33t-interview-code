@@ -124,6 +124,23 @@
         tile('scan', 0, ['for i in range(1, len(ordered)):']),
       ],
     },
+    'coin-change': {
+      id: 'coin-change', version: 1, mode: 'tiles', mission: true,
+      signature: 'def coin_change(coins, amount):',
+      think: 'Start with zero coins for amount 0. For each bigger total, try every coin as the last coin and keep the cheapest way to make the rest.',
+      hiddenCheck: 'The largest coin can be a trap: 6 takes two 3s, not 4 + 1 + 1. Return -1 when no combination reaches the amount.',
+      tiles: [
+        tile('coins', 1, ['for coin in coins:']),
+        tile('answer', 0, ['return best[amount]']),
+        tile('limit', 0, ['unreachable = amount + 1']),
+        tile('choose', 3, ['candidate = best[total - coin] + 1', 'best[total] = min(best[total], candidate)']),
+        tile('base', 0, ['best[0] = 0']),
+        tile('unreachable', 0, ['if best[amount] == unreachable:', '    return -1']),
+        tile('totals', 0, ['for total in range(1, amount + 1):']),
+        tile('fits', 2, ['if coin <= total:']),
+        tile('table', 0, ['best = [unreachable] * (amount + 1)']),
+      ],
+    },
     'merge-intervals': {
       id: 'merge-intervals', version: 1, mode: 'tiles', mission: true,
       signature: 'def merge_intervals(intervals):',

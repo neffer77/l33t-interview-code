@@ -14,6 +14,7 @@ const app = file('app.js');
 const regs = vm.createContext({ window: {} });
 run(cut(app, 'const DISTRICTS='), regs);
 const baseNumberOfIslands = run('CHALLENGES.find(c=>c.id==="num-islands")', regs);
+const baseCoinChange = run('CHALLENGES.find(c=>c.id==="coin-change")', regs);
 run(file('src/curriculum/challenge-pack.js'), regs);
 run(cut(file('phase4.js'), 'const PRACTICE_PLAYLISTS'), regs);
 run(cut(file('phase5.js'), 'state.mock='), regs);
@@ -39,13 +40,18 @@ assert.ok(islands?.mission && islands.mode === 'tiles', 'The real Number of Isla
 const islandTask = registry.find(c=>c.id==='num-islands');
 assert.equal(islandTask, baseNumberOfIslands, 'Use the original base Number of Islands challenge');
 assert.equal(M.resolveRoute(islands,'num-islands',true), null, 'Number of Islands is not a Library board');
+const coinBoard = M.get('coin-change');
+assert.ok(coinBoard?.mission && coinBoard.mode === 'tiles', 'The real Coin Change mission needs a touch board');
+const coinTask = registry.find(c=>c.id==='coin-change');
+assert.equal(coinTask, baseCoinChange, 'Use the original Code Coin Change challenge');
+assert.equal(M.resolveRoute(coinBoard,'coin-change',true), null, 'Coin Change is not a Library board');
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -55,7 +61,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -267,6 +273,54 @@ for length in range(8):
   ].join('\n');
   const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr||result.error?.message);
+}
+
+{
+  const order=['limit','table','base','totals','coins','fits','choose','unreachable','answer'];
+  const draft=order.reduce((d,id,index)=>M.change(coinBoard,d,{type:'put',id,index}),M.fresh(coinBoard));
+  const greedyTrap='([1,3,4], 6)';
+  assert.ok(coinTask.hidden.some(([args,want])=>args===greedyTrap&&want==='2'));
+  assert.ok(coinTask.hidden.some(([args,want])=>args==='([4,6], 7)'&&want==='-1'));
+  assert.ok(M.ready(coinBoard,draft));
+  const cases = list => list.map(([args,want])=>'assert coin_change(*'+args+') == '+want);
+  const source=[
+    'def coin_change(coins, amount):',
+    '    used = 0',
+    '    for coin in sorted(coins, reverse=True):',
+    '        count, amount = divmod(amount, coin)',
+    '        used += count',
+    '    return used if amount == 0 else -1',
+    ...cases([...coinTask.public,...coinTask.hidden.filter(([args])=>args!==greedyTrap)]),
+    'assert coin_change(*'+greedyTrap+') == 3',
+    M.code(coinBoard,draft), ...cases([...coinTask.public,...coinTask.hidden]),
+    'from collections import deque',
+    'from itertools import combinations',
+    'def shortest_path(coins, target):',
+    '    pending = deque([(0, 0)])',
+    '    seen = {0}',
+    '    while pending:',
+    '        total, steps = pending.popleft()',
+    '        if total == target: return steps',
+    '        for coin in coins:',
+    '            nxt = total + coin',
+    '            if nxt <= target and nxt not in seen:',
+    '                pending.append((nxt, steps + 1))',
+    '                seen.add(nxt)',
+    '    return -1',
+    'count = 0',
+    'for length in range(1, 9):',
+    '    for denominations in combinations(range(1, 9), length):',
+    '        for amount in range(31):',
+    '            coins = list(reversed(denominations))',
+    '            expected = shortest_path(coins, amount)',
+    '            assert coin_change(coins, amount) == expected, (coins, amount, expected)',
+    '            assert coins == list(reversed(denominations))',
+    '            count += 1',
+    'assert count == 7905',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source], { encoding:'utf8' });
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Coin Change Assemble: all original cases, greedy hidden rejection, impossible/duplicate cases and 7,905 shortest-path oracle checks: OK');
 }
 
 // The original library pieces are still the general solution on real mission
