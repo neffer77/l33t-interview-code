@@ -26,20 +26,31 @@ const scene = {cameras:{main:camera},game:{canvas},toWorld:()=>({x:195,y:199}),
   syncCameraBounds(){},persistCamera(){}
 };
 const game = {scene:{getScene:()=>scene}};
+const controls=[];
+const frames=[];
 const doc = {
+  createElement:tag=>{
+    const node={setAttribute(){},append(){}};
+    if(tag==='button')controls.push(node);
+    return node;
+  },
   activeElement:oldAction,
   getElementById:id=>({rewardOverlay:overlay,rewardCard:card})[id]||null,
   querySelector:selector=>selector==='#codeopolisIonicShell'?{dataset:{view:'city'}}:null,
   documentElement:{clientWidth:390,clientHeight:500}
 };
-const C = {phaserCity:{game}, register(name, value){this[name]=value}};
-const ctx = vm.createContext({window:{Codeopolis:C},document:doc,
-  innerWidth:390,innerHeight:500,requestAnimationFrame:()=>{},clearTimeout:()=>{}});
+const window = {matchMedia:()=>({matches:true})};
+const ctx = vm.createContext({window,document:doc,console,
+  innerWidth:390,innerHeight:500,requestAnimationFrame:fn=>frames.push(fn),clearTimeout:()=>{}});
 const load=f=>vm.runInContext(fs.readFileSync(f,'utf8'),ctx,{filename:f});
+load('src/core/namespace.js');
+const C=window.Codeopolis;
+C.phaserCity={game};
 load('src/game/game-ui.js');
 load('src/civilization/phaser/mobile-camera-controller.js');
+load('src/civilization/building-management-ui.js');
 
-const ui = Object.create(C.GameUI.prototype);
+const ui = Object.create(C.get('GameUI').prototype);
 ui.world = {};
 const reward = {challenge:{title:'Stock Prices',pattern:'Array'},assisted:true,first:true,intensity:1};
 if (process.argv[2] !== 'camera') {
@@ -55,7 +66,7 @@ if (process.argv[2] !== 'camera') {
 }
 
 if (process.argv[2] !== 'reward') {
-  const frame = C.Phase44MobileCamera.frameUpgradeComparison;
+  const frame = C.get('Phase44MobileCamera').frameUpgradeComparison;
   assert.equal(typeof frame,'function','earned comparison has a dedicated visibility check');
   // Short-phone failed placement x=488; it must be moved into the paintable area.
   const plot={x:8,y:2};
@@ -66,5 +77,29 @@ if (process.argv[2] !== 'reward') {
   assert.ok(at.x>20&&at.x<370&&at.y>64&&at.y<sheet.top-18,JSON.stringify(at));
   assert.equal(frame(plot,sheet),false,'checking a visible plot does not move it again');
   assert.equal(camera.centers.length,1);
+
+  // Test the production compare action with the production namespace. It
+  // should render and focus the actual sheet, then ask the registered camera
+  // to frame the plot. A convenient fake register() would mask that wiring.
+  const manager=Object.create(C.BuildingManagementUI.prototype);
+  let renders=0,focuses=0;
+  const heading={after(){}},comparePane={focus(){focuses++}};
+  manager.el={
+    classList:{contains:()=>false},getBoundingClientRect:()=>sheet,
+    querySelector:selector=>selector==='.p1-manager-head'?heading:comparePane
+  };
+  manager.render=()=>renders++;
+  const offer={...plot,id:'park',placedAt:42,level:3,toLevel:3,finished:true};
+  camera.scrollX=-293;
+  manager.describeCompletedJobs(['Depot supply prices checked'],offer);
+  const compare=controls.find(control=>control.textContent==='See upgrades');
+  assert.ok(compare,'the existing Park comparison control is rendered');
+  compare.onclick();
+  assert.equal(renders,1);
+  assert.equal(focuses,1);
+  assert.equal(camera.centers.length,1,'layout frames settle before the camera reads the sheet');
+  while(frames.length)frames.shift()();
+  assert.equal(camera.centers.length,2,'the real comparison handler frames with the registered mobile camera');
+  assert.ok(toScreen(195,199).x>20&&toScreen(195,199).x<370);
 }
 console.log('Earned reward dismissal and visible plot comparison: passed');

@@ -150,7 +150,7 @@
             requestAnimationFrame(()=>requestAnimationFrame(()=>{
               if(!this.isOpen()||!this.compareSamePlot(this.earnedCompare,offer)
                 ||document.querySelector('#codeopolisIonicShell')?.dataset.view!=='city')return;
-              C.Phase44MobileCamera?.frameUpgradeComparison(offer,this.el.getBoundingClientRect());
+              C.get('Phase44MobileCamera')?.frameUpgradeComparison?.(offer,this.el.getBoundingClientRect());
             }));
           }
         };
