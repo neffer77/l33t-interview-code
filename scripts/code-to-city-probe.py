@@ -92,30 +92,37 @@ def assert_receipt_above_pending_dock(compare):
     print('390×844 Housing Block Compare Level 3 owns its touch even before the Build button docks: OK',flush=True)
 
 
-def current_upgrade_touch(target, previous=None):
-    # Do not carry a bounding box across two browser round trips. The phone's
-    # viewport or City HUD can reframe between them. A covered current target
-    # still fails, with the actual hit stack rather than only the old rectangle.
-    return target.evaluate("""(node,previous) => {
+def current_upgrade_touch(page, control, previous=None):
+    # Resolve the live control and measure it in the same JavaScript call.
+    # City activation can replace the inspector's children during a resize;
+    # a previously resolved element handle can then have a zero rectangle.
+    return page.evaluate("""({selector,name,previous}) => {
+      const panel=document.getElementById('p1BuildingManager');
+      const matches=[...(panel?.querySelectorAll(selector)||[])].filter(n=>n.textContent.trim()===name);
+      const viewport={width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height};
+      if(matches.length!==1)return {owns:false,previousOwns:null,w:0,h:0,
+        matches:matches.length,panel:panel?.className,viewport};
+      const [node]=matches;
       const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
       const hit=document.elementFromPoint(x,y);
       const identify=n=>[n.tagName,n.id,String(n.className),getComputedStyle(n).zIndex];
       return {x,y,w:r.width,h:r.height,owns:node.contains(hit),
+        panel:panel.className,viewport,
         previousOwns:previous ? node.contains(document.elementFromPoint(previous.x,previous.y)) : null,
         stack:document.elementsFromPoint(x,y).slice(0,5).map(identify)};
-    }""",previous)
+    }""", {**control,'previous':previous})
 
 
 def assert_receipt_touches_reframed_view(page, compare):
     viewport=page.viewport_size
-    old=current_upgrade_touch(compare)
+    old=current_upgrade_touch(page,compare)
     assert old["owns"] and min(old["w"],old["h"])>=44,old
     shorter={**viewport,"height":viewport["height"]-86}
     try:
         page.set_viewport_size(shorter)
         page.wait_for_function("h => innerHeight===h && Math.round(visualViewport.height)===h",
                                arg=shorter["height"])
-        moved=current_upgrade_touch(compare,old)
+        moved=current_upgrade_touch(page,compare,old)
         assert moved["owns"] and not moved["previousOwns"] and min(moved["w"],moved["h"])>=44,(old,moved)
     finally:
         page.set_viewport_size(viewport)
@@ -139,27 +146,31 @@ def earned_plot_upgrade(page, placed, old_items, out):
             selected:world.world.selected};
     }"""
 
-    def tap_clear(target):
+    def tap_clear(target, control):
         expect(target).to_be_visible()
-        touch=current_upgrade_touch(target)
+        touch=current_upgrade_touch(page,control)
         if (not touch['owns'] or min(touch['w'],touch['h'])<44) and out:
             page.screenshot(path=str(out.with_name(f'{out.stem}-upgrade-touch-blocked{out.suffix}')))
-        assert touch['owns'] and min(touch['w'],touch['h'])>=44,(target.inner_text(),touch)
-        page.touchscreen.tap(touch['x'],touch['y'])
+        assert touch['owns'] and min(touch['w'],touch['h'])>=44,(control['name'],touch)
+        # Unforced touch resolves the current role again and verifies the hit,
+        # rather than replaying a coordinate measured before the next redraw.
+        target.tap()
 
     before=page.evaluate(measure,placed)
     house=placed['id']=='house'
     assert before['level']==(2 if house else 3), before
     assert bool(before['cost'])==house, before
-    compare = panel.get_by_role('button', name='Compare Level 3', exact=True) if house else completion
+    compare_name='Compare Level 3' if house else 'See upgrades'
+    compare=panel.get_by_role('button',name=compare_name,exact=True) if house else completion
+    compare_control={'selector':'button.p1-earned-compare','name':compare_name}
     buy = region.get_by_role('button', name='Buy Level 3', exact=True)
     if house:
         assert before['credits']>=before['cost']['money'] and all(
             before['balances'].get(k,0)>=n for k,n in before['cost']['resources'].items()), before
     if house and page.viewport_size=={'width':390,'height':844}:
         assert_receipt_above_pending_dock(compare)
-        assert_receipt_touches_reframed_view(page,compare)
-    tap_clear(compare)
+        assert_receipt_touches_reframed_view(page,compare_control)
+    tap_clear(compare,compare_control)
     expect(region).to_be_visible()
     expect(shell).to_have_attribute('data-view','city')
     own=page.evaluate(measure,placed)
@@ -190,7 +201,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
         inspect_visible_plot(page,placed,['neighborhoodJobMarker','neighborhoodDepotMarker'],out,'earned-upgrade')
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-earned-comparison{out.suffix}')))
-    tap_clear(back)
+    tap_clear(back,{'selector':'button.p1-plot-details-toggle','name':'Back to jobs'})
     expect(receipt.get_by_role('listitem')).to_have_text(old_items)
     expect(region).not_to_be_attached()
     assert page.evaluate(measure,placed)['balances']==before['balances']
@@ -198,7 +209,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
         assert page.evaluate(measure,placed)['level']==3
         print(f"park {page.viewport_size}: maximum Level 3 shows original and current art and base happiness without a purchase: OK",flush=True)
         return
-    tap_clear(compare)
+    tap_clear(compare,compare_control)
     # Separate negative UI check: temporarily remove one genuinely earned
     # resource, then restore the original exact balance before any purchase.
     page.evaluate("""() => {
@@ -225,7 +236,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
             if(e.source.startsWith('upgrade:'))window.__paidUpgradeEvents.push(e);
         });
     }""")
-    tap_clear(buy)
+    tap_clear(buy,{'selector':'button.p1-earned-buy','name':'Buy Level 3'})
     page.wait_for_function("""({x,y,id}) => {
         const w=Codeopolis.game.world,s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
         return w.buildingLevel(x,y)===3&&s.buildingRefs.get(x+','+y)?.image?.frame?.name==='bld-'+id+'-3';
