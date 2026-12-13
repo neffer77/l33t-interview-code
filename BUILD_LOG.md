@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 6 | 12 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, and Number of Islands. |
+| December 13, 2026 | 7 | 14 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, and Coin Change. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 6 shipped · 12 weighted
+## December 13, 2026 · 7 shipped · 14 weighted
+
+### M · Assemble Coin Change in Code · PR #301
+
+**Release:** [PR #301](https://github.com/neffer77/l33t-interview-code/pull/301) went live in [Pages build `d804eb1`](https://github.com/neffer77/l33t-interview-code/actions/runs/49139571103/job/151170366096).
+
+**Before:** Coin Change required typing its dynamic-programming solution on a phone.
+
+**After:** Nine editable Python pieces build the fewest-coin answer from smaller amounts. For a target of 6 and denominations 1, 3, and 4, a hidden case catches grabbing 4 first instead of using two 3s. The first passing board earns the usual assisted city reward; replay is free and both drafts survive reload.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49139571103/job/151161098977) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49139571103/artifacts/16687808319) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7677437091).
 
 ### M · Assemble Number of Islands in Code · PR #299
 
