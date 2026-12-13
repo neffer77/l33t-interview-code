@@ -271,7 +271,133 @@ def earned_plot_upgrade(page, placed, old_items, out):
     print(f"house {page.viewport_size}: exact Level 2-to-3 preview and base capacity, real earned paid upgrade once, same-plot receipt and art after reload: OK",flush=True)
 
 
-def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
+FOLLOWUP_BOARDS = {
+    'max-profit': {
+        'title': 'Best Time to Buy and Sell Stock', 'fn': 'max_profit',
+        'wrong': ('floor','best','scan','profit','buy','finish'), 'fix': 'buy',
+        'receipt': 'Depot supply prices checked', 'brief': 'Help the depot plan',
+    },
+    'binary-search': {
+        'title': 'Binary Search', 'fn': 'search',
+        'wrong': ('bounds','loop','empty','mid','singleton','found','narrow','miss'), 'fix': 'found',
+        'receipt': 'Supply shelf locations verified', 'brief': 'Supply shelf lookup',
+    },
+}
+
+
+def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_receipts, out):
+    spec=FOLLOWUP_BOARDS[challenge_id]
+    panel=page.locator('[data-phone-practice]')
+    editor_assemble=page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True)
+    shell=page.locator('#codeopolisIonicShell')
+    overlay=page.locator('#rewardOverlay')
+    check=panel.get_by_role('button',name='Check solution',exact=True)
+    status=panel.get_by_role('status')
+    write=panel.get_by_role('button',name='Write Python',exact=True)
+    back=overlay.get_by_role('button',name='Back to your block →',exact=True)
+    card=page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)
+    verify_receipts=[*prior_receipts,spec['receipt']]
+    def record():
+        return page.evaluate("""({id,plot})=>{
+          const C=Codeopolis,s=C.game.state,w=C.game.world,t=w.tile(plot.x,plot.y);
+          const first=(s.codingRewards?.history||[]).filter(r=>r.firstSolve);
+          return {current:s.current,origin:s.r4Construction.neighborhoodJob||null,placedAt:t.placedAt,
+            typed:s.attempts[id],solved:[...s.solved],xp:s.xp,resources:C.ConceptResources.balances(s),
+            receipts:C.ManualConstructionLoop.completedNeighborhoodJobs(s,w,plot),
+            firstCount:first.length,reward:first.at(-1),history:s.history.filter(r=>r.id===id&&r.passed),
+            cleanMock:s.interviewReadiness?.cleanMockSolves??0,transfer:s.transferGeneralization?.transferSolves??0};
+        }""",{'id':challenge_id,'plot':placed})
+    before=record()
+    assert before['current']==challenge_id and before['typed']==draft and challenge_id not in before['solved'],before
+    assert before['receipts']==prior_receipts and before['origin']=={
+        'buildingId':placed['id'],'x':placed['x'],'y':placed['y'],
+        'challengeId':challenge_id,'placedAt':before['placedAt']},before
+    if challenge_id=='binary-search':
+        page.get_by_role('button',name='Think first',exact=True).tap()
+        think=page.locator('[data-approach-practice]')
+        expect(think.get_by_role('heading',name='Binary Search',exact=True)).to_be_visible()
+        think.get_by_role('button',name='Assemble',exact=True).tap()
+    else:
+        editor_assemble.tap()
+    expect(panel.get_by_role('heading',name=spec['title'],exact=True)).to_be_visible()
+    expect(panel.get_by_role('group',name='Practice challenges')).to_have_count(0)
+    expect(panel.locator('[data-pp-city-job]')).to_contain_text(spec['brief'])
+    expect(panel).to_contain_text('Only a checked first pass earns the normal City reward')
+    for piece in spec['wrong']:
+        tile=panel.locator(f'[data-pp-tile="{piece}"]')
+        assert tile.bounding_box()['height']>=44
+        tile.tap()
+        panel.get_by_role('button',name='Add to end',exact=True).tap()
+    assert panel.locator('[data-pp-piece]').evaluate_all('els=>els.map(e=>e.dataset.ppPiece)')==list(spec['wrong'])
+    panel.get_by_text('View assembled Python',exact=True).tap()
+    expect(panel.locator('details.pp-preview pre')).to_contain_text(f"def {spec['fn']}(")
+    page.evaluate("""id=>{
+      window.__followupAwards=0;
+      Codeopolis.events.on('reward:celebration',e=>{if(e.challenge?.id===id)window.__followupAwards++});
+    }""",challenge_id)
+    expect(check).to_be_enabled(timeout=60000)
+    panel.get_by_role('button',name='Run examples',exact=True).tap()
+    expect(status).to_contain_text('Examples passed',timeout=20000)
+    assert record()==before,'visible examples are not a City solve'
+    check.tap()
+    expect(status).to_contain_text('another test failed',timeout=20000)
+    assert record()==before and page.evaluate('window.__followupAwards')==0,'hidden rejection cannot change the lot'
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    panel.locator(f'[data-pp-piece="{spec["fix"]}"]').tap()
+    panel.get_by_role('button',name='Move up',exact=True).tap()
+    corrected=list(spec['wrong'])
+    at=corrected.index(spec['fix'])
+    corrected[at-1:at+1]=reversed(corrected[at-1:at+1])
+    assert panel.locator('[data-pp-piece]').evaluate_all('els=>els.map(e=>e.dataset.ppPiece)')==corrected
+    check.tap()
+    expect(back).to_be_visible(timeout=25000)
+    expect(page.locator('#rewardCard')).to_contain_text('ASSISTED SOLVE')
+    accepted=record()
+    assert accepted['solved'].count(challenge_id)==1 and accepted['xp']==before['xp']+100,accepted
+    assert accepted['firstCount']==before['firstCount']+1 and accepted['reward']['assisted'] is True,accepted
+    assert len(accepted['history'])==1 and accepted['history'][0]['assemblyAssisted'] is True,accepted
+    assert accepted['receipts']==verify_receipts and accepted['origin']==before['origin'],accepted
+    assert all(accepted[k]==before[k] for k in ('typed','cleanMock','transfer','placedAt')),accepted
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-{challenge_id}-assisted{out.suffix}')))
+    back.tap()
+    expect(shell).to_have_attribute('data-view','city')
+    page.wait_for_function("""({x,y})=>{
+      const a=Codeopolis.game.world.world.selected;return a?.x===x&&a?.y===y;
+    }""",arg=placed)
+    expect(card.get_by_role('listitem')).to_have_text(verify_receipts)
+    returned=record()
+    assert returned=={**accepted,'origin':None},returned
+    # Reopen through ordinary Code. Neither the prior origin nor a second
+    # celebration, reward, history row or independent mastery can follow.
+    R14.switch_view(page,'challenge')
+    if panel.is_visible():
+        write.tap()
+    expect(editor).to_have_value(draft)
+    editor_assemble.tap()
+    expect(panel.locator('[data-pp-city-job]')).not_to_be_attached()
+    check.tap()
+    expect(status).to_contain_text('first reward was already earned',timeout=20000)
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    assert page.evaluate('window.__followupAwards')==1 and record()==returned
+    write.tap()
+    R14.switch_view(page,'city')
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible',timeout=20000)
+    R14.wait_city(page)
+    assert record()==returned
+    R14.switch_view(page,'challenge')
+    expect(editor).to_have_value(draft)
+    editor_assemble.tap()
+    assert panel.locator('[data-pp-piece]').evaluate_all('els=>els.map(e=>e.dataset.ppPiece)')==corrected
+    write.tap()
+    R14.switch_view(page,'city')
+    page.evaluate("({x,y}) => Codeopolis.game.world.select(x,y)",placed)
+    expect(card.get_by_role('listitem')).to_have_text(verify_receipts)
+    print(f'Same-mission Assemble {challenge_id} {placed["id"]} {page.viewport_size}: public examples, hidden rejection, exact plot and one assisted payout, ordinary repeat and both saved drafts: OK',flush=True)
+
+
+def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, followup_assemble=False):
     panel = page.locator('#p1BuildingManager')
     job = panel.get_by_role('region', name='Next neighborhood job', exact=True)
     start = job.get_by_role('button', name='Start: Supply shelf lookup', exact=True)
@@ -341,6 +467,11 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out):
     assert {k:origin[k] for k in ('x','y')} == {k:placed[k] for k in ('x','y')} and origin['buildingId']==placed['id']
     draft = 'def search(nums, target):\n    # Keep this shelf draft at its original plot.\n    return -1\n'
     editor.fill(draft)
+    if followup_assemble:
+        editor.blur()
+        assemble_followup_job(page,placed,editor,draft,'binary-search',old_items,out)
+        expect(job).not_to_be_attached()
+        return
     shelf_boundary_recall(page, editor, placed, draft, out)
     editor.blur()
     R14.switch_view(page, 'city')
@@ -1159,6 +1290,50 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
 
+def check_followup_assemble_chain(page, placed, placed_card, editor, submit, entry, out):
+    """Earn the same jobs through player controls, without the unrelated catalog probes."""
+    shell=page.locator('#codeopolisIonicShell')
+    back=page.locator('#rewardOverlay').get_by_role('button',name='Back to your block →',exact=True)
+    start=placed_card.get_by_role('button',name='Start next coding job',exact=True)
+    start.tap()
+    expect(editor).to_have_value(re.compile(r'^def is_valid\('))
+    editor.fill(SECOND_SOLUTION)
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    expect(back).to_be_visible(timeout=25000)
+    back.tap()
+    expect(shell).to_have_attribute('data-view','city')
+    page.wait_for_function("""({x,y})=>{
+      const a=Codeopolis.game.world.world.selected;return a?.x===x&&a?.y===y;
+    }""",arg=placed)
+    inspector=page.locator('#p1BuildingManager')
+    previous='Address records checked' if placed['id']=='house' else 'Park route signs checked'
+    expect(inspector.get_by_role('region',name='Neighborhood jobs',exact=True).get_by_role('listitem')).to_have_text([previous])
+    next_button=inspector.get_by_role('region',name='Next neighborhood job',exact=True).get_by_role(
+        'button',name='Start: Best Time to Buy and Sell Stock',exact=True)
+    expect(next_button).to_be_visible()
+    # The same unsolved Code board is reachable away from the job, but
+    # opening it there cannot manufacture the city briefing or a plot origin.
+    page.evaluate("() => selectChallenge('max-profit')")
+    page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+    ordinary=page.locator('[data-phone-practice]')
+    expect(ordinary.get_by_role('heading',name=FOLLOWUP_BOARDS['max-profit']['title'],exact=True)).to_be_visible()
+    expect(ordinary.get_by_role('group',name='Practice challenges')).not_to_be_attached()
+    expect(ordinary.locator('[data-pp-city-job]')).not_to_be_attached()
+    assert page.evaluate("() => !Codeopolis.game.state.r4Construction.neighborhoodJob")
+    ordinary.get_by_role('button',name='Write Python',exact=True).tap()
+    R14.switch_view(page,'city')
+    page.evaluate("({x,y})=>Codeopolis.game.world.select(x,y)",placed)
+    expect(next_button).to_be_visible()
+    assert next_button.bounding_box()['height']>=44
+    next_button.tap()
+    draft='def max_profit(prices):\n    # This draft belongs to the depot job.\n    return 0\n'
+    editor.fill(draft)
+    editor.blur()
+    assemble_followup_job(page,placed,editor,draft,'max-profit',[previous],out)
+    supply_shelf_job(page,placed,previous,editor,submit,back,entry,out,followup_assemble=True)
+
+
 def check_first_paid_placement(page, final, after, placed_card, reduced, out):
     site=final['structures'][0]
     house=site['id']=='house'
@@ -1219,7 +1394,7 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
 
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
-        first_placement=False):
+        first_placement=False, followup_assemble=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -1393,6 +1568,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     trace=page.evaluate("() => window.__placementTrace")
     print(entry, building, trace, flush=True)
     assert all(r.get('view') == 'city' and r.get('old','city') == 'city' for r in trace), trace
+    if followup_assemble:
+        check_followup_assemble_chain(page,final['structures'][0],placed_card,editor,submit,entry,out)
+        context.close()
+        return
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
@@ -1735,6 +1914,7 @@ if __name__ == '__main__':
     cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
+    cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
@@ -1745,5 +1925,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble)
         browser.close()

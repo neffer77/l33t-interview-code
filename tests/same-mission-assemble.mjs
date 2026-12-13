@@ -24,10 +24,15 @@ const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
-assert.deepEqual([...coverage.canonical], ['valid-parens']);
+assert.deepEqual([...coverage.canonical], ['valid-parens','max-profit','binary-search']);
+for(const id of ['max-profit','binary-search']){
+  const mission=M.get(id);
+  assert.ok(mission?.mission && mission.mode==='tiles',id);
+  assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
+}
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], ['contains-duplicate','valid-anagram','search-insert']);
-assert.ok(coverage.missing.includes('binary-search') && coverage.missing.includes('max-profit'));
+assert.ok(!coverage.missing.includes('binary-search') && !coverage.missing.includes('max-profit'));
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -41,6 +46,38 @@ const py = [M.code(board,early), ...challenge.public.map(([args,want]) => 'asser
 ].join('\n');
 const actual = spawnSync('python3',['-c',py],{encoding:'utf8'});
 assert.equal(actual.status,0,actual.stderr || actual.error?.message);
+
+// Execute the actual assembled programs against the game's judge cases and
+// an independent oracle. The tempting orders pass every visible example.
+for(const spec of [
+  {id:'max-profit',order:['floor','best','scan','buy','profit','finish'],
+    tempting:['floor','best','scan','profit','buy','finish'],miss:'assert max_profit([1,2]) == 0',
+    extra:`from itertools import product
+for length in range(6):
+    for prices in product(range(4), repeat=length):
+        expected = max([0] + [prices[j]-prices[i] for i in range(length) for j in range(i+1,length)])
+        assert max_profit(prices) == expected
+`},
+  {id:'binary-search',order:['bounds','loop','empty','mid','found','singleton','narrow','miss'],
+    tempting:['bounds','loop','empty','mid','singleton','found','narrow','miss'],miss:'assert search([5],5) == -1',
+    extra:`from itertools import combinations
+for length in range(7):
+    for nums in combinations(range(-4,5), length):
+        for target in range(-5,6):
+            assert search(nums,target) == (nums.index(target) if target in nums else -1)
+`},
+]){
+  const task=registry.find(c=>c.id===spec.id);
+  const mission=M.get(spec.id);
+  const built=order=>order.reduce((draft,id,index)=>M.change(mission,draft,{type:'put',id,index}),M.fresh(mission));
+  const wrong=built(spec.tempting),correct=built(spec.order);
+  assert.ok(M.ready(mission,correct)&&M.ready(mission,wrong));
+  const lines=cases=>cases.map(([args,want])=>'assert '+task.fn+'(*'+args+') == '+want);
+  const source=[M.code(mission,wrong),...lines(task.public),spec.miss,M.code(mission,correct),
+    ...lines([...task.public,...task.hidden]),spec.extra].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message||spec.id);
+}
 
 const snippet = app.slice(app.indexOf('let pendingSubmission'), app.indexOf('function showHint('));
 assert.match(snippet,/function submitCode\(/);

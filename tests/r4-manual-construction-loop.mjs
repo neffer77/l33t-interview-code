@@ -92,6 +92,9 @@ context.selectChallenge=id=>{recalled.current=id};
 assert.equal(flow.launchNextNeighborhoodJob(recalled,originalPlot,housePlot,'valid-parens'),false,'a stale action cannot launch a different job');
 assert.equal(flow.launchNextNeighborhoodJob(recalled,originalPlot,housePlot,'max-profit'),true);
 assert.equal(recalled.current,'max-profit');
+assert.match(flow.assemblyJobBrief?.(recalled,originalPlot,'max-profit')||'',/Help the depot plan/,'The assembled Stock job explains its actual depot work');
+assert.equal(flow.assemblyJobBrief?.(recalled,field([replaced]),'max-profit'),null,'A different physical plot cannot supply an Assemble briefing');
+assert.equal(flow.assemblyJobBrief?.({...recalled,current:'binary-search'},originalPlot,'max-profit'),null,'No stale briefing on another Code mission');
 const depotWin = {first:true,challenge:{id:'max-profit'}};
 const depotSave = JSON.parse(JSON.stringify(recalled));
 assert.equal(flow.neighborhoodWin(depotSave,originalPlot,depotWin),null,'no plot return before the real solved ledger records the pass');
@@ -241,6 +244,8 @@ assert.equal(shelfState.r4Construction.neighborhoodJob,undefined,'merely renderi
 assert.equal(flow.shelfJobBrief(shelfState,originalPlot),null,'ordinary Code does not show the City briefing');
 assert.equal(openShelf(shelfState),true);
 assert.match(flow.shelfJobBrief(shelfState,originalPlot),/^Supply shelf lookup:/);
+assert.match(flow.assemblyJobBrief?.(shelfState,originalPlot,'binary-search')||'',/^Supply shelf lookup:/);
+assert.equal(flow.assemblyJobBrief?.(depotReceipt,originalPlot,'binary-search'),null,'Ordinary Code carries no plot origin');
 assert.equal(flow.shelfJobBrief(shelfState,field([replaced])),null,'a replaced site is not an active City job');
 const shelfWin={first:true,challenge:{id:'binary-search'}};
 assert.equal(flow.neighborhoodWin(shelfState,originalPlot,shelfWin),null,'no successful ledger entry yet');

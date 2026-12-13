@@ -1,4 +1,5 @@
-// Use the real judge without calling scored submission. Only the starter city reward is shared.
+// Only the current scored mission can use the shared submission path.
+// The separate practice library and starter drill never submit a City solve.
 (() => {
   'use strict';
   const M = window.CodeopolisPhonePractice;
@@ -696,8 +697,16 @@
         el('p', 'pp-subtle', 'This practice does not award city supplies or interview mastery.'));
     }
     if (sameStarter(view)) panel.append(el('p', 'pp-subtle', CITY_BRIEF));
-    if (sameMission(view)) panel.append(el('p', 'pp-subtle',
-      'Solve this mission with code pieces. Only a checked first pass earns the normal City reward.'));
+    if (sameMission(view)) {
+      const job = construction()?.assemblyJobBrief?.(state, city()?.world, exercise.id);
+      if (job) {
+        const brief = el('p', 'pp-subtle', 'City job: ' + job);
+        brief.dataset.ppCityJob = '';
+        panel.append(brief);
+      }
+      panel.append(el('p', 'pp-subtle',
+        'Solve this mission with code pieces. Only a checked first pass earns the normal City reward.'));
+    }
     panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
     if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
     const actions = el('div', 'pp-row pp-run code-action-row');
