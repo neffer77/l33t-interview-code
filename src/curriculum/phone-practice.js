@@ -93,6 +93,20 @@
         tile('scan', 0, ['for day, temp in enumerate(temperatures):']),
       ],
     },
+    'merge-intervals': {
+      id: 'merge-intervals', version: 1, mode: 'tiles', mission: true,
+      signature: 'def merge_intervals(intervals):',
+      think: 'After sorting by start, compare each pair with the last interval you kept. What should change when one interval sits inside another?',
+      hiddenCheck: 'Try a short interval nested inside a longer one. Should the merged right edge move backward?',
+      tiles: [
+        tile('commit', 1, ['merged[-1][1] = end']),
+        tile('finish', 0, ['return merged']),
+        tile('start', 1, ['if not merged or start > merged[-1][1]:', '    merged.append([start, end])', '    continue']),
+        tile('setup', 0, ['merged = []']),
+        tile('extend', 1, ['end = max(merged[-1][1], end)']),
+        tile('scan', 0, ['for start, end in sorted(intervals):']),
+      ],
+    },
     'two-sum-lookup-order': {
       id: 'two-sum-lookup-order', title: 'Can a crate match itself?', version: 1, mode: 'choice', tiles: [],
       signature: 'def supply_pair(weights, total):',

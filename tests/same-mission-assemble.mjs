@@ -20,13 +20,17 @@ const registry = run('CHALLENGES', regs);
 assert.ok(registry.length > 45 && registry.some(c => c.id === 'daily-temperatures'), 'Use base, Phase 4/5 and challenge pack registrations');
 run(file('src/curriculum/phone-practice.js'), regs);
 const M = regs.window.CodeopolisPhonePractice;
+const intervals = M.get('merge-intervals');
+assert.ok(intervals?.mission && intervals.mode === 'tiles', 'The real current Merge Intervals mission needs a touch board');
+assert.equal(registry.find(c=>c.id==='merge-intervals'), regs.window.PHASE26_CHALLENGES.find(c=>c.id==='merge-intervals'),
+  'Test the first registered challenge, not the later Phase 4 alternate');
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -36,7 +40,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -78,6 +82,25 @@ for length in range(7):
     for nums in product(range(-2,3), repeat=length):
         expected = sorted({tuple(sorted(p)) for p in combinations(nums, 3) if sum(p) == 0})
         assert list(map(tuple, three_sum(list(nums)))) == expected
+`},
+  {id:'merge-intervals',
+    order:['setup','scan','start','extend','commit','finish'],
+    tempting:['setup','scan','start','commit','extend','finish'],
+    edge:['([[1,10],[2,3],[7,8]],)','[[1,10]]'],
+    miss:'assert merge_intervals([[1,10],[2,3],[7,8]]) == [[1,3],[7,8]]',
+    extra:`from itertools import product
+bounds = [(a, b) for a in range(-2, 3) for b in range(a, 3)]
+for length in range(4):
+    for windows in product(bounds, repeat=length):
+        # Half-steps distinguish a one-integer gap from touching endpoints.
+        covered = sorted({i for a,b in windows for i in range(2*a, 2*b+1)})
+        segments = []
+        for i in covered:
+            if not segments or i > segments[-1][1]+1:
+                segments.append([i,i])
+            else:
+                segments[-1][1] = i
+        assert merge_intervals(windows) == [[a//2,b//2] for a,b in segments]
 `},
   {id:'daily-temperatures',
     order:['waits','stack','scan','unresolved','equal','resolve','remember','finish'],
