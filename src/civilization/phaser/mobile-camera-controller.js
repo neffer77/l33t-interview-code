@@ -29,6 +29,30 @@
   }
   function scheduleResponsiveFit(s=scene(),delay=90){clearTimeout(responsiveFitTimer);responsiveFitTimer=setTimeout(()=>{const width=window.visualViewport?.width||innerWidth,view=document.querySelector('#codeopolisIonicShell')?.dataset?.view||document.querySelector('.tabs button.active[data-tab]')?.dataset?.tab||'city';if(width>=900&&view==='city'&&s?.snapshot?.buildings?.length)fitDeveloped(s);else clampCamera()},delay)}
   function resize(){const p=C.phaserCity;if(!p?.host)return;const vv=window.visualViewport;if(vv&&document.querySelector('#codeopolisIonicShell')?.dataset.view==='city'){const footer=document.querySelector('#codeopolisIonicShell ion-tab-bar'),header=document.querySelector('#codeopolisIonicShell ion-header'),reserved=(header?.getBoundingClientRect().height||52)+(footer?.getBoundingClientRect().height||64)+(vv.height<500?6:18),minimum=vv.height<500?280:300;p.host.style.height=`${Math.max(minimum,Math.floor(vv.height-reserved))}px`}p.resize?.();requestAnimationFrame(()=>{syncBounds();scheduleResponsiveFit(scene(),70)})}
+  function frameUpgradeComparison(plot,sheet){
+    const s=scene(),c=s?.cameras?.main,box=s?.game?.canvas?.getBoundingClientRect();
+    if(!box?.width||!box.height||!c?.width||!c.height||!c.zoom||!sheet)return false;
+    const p=s.toWorld(plot.x,plot.y),viewport=window.visualViewport;
+    const x0=viewport?.offsetLeft??0,y0=viewport?.offsetTop??0;
+    const left=Math.max(x0,box.left),right=Math.min(x0+(viewport?.width||innerWidth),box.right);
+    const top=Math.max(y0,box.top),bottom=Math.min(y0+(viewport?.height||innerHeight),box.bottom,sheet.top);
+    if(right-left<64||bottom-top<48)return false;
+    const sx=box.width*c.zoom/c.width,sy=box.height*c.zoom/c.height;
+    const cx=c.scrollX+c.width/2,cy=c.scrollY+c.height/2;
+    const x=box.left+box.width/2+(p.x-cx)*sx,y=box.top+box.height/2+(p.y-cy)*sy;
+    const b=s.buildingRefs.get(plot.x+','+plot.y)?.image?.getBounds();
+    // Account for the sprite's center and the two real receipt props, plus a
+    // cushion for pixel rounding. Keep an already visible plot exactly still.
+    const padX=Math.min((right-left)/3,8+Math.max(14,Math.abs((b?.centerX??p.x)-p.x))*sx);
+    const padY=Math.min((bottom-top)/3,8+Math.max(3,Math.abs((b?.centerY??p.y)-p.y))*sy);
+    const nextX=x<left+padX||x>right-padX?(left+right)/2:x;
+    const nextY=y<top+padY||y>bottom-padY?(top+bottom)/2:y;
+    if(nextX===x&&nextY===y)return false;
+    c.panEffect?.reset?.();
+    c.centerOn(cx+(x-nextX)/sx,cy+(y-nextY)/sy);
+    s.syncCameraBounds?.();s.persistCamera?.();
+    return true;
+  }
   function focusSelection(){const s=scene();if(!s)return;const target=s.world?.world?.selected||s.snapshot?.buildings?.[0]||{x:Math.floor(s.snapshot.width/2),y:Math.floor(s.snapshot.height/2)},p=pointFor(s,target);if(p)s.cameras.main.centerOn(p.x,p.y);clampCamera()}
   function reset(){const s=scene();if(!s)return;if(fitDeveloped(s))return;syncBounds(s);const c=s.cameras.main,{width:w,height:h}=worldBounds(s),fit=Math.max(.55,Math.min(1.35,Math.min(c.width/Math.max(1,w+96),c.height/Math.max(1,h+96))));c.setZoom(fit);c.centerOn(w/2,h/2);clampCamera()}
   function controls(){const host=C.phaserCity?.host;if(!host||host.querySelector('.phase44-camera-controls'))return;host.style.position='relative';const wrap=document.createElement('div');wrap.className='phase44-camera-controls';wrap.style.cssText='position:absolute;right:10px;top:10px;z-index:20;display:flex;gap:8px;pointer-events:auto';const mk=(label,title,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.style.cssText='width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(10,23,30,.82);color:white;font-size:18px;font-weight:800;backdrop-filter:blur(8px)';b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();fn()});return b};wrap.append(mk('◎','Focus selected tile',focusSelection),mk('↺','Reset city camera',reset));host.append(wrap)}
@@ -38,5 +62,5 @@
     // Do not reinterpret a marker tap, drag or pinch as a ground double-tap.
     if(!s.groundTap){lastTap=0;return}
     const now=performance.now();if(lastTap&&now-lastTap<320){const wp=p.positionToCamera(s.cameras.main),q=s.fromWorld?.(wp.x,wp.y);if(q&&s.world.inside(q.x,q.y)){s.world.select(q.x,q.y);const pt=s.toWorld(q.x,q.y);s.cameras.main.centerOn(pt.x,pt.y);clampCamera()}}lastTap=now});s.input.on('pointermove',()=>requestAnimationFrame(clampCamera));s.input.on('wheel',()=>requestAnimationFrame(clampCamera));window.visualViewport?.addEventListener('resize',resize,{passive:true});window.visualViewport?.addEventListener('scroll',resize,{passive:true});window.addEventListener('orientationchange',()=>setTimeout(resize,120),{passive:true});window.addEventListener('resize',resize,{passive:true});C.events.on('world:selected',()=>requestAnimationFrame(clampCamera));C.events.on('world:building-placed',()=>setTimeout(()=>scheduleResponsiveFit(scene(),60),90));C.events.on('world:expanded',()=>setTimeout(()=>{const current=scene();current?.refresh?.();syncBounds(current);resize();fitDeveloped(current)},0));C.events.emit('civilization:mobile-camera-ready',{projection:'iso-pixel-v1'})},100)}
-  C.register('Phase44MobileCamera',{install,resize,reset,focusSelection,clampCamera,worldBounds,syncBounds,pointFor,developedBounds,fitDeveloped,framingMetrics,scheduleResponsiveFit,loadAcceptance});
+  C.register('Phase44MobileCamera',{install,resize,reset,focusSelection,frameUpgradeComparison,clampCamera,worldBounds,syncBounds,pointFor,developedBounds,fitDeveloped,framingMetrics,scheduleResponsiveFit,loadAcceptance});
 })(window.Codeopolis);

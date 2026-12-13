@@ -170,6 +170,19 @@ def earned_plot_upgrade(page, placed, old_items, out):
     if house and page.viewport_size=={'width':390,'height':844}:
         assert_receipt_above_pending_dock(compare)
         assert_receipt_touches_reframed_view(page,compare_control)
+    if not house and page.viewport_size['height']<=550:
+        # Camera away from the earned lot (for example after a reload or
+        # drag while the inspector is open), matching the hosted failure.
+        page.evaluate("""({x,y}) => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          const c=s.cameras.main,p=s.toWorld(x,y);
+          c.centerOn(p.x-300/c.zoom,p.y);
+        }""",placed)
+        page.wait_for_function("""({x,y}) => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          const p=s.toWorld(x,y),v=s.cameras.main.worldView;
+          return p.x>v.right;
+        }""",arg=placed)
     tap_clear(compare,compare_control)
     expect(region).to_be_visible()
     expect(shell).to_have_attribute('data-view','city')
@@ -198,7 +211,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
     }""",{'id':placed['id'],'levels':[2,3] if house else [1,3]})
     assert atlas_match, 'comparison must show the exact actual atlas frames'
     if page.viewport_size['height']<=550:
-        inspect_visible_plot(page,placed,['neighborhoodJobMarker','neighborhoodDepotMarker'],out,'earned-upgrade')
+        inspect_visible_plot(page,placed,['neighborhoodJobMarker','neighborhoodDepotMarker'],out,'earned-upgrade',wait_for_arrival=True)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-earned-comparison{out.suffix}')))
     tap_clear(back,{'selector':'button.p1-plot-details-toggle','name':'Back to jobs'})
@@ -351,7 +364,9 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     assert panel.locator('[data-pp-piece]').evaluate_all('els=>els.map(e=>e.dataset.ppPiece)')==corrected
     check.tap()
     expect(back).to_be_visible(timeout=25000)
-    expect(page.locator('#rewardCard')).to_contain_text('ASSISTED SOLVE')
+    expect(overlay).to_have_class(re.compile(r'\bshow\b'))
+    expect(page.locator('#rewardCard .reward-problem')).to_have_text(spec['title'])
+    expect(page.locator('#rewardCard .reward-kicker')).to_have_text('ASSISTED SOLVE')
     accepted=record()
     assert accepted['solved'].count(challenge_id)==1 and accepted['xp']==before['xp']+100,accepted
     assert accepted['firstCount']==before['firstCount']+1 and accepted['reward']['assisted'] is True,accepted
@@ -1316,6 +1331,10 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     expect(back).to_be_visible(timeout=25000)
     back.tap()
     expect(shell).to_have_attribute('data-view','city')
+    # A fading receipt can stay painted, but its old action must not remain
+    # available to keyboard navigation or to the next job's accessible query.
+    expect(back).to_have_count(0)
+    assert page.locator('#rewardOverlay').evaluate('el => el.inert')
     page.wait_for_function("""({x,y})=>{
       const a=Codeopolis.game.world.world.selected;return a?.x===x&&a?.y===y;
     }""",arg=placed)
