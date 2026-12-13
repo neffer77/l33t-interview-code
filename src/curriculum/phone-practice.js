@@ -31,6 +31,34 @@
         tile('stack', 0, ['stack = []']),
       ],
     },
+    'max-profit': {
+      id: 'max-profit', version: 1, mode: 'tiles', mission: true,
+      signature: 'def max_profit(prices):',
+      tiles: [
+        tile('profit', 1, ['best = max(best, prices[day] - low)']),
+        tile('finish', 0, ['return best']),
+        tile('scan', 0, ['for day in range(1, len(prices)):']),
+        tile('floor', 0, ['low = float("inf")']),
+        tile('buy', 1, ['low = min(low, prices[day - 1])']),
+        tile('best', 0, ['best = 0']),
+      ],
+    },
+    'binary-search': {
+      id: 'binary-search', version: 1, mode: 'tiles', mission: true,
+      signature: 'def search(nums, target):',
+      tiles: [
+        tile('singleton', 1, ['if lo == hi:', '    break']),
+        tile('bounds', 0, ['lo, hi = 0, len(nums) - 1']),
+        tile('narrow', 1, ['if nums[mid] < target:', '    lo = mid + 1', 'else:', '    hi = mid - 1']),
+        tile('found', 1, ['if nums[mid] == target:', '    return mid']),
+        tile('miss', 0, ['return -1']),
+        tile('mid', 1, ['mid = (lo + hi) // 2']),
+        // The ordinary search halves the range at each step. Keep that same
+        // bound when pieces are in an incorrect order on the phone fallback.
+        tile('loop', 0, ['for _ in range(len(nums).bit_length()):']),
+        tile('empty', 1, ['if lo > hi:', '    break']),
+      ],
+    },
     'two-sum-lookup-order': {
       id: 'two-sum-lookup-order', title: 'Can a crate match itself?', version: 1, mode: 'choice', tiles: [],
       signature: 'def supply_pair(weights, total):',
