@@ -14,6 +14,29 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'rotting-oranges': {
+        'title': 'Rotting Oranges', 'playlist': 'graphs',
+        'signature': 'def oranges_rotting(grid):',
+        'order': ('setup','scan','seed','clock','layer','neighbors','bounds','spread','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'course-schedule',
+        'objective_audit_resource': 'research',
+        'wrong': ('from collections import deque\n'
+                  'fresh = {(r,c) for r,row in enumerate(grid) for c,v in enumerate(row) if v == 1}\n'
+                  'starts = [(r,c) for r,row in enumerate(grid) for c,v in enumerate(row) if v == 2]\n'
+                  'ready = deque(starts[:1])\n'
+                  'minutes = 0\n'
+                  'while ready and fresh:\n'
+                  '    minutes += 1\n'
+                  '    for _ in range(len(ready)):\n'
+                  '        r,c = ready.popleft()\n'
+                  '        for cell in ((r-1,c),(r+1,c),(r,c-1),(r,c+1)):\n'
+                  '            if cell in fresh:\n'
+                  '                fresh.remove(cell)\n'
+                  '                ready.append(cell)\n'
+                  'return -1 if fresh else minutes'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, two-source corridor rejects first-source-only shortcut, nine FIFO tiles, one assisted reward, replay and both drafts after reload',
+    },
     'course-schedule': {
         'title': 'Course Schedule', 'playlist': 'graphs',
         'signature': 'def can_finish(num_courses, prerequisites):',
@@ -379,6 +402,13 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'rotting-oranges':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('ready = deque()', 'ready.append((y, x))', 'for _ in range(len(ready)):',
+                     'y, x = ready.popleft()', 'grid[row][col] = 2',
+                     'ready.append((row, col))', 'return minutes if fresh == 0 else -1'):
+            expect(source).to_contain_text(line)
     if id == 'course-schedule':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
