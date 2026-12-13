@@ -157,6 +157,23 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'rotting-oranges': {
+      id: 'rotting-oranges', version: 1, mode: 'tiles', mission: true,
+      signature: 'def oranges_rotting(grid):',
+      think: 'Put every rotten orange into the queue before starting the clock. The cells already in the queue at the start of a minute spread first; new ones wait for the next minute.',
+      hiddenCheck: 'Two rotten oranges at opposite ends of a row spread toward the middle at the same time. Start from both, and return -1 if any fresh oranges never get reached.',
+      tiles: [
+        tile('clock', 0, ['minutes = 0', 'while ready and fresh:', '    minutes += 1']),
+        tile('spread', 3, ['if inside and grid[row][col] == 1:', '    grid[row][col] = 2', '    fresh -= 1', '    ready.append((row, col))']),
+        tile('finish', 0, ['return minutes if fresh == 0 else -1']),
+        tile('layer', 1, ['for _ in range(len(ready)):', '    y, x = ready.popleft()']),
+        tile('setup', 0, ['from collections import deque', 'ready = deque()', 'fresh = 0']),
+        tile('bounds', 3, ['inside = (0 <= row < len(grid)', '          and 0 <= col < len(grid[row]))']),
+        tile('seed', 2, ['if cell == 2:', '    ready.append((y, x))', 'elif cell == 1:', '    fresh += 1']),
+        tile('neighbors', 2, ['for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):', '    row, col = y + dy, x + dx']),
+        tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
+      ],
+    },
     'course-schedule': {
       id: 'course-schedule', version: 1, mode: 'tiles', mission: true,
       signature: 'def can_finish(num_courses, prerequisites):',

@@ -170,13 +170,63 @@ assert.equal(M.resolveRoute(course,'course-schedule',true), null, 'No alternate 
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Course Schedule Assemble: FIFO deque, disconnected cycle and 66,067 exhaustive directed graphs: OK');
 }
+const orange = M.get('rotting-oranges');
+const orangeTask = registry.find(c=>c.id==='rotting-oranges');
+assert.equal(orangeTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='rotting-oranges'),
+  'The ordinary phone mission must use the canonical graph challenge');
+assert.equal(registry[registry.indexOf(orangeTask) - 1].id, 'course-schedule', 'Preserve the real unlock');
+assert.ok(orange?.mission && orange.mode==='tiles', 'The real Rotting Oranges mission needs a touch board');
+assert.equal(M.resolveRoute(orange,'rotting-oranges',true), null, 'No alternate Rotting Oranges library');
+{
+  const order=['setup','scan','seed','clock','layer','neighbors','bounds','spread','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(orange,d,{type:'put',id,index}),M.fresh(orange));
+  assert.ok(M.ready(orange,draft));
+  const corridor='([[2,1,1,1,1,1,2]],)';
+  assert.ok(orangeTask.hidden.some(([args,want])=>args===corridor&&want==='3'));
+  const checks=(cases,name)=>cases.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const assembled=M.code(orange,draft);
+  assert.match(assembled, /from collections import deque/);
+  assert.match(assembled, /for _ in range\(len\(ready\)\):\n\s+y, x = ready\.popleft\(\)/);
+  assert.match(assembled, /grid\[row\]\[col\] = 2\n\s+fresh -= 1\n\s+ready\.append\(\(row, col\)\)/);
+  const source=[
+    'def minute_oracle(grid, first_only=False):',
+    '    fresh = {(r,c) for r,row in enumerate(grid) for c,v in enumerate(row) if v == 1}',
+    '    rotten = {(r,c) for r,row in enumerate(grid) for c,v in enumerate(row) if v == 2}',
+    '    if first_only and rotten: rotten = {min(rotten)}',
+    '    minutes = 0',
+    '    while fresh:',
+    '        hit = {a for a in fresh if any(abs(a[0]-b[0]) + abs(a[1]-b[1]) == 1 for b in rotten)}',
+    '        if not hit: return -1',
+    '        fresh -= hit',
+    '        rotten |= hit',
+    '        minutes += 1',
+    '    return minutes',
+    'def first_only(grid): return minute_oracle(grid, first_only=True)',
+    ...checks([...orangeTask.public,...orangeTask.hidden.filter(([args])=>args!==corridor)],'first_only'),
+    'assert first_only(*'+corridor+') == 5',
+    assembled,...checks([...orangeTask.public,...orangeTask.hidden],'oranges_rotting'),
+    'from itertools import product',
+    'checked = 0',
+    'for rows in range(1,4):',
+    '    for cols in range(1,4):',
+    '        for pattern in product(range(3), repeat=rows*cols):',
+    '            grid = [list(pattern[i:i+cols]) for i in range(0,len(pattern),cols)]',
+    '            want = minute_oracle(grid)',
+    '            assert oranges_rotting([row[:] for row in grid]) == want, (grid,want)',
+    '            checked += 1',
+    'assert checked == 21297',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Rotting Oranges Assemble: multi-source FIFO, first-source hidden rejection and 21,297 synchronous grid checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -186,7 +236,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
