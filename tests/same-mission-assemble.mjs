@@ -15,6 +15,7 @@ const regs = vm.createContext({ window: {} });
 run(cut(app, 'const DISTRICTS='), regs);
 const baseNumberOfIslands = run('CHALLENGES.find(c=>c.id==="num-islands")', regs);
 const baseCoinChange = run('CHALLENGES.find(c=>c.id==="coin-change")', regs);
+const baseLongestSubstring = run('CHALLENGES.find(c=>c.id==="longest-substring")', regs);
 run(file('src/curriculum/challenge-pack.js'), regs);
 run(cut(file('phase4.js'), 'const PRACTICE_PLAYLISTS'), regs);
 run(cut(file('phase5.js'), 'state.mock='), regs);
@@ -45,13 +46,18 @@ assert.ok(coinBoard?.mission && coinBoard.mode === 'tiles', 'The real Coin Chang
 const coinTask = registry.find(c=>c.id==='coin-change');
 assert.equal(coinTask, baseCoinChange, 'Use the original Code Coin Change challenge');
 assert.equal(M.resolveRoute(coinBoard,'coin-change',true), null, 'Coin Change is not a Library board');
+const substringBoard = M.get('longest-substring');
+assert.ok(substringBoard?.mission && substringBoard.mode === 'tiles', 'The real Longest Substring mission needs a touch board');
+const substringTask = registry.find(c=>c.id==='longest-substring');
+assert.equal(substringTask, baseLongestSubstring, 'Use the original Code Longest Substring challenge');
+assert.equal(M.resolveRoute(substringBoard,'longest-substring',true), null, 'Longest Substring is not a Library board');
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -61,7 +67,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -321,6 +327,42 @@ for length in range(8):
   const result=spawnSync('python3',['-c',source], { encoding:'utf8' });
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Coin Change Assemble: all original cases, greedy hidden rejection, impossible/duplicate cases and 7,905 shortest-path oracle checks: OK');
+}
+
+{
+  const order=['setup','scan','repeat','advance','remember','width','record','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(substringBoard,d,{type:'put',id,index}),M.fresh(substringBoard));
+  const staleRepeat="('abba',)";
+  assert.ok(substringTask.hidden.some(([args,want])=>args===staleRepeat&&want==='2'));
+  assert.ok(M.ready(substringBoard,draft));
+  const cases = list => list.map(([args,want])=>'assert length_of_longest_substring(*'+args+') == '+want);
+  const source=[
+    'def length_of_longest_substring(s):',
+    '    last = {}',
+    '    left = best = 0',
+    '    for right, ch in enumerate(s):',
+    '        if ch in last:',
+    '            left = last[ch] + 1',
+    '        last[ch] = right',
+    '        best = max(best, right - left + 1)',
+    '    return best',
+    ...cases([...substringTask.public,...substringTask.hidden.filter(([args])=>args!==staleRepeat)]),
+    'assert length_of_longest_substring(*'+staleRepeat+') == 3',
+    M.code(substringBoard,draft), ...cases([...substringTask.public,...substringTask.hidden]),
+    'from itertools import product',
+    'def brute(s):',
+    '    return max([0] + [b-a for a in range(len(s)) for b in range(a+1,len(s)+1) if len(set(s[a:b])) == b-a])',
+    'count = 0',
+    'for size in range(8):',
+    '    for chars in product("abé🙂", repeat=size):',
+    '        s = "".join(chars)',
+    '        assert length_of_longest_substring(s) == brute(s), s',
+    '        count += 1',
+    'assert count == 21845',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source], { encoding:'utf8' });
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Longest Substring Assemble: stale repeat, spaces, Unicode and 21,845 independent brute-force strings: OK');
 }
 
 // The original library pieces are still the general solution on real mission

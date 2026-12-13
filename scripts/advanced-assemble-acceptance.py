@@ -14,6 +14,23 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'longest-substring': {
+        'title': 'Longest Substring Without Repeating Characters', 'playlist': 'arrays',
+        'signature': 'def length_of_longest_substring(s):',
+        'order': ('setup','scan','repeat','advance','remember','width','record','finish'),
+        'width': 320, 'height': 390, 'age': 2, 'prerequisite': 'binary-search',
+        'objective_audit_resource': 'materials',
+        'wrong': ('last = {}\n'
+                  'left = best = 0\n'
+                  'for right, ch in enumerate(s):\n'
+                  '    if ch in last:\n'
+                  '        left = last[ch] + 1\n'
+                  '    last[ch] = right\n'
+                  '    best = max(best, right - left + 1)\n'
+                  'return best'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass and stale-repeat hidden reject, eight real tiles, one assisted reward, replay and both drafts after reload',
+    },
     'three-sum': {
         'title': '3Sum', 'playlist': 'arrays', 'signature': 'def three_sum(nums):',
         'order': ('setup','anchor','unique','ends','sweep','steer','take','skip-repeat','finish'),
@@ -80,6 +97,7 @@ BOARDS = {
         'title': 'Coin Change', 'playlist': 'dp', 'signature': 'def coin_change(coins, amount):',
         'order': ('limit','table','base','totals','coins','fits','choose','unreachable','answer'),
         'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'num-islands',
+        'objective_audit_resource': 'compute',
         'wrong': ('used = 0\n'
                   'for coin in sorted(coins, reverse=True):\n'
                   '    count, amount = divmod(amount, coin)\n'
@@ -247,12 +265,12 @@ def run(browser, url, id, out, configure=None):
     assert before['current']==id and before['typed']==draft, before
     assert not before['pass'] and before['firstCount']==0 and not before['origin'] and id not in before['solved'], before
 
-    if id == 'coin-change':
-        # The real DP solve may also complete an active learning objective.
+    if 'objective_audit_resource' in b:
+        # These solves may also complete an active learning objective.
         # Observe both events so this separate bonus cannot hide a duplicate mission payout.
         page.evaluate("""() => {
           const amounts = {objectives: [], refunds: []};
-          window.coinRewardAudit = amounts;
+          window.advancedRewardAudit = amounts;
           Codeopolis.events.on('learning-objective:completed', ({objective}) => {
             if (objective.reward?.resource) amounts.objectives.push({
               id: objective.id, resource: objective.reward.resourceId, amount: objective.reward.resource
@@ -321,15 +339,15 @@ def run(browser, url, id, out, configure=None):
     assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+b.get('xp', 100 if from_library else 150), accepted
     reward=accepted['latest']
     assert accepted['firstCount']==1 and reward['assisted'] is True and reward['granted']>0, accepted
-    if id == 'coin-change':
-        audit=page.evaluate('() => window.coinRewardAudit')
+    if 'objective_audit_resource' in b:
+        audit=page.evaluate('() => window.advancedRewardAudit')
         objectives=audit['objectives']
         assert len({row['id'] for row in objectives})==len(objectives), audit
         assert audit['refunds']==[{row['resource']: row['amount']} for row in objectives], audit
         expected=before['resources'].copy()
         for row in objectives:
             expected[row['resource']]+=row['amount']
-        assert reward['resourceId']=='compute', reward
+        assert reward['resourceId']==b['objective_audit_resource'], reward
         expected[reward['resourceId']]+=reward['granted']
         assert accepted['resources']==expected, (accepted, expected, audit)
     else:
