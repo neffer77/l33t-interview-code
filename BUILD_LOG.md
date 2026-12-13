@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 11 | 22 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, and Course Schedule. |
+| December 13, 2026 | 12 | 24 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, and Rotting Oranges. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 11 shipped · 22 weighted
+## December 13, 2026 · 12 shipped · 24 weighted
+
+### M · Assemble Rotting Oranges in Code · PR #311
+
+**Release:** [PR #311](https://github.com/neffer77/l33t-interview-code/pull/311) went live in [Pages build `e4c4a54`](https://github.com/neffer77/l33t-interview-code/actions/runs/49165172114/job/151252653594).
+
+**Before:** You had to type the multi-source grid traversal to solve the existing Rotting Oranges mission on a phone.
+
+**After:** Nine editable Python pieces put every rotten orange into a `deque` before the clock starts. Each minute only processes the cells already queued at its start. The hidden two-source corridor rejects a solution that queues just one starting orange. The first passing solve earns the normal assisted city reward, and the two drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49165172114/job/151242905826) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49165172114/artifacts/16698913488) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7681162618).
 
 ### M · Assemble Course Schedule in Code · PR #309
 
