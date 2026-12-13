@@ -157,6 +157,23 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'decode-ways': {
+      id: 'decode-ways', version: 1, mode: 'tiles', mission: true,
+      signature: 'def num_decodings(s):',
+      think: 'Count both ways to end the current prefix: a nonzero digit extends the previous count, and a pair from 10 to 26 extends the count from two digits back.',
+      hiddenCheck: 'Zero cannot decode on its own. In 230, neither 0 nor 30 is valid, so neither 23 + 0 nor 2 + 30 works.',
+      tiles: [
+        tile('double', 1, ['if 10 <= pair <= 26:', '    ways += two_back']),
+        tile('finish', 0, ['return prev']),
+        tile('scan', 0, ['for i in range(1, len(s)):']),
+        tile('single', 1, ['if s[i] != "0":', '    ways += prev']),
+        tile('pair', 1, ['pair = int(s[i - 1:i + 1])']),
+        tile('setup', 0, ['two_back = prev = 1']),
+        tile('guard', 0, ['if not s or s[0] == "0":', '    return 0']),
+        tile('advance', 1, ['two_back, prev = prev, ways']),
+        tile('reset', 1, ['ways = 0']),
+      ],
+    },
     'house-robber': {
       id: 'house-robber', version: 1, mode: 'tiles', mission: true,
       signature: 'def rob(nums):',
