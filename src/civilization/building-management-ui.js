@@ -146,6 +146,13 @@
         compare.onclick=()=>{
           this.earnedCompare=offer;this.render();
           this.el.querySelector('.p1-earned-upgrade')?.focus({preventScroll:true});
+          if(window.matchMedia('(max-width:899px)').matches){
+            requestAnimationFrame(()=>requestAnimationFrame(()=>{
+              if(!this.isOpen()||!this.compareSamePlot(this.earnedCompare,offer)
+                ||document.querySelector('#codeopolisIonicShell')?.dataset.view!=='city')return;
+              C.get('Phase44MobileCamera')?.frameUpgradeComparison?.(offer,this.el.getBoundingClientRect());
+            }));
+          }
         };
         heading.append(title,compare);receipt.append(heading);
       }else receipt.append(title);
