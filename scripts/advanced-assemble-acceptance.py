@@ -50,6 +50,32 @@ BOARDS = {
         'wrong_hidden_count': 1,
         'proof': 'typed examples pass and back-to-back hidden reject, six real tiles, one assisted reward, replay and both drafts after reload',
     },
+    'num-islands': {
+        'title': 'Number of Islands', 'playlist': 'graphs', 'signature': 'def num_islands(grid):',
+        'order': ('setup','helper','bounds','mark','scan','start','pop','neighbors','finish'),
+        'width': 320, 'height': 390, 'age': 2, 'prerequisite': 'three-sum',
+        'wrong': (
+            'seen = set()\n'
+            'islands = 0\n'
+            'for r, row in enumerate(grid):\n'
+            '    for c, cell in enumerate(row):\n'
+            '        if cell != "1" or (r, c) in seen:\n'
+            '            continue\n'
+            '        islands += 1\n'
+            '        pending = [(r, c)]\n'
+            '        while pending:\n'
+            '            y, x = pending.pop()\n'
+            '            if y >= len(grid) or x >= len(grid[y]):\n'
+            '                continue\n'
+            '            if grid[y][x] != "1" or (y, x) in seen:\n'
+            '                continue\n'
+            '            seen.add((y, x))\n'
+            '            pending.extend([(y + 1, x), (y, x + 1)])\n'
+            'return islands'
+        ),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass and upward-detour hidden reject, nine real tiles, one assisted reward, replay and both drafts after reload',
+    },
     'merge-intervals': {
         'title': 'Merge Intervals', 'playlist': 'arrays', 'signature': 'def merge_intervals(intervals):',
         'order': ('setup','scan','start','extend','commit','finish'),
@@ -230,6 +256,13 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'num-islands':
+        panel.get_by_text('View assembled Python',exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_contain_text(re.compile(r'seen\.add\(cell\)\n\s+stack\.append\(cell\)'))
+        expect(source).to_contain_text('y, x = stack.pop()')
+        for neighbor in ('y - 1, x', 'y + 1, x', 'y, x - 1', 'y, x + 1'):
+            expect(source).to_contain_text(f'add_land({neighbor})')
     expect(check).to_be_enabled(timeout=60000)
     panel.get_by_role('button', name='Run examples', exact=True).tap()
     expect(status).to_contain_text('Examples passed',timeout=20000)
