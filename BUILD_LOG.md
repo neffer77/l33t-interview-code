@@ -8,12 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 12, 2026 | 24 | 26 | Short-phone Python and recall, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
+| December 12, 2026 | 25 | 27 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 12, 2026 · 24 shipped · 26 weighted
+## December 12, 2026 · 25 shipped · 27 weighted
+
+### S · See what the first building adds right on the map · PR #280
+
+**Release:** [PR #280](https://github.com/neffer77/l33t-interview-code/pull/280) shipped in [Pages build `f8df906`](https://github.com/neffer77/l33t-interview-code/actions/runs/49051233288/job/150887180406). Five public browser viewports and Home Screen passed.
+
+**Before:** The first paid house and park placements didn't show why each type mattered at the spot you chose.
+
+**After:** The first Housing Block shows +25 base capacity over its roof; the first Recovery Park shows +8 base happiness beside its leaf marker. You can start the next job immediately or stay on the map. The cue respects reduced motion and doesn't replay on reload. Build costs did not change.
+
+**Evidence:** [Real earned house and park player checks, before and at placement](https://github.com/neffer77/l33t-interview-code/actions/runs/49051233288/artifacts/16650535873) · [release proof](https://github.com/neffer77/l33t-interview-code/issues/271#issuecomment-7664148004).
+
 
 ### M · Solve the city’s Valid Parentheses job with Assemble · PR #279
 
