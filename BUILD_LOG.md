@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 8 | 16 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, and Longest Substring. |
+| December 13, 2026 | 9 | 18 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, and Kth Largest Element. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 8 shipped · 16 weighted
+## December 13, 2026 · 9 shipped · 18 weighted
+
+### M · Assemble Kth Largest Element in Code · PR #305
+
+**Release:** [PR #305](https://github.com/neffer77/l33t-interview-code/pull/305) went live in [Pages build `894808b`](https://github.com/neffer77/l33t-interview-code/actions/runs/49149447610/job/151204039570).
+
+**Before:** Kth Largest required typing the whole heap solution on a phone.
+
+**After:** Seven editable Python pieces keep the largest `k` values in a small heap. Repeated values count separately, and a negative-number test catches an incorrectly zero-padded heap. The first passing board earns the usual city reward, with separate typed and Assemble drafts and no repeat payout.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49149447610/job/151192716768) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49149447610/artifacts/16692213092) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7679036226).
 
 ### M · Assemble Longest Substring in Code · PR #303
 
