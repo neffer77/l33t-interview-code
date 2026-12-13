@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 5 | 10 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, and Meeting Rooms. |
+| December 13, 2026 | 6 | 12 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, and Number of Islands. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 5 shipped · 10 weighted
+## December 13, 2026 · 6 shipped · 12 weighted
+
+### M · Assemble Number of Islands in Code · PR #299
+
+**Release:** [PR #299](https://github.com/neffer77/l33t-interview-code/pull/299) went live in [Pages build `f415b19`](https://github.com/neffer77/l33t-interview-code/actions/runs/49134197985/job/151155820534).
+
+**Before:** Number of Islands required typing the entire grid traversal on a phone.
+
+**After:** Nine editable Python pieces teach how to use a stack and a set to explore all four directions and count each island once. A grid that bends back upward catches a right/down-only solution. The real Code judge grants the ordinary assisted reward once; both drafts survive reload.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49134197985/job/151144073597) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49134197985/artifacts/16685949756) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7676601896).
 
 ### M · Assemble Meeting Rooms in Code · PR #297
 
