@@ -14,6 +14,20 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'top-k-frequent': {
+        'title': 'Top K Frequent Elements', 'playlist': 'amazon',
+        'signature': 'def top_k_frequent(nums, k):',
+        'order': ('counter','heapq','counts','empty','scan','push','over-limit','pop','values'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'search-insert',
+        'objective_audit_resource': 'trade',
+        'typed_alternative': ('from collections import Counter\n'
+                              'most_common = Counter(nums).most_common(k)\n'
+                              'return sorted((value for value, count in most_common), reverse=True)'),
+        'wrong': ('from collections import Counter\n'
+                  'return [value for value, count in Counter(nums[:2*k]).most_common(k)]'),
+        'wrong_hidden_count': 1,
+        'proof': 'reversed typed solve accepted, prefix-only hidden reject, nine real tiles, one assisted reward, replay and both drafts after reload',
+    },
     'kth-largest': {
         'title': 'Kth Largest Element', 'playlist': 'amazon',
         'signature': 'def find_kth_largest(nums, k):',
@@ -153,35 +167,83 @@ LIBRARY = {
 
 def run(browser, url, id, out, configure=None):
     b = (BOARDS | LIBRARY)[id]
-    context = browser.new_context(
-        viewport={'width': b['width'], 'height': b['height']},
-        is_mobile=True, has_touch=True, service_workers='block',
-        reduced_motion='reduce' if id == 'daily-temperatures' else 'no-preference',
-    )
-    if configure:
-        configure(context)
     from_library = id in LIBRARY
+    def open_mission(source):
+        context = browser.new_context(
+            viewport={'width': b['width'], 'height': b['height']},
+            is_mobile=True, has_touch=True, service_workers='block',
+            reduced_motion='reduce' if id == 'daily-temperatures' else 'no-preference',
+        )
+        if configure:
+            configure(context)
+        save = {'attempts': {id: source}, 'eraLevel': b['age'], 'ageProgression': {'level': b['age']},
+                'solved': [b['prerequisite']], 'buildings': [], 'quality': {'onboardingDone': True}}
+        context.add_init_script(f"""(() => {{
+          if (!localStorage.getItem('codeopolis-save'))
+            localStorage.setItem('codeopolis-save', {json.dumps(json.dumps(save))});
+          const oldKey = 'codeopolis.phonePractice.draft.' + {json.dumps(id)};
+          if ({json.dumps(from_library)} && !localStorage.getItem(oldKey))
+            localStorage.setItem(oldKey, JSON.stringify({{version:1,order:{json.dumps([b['order'][0]])}}}));
+        }})()""")
+        page = context.new_page()
+        sep = '&' if '?' in url else '?'
+        page.goto(url + sep + 'r14qa=1', wait_until='domcontentloaded')
+        shell = page.locator('#codeopolisIonicShell')
+        learn = shell.locator('ion-tab-button[data-tab="learning"]')
+        select = shell.locator('#learningTab select.learning-select')
+        expect(learn).to_be_visible(timeout=30000)
+        expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
+        page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
+        assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
+        learn.tap()
+        expect(shell).to_have_attribute('data-view', 'learning')
+        select.select_option(b['playlist'])
+        shell.locator('#learningTab .learning-card').filter(has=page.locator('select.learning-select')).get_by_role(
+            'button', name=b['title'], exact=True
+        ).tap()
+        expect(shell).to_have_attribute('data-view', 'challenge')
+        return context, page, shell, page.locator('#challengeTab')
+
+    if 'typed_alternative' in b:
+        source = b['signature'] + '\n' + indent(b['typed_alternative'], '    ') + '\n'
+        other, typed, _, typed_tab = open_mission(source)
+        try:
+            expect(typed_tab.locator('#editor')).to_have_value(source)
+            submit = typed_tab.get_by_role('button', name='Submit mission', exact=True)
+            expect(submit).to_be_enabled(timeout=60000)
+            # Observe the real visible and hidden responses without changing them.
+            typed.evaluate("""id => {
+              const original = judge;
+              window.topKJudgeRuns = [];
+              judge = async (challenge, source, cases) => {
+                const result = await original(challenge, source, cases);
+                if (challenge.id === id) window.topKJudgeRuns.push(result);
+                return result;
+              };
+            }""", id)
+            submit.tap()
+            result = typed.wait_for_function("""id => {
+              const accepted = Codeopolis.game.state.history.some(
+                e => e.id === id && e.passed && !e.assemblyAssisted && e.stage === 'all');
+              const feedback = document.querySelector('#feedback')?.textContent;
+              if (accepted) return {accepted: true};
+              if (/Visible tests failed|Visible tests passed, but|Python did not finish/.test(feedback || ''))
+                return {accepted: false, feedback};
+            }""", arg=id, timeout=20000).json_value()
+            assert result['accepted'], 'The real Code flow did not record the reversed typed pass: '+str(result)
+            runs = typed.evaluate('() => window.topKJudgeRuns')
+            assert len(runs) == 2 and all(row['ok'] for run in runs for row in run['results']), runs
+            row = runs[0]['results'][0]
+            assert row['actual'] == '[2, 1]' and row['expected'] == '[1, 2]', row
+        finally:
+            other.close()
+
     draft = b['signature'] + '\n' + indent(b.get('wrong', 'pass  # my unfinished approach'), '    ') + '\n'
-    save = {'attempts': {id: draft}, 'eraLevel': b['age'], 'ageProgression': {'level': b['age']},
-            'solved': [b['prerequisite']], 'buildings': [], 'quality': {'onboardingDone': True}}
-    context.add_init_script(f"""(() => {{
-      if (!localStorage.getItem('codeopolis-save'))
-        localStorage.setItem('codeopolis-save', {json.dumps(json.dumps(save))});
-      const oldKey = 'codeopolis.phonePractice.draft.' + {json.dumps(id)};
-      if ({json.dumps(from_library)} && !localStorage.getItem(oldKey))
-        localStorage.setItem(oldKey, JSON.stringify({{version:1,order:{json.dumps([b['order'][0]])}}}));
-    }})()""")
-    page = context.new_page()
-    sep = '&' if '?' in url else '?'
-    page.goto(url + sep + 'r14qa=1', wait_until='domcontentloaded')
-    shell = page.locator('#codeopolisIonicShell')
-    tab = page.locator('#challengeTab')
+    context, page, shell, tab = open_mission(draft)
     panel = tab.locator('[data-phone-practice]')
     editor = tab.locator('#editor')
     overlay = page.locator('#rewardOverlay')
     code = shell.locator('ion-tab-button[data-tab="challenge"]')
-    learn = shell.locator('ion-tab-button[data-tab="learning"]')
-    select = shell.locator('#learningTab select.learning-select')
     assemble = tab.locator('.pp-switch').get_by_role('button', name='Assemble', exact=True)
     status = panel.get_by_role('status')
     check = panel.get_by_role('button', name='Check solution', exact=True)
@@ -205,17 +267,6 @@ def run(browser, url, id, out, configure=None):
           e.dataset.ppPiece, Number(e.style.getPropertyValue('--pp-indent'))
         ])""")
 
-    expect(learn).to_be_visible(timeout=30000)
-    expect(code).to_be_visible()
-    page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
-    assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-    learn.tap()
-    expect(shell).to_have_attribute('data-view', 'learning')
-    select.select_option(b['playlist'])
-    shell.locator('#learningTab .learning-card').filter(has=page.locator('select.learning-select')).get_by_role(
-        'button', name=b['title'], exact=True
-    ).tap()
-    expect(shell).to_have_attribute('data-view', 'challenge')
     def add_pieces(order):
         for piece in order:
             tile = panel.locator(f'[data-pp-tile="{piece}"]')
