@@ -14,6 +14,24 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'word-search': {
+        'title': 'Word Search', 'playlist': 'graphs',
+        'signature': 'def exist(board, word):',
+        'order': ('setup','helper','done','bounds','match','mark','search','undo','start'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'rotting-oranges',
+        'objective_audit_resource': 'research',
+        'wrong': ('path = set()\n'
+                  'steps = ((1,0),(-1,0),(0,1),(0,-1))\n'
+                  'def dfs(r,c,i):\n'
+                  '    if i == len(word): return True\n'
+                  '    if not (0 <= r < len(board) and 0 <= c < len(board[r])): return False\n'
+                  '    if (r,c) in path or board[r][c] != word[i]: return False\n'
+                  '    path.add((r,c))\n'
+                  '    return any(dfs(r+dr,c+dc,i+1) for dr,dc in steps)\n'
+                  'return any(dfs(r,c,0) for r,row in enumerate(board) for c in range(len(row)))'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, failed branch rejects missing undo, nine recursive tiles, one assisted reward, replay and both drafts after reload',
+    },
     'rotting-oranges': {
         'title': 'Rotting Oranges', 'playlist': 'graphs',
         'signature': 'def oranges_rotting(grid):',
@@ -402,6 +420,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'word-search':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('if i == len(word):', 'path.add((r, c))',
+                     'dfs(r + dr, c + dc, i + 1)', 'path.remove((r, c))', 'return found'):
+            expect(source).to_contain_text(line)
     if id == 'rotting-oranges':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
