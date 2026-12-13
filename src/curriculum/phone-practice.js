@@ -18,6 +18,19 @@
         tile('need', 1, ['need = target - n']),
       ],
     },
+    'valid-parens': {
+      id: 'valid-parens', version: 1, mode: 'tiles', mission: true,
+      signature: 'def is_valid(s):',
+      tiles: [
+        tile('finish', 0, ['return not stack']),
+        tile('empty', 1, ['if not stack:', '    return False']),
+        tile('pairs', 0, ["pairs = {')': '(', ']': '[', '}': '{'}"]),
+        tile('opener', 1, ["if ch in '([{':", '    stack.append(ch)', '    continue']),
+        tile('match', 1, ['if stack.pop() != pairs.get(ch):', '    return False']),
+        tile('scan', 0, ['for ch in s:']),
+        tile('stack', 0, ['stack = []']),
+      ],
+    },
     'two-sum-lookup-order': {
       id: 'two-sum-lookup-order', title: 'Can a crate match itself?', version: 1, mode: 'choice', tiles: [],
       signature: 'def supply_pair(weights, total):',
@@ -85,8 +98,18 @@
     },
   });
 
-  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles' && id !== 'two-sum'));
+  const challengeIds = Object.freeze(Object.keys(exercises).filter(id => exercises[id].mode === 'tiles' && id !== 'two-sum' && !exercises[id].mission));
   const get = id => Object.hasOwn(exercises, id) ? exercises[id] : null;
+  function coverage(challenges) {
+    const result = { canonical: [], starter: [], practiceOnly: [], missing: [] };
+    for (const id of new Set(challenges.map(c => c.id))) {
+      const exercise = get(id);
+      const bucket = exercise?.mode !== 'tiles' ? 'missing' : exercise.mission ? 'canonical'
+        : id === 'two-sum' ? 'starter' : 'practiceOnly';
+      result[bucket].push(id);
+    }
+    return result;
+  }
   const tileFor = (exercise, id) => exercise.tiles.find(candidate => candidate.id === id);
   const choiceFor = (exercise, id) => exercise.choices?.find(candidate => candidate.id === id);
   const gapLimit = 120;
@@ -233,5 +256,5 @@
     return { kind: failed.length ? 'fail' : 'pass', failed, count: expectedCount };
   }
 
-  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, gapKeys, gapLimit, canInsertGapKey });
+  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, gapKeys, gapLimit, canInsertGapKey });
 })(window);

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 
 const suites = [
   ['assisted phone Python practice', 'tests/phone-practice.mjs'],
+  ['same-mission Assemble and canonical submission', 'tests/same-mission-assemble.mjs'],
   ['beta readiness smoke', 'tests/beta-smoke.mjs'],
   ['phone Home Screen icon contract', 'tests/pwa-install-icons.mjs'],
   ['core seeded RNG bootstrap', 'tests/core-seeded-rng.mjs'],

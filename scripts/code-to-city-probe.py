@@ -92,30 +92,37 @@ def assert_receipt_above_pending_dock(compare):
     print('390×844 Housing Block Compare Level 3 owns its touch even before the Build button docks: OK',flush=True)
 
 
-def current_upgrade_touch(target, previous=None):
-    # Do not carry a bounding box across two browser round trips. The phone's
-    # viewport or City HUD can reframe between them. A covered current target
-    # still fails, with the actual hit stack rather than only the old rectangle.
-    return target.evaluate("""(node,previous) => {
+def current_upgrade_touch(page, control, previous=None):
+    # Resolve the live control and measure it in the same JavaScript call.
+    # City activation can replace the inspector's children during a resize;
+    # a previously resolved element handle can then have a zero rectangle.
+    return page.evaluate("""({selector,name,previous}) => {
+      const panel=document.getElementById('p1BuildingManager');
+      const matches=[...(panel?.querySelectorAll(selector)||[])].filter(n=>n.textContent.trim()===name);
+      const viewport={width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height};
+      if(matches.length!==1)return {owns:false,previousOwns:null,w:0,h:0,
+        matches:matches.length,panel:panel?.className,viewport};
+      const [node]=matches;
       const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
       const hit=document.elementFromPoint(x,y);
       const identify=n=>[n.tagName,n.id,String(n.className),getComputedStyle(n).zIndex];
       return {x,y,w:r.width,h:r.height,owns:node.contains(hit),
+        panel:panel.className,viewport,
         previousOwns:previous ? node.contains(document.elementFromPoint(previous.x,previous.y)) : null,
         stack:document.elementsFromPoint(x,y).slice(0,5).map(identify)};
-    }""",previous)
+    }""", {**control,'previous':previous})
 
 
 def assert_receipt_touches_reframed_view(page, compare):
     viewport=page.viewport_size
-    old=current_upgrade_touch(compare)
+    old=current_upgrade_touch(page,compare)
     assert old["owns"] and min(old["w"],old["h"])>=44,old
     shorter={**viewport,"height":viewport["height"]-86}
     try:
         page.set_viewport_size(shorter)
         page.wait_for_function("h => innerHeight===h && Math.round(visualViewport.height)===h",
                                arg=shorter["height"])
-        moved=current_upgrade_touch(compare,old)
+        moved=current_upgrade_touch(page,compare,old)
         assert moved["owns"] and not moved["previousOwns"] and min(moved["w"],moved["h"])>=44,(old,moved)
     finally:
         page.set_viewport_size(viewport)
@@ -139,27 +146,31 @@ def earned_plot_upgrade(page, placed, old_items, out):
             selected:world.world.selected};
     }"""
 
-    def tap_clear(target):
+    def tap_clear(target, control):
         expect(target).to_be_visible()
-        touch=current_upgrade_touch(target)
+        touch=current_upgrade_touch(page,control)
         if (not touch['owns'] or min(touch['w'],touch['h'])<44) and out:
             page.screenshot(path=str(out.with_name(f'{out.stem}-upgrade-touch-blocked{out.suffix}')))
-        assert touch['owns'] and min(touch['w'],touch['h'])>=44,(target.inner_text(),touch)
-        page.touchscreen.tap(touch['x'],touch['y'])
+        assert touch['owns'] and min(touch['w'],touch['h'])>=44,(control['name'],touch)
+        # Unforced touch resolves the current role again and verifies the hit,
+        # rather than replaying a coordinate measured before the next redraw.
+        target.tap()
 
     before=page.evaluate(measure,placed)
     house=placed['id']=='house'
     assert before['level']==(2 if house else 3), before
     assert bool(before['cost'])==house, before
-    compare = panel.get_by_role('button', name='Compare Level 3', exact=True) if house else completion
+    compare_name='Compare Level 3' if house else 'See upgrades'
+    compare=panel.get_by_role('button',name=compare_name,exact=True) if house else completion
+    compare_control={'selector':'button.p1-earned-compare','name':compare_name}
     buy = region.get_by_role('button', name='Buy Level 3', exact=True)
     if house:
         assert before['credits']>=before['cost']['money'] and all(
             before['balances'].get(k,0)>=n for k,n in before['cost']['resources'].items()), before
     if house and page.viewport_size=={'width':390,'height':844}:
         assert_receipt_above_pending_dock(compare)
-        assert_receipt_touches_reframed_view(page,compare)
-    tap_clear(compare)
+        assert_receipt_touches_reframed_view(page,compare_control)
+    tap_clear(compare,compare_control)
     expect(region).to_be_visible()
     expect(shell).to_have_attribute('data-view','city')
     own=page.evaluate(measure,placed)
@@ -190,7 +201,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
         inspect_visible_plot(page,placed,['neighborhoodJobMarker','neighborhoodDepotMarker'],out,'earned-upgrade')
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-earned-comparison{out.suffix}')))
-    tap_clear(back)
+    tap_clear(back,{'selector':'button.p1-plot-details-toggle','name':'Back to jobs'})
     expect(receipt.get_by_role('listitem')).to_have_text(old_items)
     expect(region).not_to_be_attached()
     assert page.evaluate(measure,placed)['balances']==before['balances']
@@ -198,7 +209,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
         assert page.evaluate(measure,placed)['level']==3
         print(f"park {page.viewport_size}: maximum Level 3 shows original and current art and base happiness without a purchase: OK",flush=True)
         return
-    tap_clear(compare)
+    tap_clear(compare,compare_control)
     # Separate negative UI check: temporarily remove one genuinely earned
     # resource, then restore the original exact balance before any purchase.
     page.evaluate("""() => {
@@ -225,7 +236,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
             if(e.source.startsWith('upgrade:'))window.__paidUpgradeEvents.push(e);
         });
     }""")
-    tap_clear(buy)
+    tap_clear(buy,{'selector':'button.p1-earned-buy','name':'Buy Level 3'})
     page.wait_for_function("""({x,y,id}) => {
         const w=Codeopolis.game.world,s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
         return w.buildingLevel(x,y)===3&&s.buildingRefs.get(x+','+y)?.image?.frame?.name==='bld-'+id+'-3';
@@ -1032,8 +1043,124 @@ def return_motion_probe(page, back, placed, confirmation, out, mode):
           f"next target owns first read {take['owns']}: OK",flush=True)
 
 
+def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expected, out):
+    """The current earned plot, not a fixture or practice-library problem."""
+    panel = page.locator('[data-phone-practice]')
+    approach = page.locator('[data-approach-practice]')
+    shell = page.locator('#codeopolisIonicShell')
+    status = panel.get_by_role('status')
+    check = panel.get_by_role('button', name='Check solution', exact=True)
+    overlay = page.locator('#rewardOverlay')
+    back = overlay.get_by_role('button', name='Back to your block →', exact=True)
+    write = panel.get_by_role('button', name='Write Python', exact=True)
+    code_assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
+    read = """() => {
+      const s = state;
+      return { origin: s.r4Construction.neighborhoodJob || null, solved: [...s.solved], xp: s.xp,
+        citySolves: s.codingRewards?.solves ?? 0, stackPasses: s.mastery['valid-parens']?.passes || 0,
+        typed: s.attempts['valid-parens'], matching: s.history.filter(x=>x.id==='valid-parens' && x.passed),
+        readiness: s.interviewReadiness?.cleanMockSolves ?? 0, transfer: s.transferGeneralization?.transferSolves ?? 0 };
+    }"""
+    before = page.evaluate(read)
+    assert all(before['origin'][k] == placed[k] for k in ('x','y')), before
+    expect(code_assemble).to_be_visible()
+    assert code_assemble.bounding_box()['height'] >= 44
+    code_assemble.tap()
+    expect(panel.get_by_role('heading', name='Valid Parentheses', exact=True)).to_be_visible()
+    expect(panel.get_by_role('group', name='Practice challenges')).to_have_count(0)
+    expect(panel).to_contain_text('Only a checked first pass earns the normal City reward')
+    expect(editor).not_to_be_visible()
+    for piece in ('pairs','stack','scan','opener','empty','match','finish'):
+        tile = panel.locator(f'[data-pp-tile="{piece}"]')
+        assert tile.bounding_box()['height'] >= 44
+        tile.tap()
+        panel.get_by_role('button', name='Add to end', exact=True).tap()
+    assert panel.locator('[data-pp-piece]').count() == 7
+    tail = panel.locator('[data-pp-piece="finish"]')
+    tail.tap()
+    panel.get_by_role('button', name='Indent', exact=True).tap()
+    expect(tail).to_have_attribute('style', re.compile(r'--pp-indent:\s*1'))
+    write.tap()
+    expect(editor).to_have_value(draft)
+    R14.switch_view(page,'city')
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True).tap()
+    expect(editor).to_have_value(draft)
+    page.get_by_role('button', name='Think first', exact=True).tap()
+    expect(approach.get_by_role('heading',name='Valid Parentheses')).to_be_visible()
+    approach.get_by_role('button',name='Assemble',exact=True).tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*1'))
+    expect(check).to_be_enabled(timeout=60000)
+    page.evaluate('''() => {
+      window.__assembledJobCelebrations = 0;
+      Codeopolis.events.on('reward:celebration', e => {
+        if (e.challenge?.id === 'valid-parens') window.__assembledJobCelebrations++;
+      });
+    }''')
+    panel.get_by_role('button', name='Run examples', exact=True).tap()
+    expect(status).to_contain_text('Examples passed', timeout=20000)
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    assert page.evaluate(read) == before, 'examples cannot earn the reward'
+    check.tap()
+    expect(status).to_contain_text('another test failed', timeout=20000)
+    assert page.evaluate(read) == before and plot_job() is None, 'examples-only board cannot earn the reward'
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-hidden-reject{out.suffix}')))
+    tail.tap()
+    panel.get_by_role('button',name='Unindent',exact=True).tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    expect(check).to_be_enabled(timeout=20000)
+    check.tap()
+    expect(back).to_be_visible(timeout=25000)
+    expect(page.locator('#rewardCard')).to_contain_text('ASSISTED SOLVE')
+    won = page.evaluate(read)
+    assert won['citySolves'] == before['citySolves'] + 1
+    assert won['xp'] == before['xp'] + 100 and won['stackPasses'] == before['stackPasses'] + 1
+    assert won['solved'].count('valid-parens') == 1 and won['matching'][0]['assemblyAssisted']
+    assert won['typed'] == draft and won['readiness'] == before['readiness'] and won['transfer'] == before['transfer']
+    assert page.evaluate("() => state.codingRewards.history.at(-1).assisted === true")
+    assert plot_job() == expected and page.evaluate('() => window.__assembledJobCelebrations') == 1
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-earned{out.suffix}')))
+    back.tap()
+    expect(shell).to_have_attribute('data-view','city')
+    page.wait_for_function("""({x,y})=>{const p=Codeopolis.game.world.world.selected; return p?.x===x&&p?.y===y}""",arg=placed)
+    assert plot_job() == expected
+    returned = page.evaluate(read)
+    assert returned == {**won, 'origin': None}, ('return consumes only the active origin', won, returned)
+    R14.switch_view(page,'challenge')
+    if panel.is_visible():
+        write.tap()
+    expect(editor).to_have_value(draft)
+    code_assemble.tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    check.tap()
+    expect(status).to_contain_text('first reward was already earned', timeout=20000)
+    # A dismissed card retains old DOM at opacity zero. Check the actual
+    # active overlay, reward event and ledger rather than DOM attachment.
+    expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    assert overlay.evaluate("el => getComputedStyle(el).pointerEvents === 'none'")
+    assert page.evaluate('() => window.__assembledJobCelebrations') == 1
+    assert page.evaluate(read) == returned, 'repeat does not award or record a second solve'
+    write.tap()
+    expect(editor).to_have_value(draft)
+    R14.switch_view(page,'city')
+    page.reload(wait_until='domcontentloaded')
+    shell.wait_for(state='visible', timeout=20000)
+    R14.wait_city(page)
+    assert plot_job() == expected and page.evaluate(read) == returned
+    R14.switch_view(page,'challenge')
+    expect(editor).to_have_value(draft)
+    code_assemble.tap()
+    expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
-        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None):
+        viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -1237,6 +1364,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
                    'def is_valid(s):\n    return False  # working on the local job\n')
     editor.fill(first_draft)
     editor.blur()
+    if second_assemble:
+        assemble_neighborhood_job(page, placed, first_draft, editor, offer, plot_job, expected_toast, out)
+        context.close()
+        return
     if stack_recall:
         stack_job_recall(page, editor, placed, stack_recall, first_draft, out)
         expect(submit).to_be_enabled(timeout=60000)
@@ -1517,6 +1648,7 @@ if __name__ == '__main__':
     cli.add_argument('--out', type=Path)
     cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
+    cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
@@ -1527,5 +1659,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble)
         browser.close()

@@ -90,7 +90,13 @@ function setPlaylist(key){if(!PRACTICE_PLAYLISTS[key])return;state.learning.play
 function scheduleMastery(c,passed){const m=masteryFor(c.id);if(passed){m.strength=Math.min(100,(m.strength||20)+18);m.intervalDays=Math.min(30,Math.max(1,Math.round((m.intervalDays||1)*1.8)));m.nextReviewAt=new Date(Date.now()+m.intervalDays*86400000).toISOString()}else{m.strength=Math.max(0,(m.strength||20)-12);m.intervalDays=1;m.nextReviewAt=new Date(Date.now()+86400000).toISOString()}state.mastery[c.id]=m}
 
 const baseSubmitCode=submitCode;
-submitCode=async function(){const c=current(),before=masteryFor(c.id).passes||0;await baseSubmitCode();const after=masteryFor(c.id).passes||0;const passed=after>before;scheduleMastery(c,passed);if(passed){state.learning.sessionSolved=(state.learning.sessionSolved||0)+1;showWalkthroughButton(c)}persist(false);renderLearning()};
+submitCode=async function(){
+  const c=current(),result=await baseSubmitCode.apply(this,arguments);
+  if(!result?.recorded)return result;
+  scheduleMastery(c,result.passed);
+  if(result.passed){state.learning.sessionSolved=(state.learning.sessionSolved||0)+1;showWalkthroughButton(c)}
+  persist(false);renderLearning();return result;
+};
 
 const baseRunVisibleTests=runVisibleTests;
 runVisibleTests=async function(){if(state.learning.timerActive&&state.learning.timerProblemId!==current().id){state.learning.timerProblemId=current().id;state.learning.timerStartedAt=Date.now();persist(false)}return baseRunVisibleTests()};
