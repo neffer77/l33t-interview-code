@@ -31,3 +31,20 @@ render corrected it. A player should not have to time a tap to a frame.
   still pass the real browser and Python judge before shipping. 3Sum and Daily
   Temperatures remain separate; neither prior candidate may be merged as-is.
   Record fresh Pages and live launch proof before calling any feature live.
+
+## Follow-up: check the depot return in player order
+
+The first hosted run passed all five exact placement checks and the layout
+reframe checks. On the earned House route, the older probe then tried to
+verify the depot crate while the map still projected it outside the phone.
+The probe set an invalid selection immediately after both markers existed.
+That is not what the visible Close button does. “Back to your block” selects
+immediately and schedules a camera focus for the selected plot after layout.
+Clearing selection before that callback can correctly cancel the focus.
+
+Verify that both earned props and the original plot are painted above the
+open inspector, then use the real Close button, which preserves the plot
+selection. Still require canvas-owned separated props and a real tap on an
+opaque crate pixel reopening the exact receipt. Keep the real judge, replay,
+reward, reduced-motion and short-phone checks. This follow-up does not change
+game behavior or relax the release gate.
