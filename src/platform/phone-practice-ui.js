@@ -770,7 +770,8 @@
       } else if (result?.status === 'visible' && failure) {
         setNotice(live, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
       } else if (result?.status === 'hidden') {
-        setNotice(live, 'Examples passed, but another test failed. Check nested pairs, empty input, and where the final return belongs.', 'fail');
+        const check = live.exercise.hiddenCheck || 'Check nested pairs, empty input, and where the final return belongs.';
+        setNotice(live, 'Examples passed, but another test failed. ' + check, 'fail');
       } else if (result?.status === 'busy') {
         setNotice(live, 'A Python submission is still running. Try again in a moment.');
       } else setNotice(live, result?.message || 'Python did not finish all the tests. Try again.', 'fail');
