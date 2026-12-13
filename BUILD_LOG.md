@@ -8,10 +8,33 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 13, 2026 | 2 | 4 | 3Sum and Daily Temperatures, plus three library boards on their real Code missions. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 13, 2026 · 2 shipped · 4 weighted
+
+### M · Assemble three Practice Library problems in real Code missions · PR #290
+
+**Release:** [PR #290](https://github.com/neffer77/l33t-interview-code/pull/290) went live in [Pages build `7aed7d3`](https://github.com/neffer77/l33t-interview-code/actions/runs/49099595509/job/151042980347).
+
+**Before:** The tiles for Contains Duplicate, Search Insert Position, and Valid Anagram were only separate practice.
+
+**After:** Each real Code mission now accepts its own Assemble board with the ordinary Python judge and one assisted first reward. Practice Library is still nonpaying and its draft stays separate from both Code drafts.
+
+**Evidence:** [Actual Python routes](https://github.com/neffer77/l33t-interview-code/actions/runs/49099595509/job/151034429075) · [Public artifacts](https://github.com/neffer77/l33t-interview-code/actions/runs/49099595509/artifacts/16671526431) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7671195522). Real Chromium phone routes covered all three scored boards and nonpaying Library, followed by five public viewport checks and the Chrome Home Screen launch.
+
+### M · Assemble 3Sum and Daily Temperatures in Code · PR #288
+
+**Release:** [PR #288](https://github.com/neffer77/l33t-interview-code/pull/288) first went live in [Pages build `dc21071`](https://github.com/neffer77/l33t-interview-code/actions/runs/49093815934/job/151024462254), which includes the deployment fix [PR #291](https://github.com/neffer77/l33t-interview-code/pull/291). The earlier rollout did not deploy.
+
+**Before:** 3Sum and Daily Temperatures had to be typed in full on a phone.
+
+**After:** Assemble solves the same Code missions with editable pieces and the ordinary Python judge. A first correct board earns one assisted city reward; the typed and assembled drafts stay separate, and replays do not pay again.
+
+**Evidence:** [Actual Python routes](https://github.com/neffer77/l33t-interview-code/actions/runs/49093815934/job/151016109247) · [Public artifacts](https://github.com/neffer77/l33t-interview-code/actions/runs/49093815934/artifacts/16668702636) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7670353055). Real Chromium phone routes covered public examples, hidden rejection and one assisted reward for both boards, followed by five public viewport checks and the Chrome Home Screen launch.
 
 ## December 12, 2026 · 26 shipped · 29 weighted
 
