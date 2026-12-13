@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 12 | 24 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, and Rotting Oranges. |
+| December 13, 2026 | 13 | 26 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, and Word Search. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 12 shipped · 24 weighted
+## December 13, 2026 · 13 shipped · 26 weighted
+
+### M · Assemble Word Search in Code · PR #313
+
+**Release:** [PR #313](https://github.com/neffer77/l33t-interview-code/pull/313) went live in [Pages build `79231c3`](https://github.com/neffer77/l33t-interview-code/actions/runs/49169998541/job/151268266115).
+
+**Before:** The existing Word Search mission required typing the recursive search and backtracking on a phone.
+
+**After:** Nine editable Python pieces show the stopping rule and the recursive call for the next letter. Mark a cell while it is on the current path, then remove the mark before returning so another route can use that cell. A hidden branch rejects the solution that never undoes its marks. The first passing solve earns the normal assisted city reward; replay pays nothing and both drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49169998541/job/151258336793) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49169998541/artifacts/16701076984) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7681916252).
 
 ### M · Assemble Rotting Oranges in Code · PR #311
 
