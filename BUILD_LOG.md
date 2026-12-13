@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 9 | 18 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, and Kth Largest Element. |
+| December 13, 2026 | 10 | 20 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, and Top K Frequent Elements. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 9 shipped · 18 weighted
+## December 13, 2026 · 10 shipped · 20 weighted
+
+### M · Assemble Top K Frequent Elements in Code · PR #307
+
+**Release:** [PR #307](https://github.com/neffer77/l33t-interview-code/pull/307) went live in [Pages build `0c58868`](https://github.com/neffer77/l33t-interview-code/actions/runs/49155314745/job/151221892198).
+
+**Before:** Top K Frequent required typing the whole solution on a phone, and the judge could reject the right values in a different order.
+
+**After:** Nine editable Python pieces use a `Counter` and a heap to keep the most frequent numbers, not the biggest. Any correct output order passes, but counting only the first few values can miss a number that becomes common later. The first passing board earns the usual city reward; both drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49155314745/job/151211369549) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49155314745/artifacts/16694609612) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7679693951).
 
 ### M · Assemble Kth Largest Element in Code · PR #305
 
