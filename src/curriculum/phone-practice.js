@@ -93,6 +93,23 @@
         tile('scan', 0, ['for day, temp in enumerate(temperatures):']),
       ],
     },
+    'product-except-self': {
+      id: 'product-except-self', version: 1, mode: 'tiles', mission: true,
+      signature: 'def product_except_self(nums):',
+      think: 'Each output needs the product on its left and the product on its right. Use each running product before you include the current number.',
+      hiddenCheck: 'Try two zeros. After leaving out either one, there is still a zero in the product.',
+      tiles: [
+        tile('apply-right', 1, ['out[i] *= suffix']),
+        tile('finish', 0, ['return out']),
+        tile('advance-left', 1, ['prefix *= n']),
+        tile('reset-right', 0, ['suffix = 1']),
+        tile('backward', 0, ['for i in reversed(range(len(nums))):']),
+        tile('setup', 0, ['out = [1] * len(nums)', 'prefix = 1']),
+        tile('advance-right', 1, ['suffix *= nums[i]']),
+        tile('forward', 0, ['for i, n in enumerate(nums):']),
+        tile('store-left', 1, ['out[i] = prefix']),
+      ],
+    },
     'merge-intervals': {
       id: 'merge-intervals', version: 1, mode: 'tiles', mission: true,
       signature: 'def merge_intervals(intervals):',

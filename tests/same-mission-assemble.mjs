@@ -24,13 +24,17 @@ const intervals = M.get('merge-intervals');
 assert.ok(intervals?.mission && intervals.mode === 'tiles', 'The real current Merge Intervals mission needs a touch board');
 assert.equal(registry.find(c=>c.id==='merge-intervals'), regs.window.PHASE26_CHALLENGES.find(c=>c.id==='merge-intervals'),
   'Test the first registered challenge, not the later Phase 4 alternate');
+const product = M.get('product-except-self');
+assert.ok(product?.mission && product.mode === 'tiles', 'The real Product of Array Except Self mission needs a touch board');
+assert.equal(registry.find(c=>c.id==='product-except-self'), run('PHASE4_CHALLENGES.find(c=>c.id==="product-except-self")', regs));
+assert.equal(M.resolveRoute(product,'product-except-self',true), null, 'The Product Code mission is not a Library board');
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -40,7 +44,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 const order = ['pairs','stack','scan','opener','empty','match','finish'];
@@ -127,6 +131,41 @@ for length in range(8):
     ...lines([...task.public,...task.hidden]),spec.extra].join('\n');
   const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr||result.error?.message||spec.id);
+}
+
+{
+  const task=registry.find(c=>c.id==='product-except-self');
+  const order=['setup','forward','store-left','advance-left','reset-right','backward','apply-right','advance-right','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(product,d,{type:'put',id,index}),M.fresh(product));
+  const edge=['([0,4,0],)','[0,0,0]'];
+  assert.ok(task.hidden.some(([args,want])=>args===edge[0]&&want===edge[1]), 'Two zero inputs need canonical hidden coverage');
+  assert.ok(task.hidden.some(([args,want])=>args==='([7],)'&&want==='[1]'), 'The product of an empty selection is one');
+  assert.ok(M.ready(product,draft));
+  const code=M.code(product,draft);
+  const checks=cases=>cases.map(([args,want])=>'assert product_except_self(*'+args+') == '+want);
+  const tempting=[
+    'from math import prod',
+    'def product_except_self(nums):',
+    '    if 0 not in nums:',
+    '        return [prod(nums[:i] + nums[i+1:]) for i in range(len(nums))]',
+    '    out = [0] * len(nums)',
+    '    out[nums.index(0)] = prod(x for x in nums if x != 0)',
+    '    return out',
+  ];
+  const oracle=[
+    'from itertools import product',
+    'for length in range(6):',
+    '    for nums in product(range(-2,3), repeat=length):',
+    '        assert product_except_self(nums) == [prod(nums[:i] + nums[i+1:]) for i in range(length)]',
+  ];
+  const source=[
+    ...tempting,...checks(task.public),'assert product_except_self([0,4,0]) == [4,0,0]',
+    'import ast','source = '+JSON.stringify(code),
+    'assert not any(isinstance(n,(ast.Div,ast.FloorDiv)) for n in ast.walk(ast.parse(source)))',
+    code,...checks([...task.public,...task.hidden]),...oracle,
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
 }
 
 // The original library pieces are still the general solution on real mission

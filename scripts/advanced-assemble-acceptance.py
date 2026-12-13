@@ -9,6 +9,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from textwrap import indent
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -24,6 +25,19 @@ BOARDS = {
         'order': ('waits','stack','scan','unresolved','equal','resolve','remember','finish'),
         'clue': 'equal temperatures', 'width': 390, 'height': 500, 'age': 3,
         'prerequisite': 'unique-paths', 'swap': ('equal','resolve'),
+    },
+    'product-except-self': {
+        'title': 'Product of Array Except Self', 'playlist': 'arrays',
+        'signature': 'def product_except_self(nums):',
+        'order': ('setup','forward','store-left','advance-left','reset-right',
+                  'backward','apply-right','advance-right','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'top-k-frequent',
+        'wrong': ('from math import prod\n'
+                  'if 0 not in nums:\n'
+                  '    return [prod(nums[:i] + nums[i+1:]) for i in range(len(nums))]\n'
+                  'out = [0] * len(nums)\n'
+                  'out[nums.index(0)] = prod(x for x in nums if x != 0)\n'
+                  'return out'),
     },
     'merge-intervals': {
         'title': 'Merge Intervals', 'playlist': 'arrays', 'signature': 'def merge_intervals(intervals):',
@@ -65,7 +79,7 @@ def run(browser, url, id, out, configure=None):
     if configure:
         configure(context)
     from_library = id in LIBRARY
-    draft = b['signature'] + '\n    ' + b.get('wrong', 'pass  # my unfinished approach') + '\n'
+    draft = b['signature'] + '\n' + indent(b.get('wrong', 'pass  # my unfinished approach'), '    ') + '\n'
     save = {'attempts': {id: draft}, 'eraLevel': b['age'], 'ageProgression': {'level': b['age']},
             'solved': [b['prerequisite']], 'buildings': [], 'quality': {'onboardingDone': True}}
     context.add_init_script(f"""(() => {{
@@ -137,17 +151,19 @@ def run(browser, url, id, out, configure=None):
 
     expect(editor).to_have_value(draft)
     expect(assemble).to_be_visible()
-    if from_library:
-        # Existing pieces have no naturally tempting permutation that passes
-        # the public cases and fails these hidden edges. Preserve the pieces
-        # and put the plausible wrong Python through the same canonical judge.
+    if 'wrong' in b:
+        # For these boards use a plausible typed near miss to exercise the
+        # same canonical hidden gate, instead of inventing an awkward tile order.
         before_shortcut = snapshot()
         typed_submit = tab.get_by_role('button', name='Submit mission', exact=True)
         expect(typed_submit).to_be_enabled(timeout=60000)
         typed_submit.tap()
         expect(tab.locator('#feedback')).to_contain_text(
             re.compile(r'Visible tests passed, but [1-9][0-9]* hidden test\(s\) failed'), timeout=20000)
+        if id == 'product-except-self':
+            expect(tab.locator('#feedback')).to_contain_text('1 hidden test(s) failed')
         assert snapshot() == before_shortcut
+    if from_library:
         # Open the real library while this exact same problem is active. A
         # matching ID must never be enough to promote practice into a solve.
         tab.locator('.pp-switch').get_by_role('button', name='Practice library', exact=True).tap()
@@ -197,11 +213,17 @@ def run(browser, url, id, out, configure=None):
         panel.get_by_role('button',name='Unindent',exact=True).tap()
         assert dict(board_state())[piece]==1
     assert [p[0] for p in board_state()]==order
+    if id == 'product-except-self':
+        panel.get_by_text('View assembled Python',exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_contain_text('out[i] = prefix')
+        expect(source).to_contain_text('out[i] *= suffix')
+        expect(source).not_to_contain_text('/')
     expect(check).to_be_enabled(timeout=60000)
     panel.get_by_role('button', name='Run examples', exact=True).tap()
     expect(status).to_contain_text('Examples passed',timeout=20000)
     assert snapshot()==before
-    if not from_library:
+    if 'wrong' not in b:
         check.tap()
         expect(status).to_contain_text('another test failed',timeout=20000)
         expect(status).to_contain_text(b['clue'])
@@ -266,7 +288,10 @@ def run(browser, url, id, out, configure=None):
         print(f'Library-origin Assemble {id} {b["width"]}×{b["height"]}: real typed hidden rejection, same-ID non-paying library, one assisted Code reward, free repeat and separate drafts: OK', flush=True)
         context.close()
         return
-    print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: saved prerequisites only, Learn tap, public pass and hidden rejection, one real assisted reward, both drafts after reload: OK',flush=True)
+    if id == 'product-except-self':
+        print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: typed examples pass and two-zero hidden reject, division-free board, one real assisted reward, replay and both drafts after reload: OK',flush=True)
+    else:
+        print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: saved prerequisites only, Learn tap, public pass and hidden rejection, one real assisted reward, both drafts after reload: OK',flush=True)
     context.close()
 
 
