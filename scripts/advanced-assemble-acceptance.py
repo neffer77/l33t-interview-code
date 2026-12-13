@@ -14,6 +14,16 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'house-robber': {
+        'title': 'House Robber', 'playlist': 'dp',
+        'signature': 'def rob(nums):',
+        'order': ('setup','scan','take','skip','choose','advance','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'rotting-oranges',
+        'objective_audit_resource': 'compute',
+        'wrong': 'return max(sum(nums[::2]), sum(nums[1::2]))',
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, mixed-parity hidden case rejects alternating-house shortcut, seven rolling-state tiles, one assisted reward, replay and both drafts after reload',
+    },
     'word-search': {
         'title': 'Word Search', 'playlist': 'graphs',
         'signature': 'def exist(board, word):',
@@ -420,6 +430,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'house-robber':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('take = two_back + amount', 'skip = prev',
+                     'best_here = max(skip, take)', 'two_back, prev = prev, best_here'):
+            expect(source).to_contain_text(line)
     if id == 'word-search':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')

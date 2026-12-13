@@ -157,6 +157,21 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'house-robber': {
+      id: 'house-robber', version: 1, mode: 'tiles', mission: true,
+      signature: 'def rob(nums):',
+      think: 'Keep the best totals through the last house and through two houses back. Skip this house to keep the first total, or take it and add the second. Move both totals forward after choosing.',
+      hiddenCheck: 'Do not commit to every other position. In [2, 1, 1, 2], take the two end houses for 4 even though their indices have different parity.',
+      tiles: [
+        tile('skip', 1, ['skip = prev']),
+        tile('finish', 0, ['return prev']),
+        tile('scan', 0, ['for amount in nums:']),
+        tile('choose', 1, ['best_here = max(skip, take)']),
+        tile('setup', 0, ['two_back = prev = 0']),
+        tile('advance', 1, ['two_back, prev = prev, best_here']),
+        tile('take', 1, ['take = two_back + amount']),
+      ],
+    },
     'word-search': {
       id: 'word-search', version: 1, mode: 'tiles', mission: true,
       signature: 'def exist(board, word):',

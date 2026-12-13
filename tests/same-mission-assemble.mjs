@@ -276,13 +276,57 @@ assert.equal(M.resolveRoute(wordBoard,'word-search',true), null, 'No alternate W
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Word Search Assemble: recursive stop and undo, failed-branch hidden rejection, and 21,590 iterative path checks: OK');
 }
+const robbery = M.get('house-robber');
+const houseTask = registry.find(c=>c.id==='house-robber');
+assert.equal(houseTask, regs.window.PHASE26_CHALLENGES.find(c=>c.id==='house-robber'),
+  'Use the first registered House Robber mission and its original judge');
+assert.equal(registry[registry.indexOf(houseTask) - 1].id, 'rotting-oranges', 'Preserve the actual unlock prerequisite');
+assert.ok(robbery?.mission && robbery.mode==='tiles', 'The real House Robber mission needs a touch board');
+assert.equal(M.resolveRoute(robbery,'house-robber',true), null, 'No alternate House Robber library');
+{
+  const order=['setup','scan','take','skip','choose','advance','finish'];
+  const build=ids=>ids.reduce((d,id,index)=>M.change(robbery,d,{type:'put',id,index}),M.fresh(robbery));
+  const draft=build(order);
+  assert.ok(M.ready(robbery,draft));
+  const actual=M.code(robbery,draft);
+  const swap=M.code(robbery,build(['setup','scan','skip','take','choose','advance','finish']))
+    .replace('def rob(', 'def rob_swapped(');
+  assert.match(actual, /take = two_back \+ amount/);
+  assert.match(actual, /skip = prev/);
+  assert.match(actual, /two_back, prev = prev, best_here/);
+  const mixed="([2,1,1,2],)";
+  assert.ok(houseTask.hidden.some(([args,want])=>args===mixed&&want==='4'));
+  const cases=[...houseTask.public,...houseTask.hidden];
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    'def parity(nums): return max(sum(nums[::2]), sum(nums[1::2]))',
+    ...checks(cases.filter(([args])=>args!==mixed),'parity'),
+    'assert parity(*'+mixed+') == 3',
+    actual,swap,...checks(cases,'rob'),...checks(cases,'rob_swapped'),
+    'from itertools import product',
+    'checked = 0',
+    'for n in range(8):',
+    '    selections = [[i for i in range(n) if mask & (1 << i)]',
+    '                  for mask in range(1 << n) if not (mask & (mask << 1))]',
+    '    for values in product((0, 1, 3), repeat=n):',
+    '        original = list(values)',
+    '        best = max(sum(values[i] for i in chosen) for chosen in selections)',
+    '        assert rob(original) == rob_swapped(original) == best, values',
+    '        assert original == list(values)',
+    '        checked += 1',
+    'assert checked == 3280',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('House Robber Assemble: existing mixed-parity hidden rejection, both candidate orders, 3,280 independent subset checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -292,7 +336,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
