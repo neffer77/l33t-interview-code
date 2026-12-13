@@ -68,6 +68,21 @@ const neighborhoodTypes=Object.freeze({
   house:{title:'🏠 Housing Block',effect:'Room for neighbors',confirmation:'Address records checked',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
   park:{title:'🌳 Recovery Park',effect:'A green place to gather',confirmation:'Park route signs checked',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
 });
+function starterPlacementEffect(world,id){
+  if(id!=='house'&&id!=='park')return null;
+  const house=id==='house',key=house?'capacity':'happiness';
+  const def=C.BuildingRegistry?.definition?.(world,id)||world?.buildingDef?.(id);
+  const amount=Number(def?.[house?'population':'happiness']);
+  if(!Number.isFinite(amount)||amount<=0)return null;
+  return {key,amount,shape:house?'roof':'leaf',color:neighborhoodTypes[id].color,text:`+${amount} base ${key}`};
+}
+function firstPaidPlacement(state,world,event){
+  if(event?.moved||world?.world?.stats?.buildingsPlaced!==1)return null;
+  const job=neighborhoodContract(state,world);
+  if(!job||job.buildingId!==event?.id||job.x!==event.x||job.y!==event.y||!Number.isFinite(job.placedAt))return null;
+  const effect=starterPlacementEffect(world,job.buildingId);
+  return effect?{id:job.buildingId,x:job.x,y:job.y,placedAt:job.placedAt,effect}:null;
+}
 function neighborhoodContract(state,world){
   const r=state?.r4Construction,solved=state?.solved;
   if(!r?.manualStart||!r.starterSuppliesIssued||(!r.starterAssisted&&!solved?.includes(STARTER_CHALLENGE))||solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
@@ -254,6 +269,7 @@ function installUI(state,world){
   panel.innerHTML='<b data-r4-title>🌱 Empty land. Build Codeopolis yourself.</b><div data-r4-copy style="margin-top:4px;opacity:.88">Solve an interview problem to earn your first construction resources.</div><button data-r4-earn type="button" style="margin-top:8px;min-height:44px;border:0;border-radius:9px;padding:8px 12px;background:#f0c95a;color:#17222a;font-weight:900;touch-action:manipulation">💻 Earn starter resources</button>';
   document.body.appendChild(panel);
   const heading=panel.querySelector('[data-r4-title]'),b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');
+  copy.setAttribute('aria-live','polite');
   let visibilityTimer=null,marker=null,markerKey='',markerScene=null,removed=false,last='';
 
   function highlight(job){
@@ -291,7 +307,10 @@ function installUI(state,world){
     const strip=phoneMap?host.querySelector('#p2ResourceHud')?.getBoundingClientRect():null;
     const top=strip?.height>0?`${Math.ceil(strip.bottom)+8}px`:'';
     if(panel.style.getPropertyValue('--r4-start-top')!==top)panel.style.setProperty('--r4-start-top',top);
-    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft].join(','):r.stage==='build'?'build':r.pendingMission?'solve':'earn';
+    const tile=job&&world.tile?.(job.x,job.y);
+    const ready=tile&&(tile.constructionStatus==='complete'||(!tile.constructionStatus&&!tile.constructionMs));
+    const effect=ready?starterPlacementEffect(world,job.buildingId):null;
+    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(','):r.stage==='build'?'build':r.pendingMission?'solve':'earn';
     if(last===key)return;
     last=key;
     heading.textContent=job?`${job.title} placed`:'🌱 Empty land. Build Codeopolis yourself.';
@@ -299,7 +318,7 @@ function installUI(state,world){
     b.style.backgroundColor=job?job.accent:'#f0c95a';
     if(job){
       panel.dataset.starterBuilding=job.buildingId;
-      copy.textContent=`${job.effect}. Next job (optional): ${job.brief}`;
+      copy.textContent=`${job.effect}${effect?` (${effect.text})`:''}. Next job (optional): ${job.brief}`;
       b.textContent=job.hasDraft?'Continue: Valid Parentheses':'Start next coding job';
       b.onclick=()=>launchNeighborhoodJob(state,world,job.hasDraft?job:null);
     }else{
@@ -321,8 +340,8 @@ function installUI(state,world){
   }
   render();
   if(!removed)visibilityTimer=setInterval(render,150);
-  for(const e of ['learning:resource-earned','world:building-placed','world:building-unplaced','world:building-demolished','world:tool','challenge:solved']){
+  for(const e of ['learning:resource-earned','world:building-placed','world:construction-complete','world:building-unplaced','world:building-demolished','world:tool','challenge:solved']){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

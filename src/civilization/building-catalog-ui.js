@@ -48,7 +48,7 @@
       C.events.on('world:tool',()=>this.render());C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('learning-city:installed',()=>this.render());
       C.events.on('learning-city:visible-consequence',r=>this.showLearningFeedback(r));
       C.events.on('world:building-placed',e=>{this.close();this.notify(`🏗️ ${e.def?.name||e.id} construction started`)});
-      C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
+      C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};if(!C.CityPayoff?.isFirstPaidCompletion?.(e))this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
     open(tile=null){if(tile)this.selected=tile;this.panel?.classList.remove('hidden');this.render();if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;const pending=this.state?.learningCity?.pending;if(pending)this.showLearningFeedback(pending)}

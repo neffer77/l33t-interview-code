@@ -9,7 +9,7 @@
   const VERSION=1,FRESH_MS=30*60*1000,MAX_QUEUE=4,GAP_MS=3600;
   const COLORS=Object.freeze({materials:0xc8925a,trade:0xffd166,research:0x8ecae6,compute:0xb39ddb,infrastructure:0xf9c74f,stability:0x8ee3c1});
   const DEPTH=1e6;
-  let current=null,queue=[],timer=null,playing=false,arrival=null;
+  let current=null,queue=[],timer=null,playing=false,arrival=null,firstPlacement=null;
   const RETURN_FOCUS_MS=220, RETURN_CUE_MS=320, RETURN_QUIET_MS=1300;
 
   function now(){return Date.now()}
@@ -37,7 +37,28 @@
   /* Only a solve that changed the city is worth walking the player over to see. */
   function worthShowing(m=current){return m?.type==='solve'&&!!(m.resource||m.growth||m.unlock)}
   function mentor(m=current){return m?.type==='solve'&&m.mentor?m.mentor:null}
-  function onComplete(e={}){if(!Number.isFinite(e.x))return;enqueue({type:'complete',at:now(),id:e.id,name:buildingName(e),x:e.x,y:e.y})}
+  function onPlacement(e){
+    const game=C.game;
+    const receipt=C.ManualConstructionLoop?.firstPaidPlacement?.(game?.state,game?.world,e);
+    if(receipt&&!firstPlacement)firstPlacement={...receipt,complete:false};
+  }
+  function isFirstPaidCompletion(e){
+    const f=firstPlacement;
+    if(!f||e?.id!==f.id||e.x!==f.x||e.y!==f.y)return false;
+    const tile=C.game?.world?.tile?.(e.x,e.y);
+    return tile?.buildingId===f.id&&tile.placedAt===f.placedAt&&tile.constructionStatus==='complete';
+  }
+  function onComplete(e={}){
+    if(!Number.isFinite(e.x))return;
+    if(isFirstPaidCompletion(e)){
+      if(firstPlacement.complete)return;
+      firstPlacement.complete=true;
+      const receipt=firstPlacement;
+      raf(()=>playFirstPlacement(receipt));
+      return;
+    }
+    enqueue({type:'complete',at:now(),id:e.id,name:buildingName(e),x:e.x,y:e.y})
+  }
   function enqueue(m){queue=queue.filter(fresh).filter(q=>!(m.type==='complete'&&q.type==='complete'&&q.x===m.x&&q.y===m.y));queue.push(m);if(queue.length>MAX_QUEUE)queue.splice(0,queue.length-MAX_QUEUE);watch()}
 
   /* The reward card's "Your city" rows, in the order they matter to the player. */
@@ -55,6 +76,32 @@
   /* Is the city actually on screen? The scene keeps running behind other tabs, and
      a tween played there is a tween nobody sees. */
   function reducedMotion(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
+  function playFirstPlacement(receipt){
+    // If they already started the next job, don't later interrupt their
+    // return with the previous build. Keep the exact plot identity on redraw.
+    if(!isFirstPaidCompletion(receipt)||!cityVisible())return;
+    const s=scene(),p=s?.toWorld?.(receipt.x,receipt.y),effect=receipt.effect;
+    if(!p||!s.add?.graphics)return;
+    guardRefresh(s);
+    const cue=fx(s,s.add.graphics().setPosition(p.x,p.y+12).setDepth(9998));
+    s.firstPaidPlacementCue=cue;
+    cue.effectShape=effect.shape;
+    const points=(effect.shape==='roof'
+      ?[[-13,8],[-13,0],[0,-9],[13,0],[13,8]]
+      :[[-15,5],[-8,-4],[2,-8],[15,-7],[11,2],[2,8],[-7,10]]).map(([x,y])=>({x,y}));
+    cue.fillStyle(0x10241f,.96).fillPoints(points,true);
+    cue.lineStyle(5,0x10241f,.92).strokePoints(points,true);
+    cue.lineStyle(2,effect.color,1).strokePoints(points,true);
+    if(effect.shape==='roof')cue.strokePoints([{x:-3,y:8},{x:-3,y:2},{x:3,y:2},{x:3,y:8}]);
+    else cue.strokePoints([{x:-9,y:6},{x:7,y:-4}]);
+    const still=reducedMotion();
+    const clear=()=>{if(s.firstPaidPlacementCue===cue)s.firstPaidPlacementCue=null;cue.destroy()};
+    if(still)setTimeout(clear,900);
+    else s.tweens.add({targets:cue,alpha:{from:1,to:0},delay:150,duration:720,ease:'Sine.easeIn',onComplete:clear});
+    C.events?.emit?.('city-payoff:played',{type:'complete',id:receipt.id,x:receipt.x,y:receipt.y,
+      placedAt:receipt.placedAt,presentation:'first-paid-placement',effect:effect.key,shape:effect.shape,
+      amount:effect.amount,reducedMotion:still});
+  }
 
   /* An explicit return is already the solve's presentation. Don't replay its
      unrelated district camera move when the player's neighborhood is in view. */
@@ -254,8 +301,8 @@
         arrival=null;clearNeighborhoodCue();
       }
     });
-    on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('story:beat',onBeat);on('world:construction-complete',onComplete);
+    on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
     return true}
-  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
+  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();
 })(window.Codeopolis);
