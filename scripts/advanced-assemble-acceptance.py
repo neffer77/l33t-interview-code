@@ -14,6 +14,17 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'course-schedule': {
+        'title': 'Course Schedule', 'playlist': 'graphs',
+        'signature': 'def can_finish(num_courses, prerequisites):',
+        'order': ('deque','setup','edges','ready','take','dependents','complete','unblock','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'merge-intervals',
+        'objective_audit_resource': 'research',
+        'wrong': ('edges = {tuple(pair) for pair in prerequisites}\n'
+                  'return all((p, c) not in edges for c, p in edges)'),
+        'wrong_hidden_count': 2,
+        'proof': 'typed examples pass and disconnected cycle hidden rejects shortcut, FIFO deque in nine real tiles, one assisted reward, replay and both drafts after reload',
+    },
     'top-k-frequent': {
         'title': 'Top K Frequent Elements', 'playlist': 'amazon',
         'signature': 'def top_k_frequent(nums, k):',
@@ -368,6 +379,13 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'course-schedule':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('from collections import deque', 'course = ready.popleft()',
+                     'dependents[prereq].append(course)', 'ready.append(dependent)',
+                     'return finished == num_courses'):
+            expect(source).to_contain_text(line)
     if id == 'num-islands':
         panel.get_by_text('View assembled Python',exact=True).tap()
         source = panel.locator('details.pp-preview pre')
