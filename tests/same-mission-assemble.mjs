@@ -320,13 +320,64 @@ assert.equal(M.resolveRoute(robbery,'house-robber',true), null, 'No alternate Ho
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('House Robber Assemble: existing mixed-parity hidden rejection, both candidate orders, 3,280 independent subset checks: OK');
 }
+const decoder = M.get('decode-ways');
+const decodeTask = registry.find(c=>c.id==='decode-ways');
+assert.equal(decodeTask, run('PHASE4_CHALLENGES.find(c=>c.id==="decode-ways")',regs),
+  'Use the original Phase 4 Decode Ways mission');
+assert.equal(registry[registry.indexOf(decodeTask) - 1].id, 'house-robber', 'Preserve the actual unlock prerequisite');
+assert.ok(decoder?.mission && decoder.mode==='tiles', 'The real Decode Ways mission needs a touch board');
+assert.equal(M.resolveRoute(decoder,'decode-ways',true), null, 'No alternate Decode Ways library');
+{
+  const build=ids=>ids.reduce((d,id,index)=>M.change(decoder,d,{type:'put',id,index}),M.fresh(decoder));
+  const order=['guard','setup','scan','reset','single','pair','double','advance','finish'];
+  const draft=build(order);
+  assert.ok(M.ready(decoder,draft));
+  const actual=M.code(decoder,draft);
+  const swap=M.code(decoder,build(['guard','setup','scan','reset','pair','double','single','advance','finish']))
+    .replace('def num_decodings(', 'def changed_order(');
+  assert.match(actual, /if s\[i\] != "0":\n\s+ways \+= prev/);
+  assert.match(actual, /if 10 <= pair <= 26:\n\s+ways \+= two_back/);
+  assert.match(actual, /two_back, prev = prev, ways/);
+  const shortcut=actual.replace('def num_decodings(', 'def shortcut(')
+    .replace('if 10 <= pair <= 26:', 'if 10 <= pair <= 26 or s[i] == "0":');
+  assert.ok(shortcut.includes('or s[i] == "0"'));
+  const invalid="('230',)";
+  assert.ok(decodeTask.hidden.some(([args,want])=>args===invalid&&want==='0'));
+  const cases=[...decodeTask.public,...decodeTask.hidden];
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    shortcut,...checks(cases.filter(([args])=>args!==invalid),'shortcut'),
+    'assert shortcut(*'+invalid+') == 1',
+    actual,swap,...checks(cases,'num_decodings'),...checks(cases,'changed_order'),
+    'from functools import cache',
+    'from itertools import product',
+    'tokens = tuple(str(i) for i in range(1,27))',
+    '@cache',
+    'def split_suffix(s):',
+    '    if not s: return 1',
+    '    return sum(split_suffix(s[len(t):]) for t in tokens if s.startswith(t))',
+    'checked = 0',
+    'for n in range(6):',
+    '    for digits in product("012367", repeat=n):',
+    '        s = "".join(digits)',
+    '        want = split_suffix(s) if s else 0',
+    '        assert num_decodings(s) == changed_order(s) == want, s',
+    '        checked += 1',
+    'assert checked == 9331',
+    'for s in ("1010", "2101", "999", "1002", "1"*45, "10"*40):',
+    '    assert num_decodings(s) == changed_order(s) == split_suffix(s), s',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Decode Ways Assemble: invalid interior zero, both contribution orders and 9,331 independent token-split checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -336,7 +387,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

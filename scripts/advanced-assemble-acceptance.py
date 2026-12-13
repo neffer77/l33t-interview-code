@@ -14,6 +14,23 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'decode-ways': {
+        'title': 'Decode Ways', 'playlist': 'dp',
+        'signature': 'def num_decodings(s):',
+        'order': ('guard','setup','scan','reset','single','pair','double','advance','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'house-robber',
+        'objective_audit_resource': 'compute',
+        'wrong': ('if not s or s[0] == "0": return 0\n'
+                  'two_back = prev = 1\n'
+                  'for i in range(1, len(s)):\n'
+                  '    ways = prev if s[i] != "0" else 0\n'
+                  '    pair = int(s[i-1:i+1])\n'
+                  '    if 10 <= pair <= 26 or s[i] == "0": ways += two_back\n'
+                  '    two_back, prev = prev, ways\n'
+                  'return prev'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, interior zero rejects invalid pairs, nine rolling-count tiles, one assisted reward, replay and both drafts after reload',
+    },
     'house-robber': {
         'title': 'House Robber', 'playlist': 'dp',
         'signature': 'def rob(nums):',
@@ -430,6 +447,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'decode-ways':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('if s[i] != "0":', 'pair = int(s[i - 1:i + 1])',
+                     'if 10 <= pair <= 26:', 'two_back, prev = prev, ways'):
+            expect(source).to_contain_text(line)
     if id == 'house-robber':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
