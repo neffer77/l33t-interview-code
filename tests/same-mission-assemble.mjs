@@ -220,13 +220,69 @@ assert.equal(M.resolveRoute(orange,'rotting-oranges',true), null, 'No alternate 
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotting Oranges Assemble: multi-source FIFO, first-source hidden rejection and 21,297 synchronous grid checks: OK');
 }
+const wordBoard = M.get('word-search');
+const wordTask = registry.find(c=>c.id==='word-search');
+assert.equal(wordTask, run('PHASE4_CHALLENGES.find(c=>c.id==="word-search")',regs), 'Use the existing Phase 4 Word Search mission');
+assert.equal(registry[registry.indexOf(wordTask) - 1].id, 'rotting-oranges', 'Preserve the actual unlock prerequisite');
+assert.ok(wordBoard?.mission && wordBoard.mode==='tiles', 'The real Word Search mission needs a touch board');
+assert.equal(M.resolveRoute(wordBoard,'word-search',true), null, 'No alternate Word Search library');
+{
+  const order=['setup','helper','done','bounds','match','mark','search','undo','start'];
+  const draft=order.reduce((d,id,index)=>M.change(wordBoard,d,{type:'put',id,index}),M.fresh(wordBoard));
+  assert.ok(M.ready(wordBoard,draft));
+  const revisit="([['A','A','B'],['A','C','A']], 'CAAAB')";
+  assert.ok(wordTask.hidden.some(([args,want])=>args===revisit&&want==='True'));
+  const cases=[...wordTask.public,...wordTask.hidden];
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') is '+want);
+  const assembled=M.code(wordBoard,draft);
+  assert.match(assembled, /if i == len\(word\):\n\s+return True/);
+  assert.match(assembled, /dfs\(r \+ dr, c \+ dc, i \+ 1\)/);
+  assert.match(assembled, /path\.remove\(\(r, c\)\)\n\s+return found/);
+  const shortcut=assembled.replace('def exist(', 'def no_undo(').replace(/^[ \t]+path\.remove\(\(r, c\)\)\n/m,'');
+  assert.notEqual(shortcut,assembled);
+  const source=[
+    shortcut,...checks(cases.filter(([args])=>args!==revisit),'no_undo'),
+    'assert no_undo(*'+revisit+') is False',
+    assembled,...checks(cases,'exist'),
+    'from itertools import product',
+    'def iterative_oracle(board, word):',
+    '    if not word: return True',
+    '    cells = {(r,c):v for r,row in enumerate(board) for c,v in enumerate(row)}',
+    '    stack = [((cell,), 1) for cell,v in cells.items() if v == word[0]]',
+    '    while stack:',
+    '        path, used = stack.pop()',
+    '        if used == len(word): return True',
+    '        r,c = path[-1]',
+    '        for next_cell, value in cells.items():',
+    '            if value != word[used] or next_cell in path: continue',
+    '            y,x = next_cell',
+    '            if abs(r-y) + abs(c-x) == 1: stack.append((path + (next_cell,), used+1))',
+    '    return False',
+    'words = ["".join(w) for size in range(7) for w in product("AB",repeat=size)]',
+    'checked = 0',
+    'for rows,cols in ((1,1),(1,2),(2,1),(1,3),(3,1),(2,2),(2,3),(3,2)):',
+    '    for letters in product("AB",repeat=rows*cols):',
+    '        board = [list(letters[i:i+cols]) for i in range(0,len(letters),cols)]',
+    '        original = [row[:] for row in board]',
+    '        for word in words:',
+    '            assert exist(board, word) is iterative_oracle(original, word), (board, word)',
+    '            assert board == original',
+    '            checked += 1',
+    'assert checked == 21590',
+    'assert exist([], "") is True and exist([], "A") is False',
+    'assert exist([["#","A"]],"#A") is True',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Word Search Assemble: recursive stop and undo, failed-branch hidden rejection, and 21,590 iterative path checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -236,7 +292,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

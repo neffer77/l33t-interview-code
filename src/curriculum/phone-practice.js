@@ -157,6 +157,23 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'word-search': {
+      id: 'word-search', version: 1, mode: 'tiles', mission: true,
+      signature: 'def exist(board, word):',
+      think: 'Each call checks the next letter. Mark a cell while it is on this path, then remove the mark before returning so another path can use it.',
+      hiddenCheck: 'The first path that matches the early letters can get stuck. A different path may need the same cell later; undo the mark when you backtrack.',
+      tiles: [
+        tile('match', 1, ['if (r, c) in path or board[r][c] != word[i]:', '    return False']),
+        tile('setup', 0, ['path = set()', 'steps = ((1, 0), (-1, 0), (0, 1), (0, -1))']),
+        tile('undo', 1, ['path.remove((r, c))', 'return found']),
+        tile('done', 1, ['if i == len(word):', '    return True']),
+        tile('start', 0, ['return not word or any(', '    dfs(r, c, 0) for r, row in enumerate(board)', '    for c in range(len(row))', ')']),
+        tile('helper', 0, ['def dfs(r, c, i):']),
+        tile('mark', 1, ['path.add((r, c))']),
+        tile('bounds', 1, ['if not (0 <= r < len(board) and 0 <= c < len(board[r])):', '    return False']),
+        tile('search', 1, ['found = any(dfs(r + dr, c + dc, i + 1)', '            for dr, dc in steps)']),
+      ],
+    },
     'rotting-oranges': {
       id: 'rotting-oranges', version: 1, mode: 'tiles', mission: true,
       signature: 'def oranges_rotting(grid):',
