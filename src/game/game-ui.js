@@ -11,7 +11,7 @@
         const tip=document.createElement('div');tip.id='cityHoverTip';tip.className='city-hover-tip hidden';stage.appendChild(tip);
       }
       if(!document.getElementById('rewardOverlay')){
-        const overlay=document.createElement('div');overlay.id='rewardOverlay';overlay.className='reward-overlay';overlay.innerHTML='<div class="reward-card" id="rewardCard"></div>';document.body.appendChild(overlay);overlay.addEventListener('click',e=>{if(e.target.closest('[data-reward-neighborhood]')){
+        const overlay=document.createElement('div');overlay.id='rewardOverlay';overlay.className='reward-overlay';overlay.inert=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="reward-card" id="rewardCard"></div>';document.body.appendChild(overlay);overlay.addEventListener('click',e=>{if(e.target.closest('[data-reward-neighborhood]')){
           const job=this.neighborhoodReturn;this.hideReward();
           const target=C.ManualConstructionLoop?.returnToNeighborhood?.(C.game?.state||this.rewards?.state,this.world,job,{focusReceipt:e.detail===0});
           if(target)this.toast(`✓ ${target.confirmation}`,'neighborhood');
@@ -82,10 +82,23 @@
       card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${quote}${cityRows}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'research')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}`;
       /* No auto-dismiss. The card closed itself after seven seconds, often before the
          player had read it, and there is a choice to make here. */
+      overlay.inert=false;
+      overlay.removeAttribute('aria-hidden');
       overlay.classList.add('show',`intensity-${Math.min(4,e.intensity)}`);if(Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
-      requestAnimationFrame(()=>card.querySelector('[data-reward-city],.reward-continue')?.focus?.({preventScroll:true}));
+      requestAnimationFrame(()=>{if(!overlay.inert)card.querySelector('[data-reward-city],.reward-continue')?.focus?.({preventScroll:true})});
     }
-    hideReward(){this.neighborhoodReturn=null;const o=document.getElementById('rewardOverlay');if(o)o.className='reward-overlay';clearTimeout(this.rewardTimer)}
+    hideReward(){
+      this.neighborhoodReturn=null;
+      const overlay=document.getElementById('rewardOverlay');
+      if(overlay){
+        if(overlay.contains(document.activeElement))document.activeElement?.blur?.();
+        // Keep the exit fade without leaving an invisible, focusable old receipt.
+        overlay.inert=true;
+        overlay.setAttribute('aria-hidden','true');
+        overlay.className='reward-overlay';
+      }
+      clearTimeout(this.rewardTimer);
+    }
     toast(message,tone=''){let t=document.getElementById('gameToast');if(!t){t=document.createElement('div');t.id='gameToast';t.className='game-toast';t.setAttribute('role','status');document.body.appendChild(t)}t.classList.toggle('game-toast-neighborhood',tone==='neighborhood');t.textContent=message;t.classList.remove('show');requestAnimationFrame(()=>t.classList.add('show'));clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
   }
   C.register('GameUI',GameUI);

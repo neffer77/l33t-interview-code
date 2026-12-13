@@ -29,6 +29,7 @@ const suites = [
   ['P4-G Phase 4 integration and balance', 'tests/p4-integration.mjs'],
   ['P5-A citizens and NPC pathing', 'tests/living-city-citizens.mjs'],
   ['solve to city reward link', 'tests/solve-city-reward-link.mjs'],
+  ['earned receipt and upgrade comparison readiness', 'tests/release-receipt-and-plot-readiness.mjs'],
   ['solve to city past the history cap', 'tests/reward-history-cap.mjs'],
   ['solve to city payoff', 'tests/city-payoff.mjs'],
   ['sprite art contract', 'tests/sprite-art-contract.mjs'],
