@@ -110,6 +110,20 @@
         tile('store-left', 1, ['out[i] = prefix']),
       ],
     },
+    'meeting-rooms': {
+      id: 'meeting-rooms', version: 1, mode: 'tiles', mission: true,
+      signature: 'def can_attend_meetings(intervals):',
+      think: 'Sort by start time. For each pair of neighbors, which is earlier: the next start or the previous end?',
+      hiddenCheck: 'What if the next meeting starts exactly when the previous meeting ends? They do not overlap.',
+      tiles: [
+        tile('reject', 2, ['return False']),
+        tile('bounds', 1, ['previous_end = ordered[i - 1][1]', 'next_start = ordered[i][0]']),
+        tile('finish', 0, ['return True']),
+        tile('sort', 0, ['ordered = sorted(intervals)']),
+        tile('overlap', 1, ['if next_start < previous_end:']),
+        tile('scan', 0, ['for i in range(1, len(ordered)):']),
+      ],
+    },
     'merge-intervals': {
       id: 'merge-intervals', version: 1, mode: 'tiles', mission: true,
       signature: 'def merge_intervals(intervals):',
