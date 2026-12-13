@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 3 | 6 | 3Sum, Daily Temperatures, three library boards on their real Code missions, and Merge Intervals. |
+| December 13, 2026 | 4 | 8 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, and Product of Array Except Self. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 3 shipped · 6 weighted
+## December 13, 2026 · 4 shipped · 8 weighted
+
+### M · Assemble Product of Array Except Self in Code · PR #294
+
+**Release:** [PR #294](https://github.com/neffer77/l33t-interview-code/pull/294) went live in [Pages build `2137764`](https://github.com/neffer77/l33t-interview-code/actions/runs/49117545100/job/151099634208).
+
+**Before:** Product of Array Except Self required typing the whole solution, including two passes, on a phone.
+
+**After:** Nine editable Python pieces build prefix and suffix products without division. A two-zero test catches a shortcut that passes both examples. The first passing board earns the usual assisted city reward. Replays do not pay again, and both drafts stay separate after reload.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49117545100/job/151091182829) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49117545100/artifacts/16679215517) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7674118877).
 
 ### M · Assemble Merge Intervals in Code · PR #292
 
