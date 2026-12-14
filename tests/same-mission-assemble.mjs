@@ -674,6 +674,64 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const minWindowTask = registry.find(c=>c.id==='min-window');
+assert.equal(minWindowTask,run('PHASE4_CHALLENGES.find(c=>c.id==="min-window")',regs),
+  'Use the original Phase 4 Minimum Window Substring mission');
+assert.equal(registry.filter(c=>c.id==='min-window').length,1);
+assert.equal(minWindowTask.district,'arrays');
+assert.equal(minWindowTask.money,520);
+assert.equal(minWindowTask.rp,100);
+const minWindowBoard=M.get('min-window');
+assert.ok(minWindowBoard?.mission && minWindowBoard.mode==='tiles',
+  'The real minimum window mission needs a touch board');
+assert.equal(M.resolveRoute(minWindowBoard,'min-window',true),null,
+  'The scored minimum window mission is not a Library exercise');
+{
+  const order=['empty','need','setup','scan','add','meet','shrink','best','release','advance','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(minWindowBoard,d,{type:'put',id,index}),M.fresh(minWindowBoard));
+  assert.ok(M.ready(minWindowBoard,draft));
+  const actual=M.code(minWindowBoard,draft);
+  const given=[["('ADOBECODEBANC', 'ABC')","'BANC'"],["('a','a')","'a'"]];
+  const oldHidden=[["('a','aa')","''"],["('aa','aa')","'aa'"]];
+  const bothAs="('ABBCBA', 'AABC')";
+  assert.deepEqual(JSON.parse(JSON.stringify(minWindowTask.public)),given);
+  assert.deepEqual(JSON.parse(JSON.stringify(minWindowTask.hidden)),[...oldHidden,[bothAs,"'ABBCBA'"]]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import product',
+    'from collections import Counter',
+    ...assertCases([...minWindowTask.public,...minWindowTask.hidden],'min_window'),
+    'def presence_only(s, t):',
+    '    if not t or len(s) < len(t):',
+    '        return ""',
+    '    needed = set(t)',
+    '    for size in range(len(t), len(s) + 1):',
+    '        for left in range(len(s) - size + 1):',
+    '            part = s[left:left + size]',
+    '            if needed.issubset(part):',
+    '                return part',
+    '    return ""',
+    ...assertCases([...given,...oldHidden],'presence_only'),
+    'assert presence_only(*'+bothAs+') == "ABBC"',
+    'checked = 0',
+    'targets = ["".join(p) for n in range(4) for p in product("ABC", repeat=n)]',
+    'for n in range(7):',
+    '    for letters in product("ABC", repeat=n):',
+    '        s = "".join(letters)',
+    '        candidates = [(s[i:i+size], Counter(s[i:i+size]))',
+    '            for size in range(1, n + 1) for i in range(n - size + 1)]',
+    '        for t in targets:',
+    '            required = Counter(t)',
+    '            expected = next((part for part, counts in candidates if required <= counts), "") if t else ""',
+    '            assert min_window(s, t) == expected, (s, t, expected)',
+    '            checked += 1',
+    'assert checked == 43720',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Minimum Window Assemble: all original cases, presence-only shortcut rejection and 43,720 independent multiset-oracle checks: OK');
+}
 const replacementTask = registry.find(c=>c.id==='character-replacement');
 assert.equal(replacementTask,run('PHASE4_CHALLENGES.find(c=>c.id==="character-replacement")',regs),
   'Use the original Phase 4 Longest Repeating Character Replacement mission');
@@ -780,8 +838,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -791,7 +849,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
