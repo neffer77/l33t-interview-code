@@ -8,14 +8,24 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 1 | 2 | Same-mission Assemble for Longest Repeating Character Replacement. |
+| December 14, 2026 | 2 | 4 | Same-mission Assemble for Minimum Window Substring and Longest Repeating Character Replacement. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 1 shipped · 2 weighted
+## December 14, 2026 · 2 shipped · 4 weighted
+
+### M · Assemble Minimum Window Substring in Code · PR #335
+
+**Release:** [PR #335](https://github.com/neffer77/l33t-interview-code/pull/335) went live in [Pages build `aed5e06`](https://github.com/neffer77/l33t-interview-code/actions/runs/49241900942/job/151507380564), verified at 12:50 a.m. Pacific.
+
+**Before:** The existing Age III Arrays & Windows job required typing the entire solution.
+
+**After:** Eleven touch-friendly Python pieces teach the player to track required letter counts and shrink only while the target is covered. For target `AABC`, `ABBC` cannot win: it is missing a second A. The first accepted solve pays the usual Materials; replay is free and keeps a separate draft from Write Python.
+
+**Verification:** The [320×390 Chromium route](https://github.com/neffer77/l33t-interview-code/actions/runs/49241900942/job/151490194013) used real Python, rejected the repeated-letter shortcut, and verified one payout and separate drafts after reload. The solution matched 43,720 independent multiset cases. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49241900942/artifacts/16731038755) covers five browser layouts and Chromium Home Screen.
 
 ### M · Assemble Longest Repeating Character Replacement in Code · PR #333
 
