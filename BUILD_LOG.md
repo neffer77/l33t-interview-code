@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 17 | 34 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, and Longest Increasing Subsequence. |
+| December 13, 2026 | 18 | 36 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, and Partition Equal Subset Sum. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 17 shipped · 34 weighted
+## December 13, 2026 · 18 shipped · 36 weighted
+
+### M · Assemble Partition Equal Subset Sum in Code · PR #323
+
+**Release:** [PR #323](https://github.com/neffer77/l33t-interview-code/pull/323) went live in [Pages build `19cc03a`](https://github.com/neffer77/l33t-interview-code/actions/runs/49199516917/job/151368202392).
+
+**Before:** The original Age III job required typing a whole subset-sum solution on a phone. Both examples passed an incorrect loop that could reuse an item.
+
+**After:** Seven editable Python pieces reject odd totals, work toward half, and build new sums from the old set before merging. The hidden `[2, 2, 3, 5]` case makes accidental reuse visible: there is only one 3, so two 3s cannot make 6. The first passing solve earns the ordinary assisted city reward; replay pays nothing and the typed and Assemble drafts return separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49199516917/job/151353492476) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49199516917/artifacts/16714475821) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7686484736).
 
 ### M · Assemble Longest Increasing Subsequence in Code · PR #321
 
