@@ -19,7 +19,7 @@ BOARDS = {
         'signature': 'def largest_rectangle_area(heights):',
         'order': ('setup','scan','start','taller','pop','area','push','finish'),
         'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'min-window',
-        'xp': 100, 'objective_audit_resource': 'trade',
+        'xp': 100, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
         'wrong': ('stack = []\n'
                   'best = 0\n'
                   'for right, height in enumerate(heights + [0]):\n'
@@ -47,6 +47,7 @@ BOARDS = {
         'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'character-replacement',
         'xp': 100,  # The shared judge adds +50 for Medium only; retain the Hard mission's XP.
         'objective_audit_resource': 'materials',
+        'reward_label': 'Materials',
         'wrong': ('if not t or len(s) < len(t):\n'
                   '    return ""\n'
                   'needed = set(t)\n'
@@ -576,6 +577,7 @@ def run(browser, url, id, out, configure=None):
         expect(panel.get_by_role('heading', name=b['title'], exact=True)).to_be_visible()
         expect(panel.get_by_role('group', name='Practice challenges')).to_be_visible()
         expect(panel).to_contain_text('does not change your current mission or earn City rewards')
+        expect(panel.locator('[data-pp-mission-reward]')).not_to_be_attached()
         assert [row[0] for row in board_state()] == [b['order'][0]], 'Legacy library draft was not restored'
         if id == 'contains-duplicate':
             # Simulate a pre-release old-format session for the same active
@@ -618,6 +620,19 @@ def run(browser, url, id, out, configure=None):
     before=snapshot()
     assert before['current']==id and before['typed']==draft, before
     assert not before['pass'] and before['firstCount']==0 and not before['origin'] and id not in before['solved'], before
+
+    reward_brief = panel.locator('[data-pp-mission-reward]')
+    reward_label = b.get('reward_label')
+    if reward_label:
+        expect(reward_brief, 'The same Assemble mission should name its real City resource').to_have_text(
+            f'First pass can earn {reward_label} for your city.', timeout=3500)
+        expect(reward_brief).to_be_visible()
+        bounds = reward_brief.bounding_box()
+        assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= b['width'], bounds
+        assert bounds['height'] <= 72, bounds
+        assert before == before_shortcut, 'Opening Assemble must not change reward or mission state'
+        if out:
+            page.screenshot(path=str(out/f'assemble-reward-{id}-before.png'), animations='disabled')
 
     if 'objective_audit_resource' in b:
         # These solves may also complete an active learning objective.
@@ -854,6 +869,8 @@ def run(browser, url, id, out, configure=None):
     panel.get_by_role('button', name='Run examples', exact=True).tap()
     expect(status).to_contain_text('Examples passed',timeout=20000)
     assert snapshot()==before
+    if reward_label:
+        expect(reward_brief).to_contain_text(f'First pass can earn {reward_label}')
     if 'wrong' not in b:
         check.tap()
         expect(status).to_contain_text('another test failed',timeout=20000)
@@ -879,6 +896,10 @@ def run(browser, url, id, out, configure=None):
     accepted=snapshot()
     assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+b.get('xp', 100 if from_library else 150), accepted
     reward=accepted['latest']
+    if reward_label:
+        expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+        assert page.evaluate('key => Codeopolis.ConceptResources.RESOURCE_DEFS[key].name',
+                             reward['resourceId']) == reward_label, reward
     assert accepted['firstCount']==1 and reward['assisted'] is True and reward['granted']>0, accepted
     if 'objective_audit_resource' in b:
         audit=page.evaluate('() => window.advancedRewardAudit')
@@ -911,7 +932,7 @@ def run(browser, url, id, out, configure=None):
         assemble.tap()
     expect(check).to_be_enabled(timeout=60000)
     check.tap()
-    expect(status).to_contain_text('first reward was already earned',timeout=20000)
+    expect(status).to_contain_text('All Python tests passed. Replay complete.',timeout=20000)
     assert snapshot()==accepted
     page.reload(wait_until='domcontentloaded')
     expect(code).to_be_visible(timeout=25000)
@@ -925,6 +946,9 @@ def run(browser, url, id, out, configure=None):
     # Check its saved value without summoning the OS keyboard again; the
     # dedicated phone-editor tests still cover the Write Python touch path.
     expect(editor).to_have_value(draft)
+    if reward_label:
+        expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+        print(f'Assemble City reward {id} 320×390: names {reward_label}, matches the real payout, no new first reward after replay and reload: OK', flush=True)
     if from_library:
         assert page.evaluate("""id => JSON.parse(localStorage.getItem('codeopolis.phonePractice.draft.'+id)).order""", id) == [
             row[0] for row in library_draft], 'Solving the Code job overwrote the Library draft'
