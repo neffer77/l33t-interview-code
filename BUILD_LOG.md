@@ -8,14 +8,34 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 6 | 10 | Four same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
+| December 14, 2026 | 8 | 14 | Six same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 6 shipped · 10 weighted
+## December 14, 2026 · 8 shipped · 14 weighted
+
+### M · Assemble Number of Connected Components · PR #346
+
+**Release:** [PR #346](https://github.com/neffer77/l33t-interview-code/pull/346) went live in [Pages build `596be70`](https://github.com/neffer77/l33t-interview-code/actions/runs/49310871083/job/151753238395), verified at 7:18 a.m. Pacific.
+
+**Before:** The existing Graphs & Traversal mission required typing, even for players practicing on a phone.
+
+**After:** Eight touch-friendly Python pieces use a visited set and a list stack to explore every component. Two connected pairs plus an isolated node count as three. The first passing assisted solve pays Research once and both drafts survive reload.
+
+**Verification:** [320×390 Python and reward acceptance](https://github.com/neffer77/l33t-interview-code/actions/runs/49310871083/job/151727744909), [public browser checks and artifact](https://github.com/neffer77/l33t-interview-code/actions/runs/49310871083/artifacts/16768608964), and [repo evidence](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7703918443).
+
+### M · Assemble Valid Palindrome and keep Think first focus · PR #344
+
+**Release:** [PR #344](https://github.com/neffer77/l33t-interview-code/pull/344) went live in [Pages build `cca34e4`](https://github.com/neffer77/l33t-interview-code/actions/runs/49298747317/job/151707517534), verified at 6:14 a.m. Pacific.
+
+**Before:** Valid Palindrome did not have a same-mission Assemble board. Repainting the Code card could also lose focus when leaving Think first.
+
+**After:** Seven two-pointer Python pieces skip punctuation without skipping digits. The `0P` case shows why keeping digits matters. The first assisted Python pass pays Materials once; returning from Think first keeps focus on the right button when the same Code card redraws.
+
+**Verification:** [320×390 Python and 390×500 focus acceptance](https://github.com/neffer77/l33t-interview-code/actions/runs/49298747317/job/151685067536), [public browser artifact](https://github.com/neffer77/l33t-interview-code/actions/runs/49298747317/artifacts/16760687325), and [repo evidence](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7702351798).
 
 ### M · Assemble Find Minimum in Rotated Sorted Array · PR #343
 
