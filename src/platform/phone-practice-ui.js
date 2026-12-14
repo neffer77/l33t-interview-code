@@ -128,6 +128,7 @@
     if (!scope || !getPracticeChallenge(exercise)) return;
     invalidate(view);
     view.scope = scope;
+    view.transferConfirm = false;
     view.exercise = exercise;
     view.draft = M.load(storage('localStorage'), exercise, scope);
     view.history = [];
@@ -142,6 +143,7 @@
   function close(view, focusEditor = true) {
     invalidate(view);
     view.exercise = null;
+    view.transferConfirm = false;
     view.scope = null;
     view.panel.hidden = true;
     view.card.classList.remove('pp-active');
@@ -150,6 +152,28 @@
     const target = focusEditor ? view.editor : view.switcher.querySelector('[data-pp-action="open"]');
     target?.focus({ preventScroll: true });
   }
+  function canCarryDraft(view) {
+    // The separate Library, even when it shows this ID, is not this mission.
+    return (sameMission(view) || sameStarter(view)) && view.exercise?.mode === 'tiles'
+      && view.draft.order.length > 0 && view.parent.id === liveChallenge()?.id && view.editor.isConnected;
+  }
+  function hasTypedChanges(view) {
+    const value = view.editor.value;
+    return value.trim() !== '' && value !== view.parent.starter
+      && value !== state.assemblyEditorSources?.[view.parent.id];
+  }
+  function writePython(view, replace = false) {
+    if (canCarryDraft(view) && (replace || !hasTypedChanges(view))) {
+      const source = M.code(view.exercise, view.draft);
+      // Keep this provenance after edits and reload; from-scratch practice
+      // uses a separate editor and must not see these pieces.
+      (state.assemblyEditorSources ||= {})[view.parent.id] = source;
+      view.editor.value = source;
+      view.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    close(view);
+  }
+
   function openApproachPanel(view) {
     view.approach.hidden = false;
     view.switcher.hidden = true;
@@ -698,6 +722,17 @@
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
     panel.append(bar);
+    if (canCarryDraft(view) && hasTypedChanges(view)) {
+      const choice = el('div', 'pp-row pp-reset');
+      if (view.transferConfirm) {
+        choice.append(el('span', null, 'Replace your typed draft with these pieces?'),
+          button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
+      } else {
+        choice.append(el('span', 'pp-subtle', 'Write Python keeps your typed draft.'),
+          button('Use assembled Python', 'confirm-transfer'));
+      }
+      panel.append(choice);
+    }
     if (exercise.mode === 'tiles' && view.scope === 'library') {
       const group = el('div', 'pp-row pp-exercises');
       group.setAttribute('role', 'group');
@@ -928,7 +963,13 @@
       return;
     }
     if (!view.exercise) return;
-    if (action === 'write' || action === 'back-code') return close(view, action === 'write');
+    if (action === 'write') return writePython(view);
+    if (action === 'back-code') return close(view, false);
+    if (action === 'confirm-transfer' || action === 'cancel-transfer') {
+      view.transferConfirm = action === 'confirm-transfer';
+      return draw(view, view.transferConfirm ? 'cancel-transfer' : 'confirm-transfer');
+    }
+    if (action === 'transfer' && view.transferConfirm) return writePython(view, true);
     if (action === 'build') return construction()?.openStarterBuild(city()?.state, city()?.world);
     if (action === 'exercise') {
       start(view, M.get(id), view.scope === 'library');
@@ -1065,8 +1106,9 @@
       view.selected = previous.selected;
       view.passed = previous.passed;
       view.saveBlocked = previous.saveBlocked;
+      view.transferConfirm = previous.transferConfirm;
       if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
-      draw(view, null, previous.preview?.parentElement?.open === true);
+      draw(view, previous.transferFocus, previous.preview?.parentElement?.open === true);
     } else if (route?.parent === parent.id) {
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
       else if (route.exercise) start(view, M.get(route.exercise), route.library);
@@ -1088,6 +1130,12 @@
       window.renderChallenge = function (...args) {
         const entry = active?.switcher.querySelector('[data-pp-action="think-open"]');
         const parentId = liveChallenge()?.id;
+        if (active?.transferConfirm && active.parent.id === parentId) {
+          const focused = document.activeElement;
+          const action = focused?.dataset?.ppAction;
+          active.transferFocus = active.panel.contains(focused) && (action === 'cancel-transfer' || action === 'transfer')
+            ? action : null;
+        }
         // Python readiness can replace the entire card just after Back has
         // returned focus to Think first. Capture that exact control before
         // the browser drops focus, but never carry it to another mission.

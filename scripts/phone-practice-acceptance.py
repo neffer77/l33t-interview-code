@@ -417,6 +417,151 @@ def run_paired_keys(browser, url, out, cache):
             print(f'{width}×{height} touch: paired Python keys insert/wrap, draft/reload and real Two Sum pass: OK', flush=True)
 
 
+
+def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
+    """Use the actual short-phone controls and Python, not a supplied answer."""
+    id = 'valid-parens'
+    starter = 'def is_valid(s):\n    pass'
+    with mobile_context(browser, 320, 390, pyodide_dir) as context:
+        context.add_init_script("""(() => {
+          if (!localStorage.getItem('codeopolis-save')) {
+            localStorage.setItem('codeopolis-save', JSON.stringify({
+              current:'valid-parens', solved:['two-sum'], attempts:{}, quality:{onboardingDone:true}
+            }));
+            localStorage.setItem('codeopolis.unaidedPython.v1',
+              JSON.stringify({began:Date.now()-3*86400000}));
+          }
+        })()""")
+        page = context.new_page()
+        page.goto(url, wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=25000)
+        page.wait_for_function("() => !!Codeopolis.game?.world")
+        page.evaluate("id => selectChallenge(id)", id)
+        show_challenge(page)
+        tab = page.locator('#challengeTab')
+        board = tab.locator('[data-phone-practice]')
+        editor = tab.locator('#editor')
+        assemble = tab.get_by_role('button', name='Assemble', exact=True)
+        write = board.get_by_role('button', name='Write Python', exact=True)
+        preview = board.locator('.pp-preview pre')
+        stats = """() => ({
+          xp:state.xp, solved:state.solved, history:state.history,
+          resources:Codeopolis.ConceptResources.balances(state),
+          mastery:state.mastery, rewards:state.codingRewards?.history||[],
+          mock:state.mock.active, independent:state.interviewReadiness?.cleanMockSolves??0,
+          transfer:state.transferGeneralization?.transferSolves??0
+        })"""
+        page.evaluate("""() => {
+          state.mock.active = {id:'transfer-test', problemIds:['valid-parens'],
+            attempts:{}, passed:{}, runtime:{}, startedAt:Date.now(), endsAt:Date.now()+600000};
+          persist(false);
+        }""")
+        before = page.evaluate(stats)
+        expect(editor).to_have_value(starter)
+        assemble.tap()
+        write.tap()
+        expect(editor).to_have_value(starter)
+        assert page.evaluate('id => state.attempts[id] === undefined', id)
+
+        def add(piece):
+            board.locator(f'[data-pp-tile="{piece}"]').tap()
+            board.get_by_role('button', name='Add to end', exact=True).tap()
+
+        assemble.tap()
+        add('pairs')
+        partial = preview.text_content()
+        assert 'pairs = ' in partial and 'stack' not in partial, partial
+        write.tap()
+        expect(editor).to_have_value(partial)
+        expect(editor).to_be_focused()
+        assert page.evaluate(stats) == before, 'Switching editors is not a scored attempt'
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=25000)
+        show_challenge(page)
+        expect(editor).to_have_value(partial)
+        assemble.tap()
+        expect(board.locator('[data-pp-piece]')).to_have_count(1)
+        for piece in ('stack','scan','opener','empty','match','finish'):
+            add(piece)
+        full = preview.text_content()
+        assert '\n        if not stack:\n            return False\n        if stack.pop()' in full, full
+        write.tap()
+        expect(editor).to_have_value(full)
+        alternate = full + '# I want to keep this edit\n'
+        editor.fill(alternate)
+        assemble.tap()
+        write.tap()
+        expect(editor).to_have_value(alternate)
+        assemble.tap()
+        use_board = board.get_by_role('button',name='Use assembled Python',exact=True)
+        use_board.tap()
+        # A Python readiness update may redraw the entire same-mission card.
+        page.evaluate('window.renderChallenge()')
+        keep = board.get_by_role('button',name='Keep typed draft',exact=True)
+        expect(keep).to_be_focused(timeout=2000)
+        keep.tap()
+        expect(use_board).to_be_focused()
+        write.tap()
+        expect(editor).to_have_value(alternate)
+        assemble.tap()
+        use_board.tap()
+        board.get_by_role('button',name='Replace typed draft',exact=True).tap()
+        expect(editor).to_have_value(full)
+        expect(editor).to_be_focused()
+        assert page.evaluate(stats) == before
+        if out:
+            page.screenshot(path=str(out / 'assemble-to-python-320x390.png'))
+        editor.fill(full + '# Still assisted after my edit and a reload\n')
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=25000)
+        show_challenge(page)
+        expect(editor).to_have_value(full + '# Still assisted after my edit and a reload\n')
+        tab.get_by_role('button',name=re.compile('Run tests')).tap(timeout=60000)
+        expect(tab.locator('#feedback')).to_contain_text('Visible tests passed',timeout=25000)
+        assert page.evaluate(stats) == before
+        tab.get_by_role('button',name='Submit mission',exact=True).tap(timeout=60000)
+        overlay=page.locator('#rewardOverlay')
+        expect(overlay.locator('.reward-kicker')).to_have_text('ASSISTED SOLVE',timeout=25000)
+        won=page.evaluate(stats)
+        assert won['solved'].count(id) == 1 and won['xp'] == before['xp']+100, won
+        assert won['history'][0]['id'] == id and won['history'][0]['assemblyAssisted'] is True, won
+        assert won['rewards'][-1]['assisted'] is True and won['rewards'][-1]['firstSolve'] is True, won
+        assert won['rewards'][-1]['resourceId'] == 'trade', won
+        assert all(won[k] == before[k] for k in ('mock','independent','transfer')), won
+        overlay.get_by_role('button',name=re.compile('See it in your city|Return to Codeopolis|Back to your block')).tap()
+        show_challenge(page)
+        tab.get_by_role('button',name='Re-submit',exact=True).tap(timeout=60000)
+        expect(tab.locator('#feedback')).to_contain_text('Replay complete',timeout=25000)
+        assert page.evaluate(stats) == won, 'An imported replay must not pay a second time'
+
+        # Fresh recall has its own uncued starter, and closing it leaves the
+        # imported mission draft unchanged.
+        draft = editor.input_value()
+        scratch_key = 'codeopolis.unaidedPython.v1'
+        scratch_record = page.evaluate('key => localStorage.getItem(key)', scratch_key)
+        tab.get_by_role('button',name='Try it from scratch',exact=True).tap()
+        scratch = tab.locator('[data-approach-practice]')
+        scratch_start = page.evaluate('() => CodeopolisApproachPractice.scratch.problems[0].starter')
+        expect(scratch.get_by_role('textbox',name='Your Python')).to_have_value(scratch_start)
+        scratch.get_by_role('button',name='Back to Valid Parentheses',exact=True).tap()
+        expect(editor).to_have_value(draft)
+        assert page.evaluate('key => localStorage.getItem(key)', scratch_key) == scratch_record
+        assert page.evaluate(stats) == won
+
+        # The first mission's special starter board still carries its own
+        # pieces, without transferring the next mission's code or its payout.
+        page.evaluate("() => selectChallenge('two-sum')")
+        expect(editor).to_have_value(re.compile(r'^def two_sum'))
+        assemble.tap()
+        add('remember')  # deliberately incomplete, including over-indentation
+        starter_preview = preview.text_content()
+        assert starter_preview == 'def two_sum(nums, target):\n        seen[n] = i\n'
+        write.tap()
+        expect(editor).to_have_value(starter_preview)
+        assert page.evaluate('id => state.attempts[id]', id) == draft
+        assert page.evaluate(stats) == won
+        print('Assemble → Write Python 320×390: exact partial/indented source, protected typed edit, explicit replace, reload, real assisted Trade once, no mock or transfer credit, starter and fresh recall isolated: OK', flush=True)
+
 def check_two_sum_drill(page, panel):
     def ledger():
         return page.evaluate("""() => {
@@ -466,6 +611,7 @@ def main():
     parser.add_argument('--pyodide-dir', type=Path, help='Optional exact Pyodide 314.0.3 asset cache')
     parser.add_argument('--action-reach', action='store_true')
     parser.add_argument('--paired-keys', action='store_true')
+    parser.add_argument('--assemble-transfer', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
     parser.add_argument('--ignore-https-errors', action='store_true', help='Only for a TLS-inspecting local test environment')
     args = parser.parse_args()
@@ -476,11 +622,15 @@ def main():
         launch_args.append('--ignore-certificate-errors')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
-        if args.paired_keys:
+        if args.assemble_transfer:
+            run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
+        elif args.paired_keys:
             run_paired_keys(browser, args.url, args.out, args.pyodide_dir)
         elif args.action_reach:
             run_action_reach(browser, args.url, args.out, args.pyodide_dir)
         else:
+            if args.width is None:
+                run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
             for width, height in ((320, 568), (390, 844), (430, 932)):
                 if args.width is None or args.width == width:
                     run(browser, args.url, width, height, args.out, args.pyodide_dir)
