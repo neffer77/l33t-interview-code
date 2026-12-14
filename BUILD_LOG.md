@@ -8,14 +8,24 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 2 | 4 | Same-mission Assemble for Minimum Window Substring and Longest Repeating Character Replacement. |
+| December 14, 2026 | 3 | 5 | Same-mission Assemble for Minimum Window Substring and Longest Repeating Character Replacement, plus a persistent phone preview while editing tiles. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 2 shipped · 4 weighted
+## December 14, 2026 · 3 shipped · 5 weighted
+
+### S · Keep the Assemble Python preview open through phone edits · PR #337
+
+**Release:** [PR #337](https://github.com/neffer77/l33t-interview-code/pull/337) went live in [Pages build `a109e75`](https://github.com/neffer77/l33t-interview-code/actions/runs/49252042799/job/151543693319), verified at 1:51 a.m. Pacific.
+
+**Before:** Selecting or editing a placed tile could close the Python preview, hiding what changed and making a player reopen it repeatedly on a phone.
+
+**After:** The preview stays open through selecting, reordering, indenting, removing, adding and Undo on the same board. A deliberate close stays closed; a different mission or Library board starts closed. The summary is a 44px touch target, and focus stays on a reachable edit control. No change to the judge, first reward or saved drafts.
+
+**Verification:** The [320×390 Chromium route](https://github.com/neffer77/l33t-interview-code/actions/runs/49252042799/job/151524298906) checked rendered Python, focus, edits/Undo, explicit closing and mission isolation. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49252042799/artifacts/16737695399) covers five browser layouts and Chromium Home Screen.
 
 ### M · Assemble Minimum Window Substring in Code · PR #335
 
