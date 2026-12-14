@@ -8,11 +8,24 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 14, 2026 | 1 | 2 | Same-mission Assemble for Longest Repeating Character Replacement. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 14, 2026 · 1 shipped · 2 weighted
+
+### M · Assemble Longest Repeating Character Replacement in Code · PR #333
+
+**Release:** [PR #333](https://github.com/neffer77/l33t-interview-code/pull/333) went live in [Pages build `1594de0`](https://github.com/neffer77/l33t-interview-code/actions/runs/49234291754/job/151484503513).
+
+**Before:** The existing Age III Arrays & Windows job required typing the whole answer on a phone.
+
+**After:** Eight touch-friendly Python pieces teach counting letters, checking the replacement budget and moving the left edge. With `AABBB` and one replacement, start at the second A to turn `ABBB` into `BBBB`. The first accepted solve earns the usual Materials reward. Replay is free and keeps a separate draft from Write Python.
+
+**Verification:** The [320×390 Chromium route](https://github.com/neffer77/l33t-interview-code/actions/runs/49234291754/job/151465345070) ran real Python, caught a prefix-only solution and confirmed one payout and separate drafts. The solution matched 13,120 independent oracle cases. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49234291754/artifacts/16729805287) covers five browser layouts and Chromium Home Screen.
 
 ## December 13, 2026 · 22 shipped · 44 weighted
 
