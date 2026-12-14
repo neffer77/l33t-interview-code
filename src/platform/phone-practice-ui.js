@@ -531,13 +531,15 @@
     if (focus) target.focus();
   }
 
-  function restorePrep(view, prep) {
+  function restorePrep(view, prep, moreApproachesOpen = false) {
     view.prep = prep;
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
     if (prep.mode === 'stack') return showStack(view, prep.answers, prep.index, false);
     if (prep.mode === 'job') {
       const id = prep.id === view.parent.id || A.prompts.some(prompt => prompt.id === prep.id) ? prep.id : view.parent.id;
       showApproach(view, id, false);
+      const more = view.approach.querySelector('.pp-more-approaches');
+      if (moreApproachesOpen && more) more.open = true;
     }
   }
 
@@ -1034,8 +1036,11 @@
     addScratchEntry(view);
     const route = readRoute();
     if (previous?.scratchRound) showScratch(view, previous.scratchRound, false);
-    else if (previous?.prep && previous.prepContext === prepContext(parent.id)) restorePrep(view, previous.prep);
-    else if (previous?.exercise) {
+    else if (previous?.prep && previous.prepContext === prepContext(parent.id)) {
+      // A runtime redraw replaces the details element even though the same
+      // approach is active. Keep already exposed touch targets available.
+      restorePrep(view, previous.prep, previous.approach.querySelector('.pp-more-approaches')?.open === true);
+    } else if (previous?.exercise) {
       // A readiness or layout render can replace the card while storage is disabled.
       start(view, previous.exercise, previous.scope === 'library');
       view.draft = previous.draft;
