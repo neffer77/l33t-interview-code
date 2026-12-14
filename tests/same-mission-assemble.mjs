@@ -563,13 +563,73 @@ assert.equal(M.resolveRoute(jumpBoard,'jump-game',true), null, 'Jump Game is not
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Jump Game Assemble: original cases, reachable-zero shortcut rejection and 87,380 explicit reachability checks: OK');
 }
+const anagramsTask = registry.find(c=>c.id==='group-anagrams');
+assert.equal(anagramsTask, run('PHASE4_CHALLENGES.find(c=>c.id==="group-anagrams")',regs),
+  'Use the original Phase 4 Group Anagrams mission');
+assert.equal(registry.filter(c=>c.id==='group-anagrams').length, 1);
+assert.equal(anagramsTask.normalize, 'groups', 'Keep the existing order-insensitive groups judge');
+const anagramsBoard = M.get('group-anagrams');
+assert.ok(anagramsBoard?.mission && anagramsBoard.mode==='tiles', 'The real Group Anagrams mission needs a touch board');
+assert.equal(M.resolveRoute(anagramsBoard,'group-anagrams',true), null, 'The scored board is not a Library exercise');
+{
+  const order=['setup','scan','key','bucket','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(anagramsBoard,d,{type:'put',id,index}),M.fresh(anagramsBoard));
+  assert.ok(M.ready(anagramsBoard,draft));
+  const actual=M.code(anagramsBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(anagramsTask.public)),
+    [["(['eat','tea','tan','ate','nat','bat'],)","[['eat','tea','ate'],['tan','nat'],['bat']]"], ["([''],)","[['']]"]]);
+  assert.ok(anagramsTask.hidden.some(([args,want])=>args==='([],)'&&want==='[]'));
+  assert.ok(anagramsTask.hidden.some(([args,want])=>args==="(['a'],)"&&want==="[['a']]"));
+  const multiplicity="(['abb','aab','bab'],)";
+  assert.ok(anagramsTask.hidden.some(([args,want])=>args===multiplicity&&want==="[['abb','bab'],['aab']]"));
+  const norm=(rows,name)=>rows.map(([args,want])=>'assert normalized('+name+'(*'+args+')) == normalized('+want+')');
+  const source=[
+    actual,
+    'from collections import Counter',
+    'from itertools import product',
+    'def normalized(groups):',
+    '    return sorted(tuple(sorted(group)) for group in groups)',
+    ...norm([...anagramsTask.public,...anagramsTask.hidden],'group_anagrams'),
+    'def drops_counts(strs):',
+    '    groups = {}',
+    '    for word in strs: groups.setdefault(frozenset(word), []).append(word)',
+    '    return list(groups.values())',
+    ...norm([...anagramsTask.public,...anagramsTask.hidden.filter(([a])=>a!==multiplicity)],'drops_counts'),
+    'assert normalized(drops_counts(*'+multiplicity+')) != normalized(group_anagrams(*'+multiplicity+'))',
+    'def group_by_counts(words):',
+    '    bins = []',
+    '    for word in words:',
+    '        counts = Counter(word)',
+    '        for signature, bucket in bins:',
+    '            if counts == signature:',
+    '                bucket.append(word)',
+    '                break',
+    '        else:',
+    '            bins.append((counts, [word]))',
+    '    return normalized(bucket for _, bucket in bins)',
+    'checked = 0',
+    'for size in range(5):',
+    "    for words in product(('', 'a', 'b', 'ab', 'ba', 'abb', 'bab', 'aab'), repeat=size):",
+    '        assert normalized(group_anagrams(words)) == group_by_counts(words), words',
+    '        checked += 1',
+    'assert checked == 4681',
+    "words = ['éa','aé','éá','éa','','','Ā','A']",
+    'saved = words[:]',
+    'assert normalized(group_anagrams(words)) == group_by_counts(words)',
+    'assert words == saved',
+    "assert len(group_anagrams(['aab']*4000 + ['abb']*4000)) == 2",
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Group Anagrams Assemble: original cases, multiplicity shortcut rejection and 4,681 independent count-based checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -579,7 +639,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
