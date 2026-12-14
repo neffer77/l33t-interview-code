@@ -17,7 +17,7 @@ const baseNumberOfIslands = run('CHALLENGES.find(c=>c.id==="num-islands")', regs
 const baseCoinChange = run('CHALLENGES.find(c=>c.id==="coin-change")', regs);
 const baseLongestSubstring = run('CHALLENGES.find(c=>c.id==="longest-substring")', regs);
 run(file('src/curriculum/challenge-pack.js'), regs);
-run(cut(file('phase4.js'), 'const PRACTICE_PLAYLISTS'), regs);
+run(cut(file('phase4.js'), 'const RECALL_QUESTIONS'), regs);
 run(cut(file('phase5.js'), 'state.mock='), regs);
 const registry = run('CHALLENGES', regs);
 assert.ok(registry.length > 45 && registry.some(c => c.id === 'daily-temperatures'), 'Use base, Phase 4/5 and challenge pack registrations');
@@ -674,6 +674,64 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const findMinimum = registry.find(c=>c.id==='find-min-rotated');
+assert.equal(findMinimum,run('PHASE4_CHALLENGES.find(c=>c.id==="find-min-rotated")',regs),
+  'Use the original Phase 4 Find Minimum in Rotated Sorted Array mission');
+assert.equal(registry.filter(c=>c.id==='find-min-rotated').length,1);
+assert.equal(findMinimum.district,'search');
+assert.equal(findMinimum.money,300);
+assert.equal(findMinimum.rp,54);
+const minimumBoard=M.get('find-min-rotated');
+assert.ok(minimumBoard?.mission && minimumBoard.mode==='tiles', 'The real Find Minimum mission needs a touch board');
+assert.equal(M.resolveRoute(minimumBoard,'find-min-rotated',true),null,'Scored Find Minimum is not a Library exercise');
+assert.ok(run(`(() => {
+  const {ids, visibleLimit=10}=PRACTICE_PLAYLISTS.foundations;
+  const buttons=ids.slice(0,visibleLimit);
+  return buttons.includes('find-min-rotated') && buttons.includes('valid-anagram');
+})()`,regs), 'Show Find Minimum without displacing Valid Anagram in Learn → Foundations Mix');
+{
+  const order=['bounds','loop','mid','compare','keep','answer'];
+  const draft=order.reduce((d,id,index)=>M.change(minimumBoard,d,{type:'put',id,index}),M.fresh(minimumBoard));
+  assert.ok(M.ready(minimumBoard,draft));
+  const actual=M.code(minimumBoard,draft);
+  assert.match(actual,/^ +right = mid$/m);
+  assert.deepEqual(JSON.parse(JSON.stringify(findMinimum.public)),[
+    ['([3,4,5,1,2],)','1'], ['([4,5,6,7,0,1,2],)','0']
+  ]);
+  const oldHidden=[['([11,13,15,17],)','11']];
+  const midpoint='([5,6,1,2,3],)';
+  assert.deepEqual(JSON.parse(JSON.stringify(findMinimum.hidden)),[...oldHidden,[midpoint,'1']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import combinations',
+    ...assertCases([...findMinimum.public,...findMinimum.hidden],'find_min'),
+    'def drop_midpoint(nums):',
+    '    left, right = 0, len(nums) - 1',
+    '    while left < right:',
+    '        if nums[left] < nums[right]: return nums[left]',
+    '        mid = (left + right) // 2',
+    '        if nums[mid] > nums[right]: left = mid + 1',
+    '        else: right = mid - 1',
+    '    return nums[left]',
+    ...assertCases([...findMinimum.public,...oldHidden],'drop_midpoint'),
+    'assert drop_midpoint(*'+midpoint+') == 5',
+    'checked = 0',
+    'for size in range(1, 9):',
+    '    for ordered in combinations(range(-5, 6), size):',
+    '        for pivot in range(size):',
+    '            nums = list(ordered[pivot:] + ordered[:pivot])',
+    '            before = nums[:]',
+    '            expected = min(nums)',
+    '            assert find_min(nums) == expected, (nums, expected)',
+    '            assert nums == before',
+    '            checked += 1',
+    'assert checked == 10648',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Find Minimum Assemble: original cases, midpoint shortcut rejection and 10,648 independent minimum-oracle rotations: OK');
+}
 const histogram = registry.find(c=>c.id==='largest-rectangle');
 assert.equal(histogram,run('PHASE4_CHALLENGES.find(c=>c.id==="largest-rectangle")',regs),
   'Use the original Phase 4 Largest Rectangle in Histogram mission');
@@ -889,8 +947,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -900,7 +958,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
