@@ -14,6 +14,18 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'same-tree': {
+        'title': 'Same Tree', 'playlist': 'graphs',
+        'signature': 'def is_same_tree(p, q):',
+        'order': ('missing','value','left','right','combine'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'max-depth-tree',
+        'xp': 100, 'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('if p is None or q is None:\n'
+                  '    return p is q\n'
+                  'return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, same-shape nested value rejects comparing shape alone, five TreeNode comparison tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'max-depth-tree': {
         'title': 'Maximum Depth of Binary Tree', 'playlist': 'graphs',
         'signature': 'def max_depth(root):',
@@ -548,7 +560,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -559,17 +571,17 @@ def run(browser, url, id, out, configure=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id == 'max-depth-tree':
-            assert page.evaluate("""id => {
+        if id in ('max-depth-tree', 'same-tree'):
+            assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
               try {
-                state.solved = solved.filter(key => key !== 'invert-tree');
+                state.solved = solved.filter(key => key !== prerequisite);
                 return !unlocked(task);
               } finally {
                 state.solved = solved;
               }
-            }""", id), 'Maximum Depth must still require Invert Binary Tree'
+            }""", [id, b['prerequisite']]), b['title'] + ' must still require ' + b['prerequisite']
         learn.tap()
         expect(shell).to_have_attribute('data-view', 'learning')
         select.select_option(b['playlist'])
@@ -902,6 +914,19 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'same-tree':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_have_text(
+            'def is_same_tree(p, q):\n'
+            '    if p is None or q is None:\n'
+            '        return p is q\n'
+            '    if p.val != q.val:\n'
+            '        return False\n'
+            '    left_matches = is_same_tree(p.left, q.left)\n'
+            '    right_matches = is_same_tree(p.right, q.right)\n'
+            '    return left_matches and right_matches')
+        expect(source).to_be_visible()
     if id == 'max-depth-tree':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')

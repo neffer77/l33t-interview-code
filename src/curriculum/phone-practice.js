@@ -417,6 +417,19 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'same-tree': {
+      id: 'same-tree', version: 1, mode: 'tiles', mission: true,
+      signature: 'def is_same_tree(p, q):',
+      think: 'Compare matching positions in the two trees. Two missing nodes match; just one missing node does not. If both nodes are present, compare their values, then compare left with left and right with right.',
+      hiddenCheck: 'Two trees can have the same shape but different values far below the root. Compare values on every recursive call, not just the first.',
+      tiles: [
+        tile('right', 0, ['right_matches = is_same_tree(p.right, q.right)']),
+        tile('combine', 0, ['return left_matches and right_matches']),
+        tile('missing', 0, ['if p is None or q is None:', '    return p is q']),
+        tile('left', 0, ['left_matches = is_same_tree(p.left, q.left)']),
+        tile('value', 0, ['if p.val != q.val:', '    return False']),
+      ],
+    },
     'max-depth-tree': {
       id: 'max-depth-tree', version: 1, mode: 'tiles', mission: true,
       signature: 'def max_depth(root):',
