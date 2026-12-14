@@ -14,6 +14,22 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'container-water': {
+        'title': 'Container With Most Water', 'playlist': 'arrays',
+        'signature': 'def max_area(height):',
+        'order': ('setup','scan','shorter','area','best','move','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'search-rotated',
+        'objective_audit_resource': 'materials',
+        'wrong': ('left, right = 0, len(height) - 1\n'
+                  'best = 0\n'
+                  'while left < right:\n'
+                  '    area = (right - left) * min(height[left], height[right])\n'
+                  '    best = max(best, area)\n'
+                  '    left += 1\n'
+                  'return best'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects always moving left, seven shorter-wall tiles, one assisted Materials reward, replay and both drafts after reload',
+    },
     'search-rotated': {
         'title': 'Search in Rotated Sorted Array', 'playlist': 'meta',
         'signature': 'def search_rotated(nums, target):',
@@ -369,7 +385,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -553,6 +569,13 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'container-water':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('while left < right:', 'shorter = min(height[left], height[right])',
+                     'area = (right - left) * shorter', 'best = max(best, area)',
+                     'if height[left] < height[right]:', 'right -= 1', 'return best'):
+            expect(source).to_contain_text(line)
     if id == 'search-rotated':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
