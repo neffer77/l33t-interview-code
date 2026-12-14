@@ -674,6 +674,74 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const redundant = registry.find(c=>c.id==='redundant-connection');
+assert.equal(redundant,run('PHASE4_CHALLENGES.find(c=>c.id==="redundant-connection")',regs),
+  'Use the original Phase 4 Redundant Connection mission');
+assert.equal(registry.filter(c=>c.id==='redundant-connection').length,1);
+assert.equal(redundant.fn,'find_redundant_connection');
+assert.equal(redundant.diff,'Medium');
+assert.equal(redundant.district,'graphs');
+assert.equal(redundant.money,360);
+assert.equal(redundant.rp,70);
+assert.ok(run('PRACTICE_PLAYLISTS.graphs.ids.includes("redundant-connection")',regs));
+const redundantBoard=M.get('redundant-connection');
+assert.ok(redundantBoard?.mission && redundantBoard.mode==='tiles','The real Redundant Connection mission needs a touch board');
+assert.equal(M.resolveRoute(redundantBoard,'redundant-connection',true),null,'Scored Redundant Connection is not a Library exercise');
+{
+  const order=['setup','find','climb','representative','edges','roots','cycle','by-size','join'];
+  const draft=order.reduce((d,id,index)=>M.change(redundantBoard,d,{type:'put',id,index}),M.fresh(redundantBoard));
+  assert.ok(M.ready(redundantBoard,draft));
+  const actual=M.code(redundantBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(redundant.public)),[
+    ['([[1,2],[1,3],[2,3]],)','[2,3]'], ['([[1,2],[2,3],[3,4],[1,4],[1,5]],)','[1,4]']
+  ]);
+  const oldHidden=[['([[1,2],[2,3],[1,3]],)','[1,3]']];
+  const separateGroups='([[1,2],[3,4],[2,3],[1,4]],)';
+  assert.deepEqual(JSON.parse(JSON.stringify(redundant.hidden)),[...oldHidden,[separateGroups,'[1,4]']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import combinations',
+    ...assertCases([...redundant.public,...redundant.hidden],'find_redundant_connection'),
+    'def seen_only(edges):',
+    '    seen = set()',
+    '    for a, b in edges:',
+    '        if a in seen and b in seen: return [a, b]',
+    '        seen.update((a, b))',
+    ...assertCases([...redundant.public,...oldHidden],'seen_only'),
+    'assert seen_only(*'+separateGroups+') == [2, 3]',
+    'def reachable(edges, start):',
+    '    found = {start}',
+    '    queue = [start]',
+    '    for node in queue:',
+    '        for a, b in edges:',
+    '            neighbor = b if node == a else a if node == b else None',
+    '            if neighbor is not None and neighbor not in found:',
+    '                found.add(neighbor)',
+    '                queue.append(neighbor)',
+    '    return found',
+    'def removal_oracle(edges):',
+    '    for i in range(len(edges) - 1, -1, -1):',
+    '        a, b = edges[i]',
+    '        if b in reachable(edges[:i] + edges[i + 1:], a):',
+    '            return [a, b]',
+    'graphs = checked = 0',
+    'for n in range(3, 7):',
+    '    for edges in combinations(combinations(range(1, n + 1), 2), n):',
+    '        if len(reachable(edges, 1)) != n: continue',
+    '        graphs += 1',
+    '        for order in (edges, edges[::-1], edges[1:] + edges[:1]):',
+    '            attempt = [list(edge) for edge in order]',
+    '            expected = removal_oracle(order)',
+    '            assert find_redundant_connection(attempt) == expected, (order, expected)',
+    '            assert tuple(tuple(edge) for edge in attempt) == order',
+    '            checked += 1',
+    'assert graphs == 3898 and checked == 11694',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Redundant Connection Assemble: original cases, endpoint-only shortcut rejection and 11,694 independent edge-order checks: OK');
+}
 const minPath = registry.find(c=>c.id==='min-path-sum');
 assert.equal(minPath,run('PHASE4_CHALLENGES.find(c=>c.id==="min-path-sum")',regs),
   'Use the original Phase 4 Minimum Path Sum mission');
@@ -1117,8 +1185,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -1128,7 +1196,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
