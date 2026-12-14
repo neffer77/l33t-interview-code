@@ -417,6 +417,19 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'invert-tree': {
+      id: 'invert-tree', version: 1, mode: 'tiles', mission: true,
+      signature: 'def invert_tree(root):',
+      think: 'Each call receives a TreeNode or None. Return None to stop at a missing node. Recursively invert each child, then put the old right subtree on the left and the old left subtree on the right.',
+      hiddenCheck: 'A node with one child still needs to swap. The existing child moves to the empty side, and its own descendants must be mirrored too.',
+      tiles: [
+        tile('swap', 0, ['root.left, root.right = new_left, new_right']),
+        tile('finish', 0, ['return root']),
+        tile('left-to-right', 0, ['new_right = invert_tree(root.left)']),
+        tile('base', 0, ['if root is None:', '    return None']),
+        tile('right-to-left', 0, ['new_left = invert_tree(root.right)']),
+      ],
+    },
     'redundant-connection': {
       id: 'redundant-connection', version: 1, mode: 'tiles', mission: true,
       signature: 'def find_redundant_connection(edges):',
