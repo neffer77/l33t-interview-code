@@ -402,6 +402,22 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'connected-components': {
+      id: 'connected-components', version: 1, mode: 'tiles', mission: true,
+      signature: 'def count_components(n, edges):',
+      think: 'Store each edge both ways. Scan all n nodes. For each unseen start, count one component and explore with a list stack: append() adds a node, pop() takes the most recent one. Use a set to mark nodes before pushing them.',
+      hiddenCheck: 'If 0 connects to 1 and 2 connects to 3, node 4 is still a component on its own. Looking only at edge endpoints would count two instead of three.',
+      tiles: [
+        tile('visit', 1, ['while stack:', '    node = stack.pop()']),
+        tile('starts', 0, ['for start in range(n):', '    if start in seen:', '        continue']),
+        tile('edges', 0, ['for a, b in edges:', '    graph[a].append(b)', '    graph[b].append(a)']),
+        tile('finish', 0, ['return count']),
+        tile('enqueue', 2, ['for neighbor in graph[node]:', '    if neighbor not in seen:', '        seen.add(neighbor)', '        stack.append(neighbor)']),
+        tile('adjacency', 0, ['graph = [[] for _ in range(n)]']),
+        tile('seed', 1, ['count += 1', 'seen.add(start)', 'stack = [start]']),
+        tile('setup', 0, ['seen = set()', 'count = 0']),
+      ],
+    },
     'course-schedule': {
       id: 'course-schedule', version: 1, mode: 'tiles', mission: true,
       signature: 'def can_finish(num_courses, prerequisites):',

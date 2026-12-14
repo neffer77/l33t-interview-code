@@ -14,6 +14,24 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'connected-components': {
+        'title': 'Number of Connected Components', 'playlist': 'graphs',
+        'signature': 'def count_components(n, edges):',
+        'order': ('adjacency','edges','setup','starts','seed','visit','enqueue','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'course-schedule',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('if not edges: return n\n'
+                  'groups = [{node} for node in {x for edge in edges for x in edge}]\n'
+                  'for a, b in edges:\n'
+                  '    left = next(g for g in groups if a in g)\n'
+                  '    right = next(g for g in groups if b in g)\n'
+                  '    if left is not right:\n'
+                  '        groups.remove(right)\n'
+                  '        left.update(right)\n'
+                  'return len(groups)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects ignoring isolated nodes, eight DFS stack tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'valid-palindrome': {
         'title': 'Valid Palindrome', 'playlist': 'foundations',
         'signature': 'def is_palindrome(s):',
@@ -473,7 +491,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -815,6 +833,14 @@ def run(browser, url, id, out, configure=None):
         for line in ('while left < right:', 'shorter = min(height[left], height[right])',
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
+            expect(source).to_contain_text(line)
+    if id == 'connected-components':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_be_visible()
+        for line in ('graph = [[] for _ in range(n)]', 'graph[a].append(b)', 'graph[b].append(a)',
+                     'seen = set()', 'for start in range(n):', 'count += 1', 'stack = [start]',
+                     'node = stack.pop()', 'seen.add(neighbor)', 'stack.append(neighbor)', 'return count'):
             expect(source).to_contain_text(line)
     if id == 'valid-palindrome':
         panel.get_by_text('View assembled Python', exact=True).tap()
