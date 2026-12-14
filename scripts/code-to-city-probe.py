@@ -923,6 +923,117 @@ def check_ordinary_catalog_close(page, catalog, offer, out):
     print(f'Ordinary Build catalog Close returned to City: open={open_targets}, restored={after}', flush=True)
 
 
+
+def check_ordinary_catalog_motion(page, catalog, offer, reduced):
+    fab = page.locator('#p1BuildFab')
+    close = catalog.get_by_role('button', name='Close building catalog', exact=True)
+    view = page.locator('#codeopolisIonicShell')
+    expect(fab).to_have_attribute('aria-controls', 'p1BuildingCatalog')
+    expect(fab).to_have_attribute('aria-expanded', 'false')
+    expect(catalog).not_to_be_visible()
+
+    # Keep real touch input, while pinning a frame so a busy test runner cannot
+    # make the animation disappear before a tap can reach the browser.
+    sample_motion = """node => {
+      const animation=node.getAnimations().find(a=>a.animationName==='p1CatalogIn');
+      if (!animation) return null;
+      animation.pause();
+      const duration=animation.effect.getTiming().duration;
+      const read=ms=>{
+        animation.currentTime=ms;
+        const style=getComputedStyle(node), box=node.getBoundingClientRect();
+        return {opacity:Number(style.opacity),rect:[box.x,box.y,box.width,box.height],transform:style.transform};
+      };
+      const start=read(0), end=read(duration-1);
+      read(duration/2);
+      return {duration,start,end};
+    }"""
+    scroll = page.evaluate("() => [window.scrollX,window.scrollY,document.querySelector('#codeopolisIonicShell').scrollTop]")
+    fab.focus()
+    fab.press('Enter')
+    expect(close).to_be_focused()
+    expect(fab).to_have_attribute('aria-expanded', 'true')
+    sample = catalog.evaluate(sample_motion)
+    if reduced:
+        assert sample is None, ('Reduced motion must open without animation', sample)
+    else:
+        assert sample and 80 <= sample['duration'] <= 180, sample
+        assert sample['start']['opacity'] < sample['end']['opacity'], sample
+        assert sample['start']['rect'] == sample['end']['rect'], sample
+        assert sample['start']['transform'] == sample['end']['transform'] == 'none', sample
+    # A real resource-driven render changes the list, not the open sheet.
+    page.evaluate("() => Codeopolis.events.emit('learning:resource-earned', {})")
+    expect(close).to_be_focused()
+    if not reduced:
+        assert catalog.evaluate("""node => node.getAnimations().some(a=>
+            a.animationName==='p1CatalogIn' && a.playState==='paused')""")
+    close.press('Escape')
+    expect(catalog).not_to_be_visible()
+    expect(fab).to_be_focused()
+    expect(fab).to_have_attribute('aria-expanded', 'false')
+    assert page.evaluate("() => [window.scrollX,window.scrollY,document.querySelector('#codeopolisIonicShell').scrollTop]") == scroll
+
+    # Programmatic openings (like selecting an empty lot) must not move focus.
+    # A programmatic close for placement/acquisition must not refocus Build.
+    page.evaluate("() => Codeopolis.phaserCity.catalog.open()")
+    expect(fab).to_be_focused()
+    expect(close).to_be_visible()
+    close.focus()
+    page.evaluate("() => Codeopolis.phaserCity.catalog.close()")
+    expect(catalog).not_to_be_visible()
+    assert not fab.evaluate("b => b === document.activeElement")
+
+    # Reopen and take the first actual available action with a trusted touch,
+    # intercepting only this click so a training/purchase doesn't alter the city.
+    fab.evaluate("""button => button.addEventListener('click', () => {
+      const panel=document.getElementById('p1BuildingCatalog');
+      const animation=panel.getAnimations().find(a=>a.animationName==='p1CatalogIn');
+      if(animation){animation.pause();animation.currentTime=70;}
+    }, {once:true})""")
+    fab.tap()
+    expect(close).to_be_focused()
+    if not reduced:
+        assert catalog.evaluate("""node => node.getAnimations().some(a=>
+            a.animationName==='p1CatalogIn' && a.playState==='paused' && a.currentTime===70)""")
+    action = catalog.locator('button:is([data-build-id],[data-train-build-id]):not([disabled])').first
+    expect(action).to_be_attached()
+    action.scroll_into_view_if_needed()
+    action.evaluate("""button => {
+      window.__catalogActionTap=null;
+      button.addEventListener('click', e => {
+        window.__catalogActionTap = {trusted:e.isTrusted, type:e.pointerType};
+        e.preventDefault(); e.stopImmediatePropagation();
+      }, {capture:true,once:true});
+    }""")
+    action.tap()
+    assert page.evaluate("() => window.__catalogActionTap") == {'trusted': True, 'type': 'touch'}
+    close.evaluate("""button => button.addEventListener('click', e => {
+      window.__catalogCloseTap = {trusted:e.isTrusted,type:e.pointerType};
+    }, {once:true})""")
+    close.tap()
+    assert page.evaluate("() => window.__catalogCloseTap") == {'trusted': True, 'type': 'touch'}
+    expect(catalog).not_to_be_visible()
+    expect(fab).to_be_focused()
+    expect(fab).to_have_attribute('aria-expanded', 'false')
+    expect(view).to_have_attribute('data-view', 'city')
+
+    # Immediate reopen must run a fresh entrance rather than keeping a stale
+    # close timer, and the ordinary close must hand real City targets back.
+    fab.press('Enter')
+    expect(close).to_be_focused()
+    again = catalog.evaluate(sample_motion)
+    assert (again is None) == reduced, again
+    close.tap()
+    expect(catalog).not_to_be_visible()
+    expect(fab).to_be_focused()
+    expect(offer).to_be_visible()
+    restored = catalog_touch_targets(page)
+    assert all(restored[key]['owned'] for key in ('hud','job','head','cityTab','build')), restored
+    print(f'Ordinary City Build motion {page.viewport_size["width"]}×{page.viewport_size["height"]} '
+          f'{"reduced" if reduced else "normal"}: stable geometry, trusted action and Close, '
+          'keyboard focus return, no programmatic focus theft, repeat open, City targets: OK', flush=True)
+
+
 def marker_tap_point(page, slot, pixel):
     # Aim after the map has finished moving. The inspector can reframe the
     # camera, so a second tap needs the new screen position of the same art.
@@ -1678,6 +1789,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     check_ordinary_catalog_close(page, catalog, offer, out)
     expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
     if catalog_only:
+        check_ordinary_catalog_motion(page, catalog, offer, reduced_motion == 'reduce')
         assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
         context.close()
         return

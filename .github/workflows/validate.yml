@@ -138,8 +138,11 @@ jobs:
         run: python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?r14qa=1' --action-reach --out artifacts/r14-clean-local
       - name: Enter paired Python brackets and submit on short phones
         run: python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?r14qa=1' --paired-keys --out artifacts/r14-clean-local
-      - name: Close the real City Build catalog on a 390×420 phone
-        run: python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 420 --reduced-motion --catalog-only --out artifacts/r14-clean-local/build-catalog-short.png
+      - name: Open and close the real City Build catalog with motion and focus
+        run: |
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 420 --catalog-only --out artifacts/r14-clean-local/build-catalog-short.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 420 --reduced-motion --catalog-only --out artifacts/r14-clean-local/build-catalog-reduced.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building house --viewport 390 844 --catalog-only --out artifacts/r14-clean-local/build-catalog-tall.png
       - name: Exercise five canonical player viewports
         run: python scripts/r14-browser-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Advance the real Town Center and test the Age II map on short phones
