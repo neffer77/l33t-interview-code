@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 14 | 28 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, and House Robber. |
+| December 13, 2026 | 15 | 30 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, and Decode Ways. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 14 shipped · 28 weighted
+## December 13, 2026 · 15 shipped · 30 weighted
+
+### M · Assemble Decode Ways in Code · PR #317
+
+**Release:** [PR #317](https://github.com/neffer77/l33t-interview-code/pull/317) went live in [Pages build `a069902`](https://github.com/neffer77/l33t-interview-code/actions/runs/49181228864/job/151303617841).
+
+**Before:** The existing Decode Ways mission required typing the counting rules on a phone.
+
+**After:** Nine editable Python pieces count one nonzero digit or a pair from `10` to `26`. The hidden case `230` rejects a shortcut that accepts every pair ending in zero. The first passing solve earns the usual assisted city reward; replay pays nothing, and Python and Assemble drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49181228864/job/151294355947) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49181228864/artifacts/16704863641) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7683724694).
 
 ### M · Assemble House Robber in Code · PR #315
 
