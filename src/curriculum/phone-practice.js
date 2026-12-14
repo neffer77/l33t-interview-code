@@ -417,6 +417,18 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'max-depth-tree': {
+      id: 'max-depth-tree', version: 1, mode: 'tiles', mission: true,
+      signature: 'def max_depth(root):',
+      think: 'Each recursive call returns a number: how many nodes are on its deepest path. A missing child has depth 0. Measure both children, take the larger depth, and add 1 for the current node. Unlike in Invert Binary Tree, no child links change.',
+      hiddenCheck: 'Having a right child does not make that side deeper. A short right branch can sit beside a much longer left branch, so measure both.',
+      tiles: [
+        tile('combine', 0, ['return 1 + max(left_depth, right_depth)']),
+        tile('right', 0, ['right_depth = max_depth(root.right)']),
+        tile('base', 0, ['if root is None:', '    return 0']),
+        tile('left', 0, ['left_depth = max_depth(root.left)']),
+      ],
+    },
     'invert-tree': {
       id: 'invert-tree', version: 1, mode: 'tiles', mission: true,
       signature: 'def invert_tree(root):',

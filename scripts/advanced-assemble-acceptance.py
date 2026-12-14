@@ -14,6 +14,18 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'max-depth-tree': {
+        'title': 'Maximum Depth of Binary Tree', 'playlist': 'graphs',
+        'signature': 'def max_depth(root):',
+        'order': ('base','left','right','combine'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'invert-tree',
+        'xp': 100, 'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('if root is None:\n'
+                  '    return 0\n'
+                  'return 1 + max_depth(root.right or root.left)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, deeper-left hidden case rejects following the right child, four recursive depth tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'invert-tree': {
         'title': 'Invert Binary Tree', 'playlist': 'graphs',
         'signature': 'def invert_tree(root):',
@@ -536,7 +548,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -547,6 +559,17 @@ def run(browser, url, id, out, configure=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
+        if id == 'max-depth-tree':
+            assert page.evaluate("""id => {
+              const task = CHALLENGES.find(c => c.id === id);
+              const solved = state.solved;
+              try {
+                state.solved = solved.filter(key => key !== 'invert-tree');
+                return !unlocked(task);
+              } finally {
+                state.solved = solved;
+              }
+            }""", id), 'Maximum Depth must still require Invert Binary Tree'
         learn.tap()
         expect(shell).to_have_attribute('data-view', 'learning')
         select.select_option(b['playlist'])
@@ -879,6 +902,17 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'max-depth-tree':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_have_text(
+            'def max_depth(root):\n'
+            '    if root is None:\n'
+            '        return 0\n'
+            '    left_depth = max_depth(root.left)\n'
+            '    right_depth = max_depth(root.right)\n'
+            '    return 1 + max(left_depth, right_depth)')
+        expect(source).to_be_visible()
     if id == 'invert-tree':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
