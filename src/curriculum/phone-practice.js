@@ -157,6 +157,22 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'largest-rectangle': {
+      id: 'largest-rectangle', version: 1, mode: 'tiles', mission: true,
+      signature: 'def largest_rectangle_area(heights):',
+      think: 'Use a Python list as a stack: append to push, peek with stack[-1], and pop the most recent bar. A shorter bar ends taller rectangles at right − 1 and inherits the earliest start you pop. One extra zero closes the rectangles still open at the end.',
+      hiddenCheck: 'In [2, 1, 2], the middle bar of height 1 can reach back to the first bar. In [2, 4, 4], the two tall bars are still on the stack at the end: a final zero lets you count their area.',
+      tiles: [
+        tile('area', 2, ['best = max(best, top * (right - start))']),
+        tile('push', 1, ['stack.append((start, height))']),
+        tile('finish', 0, ['return best']),
+        tile('taller', 1, ['while stack and stack[-1][1] > height:']),
+        tile('setup', 0, ['stack = []', 'best = 0']),
+        tile('pop', 2, ['start, top = stack.pop()']),
+        tile('scan', 0, ['for right, height in enumerate(heights + [0]):']),
+        tile('start', 1, ['start = right']),
+      ],
+    },
     'min-window': {
       id: 'min-window', version: 1, mode: 'tiles', mission: true,
       signature: 'def min_window(s, t):',
