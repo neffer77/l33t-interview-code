@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 16 | 32 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, and Unique Paths. |
+| December 13, 2026 | 17 | 34 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, and Longest Increasing Subsequence. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 16 shipped · 32 weighted
+## December 13, 2026 · 17 shipped · 34 weighted
+
+### M · Assemble Longest Increasing Subsequence in Code · PR #321
+
+**Release:** [PR #321](https://github.com/neffer77/l33t-interview-code/pull/321) went live in [Pages build `c89a947`](https://github.com/neffer77/l33t-interview-code/actions/runs/49193562017/job/151348686050).
+
+**Before:** The existing Age III Dynamic Programming mission required typing the logic on a phone.
+
+**After:** Seven editable Python pieces use `bisect_left` to find the first tail at least as large as the new number. Append to extend the best length, or replace that tail with the new value. Four equal numbers still give length one, not four. The first passing solve earns the usual assisted city reward. Replay pays nothing, and both drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49193562017/job/151334154676) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49193562017/artifacts/16711102548) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7685640018).
 
 ### M · Assemble Unique Paths in Code · PR #319
 
