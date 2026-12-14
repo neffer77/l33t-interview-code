@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 20 | 40 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, and Group Anagrams. |
+| December 13, 2026 | 21 | 42 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, and Search in Rotated Sorted Array. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 20 shipped · 40 weighted
+## December 13, 2026 · 21 shipped · 42 weighted
+
+### M · Assemble Search in Rotated Sorted Array in Code · PR #329
+
+**Release:** [PR #329](https://github.com/neffer77/l33t-interview-code/pull/329) went live in [Pages build `5f176c4`](https://github.com/neffer77/l33t-interview-code/actions/runs/49220971660/job/151434779129).
+
+**Before:** The existing Age III mission required typing the whole solution on a phone.
+
+**After:** Six touch-friendly Python pieces teach players to check the midpoint, find the sorted half and keep the half that can contain the target. The first accepted assisted solve earns the usual Research reward. Replay is free, and Assemble and Write Python keep separate drafts.
+
+**Verification:** [The 320×390 Chromium route](https://github.com/neffer77/l33t-interview-code/actions/runs/49220971660/job/151422287072) exercised real Python, one Research payout and reload. A hidden case caught ignoring the sorted right half; 24,464 inputs matched a linear search oracle. The [public browser evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49220971660/artifacts/16722776568) covers five layouts and Chromium Home Screen launch. This is compatibility evidence, not a learning outcome.
 
 ### M · Assemble Group Anagrams in Code · PR #327
 
