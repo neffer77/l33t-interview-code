@@ -128,6 +128,7 @@
     if (!scope || !getPracticeChallenge(exercise)) return;
     invalidate(view);
     view.scope = scope;
+    view.transferConfirm = false;
     view.exercise = exercise;
     view.draft = M.load(storage('localStorage'), exercise, scope);
     view.history = [];
@@ -142,6 +143,7 @@
   function close(view, focusEditor = true) {
     invalidate(view);
     view.exercise = null;
+    view.transferConfirm = false;
     view.scope = null;
     view.panel.hidden = true;
     view.card.classList.remove('pp-active');
@@ -722,8 +724,13 @@
     panel.append(bar);
     if (canCarryDraft(view) && hasTypedChanges(view)) {
       const choice = el('div', 'pp-row pp-reset');
-      choice.append(el('span', 'pp-subtle', 'Write Python keeps your typed draft.'),
-        button('Use assembled Python', 'confirm-transfer'));
+      if (view.transferConfirm) {
+        choice.append(el('span', null, 'Replace your typed draft with these pieces?'),
+          button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
+      } else {
+        choice.append(el('span', 'pp-subtle', 'Write Python keeps your typed draft.'),
+          button('Use assembled Python', 'confirm-transfer'));
+      }
       panel.append(choice);
     }
     if (exercise.mode === 'tiles' && view.scope === 'library') {
@@ -958,16 +965,11 @@
     if (!view.exercise) return;
     if (action === 'write') return writePython(view);
     if (action === 'back-code') return close(view, false);
-    if (action === 'confirm-transfer') {
-      const prompt = el('div', 'pp-row pp-reset');
-      prompt.append(el('span', null, 'Replace your typed draft with these pieces?'),
-        button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
-      control.parentElement.replaceWith(prompt);
-      prompt.querySelector('[data-pp-action="cancel-transfer"]').focus();
-      return;
+    if (action === 'confirm-transfer' || action === 'cancel-transfer') {
+      view.transferConfirm = action === 'confirm-transfer';
+      return draw(view, view.transferConfirm ? 'cancel-transfer' : 'confirm-transfer');
     }
-    if (action === 'cancel-transfer') return draw(view, 'confirm-transfer');
-    if (action === 'transfer') return writePython(view, true);
+    if (action === 'transfer' && view.transferConfirm) return writePython(view, true);
     if (action === 'build') return construction()?.openStarterBuild(city()?.state, city()?.world);
     if (action === 'exercise') {
       start(view, M.get(id), view.scope === 'library');
@@ -1104,8 +1106,9 @@
       view.selected = previous.selected;
       view.passed = previous.passed;
       view.saveBlocked = previous.saveBlocked;
+      view.transferConfirm = previous.transferConfirm;
       if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
-      draw(view, null, previous.preview?.parentElement?.open === true);
+      draw(view, previous.transferFocus, previous.preview?.parentElement?.open === true);
     } else if (route?.parent === parent.id) {
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
       else if (route.exercise) start(view, M.get(route.exercise), route.library);
@@ -1127,6 +1130,12 @@
       window.renderChallenge = function (...args) {
         const entry = active?.switcher.querySelector('[data-pp-action="think-open"]');
         const parentId = liveChallenge()?.id;
+        if (active?.transferConfirm && active.parent.id === parentId) {
+          const focused = document.activeElement;
+          const action = focused?.dataset?.ppAction;
+          active.transferFocus = active.panel.contains(focused) && (action === 'cancel-transfer' || action === 'transfer')
+            ? action : null;
+        }
         // Python readiness can replace the entire card just after Back has
         // returned focus to Think first. Capture that exact control before
         // the browser drops focus, but never carry it to another mission.

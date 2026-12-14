@@ -495,7 +495,11 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         assemble.tap()
         use_board = board.get_by_role('button',name='Use assembled Python',exact=True)
         use_board.tap()
-        board.get_by_role('button',name='Keep typed draft',exact=True).tap()
+        # A Python readiness update may redraw the entire same-mission card.
+        page.evaluate('window.renderChallenge()')
+        keep = board.get_by_role('button',name='Keep typed draft',exact=True)
+        expect(keep).to_be_focused(timeout=2000)
+        keep.tap()
         expect(use_board).to_be_focused()
         write.tap()
         expect(editor).to_have_value(alternate)
