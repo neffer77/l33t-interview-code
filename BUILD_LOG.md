@@ -8,14 +8,34 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 4 | 7 | Same-mission Assemble for Largest Rectangle in Histogram, Minimum Window Substring, and Longest Repeating Character Replacement, plus a persistent phone preview while editing tiles. |
+| December 14, 2026 | 6 | 10 | Four same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 4 shipped · 7 weighted
+## December 14, 2026 · 6 shipped · 10 weighted
+
+### M · Assemble Find Minimum in Rotated Sorted Array · PR #343
+
+**Release:** [PR #343](https://github.com/neffer77/l33t-interview-code/pull/343) went live in [Pages build `be1923a`](https://github.com/neffer77/l33t-interview-code/actions/runs/49280875076/job/151644678455), verified at 4:40 a.m. Pacific.
+
+**Before:** The existing Age III Search job originally required typing the whole solution.
+
+**After:** Six touch-friendly Python slices show when to keep the midpoint and when to move past it. The added hidden case `[5,6,1,2,3]` catches discarding the first midpoint. The first real assisted pass pays ordinary Research exactly once; both drafts survive reload.
+
+**Verification:** [320×390 Python acceptance](https://github.com/neffer77/l33t-interview-code/actions/runs/49280875076/job/151623071878), [public rollout](https://github.com/neffer77/l33t-interview-code/actions/runs/49280875076/job/151644678455), and [coordination notes](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7700412867). [Public browser artifacts](https://github.com/neffer77/l33t-interview-code/actions/runs/49280875076/artifacts/16751815707).
+
+### S · Show the real City reward in ordinary Assemble · PR #341
+
+**Release:** [PR #341](https://github.com/neffer77/l33t-interview-code/pull/341) went live in [Pages build `d830fca`](https://github.com/neffer77/l33t-interview-code/actions/runs/49271506361/job/151616320420), verified at 3:53 a.m. Pacific.
+
+**Before:** Ordinary Assemble did not identify the City resource before solving.
+
+**After:** The challenge shows its actual resource (for example Trade, Materials or Research), and on an already-cleared job says there is no new first-solve reward. Payout and judging are unchanged.
+
+**Verification:** [Real City lots and short-phone Python](https://github.com/neffer77/l33t-interview-code/actions/runs/49271506361/job/151590668466) and [public acceptance](https://github.com/neffer77/l33t-interview-code/actions/runs/49271506361/job/151616320420). [Public browser artifacts](https://github.com/neffer77/l33t-interview-code/actions/runs/49271506361/artifacts/16747777476).
 
 ### M · Assemble Largest Rectangle in Histogram in Code · PR #339
 
