@@ -674,6 +674,70 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const components = registry.find(c=>c.id==='connected-components');
+assert.equal(components,run('PHASE4_CHALLENGES.find(c=>c.id==="connected-components")',regs),
+  'Use the original Phase 4 Number of Connected Components mission');
+assert.equal(registry.filter(c=>c.id==='connected-components').length,1);
+assert.equal(components.fn,'count_components');
+assert.equal(components.diff,'Medium');
+assert.equal(components.district,'graphs');
+assert.equal(components.money,350);
+assert.equal(components.rp,68);
+assert.ok(run('PRACTICE_PLAYLISTS.graphs.ids.includes("connected-components")',regs));
+const componentsBoard=M.get('connected-components');
+assert.ok(componentsBoard?.mission && componentsBoard.mode==='tiles','The real Number of Connected Components mission needs a touch board');
+assert.equal(M.resolveRoute(componentsBoard,'connected-components',true),null,'Scored Components is not a Library exercise');
+{
+  const order=['adjacency','edges','setup','starts','seed','visit','enqueue','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(componentsBoard,d,{type:'put',id,index}),M.fresh(componentsBoard));
+  assert.ok(M.ready(componentsBoard,draft));
+  const actual=M.code(componentsBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(components.public)),[
+    ['(5, [[0,1],[1,2],[3,4]])','2'], ['(5, [[0,1],[1,2],[2,3],[3,4]])','1']
+  ]);
+  const oldHidden=[['(3, [])','3']];
+  const isolated='(5, [[0,1],[2,3]])';
+  assert.deepEqual(JSON.parse(JSON.stringify(components.hidden)),[...oldHidden,[isolated,'3']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import combinations',
+    ...assertCases([...components.public,...components.hidden],'count_components'),
+    'def endpoints_only(n, edges):',
+    '    if not edges: return n',
+    '    groups = [{node} for node in {x for edge in edges for x in edge}]',
+    '    for a, b in edges:',
+    '        left = next(g for g in groups if a in g)',
+    '        right = next(g for g in groups if b in g)',
+    '        if left is not right:',
+    '            groups.remove(right)',
+    '            left.update(right)',
+    '    return len(groups)',
+    ...assertCases([...components.public,...oldHidden],'endpoints_only'),
+    'assert endpoints_only(*'+isolated+') == 2',
+    'def merge_oracle(n, edges):',
+    '    groups = [{node} for node in range(n)]',
+    '    for a, b in edges:',
+    '        pair = {a, b}',
+    '        groups = [g for g in groups if g.isdisjoint(pair)] + [set().union(*(g for g in groups if not g.isdisjoint(pair)))]',
+    '    return len(groups)',
+    'checked = 0',
+    'for n in range(7):',
+    '    pairs = list(combinations(range(n), 2))',
+    '    for mask in range(1 << len(pairs)):',
+    '        original = [edge for bit, edge in enumerate(pairs) if mask >> bit & 1]',
+    '        for arrangement in (original, [(b, a) for a, b in reversed(original)]):',
+    '            edges = [list(edge) for edge in arrangement]',
+    '            expected = merge_oracle(n, original)',
+    '            assert count_components(n, edges) == expected, (n, edges, expected)',
+    '            assert [tuple(edge) for edge in edges] == arrangement',
+    '        checked += 1',
+    'assert checked == 33868',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Connected Components Assemble: original cases, endpoint-only shortcut rejection and 33,868 independent graph checks in both orientations: OK');
+}
 const validPalindrome = registry.find(c=>c.id==='valid-palindrome');
 assert.equal(validPalindrome,run('PHASE4_CHALLENGES.find(c=>c.id==="valid-palindrome")',regs),
   'Use the original Phase 4 Valid Palindrome mission');
@@ -991,8 +1055,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -1002,7 +1066,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
