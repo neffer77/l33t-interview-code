@@ -157,6 +157,20 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'search-rotated': {
+      id: 'search-rotated', version: 1, mode: 'tiles', mission: true,
+      signature: 'def search_rotated(nums, target):',
+      think: 'Check the middle first. One half is sorted. If the target is inside that half’s range, keep it. Otherwise, search the other half.',
+      hiddenCheck: 'With [6, 7, 0, 1, 2, 3, 4, 5], the right half is sorted. The target 7 is outside its range, so look left for index 1.',
+      tiles: [
+        tile('right-sorted', 1, ['else:', '    if nums[mid] < target <= nums[hi]:', '        lo = mid + 1', '    else:', '        hi = mid - 1']),
+        tile('finish', 0, ['return -1']),
+        tile('match', 1, ['if nums[mid] == target:', '    return mid']),
+        tile('setup', 0, ['lo, hi = 0, len(nums) - 1']),
+        tile('left-sorted', 1, ['if nums[lo] <= nums[mid]:', '    if nums[lo] <= target < nums[mid]:', '        hi = mid - 1', '    else:', '        lo = mid + 1']),
+        tile('scan', 0, ['while lo <= hi:', '    mid = (lo + hi) // 2']),
+      ],
+    },
     'group-anagrams': {
       id: 'group-anagrams', version: 1, mode: 'tiles', mission: true,
       signature: 'def group_anagrams(strs):',
