@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 15 | 30 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, and Decode Ways. |
+| December 13, 2026 | 16 | 32 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, and Unique Paths. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 15 shipped · 30 weighted
+## December 13, 2026 · 16 shipped · 32 weighted
+
+### M · Assemble Unique Paths in Code · PR #319
+
+**Release:** [PR #319](https://github.com/neffer77/l33t-interview-code/pull/319) went live in [Pages build `7d97c6d`](https://github.com/neffer77/l33t-interview-code/actions/runs/49187025086/job/151327199939).
+
+**Before:** The existing Unique Paths mission required typing the grid traversal and count updates on a phone.
+
+**After:** Five editable Python pieces keep one row of counts. The old value at a column is the count from above; the updated neighbor is the count from the left. A five-cell column still has only one route, and a hidden check rejects the shortcut that counts the cells. The first passing solve earns the usual assisted city reward. Replay pays nothing and both drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49187025086/job/151313009220) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49187025086/artifacts/16708701178) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7684607369).
 
 ### M · Assemble Decode Ways in Code · PR #317
 
