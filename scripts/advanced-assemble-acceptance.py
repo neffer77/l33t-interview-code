@@ -14,6 +14,20 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'invert-tree': {
+        'title': 'Invert Binary Tree', 'playlist': 'graphs',
+        'signature': 'def invert_tree(root):',
+        'order': ('base','right-to-left','left-to-right','swap','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'remove-nth',
+        'xp': 100,  # Ordinary Easy mission; do not apply the Medium default.
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('if root is None or root.left is None or root.right is None:\n'
+                  '    return root\n'
+                  'root.left, root.right = invert_tree(root.right), invert_tree(root.left)\n'
+                  'return root'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, sparse hidden case rejects skipping a single child, five recursive TreeNode tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'redundant-connection': {
         'title': 'Redundant Connection', 'playlist': 'graphs',
         'signature': 'def find_redundant_connection(edges):',
@@ -522,7 +536,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -532,7 +546,7 @@ def run(browser, url, id, out, configure=None):
               } finally {
                 state.eraLevel = age;
               }
-            }""", id), 'The existing Phase 4 mission must still be locked at Age II'
+            }""", id), 'The existing mission must still be locked at Age II'
         learn.tap()
         expect(shell).to_have_attribute('data-view', 'learning')
         select.select_option(b['playlist'])
@@ -865,6 +879,18 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'invert-tree':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_have_text(
+            'def invert_tree(root):\n'
+            '    if root is None:\n'
+            '        return None\n'
+            '    new_left = invert_tree(root.right)\n'
+            '    new_right = invert_tree(root.left)\n'
+            '    root.left, root.right = new_left, new_right\n'
+            '    return root')
+        expect(source).to_be_visible()
     if id == 'redundant-connection':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
