@@ -157,6 +157,21 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'partition-subset': {
+      id: 'partition-subset', version: 1, mode: 'tiles', mission: true,
+      signature: 'def can_partition(nums):',
+      think: 'An odd total cannot split evenly. Start with the sum 0. For each number, build new sums from the old set before merging them back. That way you can only use the current item once.',
+      hiddenCheck: 'There is no way to make 6 from [2, 2, 3, 5]. Using two 3s would reach 6, but there is only one 3.',
+      tiles: [
+        tile('merge', 1, ['reachable |= new_totals']),
+        tile('finish', 0, ['return target in reachable']),
+        tile('odd', 0, ['if total % 2:', '    return False']),
+        tile('scan', 0, ['for value in nums:']),
+        tile('snapshot', 1, ['new_totals = {', '    subtotal + value for subtotal in reachable', '    if subtotal + value <= target', '}']),
+        tile('total', 0, ['total = sum(nums)']),
+        tile('setup', 0, ['target = total // 2', 'reachable = {0}']),
+      ],
+    },
     'lis': {
       id: 'lis', version: 1, mode: 'tiles', mission: true,
       signature: 'def length_of_lis(nums):',

@@ -14,6 +14,23 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'partition-subset': {
+        'title': 'Partition Equal Subset Sum', 'playlist': 'dp',
+        'signature': 'def can_partition(nums):',
+        'order': ('total','odd','setup','scan','snapshot','merge','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'lis',
+        'objective_audit_resource': 'compute',
+        'wrong': ('total = sum(nums)\n'
+                  'if total % 2: return False\n'
+                  'target = total // 2\n'
+                  'possible = [True] + [False] * target\n'
+                  'for value in nums:\n'
+                  '    for subtotal in range(value, target + 1):\n'
+                  '        possible[subtotal] |= possible[subtotal - value]\n'
+                  'return possible[target]'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects reusing one item, seven reachable-set tiles, one assisted reward, replay and both drafts after reload',
+    },
     'lis': {
         'title': 'Longest Increasing Subsequence', 'playlist': 'dp',
         'signature': 'def length_of_lis(nums):',
@@ -305,6 +322,17 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
+        if id == 'partition-subset':
+            assert page.evaluate("""id => {
+              const task = CHALLENGES.find(c => c.id === id);
+              const age = state.eraLevel;
+              try {
+                state.eraLevel = 2;
+                return !unlocked(task);
+              } finally {
+                state.eraLevel = age;
+              }
+            }""", id), 'The existing Phase 4 mission must still be locked at Age II'
         learn.tap()
         expect(shell).to_have_attribute('data-view', 'learning')
         select.select_option(b['playlist'])
@@ -478,6 +506,13 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'partition-subset':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('if total % 2:', 'target = total // 2', 'reachable = {0}',
+                     'subtotal + value for subtotal in reachable',
+                     'if subtotal + value <= target', 'reachable |= new_totals', 'return target in reachable'):
+            expect(source).to_contain_text(line)
     if id == 'lis':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')

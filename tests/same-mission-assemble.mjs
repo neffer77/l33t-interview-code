@@ -452,13 +452,68 @@ assert.equal(M.resolveRoute(lisBoard,'lis',true), null, 'No alternate LIS librar
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Longest Increasing Subsequence Assemble: all original cases, strict-duplicate rejection and 3,280 independent subsequence checks: OK');
 }
+const subsetTask = registry.find(c=>c.id==='partition-subset');
+assert.equal(subsetTask, run('PHASE4_CHALLENGES.find(c=>c.id==="partition-subset")',regs),
+  'Use the original Phase 4 Partition Equal Subset Sum mission');
+assert.equal(registry.filter(c=>c.id==='partition-subset').length, 1);
+assert.equal(registry[registry.indexOf(subsetTask) - 1].id, 'lis');
+const subsetBoard = M.get('partition-subset');
+assert.ok(subsetBoard?.mission && subsetBoard.mode==='tiles', 'The real Partition Equal Subset Sum mission needs a touch board');
+assert.equal(M.resolveRoute(subsetBoard,'partition-subset',true), null, 'The scored board is not a Library exercise');
+{
+  const order=['total','odd','setup','scan','snapshot','merge','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(subsetBoard,d,{type:'put',id,index}),M.fresh(subsetBoard));
+  assert.ok(M.ready(subsetBoard,draft));
+  const actual=M.code(subsetBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(subsetTask.public)),
+    [['([1,5,11,5],)','True'],['([1,2,3,5],)','False']]);
+  assert.ok(subsetTask.hidden.some(([args,want])=>args==='([2,2,1,1],)'&&want==='True'));
+  const reuse='([2,2,3,5],)';
+  assert.ok(subsetTask.hidden.some(([args,want])=>args===reuse&&want==='False'), 'Include a hidden judge case for reusing one item');
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,...checks([...subsetTask.public,...subsetTask.hidden],'can_partition'),
+    'from itertools import combinations, product',
+    'def forward_in_place(nums):',
+    '    total = sum(nums)',
+    '    if total % 2: return False',
+    '    target = total // 2',
+    '    possible = [True] + [False] * target',
+    '    for value in nums:',
+    '        for subtotal in range(value, target + 1):',
+    '            possible[subtotal] |= possible[subtotal - value]',
+    '    return possible[target]',
+    ...checks([...subsetTask.public,...subsetTask.hidden.filter(([args])=>args!==reuse)],'forward_in_place'),
+    'assert forward_in_place(*'+reuse+') is True',
+    'def two_equal_groups(nums):',
+    '    for n in range(len(nums)+1):',
+    '        if any(sum(group)*2 == sum(nums) for group in combinations(nums,n)):',
+    '            return True',
+    '    return False',
+    'checked = 0',
+    'for n in range(7):',
+    '    for nums in product(range(1,5), repeat=n):',
+    '        assert can_partition(nums) == two_equal_groups(nums), nums',
+    '        checked += 1',
+    'assert checked == 5461',
+    'for values in ([101,102,103,104], [1], [2], [2,2], [100,1,1]):',
+    '    old = list(values)',
+    '    assert can_partition(values) == two_equal_groups(values), values',
+    '    assert values == old',
+    'assert can_partition([100] * 200) is True',
+    'assert can_partition([100] * 199 + [2]) is False',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Partition Equal Subset Sum Assemble: original cases, item-reuse rejection and 5,461 independent subset checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -468,7 +523,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
