@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 19 | 38 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, and Jump Game with a phone approach-menu fix. |
+| December 13, 2026 | 20 | 40 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, and Group Anagrams. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 19 shipped · 38 weighted
+## December 13, 2026 · 20 shipped · 40 weighted
+
+### M · Assemble Group Anagrams in Code · PR #327
+
+**Release:** [PR #327](https://github.com/neffer77/l33t-interview-code/pull/327) went live in [Pages build `d0b02f5`](https://github.com/neffer77/l33t-interview-code/actions/runs/49215292938/job/151417061923).
+
+**Before:** The existing Age III mission required typing the whole solution on a phone. Using just the distinct letters could pass the original cases, even though it would lump together words with different letter counts.
+
+**After:** Five editable Python pieces build a dictionary keyed by sorted letters. `abb` and `bab` group together, but `aab` does not. The real judge accepts different ordering within and between groups. The first passing Assemble solve earns the normal Trade reward; replay pays nothing, and the typed and tile drafts restore separately.
+
+**Evidence:** [Real 320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49215292938/job/151404222635) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49215292938/artifacts/16720268607) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7688801950).
 
 ### M · Assemble Jump Game in Code and keep approach examples open · PR #325
 
