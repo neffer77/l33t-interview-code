@@ -14,6 +14,21 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'character-replacement': {
+        'title': 'Longest Repeating Character Replacement', 'playlist': 'arrays',
+        'signature': 'def character_replacement(s, k):',
+        'order': ('setup','scan','count','remember','budget','drop','best','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'container-water',
+        'objective_audit_resource': 'materials',
+        'wrong': ('counts = {}\n'
+                  'for right, ch in enumerate(s):\n'
+                  '    counts[ch] = counts.get(ch, 0) + 1\n'
+                  '    if right + 1 - max(counts.values()) > k:\n'
+                  '        return right\n'
+                  'return len(s)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects only checking prefixes, eight dictionary-window tiles, one assisted Materials reward, replay and both drafts after reload',
+    },
     'container-water': {
         'title': 'Container With Most Water', 'playlist': 'arrays',
         'signature': 'def max_area(height):',
@@ -385,7 +400,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -569,6 +584,14 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'character-replacement':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('counts = {}', 'for right, ch in enumerate(s):',
+                     'counts[ch] = counts.get(ch, 0) + 1', 'most_seen = max(most_seen, counts[ch])',
+                     'while right - left + 1 - most_seen > k:', 'counts[s[left]] -= 1',
+                     'left += 1', 'return best'):
+            expect(source).to_contain_text(line)
     if id == 'container-water':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')

@@ -157,6 +157,22 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'character-replacement': {
+      id: 'character-replacement', version: 1, mode: 'tiles', mission: true,
+      signature: 'def character_replacement(s, k):',
+      think: 'Use a dictionary to count letters. If a window is too long for the replacement budget, drop letters from the left instead of starting over. Keep the highest count seen so far as a bound for finding the longest length.',
+      hiddenCheck: 'In AABBB with one replacement, the first four letters need two edits. Slide right: ABBB becomes BBBB with one edit, so the longest length is 4.',
+      tiles: [
+        tile('drop', 2, ['counts[s[left]] -= 1', 'left += 1']),
+        tile('finish', 0, ['return best']),
+        tile('remember', 1, ['most_seen = max(most_seen, counts[ch])']),
+        tile('setup', 0, ['counts = {}', 'left = best = most_seen = 0']),
+        tile('budget', 1, ['while right - left + 1 - most_seen > k:']),
+        tile('best', 1, ['best = max(best, right - left + 1)']),
+        tile('scan', 0, ['for right, ch in enumerate(s):']),
+        tile('count', 1, ['counts[ch] = counts.get(ch, 0) + 1']),
+      ],
+    },
     'container-water': {
       id: 'container-water', version: 1, mode: 'tiles', mission: true,
       signature: 'def max_area(height):',
