@@ -99,7 +99,8 @@ async function submitCode(request) {
   if (!stillCurrent()) return {status:'stale',recorded:false};
   const code=assembly?request.source:$('#editor').value;
   const approachAssisted=window.CodeopolisApproachPractice?.seen(state,c.id)===true;
-  const trainingOnly=assembly&&state.solved.includes(c.id);
+  const assemblyAssisted=assembly||typeof state.assemblyEditorSources?.[c.id]==='string';
+  const trainingOnly=assemblyAssisted&&state.solved.includes(c.id);
   const checked=(result,count,hidden)=>practice?.verdict(result,count,hidden) ||
     (!result?.fatal&&Array.isArray(result?.results)&&result.results.length===count
       ? {kind:result.results.every(r=>r.ok===true)?'pass':'fail',failed:result.results.filter(r=>!r.ok)}
@@ -130,16 +131,23 @@ async function submitCode(request) {
         : '<b>Python did not finish the hidden tests.</b> Try again.');
       return {status:'unavailable',message:judged.detail,recorded:false};
     }
-    if(trainingOnly) return {status:passed?'passed':stage,recorded:false,passed,first:false,failure:visibleResult.failed?.[0]};
+    const rejected=()=>feedback('fail',stage==='visible'
+      ? '<b>Visible tests failed.</b><div class="tests">'+testRows(c,visible)+'</div><div class="muted" style="margin-top:8px">'+esc(complexityCoach(c,code))+'</div>'
+      : '<b>Visible tests passed, but '+(hiddenResult.failed?.length||1)+' hidden test(s) failed.</b><div class="tests">'+testRows(c,hidden,true)+'</div><div class="muted" style="margin-top:8px">Think about edge cases: empty inputs, duplicates, boundaries, and mutation.</div>');
+    if(trainingOnly){
+      if(!assembly){
+        if(passed) feedback('pass','<b>All Python tests passed. Replay complete.</b> No new city reward.');
+        else rejected();
+      }
+      return {status:passed?'passed':stage,recorded:false,passed,first:false,failure:visibleResult.failed?.[0]};
+    }
     const total=(visible.elapsed||0)+(hidden?.elapsed||0), m=masteryFor(c.id);
     m.attempts++;state.mastery[c.id]=m;
     if(!passed){
       state.streak=0;
-      recordHistory(c,false,total,stage,approachAssisted,assembly);
+      recordHistory(c,false,total,stage,approachAssisted,assemblyAssisted);
       persist(false);
-      feedback('fail',stage==='visible'
-        ? '<b>Visible tests failed.</b><div class="tests">'+testRows(c,visible)+'</div><div class="muted" style="margin-top:8px">'+esc(complexityCoach(c,code))+'</div>'
-        : '<b>Visible tests passed, but '+(hiddenResult.failed?.length||1)+' hidden test(s) failed.</b><div class="tests">'+testRows(c,hidden,true)+'</div><div class="muted" style="margin-top:8px">Think about edge cases: empty inputs, duplicates, boundaries, and mutation.</div>');
+      rejected();
       renderStats();
       return {status:stage,recorded:true,passed:false,first:false,failure:visibleResult.failed?.[0]};
     }
@@ -154,7 +162,7 @@ async function submitCode(request) {
       state.daily.completed=true;state.money+=150;state.research+=25;state.happiness=Math.min(100,state.happiness+3);
     }
     state.forcedReview=false;
-    recordHistory(c,true,total,'all',approachAssisted,assembly);
+    recordHistory(c,true,total,'all',approachAssisted,assemblyAssisted);
     persist(false);
     feedback('pass','<b>✅ Mission cleared.</b> '+esc(c.lesson)+(approachAssisted?' <span class="tag">Approach-assisted</span>':'')
       +(first?'<br>Earned 💰 '+c.money+' and 🔬 '+c.rp+'. District mastery increased.':'')+'<div class="tests">'

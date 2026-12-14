@@ -150,6 +150,28 @@
     const target = focusEditor ? view.editor : view.switcher.querySelector('[data-pp-action="open"]');
     target?.focus({ preventScroll: true });
   }
+  function canCarryDraft(view) {
+    // The separate Library, even when it shows this ID, is not this mission.
+    return (sameMission(view) || sameStarter(view)) && view.exercise?.mode === 'tiles'
+      && view.draft.order.length > 0 && view.parent.id === liveChallenge()?.id && view.editor.isConnected;
+  }
+  function hasTypedChanges(view) {
+    const value = view.editor.value;
+    return value.trim() !== '' && value !== view.parent.starter
+      && value !== state.assemblyEditorSources?.[view.parent.id];
+  }
+  function writePython(view, replace = false) {
+    if (canCarryDraft(view) && (replace || !hasTypedChanges(view))) {
+      const source = M.code(view.exercise, view.draft);
+      // Keep this provenance after edits and reload; from-scratch practice
+      // uses a separate editor and must not see these pieces.
+      (state.assemblyEditorSources ||= {})[view.parent.id] = source;
+      view.editor.value = source;
+      view.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    close(view);
+  }
+
   function openApproachPanel(view) {
     view.approach.hidden = false;
     view.switcher.hidden = true;
@@ -698,6 +720,12 @@
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
     panel.append(bar);
+    if (canCarryDraft(view) && hasTypedChanges(view)) {
+      const choice = el('div', 'pp-row pp-reset');
+      choice.append(el('span', 'pp-subtle', 'Write Python keeps your typed draft.'),
+        button('Use assembled Python', 'confirm-transfer'));
+      panel.append(choice);
+    }
     if (exercise.mode === 'tiles' && view.scope === 'library') {
       const group = el('div', 'pp-row pp-exercises');
       group.setAttribute('role', 'group');
@@ -928,7 +956,18 @@
       return;
     }
     if (!view.exercise) return;
-    if (action === 'write' || action === 'back-code') return close(view, action === 'write');
+    if (action === 'write') return writePython(view);
+    if (action === 'back-code') return close(view, false);
+    if (action === 'confirm-transfer') {
+      const prompt = el('div', 'pp-row pp-reset');
+      prompt.append(el('span', null, 'Replace your typed draft with these pieces?'),
+        button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
+      control.parentElement.replaceWith(prompt);
+      prompt.querySelector('[data-pp-action="cancel-transfer"]').focus();
+      return;
+    }
+    if (action === 'cancel-transfer') return draw(view, 'confirm-transfer');
+    if (action === 'transfer') return writePython(view, true);
     if (action === 'build') return construction()?.openStarterBuild(city()?.state, city()?.world);
     if (action === 'exercise') {
       start(view, M.get(id), view.scope === 'library');
