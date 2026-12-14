@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 21 | 42 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, and Search in Rotated Sorted Array. |
+| December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 21 shipped · 42 weighted
+## December 13, 2026 · 22 shipped · 44 weighted
+
+### M · Assemble Container With Most Water in Code · PR #331
+
+**Release:** [PR #331](https://github.com/neffer77/l33t-interview-code/pull/331) went live in [Pages build `eeeaf3e`](https://github.com/neffer77/l33t-interview-code/actions/runs/49227031427/job/151459578429).
+
+**Before:** The existing Age III Arrays & Windows job required typing the whole solution on a phone.
+
+**After:** Seven touch-friendly Python pieces teach width × shorter height and why to move the shorter wall. The first accepted assisted solve earns the usual Materials reward. Replay is free and keeps its own draft separate from Write Python.
+
+**Verification:** The [320×390 Chromium route](https://github.com/neffer77/l33t-interview-code/actions/runs/49227031427/job/151441784022) used the real judge and one Materials payout. A decreasing-heights case rejected moving only the left wall, and 19,525 cases matched an all-pairs oracle. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49227031427/artifacts/16725347908) covers five browser layouts and Chromium Home Screen; these checks measure compatibility, not learning transfer.
 
 ### M · Assemble Search in Rotated Sorted Array in Code · PR #329
 
