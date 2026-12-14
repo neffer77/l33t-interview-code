@@ -302,12 +302,12 @@ FOLLOWUP_BOARDS = {
     'max-profit': {
         'title': 'Best Time to Buy and Sell Stock', 'fn': 'max_profit',
         'wrong': ('floor','best','scan','profit','buy','finish'), 'fix': 'buy',
-        'receipt': 'Depot supply prices checked', 'brief': 'Help the depot plan',
+        'receipt': 'Depot supply prices checked', 'brief': 'Help the depot plan', 'resource': 'Materials',
     },
     'binary-search': {
         'title': 'Binary Search', 'fn': 'search',
         'wrong': ('bounds','loop','empty','mid','singleton','found','narrow','miss'), 'fix': 'found',
-        'receipt': 'Supply shelf locations verified', 'brief': 'Supply shelf lookup',
+        'receipt': 'Supply shelf locations verified', 'brief': 'Supply shelf lookup', 'resource': 'Research',
     },
 }
 
@@ -363,7 +363,8 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     expect(panel.get_by_role('heading',name=spec['title'],exact=True)).to_be_visible()
     expect(panel.get_by_role('group',name='Practice challenges')).to_have_count(0)
     expect(panel.locator('[data-pp-city-job]')).to_contain_text(spec['brief'])
-    expect(panel).to_contain_text('Only a checked first pass earns the normal City reward')
+    reward_brief = panel.locator('[data-pp-mission-reward]')
+    expect(reward_brief).to_have_text(f"First pass can earn {spec['resource']} for your city.")
     for piece in spec['wrong']:
         tile=panel.locator(f'[data-pp-tile="{piece}"]')
         assert_available_piece_touch_target(page, piece)
@@ -398,6 +399,8 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     accepted=record()
     assert accepted['solved'].count(challenge_id)==1 and accepted['xp']==before['xp']+100,accepted
     assert accepted['firstCount']==before['firstCount']+1 and accepted['reward']['assisted'] is True,accepted
+    assert page.evaluate('key => Codeopolis.ConceptResources.RESOURCE_DEFS[key].name',
+                         accepted['reward']['resourceId']) == spec['resource'], accepted
     assert len(accepted['history'])==1 and accepted['history'][0]['assemblyAssisted'] is True,accepted
     assert accepted['receipts']==verify_receipts and accepted['origin']==before['origin'],accepted
     assert all(accepted[k]==before[k] for k in ('typed','cleanMock','transfer','placedAt')),accepted
@@ -420,7 +423,8 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     editor_assemble.tap()
     expect(panel.locator('[data-pp-city-job]')).not_to_be_attached()
     check.tap()
-    expect(status).to_contain_text('first reward was already earned',timeout=20000)
+    expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+    expect(status).to_contain_text('All Python tests passed. Replay complete.',timeout=20000)
     expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
     assert page.evaluate('window.__followupAwards')==1 and record()==returned
     write.tap()
@@ -1255,7 +1259,9 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     code_assemble.tap()
     expect(panel.get_by_role('heading', name='Valid Parentheses', exact=True)).to_be_visible()
     expect(panel.get_by_role('group', name='Practice challenges')).to_have_count(0)
-    expect(panel).to_contain_text('Only a checked first pass earns the normal City reward')
+    reward_brief = panel.locator('[data-pp-mission-reward]')
+    expect(panel.locator('[data-pp-city-job]')).to_be_visible()
+    expect(reward_brief).to_have_text('First pass can earn Trade for your city.')
     expect(editor).not_to_be_visible()
     for piece in ('pairs','stack','scan','opener','empty','match','finish'):
         tile = panel.locator(f'[data-pp-tile="{piece}"]')
@@ -1309,6 +1315,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     assert won['solved'].count('valid-parens') == 1 and won['matching'][0]['assemblyAssisted']
     assert won['typed'] == draft and won['readiness'] == before['readiness'] and won['transfer'] == before['transfer']
     assert page.evaluate("() => state.codingRewards.history.at(-1).assisted === true")
+    assert page.evaluate("() => state.codingRewards.history.at(-1).resourceId") == 'trade'
     assert plot_job() == expected and page.evaluate('() => window.__assembledJobCelebrations') == 1
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-earned{out.suffix}')))
@@ -1325,7 +1332,8 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     code_assemble.tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
     check.tap()
-    expect(status).to_contain_text('first reward was already earned', timeout=20000)
+    expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+    expect(status).to_contain_text('All Python tests passed. Replay complete.', timeout=20000)
     # A dismissed card retains old DOM at opacity zero. Check the actual
     # active overlay, reward event and ledger rather than DOM attachment.
     expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
@@ -1343,6 +1351,8 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(editor).to_have_value(draft)
     code_assemble.tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+    print(f'Assemble City reward real {placed["id"]} lot: keeps exact origin, names and pays Trade, replay and reload show no new reward: OK', flush=True)
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
 

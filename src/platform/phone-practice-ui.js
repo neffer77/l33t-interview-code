@@ -72,6 +72,15 @@
   function getPracticeChallenge(exercise) {
     return exercise?.challenge || (exercise ? findChallenge(exercise.id) : null);
   }
+  function missionRewardText(challenge) {
+    // Same solved-ID gate as an assisted replay in submitCode. The resource
+    // name comes from the shared reward resolver, not an estimate of payout.
+    if (state.solved.includes(challenge.id)) return 'No new first-solve reward on replay.';
+    const resources = window.Codeopolis?.ConceptResources;
+    const resourceId = resources?.conceptKey({ challenge });
+    const label = resources?.RESOURCE_DEFS?.[resourceId]?.name || 'a reward';
+    return 'First pass can earn ' + label + ' for your city.';
+  }
   function updateButtons(view) {
     if (!view.exercise) return;
     if (view.build) view.build.hidden = !buildReady(view);
@@ -81,6 +90,7 @@
     const disabled = view.busy || status !== 'ready' || !ready;
     for (const node of view.panel.querySelectorAll('[data-pp-action="run"],[data-pp-action="check"]')) node.disabled = disabled;
     if (view.preview) text(view.preview, M.code(view.exercise, view.draft));
+    if (view.missionReward) text(view.missionReward, missionRewardText(view.parent));
     const statusText = view.busy ? 'Running Python…'
       : status === 'error' ? 'Python is unavailable. Reconnect and reload to run your code.'
       : status !== 'ready' ? 'Python is loading. You can edit in the meantime.'
@@ -675,6 +685,7 @@
     panel.replaceChildren();
     view.input = null;
     view.preview = null;
+    view.missionReward = null;
 
     const bar = el('div', 'pp-top');
     const heading = el('div');
@@ -710,8 +721,9 @@
         brief.dataset.ppCityJob = '';
         panel.append(brief);
       }
-      panel.append(el('p', 'pp-subtle',
-        'Solve this mission with code pieces. Only a checked first pass earns the normal City reward.'));
+      view.missionReward = el('p', 'pp-subtle');
+      view.missionReward.dataset.ppMissionReward = '';
+      panel.append(view.missionReward);
     }
     panel.append(el('p', 'pp-prompt', exercise.prompt || getPracticeChallenge(exercise).prompt));
     if (exercise.think) panel.append(el('p', 'pp-think', exercise.think));
@@ -772,8 +784,8 @@
       if (result?.status === 'passed') {
         live.passed = true;
         setNotice(live, result.recorded
-          ? 'Mission cleared. Your city reward is earned. This was an assisted solve.'
-          : 'All Python tests passed. This mission’s first reward was already earned.', 'pass');
+          ? 'Mission cleared. This was an assisted solve.'
+          : 'All Python tests passed. Replay complete.', 'pass');
       } else if (result?.status === 'visible' && failure) {
         setNotice(live, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
       } else if (result?.status === 'hidden') {
