@@ -8,14 +8,24 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 8 | 14 | Six same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
+| December 14, 2026 | 9 | 16 | Seven same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 8 shipped · 14 weighted
+## December 14, 2026 · 9 shipped · 16 weighted
+
+### M · Assemble Minimum Path Sum · PR #347
+
+**Release:** [PR #347](https://github.com/neffer77/l33t-interview-code/pull/347) went live in [Pages build `0a4f476`](https://github.com/neffer77/l33t-interview-code/actions/runs/49321100352/job/151790427288), verified at 8:04 a.m. Pacific.
+
+**Before:** The existing Dynamic Programming mission required typing the whole solution on a phone. The original checks did not catch always taking the cheaper adjacent cell when tracing the path backwards.
+
+**After:** Seven touch-friendly Python pieces compare cumulative costs from above and left using one rolling row. The first accepted assisted solve earns Compute once; replay is free, and Assemble and Write Python keep separate drafts.
+
+**Verification:** [320×390 real Python](https://github.com/neffer77/l33t-interview-code/actions/runs/49321100352/job/151764315540) rejected the neighbor shortcut and confirmed reward and reload behavior. [21,297 independent right/down path checks](https://github.com/neffer77/l33t-interview-code/actions/runs/49321100352/job/151764314566), [public browser and Chrome Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49321100352/artifacts/16775098750), and [coordination notes](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7705697425).
 
 ### M · Assemble Number of Connected Components · PR #346
 
