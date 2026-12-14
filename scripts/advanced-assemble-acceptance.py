@@ -14,6 +14,25 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'min-window': {
+        'title': 'Minimum Window Substring', 'playlist': 'arrays',
+        'signature': 'def min_window(s, t):',
+        'order': ('empty','need','setup','scan','add','meet','shrink','best','release','advance','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'character-replacement',
+        'xp': 100,  # The shared judge adds +50 for Medium only; retain the Hard mission's XP.
+        'objective_audit_resource': 'materials',
+        'wrong': ('if not t or len(s) < len(t):\n'
+                  '    return ""\n'
+                  'needed = set(t)\n'
+                  'for size in range(len(t), len(s) + 1):\n'
+                  '    for left in range(len(s) - size + 1):\n'
+                  '        part = s[left:left + size]\n'
+                  '        if needed.issubset(part):\n'
+                  '            return part\n'
+                  'return ""'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects ignoring repeated target letters, eleven count-and-shrink tiles, one assisted Materials reward, replay and both drafts after reload',
+    },
     'character-replacement': {
         'title': 'Longest Repeating Character Replacement', 'playlist': 'arrays',
         'signature': 'def character_replacement(s, k):',
@@ -400,7 +419,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -584,6 +603,15 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'min-window':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('if not t:', 'need[ch] = need.get(ch, 0) + 1',
+                     'if have[ch] == need.get(ch):', 'while met == len(need):',
+                     'start, stop = left, right + 1',
+                     'if have[old] == need.get(old):', 'met -= 1',
+                     'have[old] -= 1', 'return s[start:stop]'):
+            expect(source).to_contain_text(line)
     if id == 'character-replacement':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
