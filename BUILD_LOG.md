@@ -8,14 +8,24 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 9 | 16 | Seven same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
+| December 14, 2026 | 10 | 18 | Eight same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 9 shipped · 16 weighted
+## December 14, 2026 · 10 shipped · 18 weighted
+
+### M · Assemble Redundant Connection · PR #349
+
+**Release:** [PR #349](https://github.com/neffer77/l33t-interview-code/pull/349) went live in [Pages build `86baae1`](https://github.com/neffer77/l33t-interview-code/actions/runs/49332697700/job/151839880324), verified at 9:05 a.m. Pacific.
+
+**Before:** The existing Graphs & Traversal job required typing the full Union-Find solution on a phone. Seeing both endpoints can look like enough evidence that an edge closes a cycle.
+
+**After:** Nine tappable Python pieces find the two set representatives and join the smaller set when they differ. The case `[[1,2],[3,4],[2,3],[1,4]]` distinguishes seen vertices from a connected path. The first accepted assisted solve pays the normal Research reward once; replay pays no extra and both drafts survive reload.
+
+**Verification:** [320×390 real Python acceptance](https://github.com/neffer77/l33t-interview-code/actions/runs/49332697700/job/151805917718), [11,694 independent edge-order checks](https://github.com/neffer77/l33t-interview-code/actions/runs/49332697700/job/151805917556), [five public browser views and installed Chromium Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49332697700/artifacts/16785472807), and [repo coordination](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7707239364).
 
 ### M · Assemble Minimum Path Sum · PR #347
 
