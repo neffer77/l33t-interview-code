@@ -417,6 +417,23 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'redundant-connection': {
+      id: 'redundant-connection', version: 1, mode: 'tiles', mission: true,
+      signature: 'def find_redundant_connection(edges):',
+      think: 'At first, every node is its own parent. Follow parent links to find each group’s root. Matching roots mean an edge closes a cycle. Different roots mean you can join the smaller group to the larger one.',
+      hiddenCheck: 'After 1–2 and 3–4, both 2 and 3 have been seen, but they are still in different groups. The edge 2–3 joins the groups; 1–4 creates the cycle.',
+      tiles: [
+        tile('cycle', 1, ['if ra == rb:', '    return [a, b]']),
+        tile('climb', 1, ['while node != parent[node]:', '    parent[node] = parent[parent[node]]', '    node = parent[node]']),
+        tile('edges', 0, ['for a, b in edges:']),
+        tile('join', 1, ['parent[rb] = ra', 'sizes[ra] += sizes[rb]']),
+        tile('setup', 0, ['parent = list(range(len(edges) + 1))', 'sizes = [1] * len(parent)']),
+        tile('by-size', 1, ['if sizes[ra] < sizes[rb]:', '    ra, rb = rb, ra']),
+        tile('find', 0, ['def find(node):']),
+        tile('roots', 1, ['ra, rb = find(a), find(b)']),
+        tile('representative', 1, ['return node']),
+      ],
+    },
     'connected-components': {
       id: 'connected-components', version: 1, mode: 'tiles', mission: true,
       signature: 'def count_components(n, edges):',

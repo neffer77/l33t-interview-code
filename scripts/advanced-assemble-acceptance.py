@@ -14,6 +14,19 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'redundant-connection': {
+        'title': 'Redundant Connection', 'playlist': 'graphs',
+        'signature': 'def find_redundant_connection(edges):',
+        'order': ('setup','find','climb','representative','edges','roots','cycle','by-size','join'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'connected-components',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('seen = set()\n'
+                  'for a, b in edges:\n'
+                  '    if a in seen and b in seen: return [a, b]\n'
+                  '    seen.update((a, b))'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects equating seen and connected, nine Union-Find tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'min-path-sum': {
         'title': 'Minimum Path Sum', 'playlist': 'dp',
         'signature': 'def min_path_sum(grid):',
@@ -509,7 +522,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -851,6 +864,16 @@ def run(browser, url, id, out, configure=None):
         for line in ('while left < right:', 'shorter = min(height[left], height[right])',
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
+            expect(source).to_contain_text(line)
+    if id == 'redundant-connection':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_be_visible()
+        for line in ('parent = list(range(len(edges) + 1))', 'sizes = [1] * len(parent)',
+                     'def find(node):', 'while node != parent[node]:', 'node = parent[node]',
+                     'return node', 'for a, b in edges:', 'ra, rb = find(a), find(b)',
+                     'if ra == rb:', 'return [a, b]', 'if sizes[ra] < sizes[rb]:',
+                     'parent[rb] = ra', 'sizes[ra] += sizes[rb]'):
             expect(source).to_contain_text(line)
     if id == 'min-path-sum':
         panel.get_by_text('View assembled Python', exact=True).tap()
