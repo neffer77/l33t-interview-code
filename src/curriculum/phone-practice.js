@@ -157,6 +157,20 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'jump-game': {
+      id: 'jump-game', version: 1, mode: 'tiles', mission: true,
+      signature: 'def can_jump(nums):',
+      think: 'Keep the farthest index you can reach. If you are already past it, stop: you cannot use that jump. If a reachable index can take you farther, extend your reach.',
+      hiddenCheck: 'A zero is not always a roadblock. In [2, 0, 0], jump from index 0 straight to the last index.',
+      tiles: [
+        tile('extend', 1, ['farthest = max(farthest, i + step)']),
+        tile('finish', 0, ['return False']),
+        tile('blocked', 1, ['if i > farthest:', '    return False']),
+        tile('setup', 0, ['farthest = 0', 'last = len(nums) - 1']),
+        tile('reached', 1, ['if farthest >= last:', '    return True']),
+        tile('scan', 0, ['for i, step in enumerate(nums):']),
+      ],
+    },
     'partition-subset': {
       id: 'partition-subset', version: 1, mode: 'tiles', mission: true,
       signature: 'def can_partition(nums):',

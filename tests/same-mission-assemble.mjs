@@ -507,13 +507,69 @@ assert.equal(M.resolveRoute(subsetBoard,'partition-subset',true), null, 'The sco
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Partition Equal Subset Sum Assemble: original cases, item-reuse rejection and 5,461 independent subset checks: OK');
 }
+const jumpTask = registry.find(c=>c.id==='jump-game');
+assert.equal(jumpTask, run('PHASE4_CHALLENGES.find(c=>c.id==="jump-game")',regs),
+  'Use the original Phase 4 Jump Game mission');
+assert.equal(registry.filter(c=>c.id==='jump-game').length, 1);
+assert.equal(registry[registry.indexOf(jumpTask) - 1].id, 'unique-paths', 'Preserve the canonical ordering');
+const jumpBoard = M.get('jump-game');
+assert.ok(jumpBoard?.mission && jumpBoard.mode==='tiles', 'The real Jump Game mission needs a touch board');
+assert.equal(M.resolveRoute(jumpBoard,'jump-game',true), null, 'Jump Game is not a Library exercise');
+{
+  const order=['setup','scan','blocked','extend','reached','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(jumpBoard,d,{type:'put',id,index}),M.fresh(jumpBoard));
+  assert.ok(M.ready(jumpBoard,draft));
+  const actual=M.code(jumpBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(jumpTask.public)),
+    [['([2,3,1,1,4],)','True'],['([3,2,1,0,4],)','False']]);
+  assert.ok(jumpTask.hidden.some(([args,want])=>args==='([0],)'&&want==='True'));
+  const skipZero='([2,0,0],)';
+  assert.ok(jumpTask.hidden.some(([args,want])=>args===skipZero&&want==='True'), 'Score skipping a reachable zero correctly');
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,...checks([...jumpTask.public,...jumpTask.hidden],'can_jump'),
+    'from collections import deque',
+    'from itertools import product',
+    'def stops_on_zero(nums):',
+    '    return all(nums[:-1])',
+    ...checks([...jumpTask.public,...jumpTask.hidden.filter(([args])=>args!==skipZero)],'stops_on_zero'),
+    'assert stops_on_zero(*'+skipZero+') is False',
+    'def reachable_by_traversal(nums):',
+    '    visited = {0}',
+    '    pending = deque([0])',
+    '    while pending:',
+    '        i = pending.popleft()',
+    '        if i == len(nums)-1: return True',
+    '        destinations = range(i+1, min(len(nums), i+nums[i]+1))',
+    '        for j in destinations:',
+    '            if j not in visited:',
+    '                visited.add(j)',
+    '                pending.append(j)',
+    '    return False',
+    'assert can_jump([1,0,2]) is False',
+    'assert can_jump([2,0,0,8]) is False',
+    'assert can_jump([3,0,0,1,0]) is True',
+    'checked = 0',
+    'for n in range(1,9):',
+    '    for nums in product(range(4), repeat=n):',
+    '        assert can_jump(nums) == reachable_by_traversal(nums), nums',
+    '        checked += 1',
+    'assert checked == 87380',
+    'assert can_jump([1] * 10000) is True',
+    'assert can_jump([1] * 4999 + [0,101]) is False',
+    'assert can_jump([10000] + [0] * 10000) is True',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Jump Game Assemble: original cases, reachable-zero shortcut rejection and 87,380 explicit reachability checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -523,7 +579,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
