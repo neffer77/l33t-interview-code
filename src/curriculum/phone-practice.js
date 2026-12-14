@@ -417,6 +417,22 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'level-order': {
+      id: 'level-order', version: 1, mode: 'tiles', mission: true,
+      signature: 'def level_order(root):',
+      think: 'Use a Python deque as a first-in, first-out queue. Before each level, use the current queue length to decide how many nodes to take. popleft() takes the oldest node; append() puts children at the back for the next level.',
+      hiddenCheck: 'Two nodes can have the same value. Keep both and preserve left-to-right order within each level.',
+      tiles: [
+        tile('left', 2, ['if node.left is not None:', '    queue.append(node.left)']),
+        tile('done', 0, ['return levels']),
+        tile('level', 0, ['while queue:', '    level = []', '    for _ in range(len(queue)):']),
+        tile('prepare', 0, ['from collections import deque', 'if root is None:', '    return []']),
+        tile('visit', 2, ['node = queue.popleft()', 'level.append(node.val)']),
+        tile('record', 1, ['levels.append(level)']),
+        tile('queue', 0, ['queue = deque([root])', 'levels = []']),
+        tile('right', 2, ['if node.right is not None:', '    queue.append(node.right)']),
+      ],
+    },
     'same-tree': {
       id: 'same-tree', version: 1, mode: 'tiles', mission: true,
       signature: 'def is_same_tree(p, q):',
