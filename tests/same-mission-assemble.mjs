@@ -623,13 +623,64 @@ assert.equal(M.resolveRoute(anagramsBoard,'group-anagrams',true), null, 'The sco
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Group Anagrams Assemble: original cases, multiplicity shortcut rejection and 4,681 independent count-based checks: OK');
 }
+const rotatedTask = registry.find(c=>c.id==='search-rotated');
+assert.equal(rotatedTask, run('PHASE4_CHALLENGES.find(c=>c.id==="search-rotated")',regs),
+  'Use the original Phase 4 Search in Rotated Sorted Array mission');
+assert.equal(registry.filter(c=>c.id==='search-rotated').length, 1);
+assert.equal(rotatedTask.district,'search');
+assert.equal(rotatedTask.money,320);
+assert.equal(rotatedTask.rp,58);
+const rotatedBoard = M.get('search-rotated');
+assert.ok(rotatedBoard?.mission && rotatedBoard.mode==='tiles', 'The real rotated search mission needs a touch board');
+assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored search is not a Library exercise');
+{
+  const order=['setup','scan','match','left-sorted','right-sorted','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(rotatedBoard,d,{type:'put',id,index}),M.fresh(rotatedBoard));
+  assert.ok(M.ready(rotatedBoard,draft));
+  const actual=M.code(rotatedBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(rotatedTask.public)),[["([4,5,6,7,0,1,2], 0)",'4'],["([4,5,6,7,0,1,2], 3)",'-1']]);
+  const oldHidden=[['([1], 0)','-1'],['([1],1)','0']];
+  const wrongHalf='([6,7,0,1,2,3,4,5], 7)';
+  assert.deepEqual(JSON.parse(JSON.stringify(rotatedTask.hidden)),[...oldHidden,[wrongHalf,'1']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import combinations',
+    ...assertCases([...rotatedTask.public,...rotatedTask.hidden],'search_rotated'),
+    'def left_range_only(nums, target):',
+    '    lo, hi = 0, len(nums) - 1',
+    '    while lo <= hi:',
+    '        mid = (lo + hi) // 2',
+    '        if nums[mid] == target: return mid',
+    '        if nums[lo] <= target < nums[mid]: hi = mid - 1',
+    '        else: lo = mid + 1',
+    '    return -1',
+    ...assertCases([...rotatedTask.public,...oldHidden],'left_range_only'),
+    'assert left_range_only(*'+wrongHalf+') == -1',
+    'checked = 0',
+    'for size in range(8):',
+    '    for ordered in combinations(range(-4, 5), size):',
+    '        for pivot in range(max(size, 1)):',
+    '            nums = list(ordered[pivot:] + ordered[:pivot])',
+    '            before = nums[:]',
+    '            for target in range(-5, 6):',
+    '                expected = next((i for i, value in enumerate(nums) if value == target), -1)',
+    '                assert search_rotated(nums, target) == expected, (nums, target, expected)',
+    '                checked += 1',
+    '            assert nums == before',
+    'assert checked == 24464',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -639,7 +690,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

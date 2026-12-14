@@ -14,6 +14,22 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'search-rotated': {
+        'title': 'Search in Rotated Sorted Array', 'playlist': 'meta',
+        'signature': 'def search_rotated(nums, target):',
+        'order': ('setup','scan','match','left-sorted','right-sorted','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'group-anagrams',
+        'objective_audit_resource': 'research',
+        'wrong': ('lo, hi = 0, len(nums) - 1\n'
+                  'while lo <= hi:\n'
+                  '    mid = (lo + hi) // 2\n'
+                  '    if nums[mid] == target: return mid\n'
+                  '    if nums[lo] <= target < nums[mid]: hi = mid - 1\n'
+                  '    else: lo = mid + 1\n'
+                  'return -1'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects ignoring the sorted right half, six binary-search tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'group-anagrams': {
         'title': 'Group Anagrams', 'playlist': 'meta',
         'signature': 'def group_anagrams(strs):',
@@ -353,7 +369,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -537,6 +553,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'search-rotated':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('while lo <= hi:', 'if nums[mid] == target:', 'if nums[lo] <= nums[mid]:',
+                     'if nums[lo] <= target < nums[mid]:', 'if nums[mid] < target <= nums[hi]:', 'return -1'):
+            expect(source).to_contain_text(line)
     if id == 'group-anagrams':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
