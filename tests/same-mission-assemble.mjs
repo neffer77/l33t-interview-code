@@ -674,6 +674,57 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const histogram = registry.find(c=>c.id==='largest-rectangle');
+assert.equal(histogram,run('PHASE4_CHALLENGES.find(c=>c.id==="largest-rectangle")',regs),
+  'Use the original Phase 4 Largest Rectangle in Histogram mission');
+assert.equal(registry.filter(c=>c.id==='largest-rectangle').length,1);
+assert.deepEqual([histogram.district,histogram.diff,histogram.money,histogram.rp],['structures','Hard',540,105]);
+const histogramBoard=M.get('largest-rectangle');
+assert.ok(histogramBoard?.mission && histogramBoard.mode==='tiles',
+  'The real Largest Rectangle in Histogram mission needs a touch board');
+assert.equal(M.resolveRoute(histogramBoard,'largest-rectangle',true),null,
+  'The scored histogram board cannot be opened from the Library');
+{
+  const order=['setup','scan','start','taller','pop','area','push','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(histogramBoard,d,{type:'put',id,index}),M.fresh(histogramBoard));
+  assert.ok(M.ready(histogramBoard,draft));
+  const actual=M.code(histogramBoard,draft);
+  const given=[["([2,1,5,6,2,3],)","10"],["([2,4],)","4"]];
+  const oldHidden=[["([],)","0"],["([1],)","1"]];
+  const carry="([2,1,2],)", flush="([2,4,4],)";
+  assert.deepEqual(JSON.parse(JSON.stringify(histogram.public)),given);
+  assert.deepEqual(JSON.parse(JSON.stringify(histogram.hidden)),[...oldHidden,[carry,"3"],[flush,"8"]]);
+  const withNoCarry=actual.replace('start, top = stack.pop()', 'left, top = stack.pop()')
+    .replace('top * (right - start)', 'top * (right - left)');
+  const withNoFlush=actual.replace('enumerate(heights + [0])','enumerate(heights)')
+    .replace('return best','return max(best, max(heights, default=0))');
+  assert.notEqual(withNoCarry,actual);
+  assert.notEqual(withNoFlush,actual);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const python=[
+    actual,
+    withNoCarry.replace('largest_rectangle_area','no_carry'),
+    withNoFlush.replace('largest_rectangle_area','no_flush'),
+    'from itertools import product',
+    ...assertCases([...histogram.public,...histogram.hidden],'largest_rectangle_area'),
+    ...assertCases([...given,...oldHidden],'no_carry'),
+    ...assertCases([...given,...oldHidden],'no_flush'),
+    'assert no_carry(*'+carry+') == 2 and no_carry(*'+flush+') == 8',
+    'assert no_flush(*'+flush+') == 4',
+    'checked = 0',
+    'for n in range(8):',
+    '    for heights in product(range(4), repeat=n):',
+    '        expected = max((min(heights[i:j]) * (j-i) for i in range(n) for j in range(i+1,n+1)), default=0)',
+    '        candidate = list(heights)',
+    '        assert largest_rectangle_area(candidate) == expected, (heights, expected)',
+    '        assert tuple(candidate) == heights',
+    '        checked += 1',
+    'assert checked == 21845',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',python],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Histogram Assemble: both independent shortcuts rejected, all original cases and 21,845 brute-force interval checks passed: OK');
+}
 const minWindowTask = registry.find(c=>c.id==='min-window');
 assert.equal(minWindowTask,run('PHASE4_CHALLENGES.find(c=>c.id==="min-window")',regs),
   'Use the original Phase 4 Minimum Window Substring mission');
@@ -838,8 +889,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -849,7 +900,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

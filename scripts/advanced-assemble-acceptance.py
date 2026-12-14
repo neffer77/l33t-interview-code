@@ -14,6 +14,32 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'largest-rectangle': {
+        'title': 'Largest Rectangle in Histogram', 'playlist': 'google',
+        'signature': 'def largest_rectangle_area(heights):',
+        'order': ('setup','scan','start','taller','pop','area','push','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'min-window',
+        'xp': 100, 'objective_audit_resource': 'trade',
+        'wrong': ('stack = []\n'
+                  'best = 0\n'
+                  'for right, height in enumerate(heights + [0]):\n'
+                  '    while stack and stack[-1][1] > height:\n'
+                  '        left, top = stack.pop()\n'
+                  '        best = max(best, top * (right - left))\n'
+                  '    stack.append((right, height))\n'
+                  'return best'),
+        'wrong_hidden_count': 1,
+        'additional_wrong': (('stack = []\n'
+                              'best = 0\n'
+                              'for right, height in enumerate(heights):\n'
+                              '    start = right\n'
+                              '    while stack and stack[-1][1] > height:\n'
+                              '        start, top = stack.pop()\n'
+                              '        best = max(best, top * (right - start))\n'
+                              '    stack.append((start, height))\n'
+                              'return max(best, max(heights, default=0))'), 2),
+        'proof': 'both typed shortcuts pass examples and fail hidden tests, eight LIFO stack tiles, one assisted Trade reward, replay and both drafts after reload',
+    },
     'min-window': {
         'title': 'Minimum Window Substring', 'playlist': 'arrays',
         'signature': 'def min_window(s, t):',
@@ -419,7 +445,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -483,8 +509,8 @@ def run(browser, url, id, out, configure=None):
     status = panel.get_by_role('status')
     check = panel.get_by_role('button', name='Check solution', exact=True)
 
-    def snapshot():
-        return page.evaluate("""id => {
+    def snapshot(target_page=page):
+        return target_page.evaluate("""id => {
           const C=Codeopolis,s=C.game.state;
           const pass=s.history.filter(x=>x.id===id&&x.passed);
           const first=(s.codingRewards?.history||[]).filter(x=>x.firstSolve);
@@ -496,6 +522,18 @@ def run(browser, url, id, out, configure=None):
             transfer:s.transferGeneralization?.transferSolves??0,
             unaided:localStorage.getItem('codeopolis.unaidedPython.v1')};
         }""", id)
+
+    def assert_hidden_rejection(target_page, target_tab, hidden_count=None):
+        before_shortcut = snapshot(target_page)
+        typed_submit = target_tab.get_by_role('button', name='Submit mission', exact=True)
+        expect(typed_submit).to_be_enabled(timeout=60000)
+        typed_submit.tap()
+        expect(target_tab.locator('#feedback')).to_contain_text(
+            re.compile(r'Visible tests passed, but [1-9][0-9]* hidden test\(s\) failed'), timeout=20000)
+        if hidden_count is not None:
+            expect(target_tab.locator('#feedback')).to_contain_text(f"{hidden_count} hidden test(s) failed")
+        assert snapshot(target_page) == before_shortcut
+        return before_shortcut
 
     def board_state():
         return panel.locator('[data-pp-piece]').evaluate_all("""els => els.map(e => [
@@ -520,17 +558,17 @@ def run(browser, url, id, out, configure=None):
     expect(editor).to_have_value(draft)
     expect(assemble).to_be_visible()
     if 'wrong' in b:
-        # For these boards use a plausible typed near miss to exercise the
-        # same canonical hidden gate, instead of inventing an awkward tile order.
-        before_shortcut = snapshot()
-        typed_submit = tab.get_by_role('button', name='Submit mission', exact=True)
-        expect(typed_submit).to_be_enabled(timeout=60000)
-        typed_submit.tap()
-        expect(tab.locator('#feedback')).to_contain_text(
-            re.compile(r'Visible tests passed, but [1-9][0-9]* hidden test\(s\) failed'), timeout=20000)
-        if 'wrong_hidden_count' in b:
-            expect(tab.locator('#feedback')).to_contain_text(f"{b['wrong_hidden_count']} hidden test(s) failed")
-        assert snapshot() == before_shortcut
+        # A plausible typed near miss exercises the same canonical hidden gate.
+        before_shortcut = assert_hidden_rejection(page, tab, b.get('wrong_hidden_count'))
+    if 'additional_wrong' in b:
+        wrong, hidden_count = b['additional_wrong']
+        other_source = b['signature'] + '\n' + indent(wrong, '    ') + '\n'
+        other, other_page, _, other_tab = open_mission(other_source)
+        try:
+            expect(other_tab.locator('#editor')).to_have_value(other_source)
+            assert_hidden_rejection(other_page, other_tab, hidden_count)
+        finally:
+            other.close()
     if from_library:
         # Open the real library while this exact same problem is active. A
         # matching ID must never be enough to promote practice into a solve.
@@ -618,6 +656,14 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'largest-rectangle':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_be_visible()
+        for line in ('stack = []', 'for right, height in enumerate(heights + [0]):',
+                     'while stack and stack[-1][1] > height:', 'start, top = stack.pop()',
+                     'best = max(best, top * (right - start))', 'stack.append((start, height))'):
+            expect(source).to_contain_text(line)
     if id == 'min-window':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
