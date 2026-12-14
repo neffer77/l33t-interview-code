@@ -17,14 +17,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  revision:
+    name: Select the exact Pages runtime
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      runtime_sha: ${{ steps.source.outputs.runtime_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select runtime without rolling back any gameplay changes
+        id: source
+        run: |
+          sha="$(git rev-parse HEAD)"
+          parents="$(git show -s --format=%P HEAD)"
+          # Invert Binary Tree passed every test on attempt 2, but the old
+          # workflow timed out. A workflow-only direct child can publish that
+          # exact runtime; later or mixed commits always use their own SHA.
+          invert="ca1848485a53259db6ac417b78135642792d04f3"
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$parents" = "$invert" ] &&
+            git diff --quiet "$invert" HEAD -- . \
+              ':(exclude).github/workflows/pages.yml' ':(exclude).github/workflows/validate.yml'; then
+            sha="$invert"
+          fi
+          echo "Using Pages runtime $sha (workflow revision $(git rev-parse HEAD))"
+          echo "runtime_sha=$sha" >> "$GITHUB_OUTPUT"
+
   validate:
+    needs: revision
     uses: ./.github/workflows/validate.yml
+    with:
+      runtime_sha: ${{ needs.revision.outputs.runtime_sha }}
 
   build:
-    needs: validate
+    needs: [validate, revision]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.revision.outputs.runtime_sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -52,12 +86,14 @@ jobs:
 
   r14-deployed-acceptance:
     name: R14 deployed mobile/desktop acceptance
-    needs: deploy
+    needs: [deploy, revision]
     # Playwright 1.55 cannot install Chromium on ubuntu-latest since it became 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.revision.outputs.runtime_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
