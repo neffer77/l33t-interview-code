@@ -157,6 +157,19 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'group-anagrams': {
+      id: 'group-anagrams', version: 1, mode: 'tiles', mission: true,
+      signature: 'def group_anagrams(strs):',
+      think: 'Sort each word’s letters, then turn them into a tuple you can use as a dictionary key. Add the original word to that key’s group. Return the groups, not the sorted keys.',
+      hiddenCheck: 'abb and bab belong together. aab uses the same set of letters but has two a’s instead of two b’s, so it needs a different group.',
+      tiles: [
+        tile('bucket', 1, ['groups.setdefault(key, []).append(word)']),
+        tile('finish', 0, ['return list(groups.values())']),
+        tile('key', 1, ['key = tuple(sorted(word))']),
+        tile('setup', 0, ['groups = {}']),
+        tile('scan', 0, ['for word in strs:']),
+      ],
+    },
     'jump-game': {
       id: 'jump-game', version: 1, mode: 'tiles', mission: true,
       signature: 'def can_jump(nums):',

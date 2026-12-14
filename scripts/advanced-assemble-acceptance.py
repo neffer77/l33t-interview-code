@@ -14,6 +14,26 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'group-anagrams': {
+        'title': 'Group Anagrams', 'playlist': 'meta',
+        'signature': 'def group_anagrams(strs):',
+        'order': ('setup','scan','key','bucket','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'jump-game',
+        'objective_audit_resource': 'trade',
+        'typed_alternative': ('groups = {}\n'
+                              'for word in strs:\n'
+                              '    key = tuple(sorted(word))\n'
+                              '    groups.setdefault(key, []).append(word)\n'
+                              'return [group[::-1] for group in reversed(list(groups.values()))]'),
+        'typed_first_example': ("[['bat'], ['nat', 'tan'], ['ate', 'tea', 'eat']]",
+                                "[['eat', 'tea', 'ate'], ['tan', 'nat'], ['bat']]"),
+        'wrong': ('groups = {}\n'
+                  'for word in strs:\n'
+                  '    groups.setdefault(frozenset(word), []).append(word)\n'
+                  'return list(groups.values())'),
+        'wrong_hidden_count': 1,
+        'proof': 'reversed groups and members pass, hidden case rejects discarding repeated letters, five dictionary tiles, one assisted reward, replay and both drafts after reload',
+    },
     'jump-game': {
         'title': 'Jump Game', 'playlist': 'arrays',
         'signature': 'def can_jump(nums):',
@@ -160,6 +180,7 @@ BOARDS = {
         'typed_alternative': ('from collections import Counter\n'
                               'most_common = Counter(nums).most_common(k)\n'
                               'return sorted((value for value, count in most_common), reverse=True)'),
+        'typed_first_example': ('[2, 1]', '[1, 2]'),
         'wrong': ('from collections import Counter\n'
                   'return [value for value, count in Counter(nums[:2*k]).most_common(k)]'),
         'wrong_hidden_count': 1,
@@ -332,7 +353,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -362,10 +383,10 @@ def run(browser, url, id, out, configure=None):
             # Observe the real visible and hidden responses without changing them.
             typed.evaluate("""id => {
               const original = judge;
-              window.topKJudgeRuns = [];
+              window.alternativeJudgeRuns = [];
               judge = async (challenge, source, cases) => {
                 const result = await original(challenge, source, cases);
-                if (challenge.id === id) window.topKJudgeRuns.push(result);
+                if (challenge.id === id) window.alternativeJudgeRuns.push(result);
                 return result;
               };
             }""", id)
@@ -379,10 +400,10 @@ def run(browser, url, id, out, configure=None):
                 return {accepted: false, feedback};
             }""", arg=id, timeout=20000).json_value()
             assert result['accepted'], 'The real Code flow did not record the reversed typed pass: '+str(result)
-            runs = typed.evaluate('() => window.topKJudgeRuns')
+            runs = typed.evaluate('() => window.alternativeJudgeRuns')
             assert len(runs) == 2 and all(row['ok'] for run in runs for row in run['results']), runs
             row = runs[0]['results'][0]
-            assert row['actual'] == '[2, 1]' and row['expected'] == '[1, 2]', row
+            assert (row['actual'], row['expected']) == b['typed_first_example'], row
         finally:
             other.close()
 
@@ -516,6 +537,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'group-anagrams':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('groups = {}', 'for word in strs:', 'key = tuple(sorted(word))',
+                     'groups.setdefault(key, []).append(word)', 'return list(groups.values())'):
+            expect(source).to_contain_text(line)
     if id == 'jump-game':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
