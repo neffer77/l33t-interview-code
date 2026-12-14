@@ -8,14 +8,24 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 3 | 5 | Same-mission Assemble for Minimum Window Substring and Longest Repeating Character Replacement, plus a persistent phone preview while editing tiles. |
+| December 14, 2026 | 4 | 7 | Same-mission Assemble for Largest Rectangle in Histogram, Minimum Window Substring, and Longest Repeating Character Replacement, plus a persistent phone preview while editing tiles. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 3 shipped · 5 weighted
+## December 14, 2026 · 4 shipped · 7 weighted
+
+### M · Assemble Largest Rectangle in Histogram in Code · PR #339
+
+**Release:** [PR #339](https://github.com/neffer77/l33t-interview-code/pull/339) went live in [Pages build `22bb512`](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/job/151578360503), verified at 2:47 a.m. Pacific.
+
+**Before:** The ordinary Structures challenge required typing the entire solution. Two Python shortcuts passed the original examples and hidden cases.
+
+**After:** Eight touch-friendly pieces use a Python list as a LIFO stack: push with `append()`, peek with `[-1]`, and remove with `pop()`. When a shorter bar arrives, keep the earliest left edge; append a final zero to the loop input to close outstanding rectangles without changing the player’s input. The first real all-tests pass earns the usual Trade reward; replay doesn’t pay again, and both drafts are saved.
+
+**Verification:** The [320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/job/151558535221) checked `[2,1,2] → 3` and `[2,4,4] → 8`, first payout, replay and saved drafts. The canonical code matched 21,845 independently brute-forced intervals across different histograms. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/artifacts/16740464253) covers five browser layouts and Chromium Home Screen.
 
 ### S · Keep the Assemble Python preview open through phone edits · PR #337
 
