@@ -223,6 +223,20 @@
         tile('scan', 0, ['while left < right:']),
       ],
     },
+    'find-min-rotated': {
+      id: 'find-min-rotated', version: 1, mode: 'tiles', mission: true,
+      signature: 'def find_min(nums):',
+      think: 'Compare the middle value to the right end. If the middle is larger, the minimum is to its right. Otherwise the middle itself could be the minimum. Keep it when you move the right bound.',
+      hiddenCheck: 'In [5, 6, 1, 2, 3], the first midpoint is already the minimum. Use right = mid to keep the 1, not right = mid - 1.',
+      tiles: [
+        tile('keep', 1, ['else:', '    right = mid']),
+        tile('answer', 0, ['return nums[left]']),
+        tile('compare', 1, ['if nums[mid] > nums[right]:', '    left = mid + 1']),
+        tile('bounds', 0, ['left, right = 0, len(nums) - 1']),
+        tile('mid', 1, ['mid = (left + right) // 2']),
+        tile('loop', 0, ['while left < right:']),
+      ],
+    },
     'search-rotated': {
       id: 'search-rotated', version: 1, mode: 'tiles', mission: true,
       signature: 'def search_rotated(nums, target):',

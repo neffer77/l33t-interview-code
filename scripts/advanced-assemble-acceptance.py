@@ -14,6 +14,22 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'find-min-rotated': {
+        'title': 'Find Minimum in Rotated Sorted Array', 'playlist': 'foundations',
+        'signature': 'def find_min(nums):',
+        'order': ('bounds','loop','mid','compare','keep','answer'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'search-rotated',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('left, right = 0, len(nums) - 1\n'
+                  'while left < right:\n'
+                  '    if nums[left] < nums[right]: return nums[left]\n'
+                  '    mid = (left + right) // 2\n'
+                  '    if nums[mid] > nums[right]: left = mid + 1\n'
+                  '    else: right = mid - 1\n'
+                  'return nums[left]'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects discarding the midpoint, six boundary-search tiles, one assisted Research reward, replay and both drafts after reload',
+    },
     'largest-rectangle': {
         'title': 'Largest Rectangle in Histogram', 'playlist': 'google',
         'signature': 'def largest_rectangle_area(heights):',
@@ -446,7 +462,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -789,6 +805,15 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'find-min-rotated':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_be_visible()
+        for line in ('left, right = 0, len(nums) - 1', 'while left < right:',
+                     'mid = (left + right) // 2', 'if nums[mid] > nums[right]:',
+                     'left = mid + 1', 'right = mid', 'return nums[left]'):
+            expect(source).to_contain_text(line)
+        expect(source).not_to_contain_text('right = mid - 1')
     if id == 'search-rotated':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
