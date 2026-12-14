@@ -126,7 +126,7 @@
     view.switcher.hidden = true;
     view.card.classList.add('pp-active');
     writeRoute(view);
-    draw(view);
+    draw(view, null, false);
   }
   function close(view, focusEditor = true) {
     invalidate(view);
@@ -669,7 +669,7 @@
     view.panel.append(section);
   }
 
-  function draw(view, focusAction) {
+  function draw(view, focusAction, previewOpen = view.preview?.parentElement?.open === true) {
     const { exercise, panel } = view;
     if (!exercise) return;
     panel.replaceChildren();
@@ -741,6 +741,7 @@
     const footer = el('div', 'pp-footer');
     if (exercise.mode !== 'choice') {
       const details = el('details', 'pp-preview');
+      details.open = previewOpen;
       details.append(el('summary', null, 'View assembled Python'));
       view.preview = el('pre');
       details.append(view.preview);
@@ -979,11 +980,12 @@
     const changed = commit(view, M.change(view.exercise, view.draft, { type: kind, id: tileId, delta, index: Number(index) }));
     if (changed) {
       if (action === 'put' || action === 'remove') view.selected = null;
-      draw(view, action === 'put' || action === 'remove' ? null : action);
+      draw(view);
       const focus = action === 'put'
         ? view.panel.querySelector('[data-pp-tile], [data-pp-action="run"]:not(:disabled)')
         : action === 'remove' ? view.panel.querySelector('[data-pp-tile="' + tileId + '"]')
-          : view.panel.querySelector('[data-pp-action="' + action + '"]:not(:disabled), [data-pp-piece="' + tileId + '"]');
+          : view.panel.querySelector('[data-pp-action="' + action + '"]:not(:disabled)')
+            || view.panel.querySelector('[data-pp-piece="' + tileId + '"]');
       focus?.focus({ preventScroll: true });
     }
   }
@@ -1049,7 +1051,7 @@
       view.passed = previous.passed;
       view.saveBlocked = previous.saveBlocked;
       if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
-      draw(view);
+      draw(view, null, previous.preview?.parentElement?.open === true);
     } else if (route?.parent === parent.id) {
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
       else if (route.exercise) start(view, M.get(route.exercise), route.library);
