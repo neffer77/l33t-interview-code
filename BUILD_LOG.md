@@ -25,7 +25,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 **After:** Eight touch-friendly pieces use a Python list as a LIFO stack: push with `append()`, peek with `[-1]`, and remove with `pop()`. When a shorter bar arrives, keep the earliest left edge; append a final zero to the loop input to close outstanding rectangles without changing the player’s input. The first real all-tests pass earns the usual Trade reward; replay doesn’t pay again, and both drafts are saved.
 
-**Verification:** The [320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/job/151558535221) checked `[2,1,2] → 3` and `[2,4,4] → 8`, first payout, replay and saved drafts. The canonical code matched 21,845 independently brute-forced intervals across different histograms. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/artifacts/16740464253) covers five browser layouts and Chromium Home Screen.
+**Verification:** The [320×390 Python route](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/job/151558535221) checked `[2,1,2] → 3` and `[2,4,4] → 8`, first payout, replay and saved drafts. The canonical code matched an independent brute-force interval solver on 21,845 histograms. [Public evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49262141819/artifacts/16740464253) covers five browser layouts and Chromium Home Screen.
 
 ### S · Keep the Assemble Python preview open through phone edits · PR #337
 
