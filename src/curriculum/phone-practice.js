@@ -157,6 +157,21 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'lis': {
+      id: 'lis', version: 1, mode: 'tiles', mission: true,
+      signature: 'def length_of_lis(nums):',
+      think: 'Keep the smallest tail for each possible length. Use bisect_left to find the first tail at least as large as the new number. Append if no such tail exists; otherwise replace it to leave room for future numbers. The tails need not be one actual subsequence.',
+      hiddenCheck: 'Equal values can replace a tail but cannot extend a strictly increasing subsequence. Four copies of 7 still give length 1.',
+      tiles: [
+        tile('replace', 1, ['else:', '    tails[i] = value']),
+        tile('finish', 0, ['return len(tails)']),
+        tile('scan', 0, ['for value in nums:']),
+        tile('import', 0, ['from bisect import bisect_left']),
+        tile('grow', 1, ['if i == len(tails):', '    tails.append(value)']),
+        tile('setup', 0, ['tails = []']),
+        tile('find', 1, ['i = bisect_left(tails, value)']),
+      ],
+    },
     'unique-paths': {
       id: 'unique-paths', version: 1, mode: 'tiles', mission: true,
       signature: 'def unique_paths(m, n):',
