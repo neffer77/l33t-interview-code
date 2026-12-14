@@ -210,6 +210,13 @@ def verify_think_first(browser, args):
         back.tap()
         expect(editor).to_have_value(DRAFT)
         expect(open_round).to_be_focused()
+        # A runtime-readiness render can replace the card after Back closes
+        # the round. A keyboard user must still be at the same entry.
+        old_entry = open_round.element_handle()
+        page.evaluate('() => renderChallenge()')
+        assert not old_entry.evaluate('node => node.isConnected')
+        expect(open_round, 'Keep Think first focused after the same-job card redraw').to_be_focused()
+        print('390×500 touch: Think first keeps its return focus across the same-job card redraw: OK', flush=True)
 
         # The separate round never records a hint or answer against a real coding job.
         assert progress(page) == before, 'Think first changed coding progress or starter grants'
@@ -224,7 +231,9 @@ def verify_think_first(browser, args):
         assert progress(page) == before
         # Ordinary Binary Search has no live shelf brief. Exercise the same UI
         # with this ordinary mission selected; no City/learning data is seeded.
+        open_round.focus()
         page.evaluate("() => { state.current = 'binary-search'; renderChallenge(); }")
+        expect(open_round, 'Do not transfer Think first focus to a different job').not_to_be_focused()
         open_round.tap()
         expect(prompt).to_contain_text('delivery ID')
         expect(panel.get_by_role('button', name='This job', exact=True)).to_have_count(0)

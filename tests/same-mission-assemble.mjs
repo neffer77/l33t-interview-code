@@ -674,6 +674,50 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const validPalindrome = registry.find(c=>c.id==='valid-palindrome');
+assert.equal(validPalindrome,run('PHASE4_CHALLENGES.find(c=>c.id==="valid-palindrome")',regs),
+  'Use the original Phase 4 Valid Palindrome mission');
+assert.equal(registry.filter(c=>c.id==='valid-palindrome').length,1);
+assert.equal(validPalindrome.district,'arrays');
+assert.equal(validPalindrome.money,130);
+assert.equal(validPalindrome.rp,20);
+const palindromeBoard=M.get('valid-palindrome');
+assert.ok(palindromeBoard?.mission && palindromeBoard.mode==='tiles','The real Valid Palindrome mission needs a touch board');
+assert.equal(M.resolveRoute(palindromeBoard,'valid-palindrome',true),null,'Scored palindrome is not a Library exercise');
+{
+  const order=['bounds','scan','skip-left','skip-right','match','move','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(palindromeBoard,d,{type:'put',id,index}),M.fresh(palindromeBoard));
+  assert.ok(M.ready(palindromeBoard,draft));
+  const actual=M.code(palindromeBoard,draft);
+  assert.match(actual,/not s\[left\]\.isalnum\(\)/);
+  assert.match(actual,/s\[left\]\.lower\(\) != s\[right\]\.lower\(\)/);
+  assert.deepEqual(JSON.parse(JSON.stringify(validPalindrome.public)),[
+    ["('A man, a plan, a canal: Panama',)",'True'], ["('race a car',)",'False']
+  ]);
+  const oldHidden=[["(' ',)",'True']];
+  const digits="('0P',)";
+  assert.deepEqual(JSON.parse(JSON.stringify(validPalindrome.hidden)),[...oldHidden,[digits,'False']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const shortcut=actual.replace('is_palindrome(s)','letters_only(s)').replaceAll('.isalnum()','.isalpha()');
+  const source=[
+    actual, shortcut,
+    'from itertools import product',
+    ...assertCases([...validPalindrome.public,...validPalindrome.hidden],'is_palindrome'),
+    ...assertCases([...validPalindrome.public,...oldHidden],'letters_only'),
+    'assert letters_only(*'+digits+') is True',
+    'checked = 0',
+    'for size in range(6):',
+    "    for chars in product(('A', 'a', 'b', '0', '1', '!', ' ', 'é', 'É'), repeat=size):",
+    "        text = ''.join(chars)",
+    '        normalized = tuple(ch.lower() for ch in text if ch.isalnum())',
+    '        assert is_palindrome(text) == (normalized == normalized[::-1]), text',
+    '        checked += 1',
+    'assert checked == 66430',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Valid Palindrome Assemble: original cases, letters-only shortcut rejection and 66,430 independent normalized-sequence checks: OK');
+}
 const findMinimum = registry.find(c=>c.id==='find-min-rotated');
 assert.equal(findMinimum,run('PHASE4_CHALLENGES.find(c=>c.id==="find-min-rotated")',regs),
   'Use the original Phase 4 Find Minimum in Rotated Sorted Array mission');
@@ -947,8 +991,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -958,7 +1002,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

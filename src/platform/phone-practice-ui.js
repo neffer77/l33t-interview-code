@@ -23,6 +23,7 @@
   const followReady = view => !sameMission(view) && !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
   let active;
   let scheduled = false;
+  let returnFocusMission = null;
   const unsavedScratch = new Map();
 
   function storage(name) {
@@ -1004,6 +1005,8 @@
 
   function mount() {
     scheduled = false;
+    const restoreFocus = returnFocusMission;
+    returnFocusMission = null;
     const editor = document.querySelector('#challengeTab #editor');
     const card = editor?.closest('.challenge');
     const parent = liveChallenge();
@@ -1068,6 +1071,10 @@
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
       else if (route.exercise) start(view, M.get(route.exercise), route.library);
     }
+    if (restoreFocus === parent.id && document.activeElement === document.body && !switcher.hidden) {
+      const entry = switcher.querySelector('[data-pp-action="think-open"]');
+      if (entry?.getClientRects().length) entry.focus({ preventScroll: true });
+    }
   }
 
   function schedule() {
@@ -1076,6 +1083,21 @@
     queueMicrotask(mount);
   }
   function boot() {
+    const render = window.renderChallenge;
+    if (typeof render === 'function') {
+      window.renderChallenge = function (...args) {
+        const entry = active?.switcher.querySelector('[data-pp-action="think-open"]');
+        const parentId = liveChallenge()?.id;
+        // Python readiness can replace the entire card just after Back has
+        // returned focus to Think first. Capture that exact control before
+        // the browser drops focus, but never carry it to another mission.
+        const wasFocused = entry && document.activeElement === entry && active.parent.id === parentId;
+        if (returnFocusMission !== parentId) returnFocusMission = null;
+        const result = render.apply(this, args);
+        if (wasFocused && !entry.isConnected) returnFocusMission = parentId;
+        return result;
+      };
+    }
     mount();
     const challenge = document.querySelector('#challengeTab');
     if (challenge) new MutationObserver(schedule).observe(challenge, { childList: true, subtree: true });

@@ -223,6 +223,21 @@
         tile('scan', 0, ['while left < right:']),
       ],
     },
+    'valid-palindrome': {
+      id: 'valid-palindrome', version: 1, mode: 'tiles', mission: true,
+      signature: 'def is_palindrome(s):',
+      think: 'Start at both ends. Skip punctuation and spaces with isalnum(), which keeps letters and digits. Compare the remaining characters with lower(). If they match, move both pointers inward.',
+      hiddenCheck: '0P is not a palindrome: 0 is a digit and must be compared with p. isalpha() would skip the 0 and wrongly accept it.',
+      tiles: [
+        tile('match', 1, ['if s[left].lower() != s[right].lower():', '    return False']),
+        tile('finish', 0, ['return True']),
+        tile('skip-right', 1, ['while left < right and not s[right].isalnum():', '    right -= 1']),
+        tile('bounds', 0, ['left, right = 0, len(s) - 1']),
+        tile('move', 1, ['left += 1', 'right -= 1']),
+        tile('scan', 0, ['while left < right:']),
+        tile('skip-left', 1, ['while left < right and not s[left].isalnum():', '    left += 1']),
+      ],
+    },
     'find-min-rotated': {
       id: 'find-min-rotated', version: 1, mode: 'tiles', mission: true,
       signature: 'def find_min(nums):',

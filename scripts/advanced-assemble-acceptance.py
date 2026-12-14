@@ -14,6 +14,17 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'valid-palindrome': {
+        'title': 'Valid Palindrome', 'playlist': 'foundations',
+        'signature': 'def is_palindrome(s):',
+        'order': ('bounds','scan','skip-left','skip-right','match','move','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'find-min-rotated',
+        'xp': 100, 'objective_audit_resource': 'materials', 'reward_label': 'Materials',
+        'wrong': ('letters = [ch.lower() for ch in s if ch.isalpha()]\n'
+                  'return letters == letters[::-1]'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden case rejects dropping digits, seven two-pointer tiles, one assisted Materials reward, replay and both drafts after reload',
+    },
     'find-min-rotated': {
         'title': 'Find Minimum in Rotated Sorted Array', 'playlist': 'foundations',
         'signature': 'def find_min(nums):',
@@ -462,7 +473,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -805,6 +816,16 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'valid-palindrome':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_be_visible()
+        for line in ('left, right = 0, len(s) - 1', 'while left < right:',
+                     'not s[left].isalnum()', 'not s[right].isalnum()',
+                     'if s[left].lower() != s[right].lower():', 'return False',
+                     'left += 1', 'right -= 1', 'return True'):
+            expect(source).to_contain_text(line)
+        expect(source).not_to_contain_text('.isalpha()')
     if id == 'find-min-rotated':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
