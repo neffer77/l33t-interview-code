@@ -8,13 +8,23 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 13, 2026 | 18 | 36 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, and Partition Equal Subset Sum. |
+| December 13, 2026 | 19 | 38 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, and Jump Game with a phone approach-menu fix. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 13, 2026 · 18 shipped · 36 weighted
+## December 13, 2026 · 19 shipped · 38 weighted
+
+### M · Assemble Jump Game in Code and keep approach examples open · PR #325
+
+**Release:** [PR #325](https://github.com/neffer77/l33t-interview-code/pull/325) went live in [Pages build `86bd80a`](https://github.com/neffer77/l33t-interview-code/actions/runs/49208919011/job/151398989800).
+
+**Before:** The Age III mission required typing the whole solution on a phone. The **More approach examples** menu could also close when the same Code challenge refreshed in place.
+
+**After:** Six editable Python pieces track the farthest tile you can reach. The hidden `[2, 0, 0]` case rewards jumping past a zero rather than treating every zero as a wall. The first passing Assemble solve earns the normal Materials reward; replay pays nothing and both drafts restore separately. An open approach menu survives a refresh of the same challenge, and still closes when you choose another example.
+
+**Evidence:** [Real 320×390 Python route and 390×500 disclosure redraw](https://github.com/neffer77/l33t-interview-code/actions/runs/49208919011/job/151383753598) · [Five public browser views and Chrome Home Screen](https://github.com/neffer77/l33t-interview-code/actions/runs/49208919011/artifacts/16717233760) · [Release proof](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7687896305).
 
 ### M · Assemble Partition Equal Subset Sum in Code · PR #323
 
