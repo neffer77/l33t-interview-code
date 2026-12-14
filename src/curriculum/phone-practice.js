@@ -323,6 +323,21 @@
         tile('find', 1, ['i = bisect_left(tails, value)']),
       ],
     },
+    'min-path-sum': {
+      id: 'min-path-sum', version: 1, mode: 'tiles', mission: true,
+      signature: 'def min_path_sum(grid):',
+      think: 'Keep the cheapest total to each column in one list. Before updating a cell, costs[col] is the total from above and costs[col - 1] is the updated total from the left. An absent neighbor costs infinity. Seed the start with 0 before adding its weight.',
+      hiddenCheck: 'A neighbor can have a small number but be expensive to reach. Compare the whole totals from above and left, then add the current cell.',
+      tiles: [
+        tile('cost', 2, ['costs[col] = weight + min(above, left)']),
+        tile('finish', 0, ['return costs[-1]']),
+        tile('left', 2, ['left = costs[col - 1] if col else float("inf")']),
+        tile('rows', 0, ['for row in grid:']),
+        tile('setup', 0, ['costs = [float("inf")] * len(grid[0])', 'costs[0] = 0']),
+        tile('above', 2, ['above = costs[col]']),
+        tile('cells', 1, ['for col, weight in enumerate(row):']),
+      ],
+    },
     'unique-paths': {
       id: 'unique-paths', version: 1, mode: 'tiles', mission: true,
       signature: 'def unique_paths(m, n):',

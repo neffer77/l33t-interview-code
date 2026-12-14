@@ -674,6 +674,68 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const minPath = registry.find(c=>c.id==='min-path-sum');
+assert.equal(minPath,run('PHASE4_CHALLENGES.find(c=>c.id==="min-path-sum")',regs),
+  'Use the original Phase 4 Minimum Path Sum mission');
+assert.equal(registry.filter(c=>c.id==='min-path-sum').length,1);
+assert.equal(minPath.fn,'min_path_sum');
+assert.equal(minPath.diff,'Medium');
+assert.equal(minPath.district,'dp');
+assert.equal(minPath.money,330);
+assert.equal(minPath.rp,62);
+assert.ok(run('PRACTICE_PLAYLISTS.dp.ids.includes("min-path-sum")',regs));
+const minPathBoard=M.get('min-path-sum');
+assert.ok(minPathBoard?.mission && minPathBoard.mode==='tiles','The real Minimum Path Sum mission needs a touch board');
+assert.equal(M.resolveRoute(minPathBoard,'min-path-sum',true),null,'Scored Minimum Path Sum is not a Library exercise');
+{
+  const order=['setup','rows','cells','above','left','cost','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(minPathBoard,d,{type:'put',id,index}),M.fresh(minPathBoard));
+  assert.ok(M.ready(minPathBoard,draft));
+  const actual=M.code(minPathBoard,draft);
+  assert.deepEqual(JSON.parse(JSON.stringify(minPath.public)),[
+    ['([[1,3,1],[1,5,1],[4,2,1]],)','7'], ['([[1,2,3],[4,5,6]],)','12']
+  ]);
+  const oldHidden=[['([[5]],)','5']];
+  const greedyTrap='([[1,9,9],[1,8,1],[1,2,1]],)';
+  assert.deepEqual(JSON.parse(JSON.stringify(minPath.hidden)),[...oldHidden,[greedyTrap,'6']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import product',
+    ...assertCases([...minPath.public,...minPath.hidden],'min_path_sum'),
+    'def greedy_backward(grid):',
+    '    r, c = len(grid) - 1, len(grid[0]) - 1',
+    '    total = grid[r][c]',
+    '    while r or c:',
+    '        if r and (not c or grid[r - 1][c] < grid[r][c - 1]):',
+    '            r -= 1',
+    '        else:',
+    '            c -= 1',
+    '        total += grid[r][c]',
+    '    return total',
+    ...assertCases([...minPath.public,...oldHidden],'greedy_backward'),
+    'assert greedy_backward(*'+greedyTrap+') == 12',
+    'def route_costs(grid, r=0, c=0, total=0):',
+    '    total += grid[r][c]',
+    '    if r == len(grid) - 1 and c == len(grid[0]) - 1:',
+    '        yield total',
+    '    if r + 1 < len(grid): yield from route_costs(grid, r + 1, c, total)',
+    '    if c + 1 < len(grid[0]): yield from route_costs(grid, r, c + 1, total)',
+    'checked = 0',
+    'for rows in range(1, 4):',
+    '    for cols in range(1, 4):',
+    '        for weights in product(range(3), repeat=rows * cols):',
+    '            grid = [list(weights[r * cols:(r + 1) * cols]) for r in range(rows)]',
+    '            expected = min(route_costs(grid))',
+    '            assert min_path_sum(grid) == expected, (grid, expected)',
+    '            assert tuple(w for row in grid for w in row) == weights',
+    '            checked += 1',
+    'assert checked == 21297',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Minimum Path Sum Assemble: original cases, neighbor-greedy shortcut rejection and 21,297 independent grid-path checks: OK');
+}
 const components = registry.find(c=>c.id==='connected-components');
 assert.equal(components,run('PHASE4_CHALLENGES.find(c=>c.id==="connected-components")',regs),
   'Use the original Phase 4 Number of Connected Components mission');
@@ -1055,8 +1117,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -1066,7 +1128,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
