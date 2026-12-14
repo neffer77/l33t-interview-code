@@ -14,6 +14,22 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'lis': {
+        'title': 'Longest Increasing Subsequence', 'playlist': 'dp',
+        'signature': 'def length_of_lis(nums):',
+        'order': ('import','setup','scan','find','grow','replace','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'decode-ways',
+        'objective_audit_resource': 'compute',
+        'wrong': ('from bisect import bisect_right\n'
+                  'tails = []\n'
+                  'for value in nums:\n'
+                  '    i = bisect_right(tails, value)\n'
+                  '    if i == len(tails): tails.append(value)\n'
+                  '    else: tails[i] = value\n'
+                  'return len(tails)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, equal-value hidden case rejects nondecreasing tails, seven bisect_left tiles, one assisted reward, replay and both drafts after reload',
+    },
     'unique-paths': {
         'title': 'Unique Paths', 'playlist': 'dp',
         'signature': 'def unique_paths(m, n):',
@@ -462,6 +478,12 @@ def run(browser, url, id, out, configure=None):
         expect(source).to_contain_text('out[i] = prefix')
         expect(source).to_contain_text('out[i] *= suffix')
         expect(source).not_to_contain_text('/')
+    if id == 'lis':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        for line in ('from bisect import bisect_left', 'i = bisect_left(tails, value)',
+                     'tails.append(value)', 'tails[i] = value', 'return len(tails)'):
+            expect(source).to_contain_text(line)
     if id == 'unique-paths':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')

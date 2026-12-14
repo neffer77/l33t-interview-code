@@ -409,13 +409,56 @@ assert.equal(M.resolveRoute(pathsBoard,'unique-paths',true), null, 'No alternate
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Unique Paths Assemble: single-column hidden rejection and 630 independent binomial checks: OK');
 }
+const lisTask = registry.find(c=>c.id==='lis');
+assert.equal(lisTask, run('PHASE4_CHALLENGES.find(c=>c.id==="lis")',regs),
+  'Use the original Phase 4 Longest Increasing Subsequence mission');
+assert.equal(registry[registry.indexOf(lisTask) - 1].id, 'decode-ways', 'Preserve the existing Phase 4 registry order');
+const lisBoard = M.get('lis');
+assert.ok(lisBoard?.mission && lisBoard.mode==='tiles', 'The real Longest Increasing Subsequence mission needs a touch board');
+assert.equal(M.resolveRoute(lisBoard,'lis',true), null, 'No alternate LIS library board');
+{
+  const order=['import','setup','scan','find','grow','replace','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(lisBoard,d,{type:'put',id,index}),M.fresh(lisBoard));
+  assert.ok(M.ready(lisBoard,draft));
+  const actual=M.code(lisBoard,draft);
+  const nondecreasing=actual.replace('def length_of_lis(', 'def nondecreasing(').replaceAll('bisect_left','bisect_right');
+  assert.notEqual(nondecreasing,actual);
+  const equal='([7,7,7,7],)';
+  assert.ok(lisTask.hidden.some(([args,want])=>args===equal&&want==='1'));
+  const checks=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,...checks([...lisTask.public,...lisTask.hidden],'length_of_lis'),
+    nondecreasing,...checks(lisTask.public,'nondecreasing'),
+    'assert nondecreasing(*'+equal+') == 4',
+    'from itertools import combinations, product',
+    'def enumerate_subsequences(nums):',
+    '    for k in range(len(nums), 0, -1):',
+    '        if any(all(x < y for x,y in zip(seq, seq[1:])) for seq in combinations(nums, k)):',
+    '            return k',
+    '    return 0',
+    'checked = 0',
+    'for n in range(8):',
+    '    for nums in product((-1,0,1), repeat=n):',
+    '        assert length_of_lis(nums) == enumerate_subsequences(nums), nums',
+    '        checked += 1',
+    'assert checked == 3280',
+    'for nums in ([3,5,6,2,4,7,9], [1,2,6,4,4,7,3], [4,-2,-2,3,-1,0,2]):',
+    '    assert length_of_lis(nums) == enumerate_subsequences(nums), nums',
+    'assert length_of_lis(list(range(-1000,1000))) == 2000',
+    'assert length_of_lis(list(range(1000,-1000,-1))) == 1',
+    'assert length_of_lis([2]*1000+[3]*1000) == 2',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Longest Increasing Subsequence Assemble: all original cases, strict-duplicate rejection and 3,280 independent subsequence checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -425,7 +468,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
