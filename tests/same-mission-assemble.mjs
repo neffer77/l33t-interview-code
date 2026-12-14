@@ -674,13 +674,62 @@ assert.equal(M.resolveRoute(rotatedBoard,'search-rotated',true), null, 'Scored s
   assert.equal(result.status,0,result.stderr||result.error?.message);
   console.log('Rotated Search Assemble: all original cases, sorted-half shortcut rejection and 24,464 independent linear-oracle checks: OK');
 }
+const waterTask = registry.find(c=>c.id==='container-water');
+assert.equal(waterTask, run('PHASE4_CHALLENGES.find(c=>c.id==="container-water")',regs),
+  'Use the original Phase 4 Container With Most Water mission');
+assert.equal(registry.filter(c=>c.id==='container-water').length,1);
+assert.equal(waterTask.district,'arrays');
+assert.equal(waterTask.money,300);
+assert.equal(waterTask.rp,52);
+const waterBoard=M.get('container-water');
+assert.ok(waterBoard?.mission && waterBoard.mode==='tiles', 'The real water container mission needs a touch board');
+assert.equal(M.resolveRoute(waterBoard,'container-water',true),null,'The scored water mission is not a Library exercise');
+{
+  const order=['setup','scan','shorter','area','best','move','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(waterBoard,d,{type:'put',id,index}),M.fresh(waterBoard));
+  assert.ok(M.ready(waterBoard,draft));
+  const actual=M.code(waterBoard,draft);
+  const given=[['([1,8,6,2,5,4,8,3,7],)','49'],['([1,1],)','1']];
+  const oldHidden=['([4,3,2,1,4],)','16'];
+  const moveShorter='([5,4,3,2,1],)';
+  assert.deepEqual(JSON.parse(JSON.stringify(waterTask.public)),given);
+  assert.deepEqual(JSON.parse(JSON.stringify(waterTask.hidden)),[oldHidden,[moveShorter,'6']]);
+  const assertCases=(rows,name)=>rows.map(([args,want])=>'assert '+name+'(*'+args+') == '+want);
+  const source=[
+    actual,
+    'from itertools import combinations, product',
+    ...assertCases([...waterTask.public,...waterTask.hidden],'max_area'),
+    'def always_left(height):',
+    '    left, right = 0, len(height) - 1',
+    '    best = 0',
+    '    while left < right:',
+    '        area = (right - left) * min(height[left], height[right])',
+    '        best = max(best, area)',
+    '        left += 1',
+    '    return best',
+    ...assertCases([...given,oldHidden],'always_left'),
+    'assert always_left(*'+moveShorter+') == 4',
+    'checked = 0',
+    'for size in range(2, 7):',
+    '    for heights in product(range(5), repeat=size):',
+    '        expected = max((j - i) * min(heights[i], heights[j]) for i, j in combinations(range(size), 2))',
+    '        candidate = list(heights)',
+    '        assert max_area(candidate) == expected, (heights, expected)',
+    '        assert tuple(candidate) == heights',
+    '        checked += 1',
+    'assert checked == 19525',
+  ].join('\n');
+  const result=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr||result.error?.message);
+  console.log('Container With Most Water Assemble: all original cases, always-left shortcut rejection and 19,525 independent all-pairs checks: OK');
+}
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -690,7 +739,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {

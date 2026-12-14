@@ -157,6 +157,21 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'container-water': {
+      id: 'container-water', version: 1, mode: 'tiles', mission: true,
+      signature: 'def max_area(height):',
+      think: 'Measure width times the shorter wall, then move that wall inward. Keeping the shorter wall can’t raise the water level, and moving the other wall only makes the container narrower. If the walls tie, either can move.',
+      hiddenCheck: 'With [5, 4, 3, 2, 1], the edge walls hold 4. Move the height-1 wall to find a width of 3 with a height of 2, giving 6.',
+      tiles: [
+        tile('best', 1, ['best = max(best, area)']),
+        tile('finish', 0, ['return best']),
+        tile('move', 1, ['if height[left] < height[right]:', '    left += 1', 'else:', '    right -= 1']),
+        tile('shorter', 1, ['shorter = min(height[left], height[right])']),
+        tile('setup', 0, ['left, right = 0, len(height) - 1', 'best = 0']),
+        tile('area', 1, ['area = (right - left) * shorter']),
+        tile('scan', 0, ['while left < right:']),
+      ],
+    },
     'search-rotated': {
       id: 'search-rotated', version: 1, mode: 'tiles', mission: true,
       signature: 'def search_rotated(nums, target):',
