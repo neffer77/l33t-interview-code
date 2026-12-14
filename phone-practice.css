@@ -150,7 +150,7 @@
 
 .pp-notice--pass { color: #b7f5d6; }
 .pp-notice--fail { color: #ffd1bc; }
-.pp-preview summary { cursor: pointer; color: var(--pp-muted); padding: .5rem 0; }
+.pp-preview summary { cursor: pointer; color: var(--pp-muted); min-block-size: 44px; padding: .75rem 0; }
 .pp-quiet { justify-self: start; background: transparent; }
 .pp-reset { color: var(--pp-muted); }
 @media (min-width: 570px) {

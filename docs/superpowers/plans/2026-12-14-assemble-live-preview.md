@@ -1,0 +1,7 @@
+# Keep assembled Python visible while editing
+
+**Player problem:** On a short phone, tapping a placed tile closes "View assembled Python". The screen rebuilds the native disclosure instead of preserving the player's choice. This is a shared Assemble UI fix for issues #276, #186 and #271, not a new mission or practice mode.
+
+1. In `scripts/advanced-assemble-acceptance.py`, add a real 320×390 control sequence on Minimum Window Substring. Test visibility, exact source indentation and order through selection, Indent, Undo, move, remove and re-add. Also test explicit closure and reopening Assemble, and scope isolation across same-ID Practice Library and mission views.
+2. Reproduce the closure on the compiled baseline before editing `src/platform/phone-practice-ui.js`. Preserve the disclosure's open property for same-board tile redraws; start another board or mode with a closed disclosure. Keep native keyboard behavior and improve scoped post-edit focus only where the test justifies it. Keep a 44px summary hit target and confirm the source actually occupies visible space. Do not store disclosure state or modify drafts, generation, judging, payout, or mastery.
+3. Run compiled phone-sized Chromium through the real Python judge and replay, then full regression, syntax/assets and hosted validation. Publish only after exact rollout verification. Browser emulation is compatibility evidence, not native-device or learning evidence.

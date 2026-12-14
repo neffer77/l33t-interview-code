@@ -396,7 +396,7 @@ def run(browser, url, id, out, configure=None):
         context = browser.new_context(
             viewport={'width': b['width'], 'height': b['height']},
             is_mobile=True, has_touch=True, service_workers='block',
-            reduced_motion='reduce' if id == 'daily-temperatures' else 'no-preference',
+            reduced_motion='reduce' if id in ('daily-temperatures', 'min-window') else 'no-preference',
         )
         if configure:
             configure(context)
@@ -554,6 +554,18 @@ def run(browser, url, id, out, configure=None):
             expect(status).to_contain_text('Assisted practice complete', timeout=20000)
             expect(page.locator('#rewardOverlay.show')).to_have_count(0)
             assert snapshot() == before_shortcut, 'A same-ID library pass changed the mission or granted a reward'
+        if id == 'contains-duplicate':
+            library_preview = panel.locator('details.pp-preview')
+            library_preview.locator('summary').tap()
+            expect(library_preview.locator('pre')).to_be_visible()
+            panel.get_by_role('group', name='Practice challenges').get_by_role(
+                'button', name='Search Insert Position', exact=True).tap()
+            expect(library_preview.locator('pre')).to_be_hidden()
+            panel.get_by_role('group', name='Practice challenges').get_by_role(
+                'button', name='Contains Duplicate', exact=True).tap()
+            expect(library_preview.locator('pre')).to_be_hidden()
+            library_preview.locator('summary').tap()
+            expect(library_preview.locator('pre')).to_be_visible()
         library_draft = board_state()
         panel.get_by_role('button', name='Back to Code', exact=True).tap(timeout=5000)
         expect(assemble).to_be_focused()
@@ -562,6 +574,9 @@ def run(browser, url, id, out, configure=None):
     expect(panel.get_by_role('heading', name=b['title'], exact=True)).to_be_visible()
     expect(panel.locator('[data-pp-city-job]')).to_have_count(0)
     expect(panel.get_by_role('group', name='Practice challenges')).to_have_count(0)
+    if id == 'contains-duplicate':
+        expect(panel.locator('details.pp-preview pre')).to_be_hidden()
+        print('Live assembled Python preview: different Library boards and same-ID mission start closed: OK', flush=True)
     before=snapshot()
     assert before['current']==id and before['typed']==draft, before
     assert not before['pass'] and before['firstCount']==0 and not before['origin'] and id not in before['solved'], before
@@ -612,6 +627,92 @@ def run(browser, url, id, out, configure=None):
                      'if have[old] == need.get(old):', 'met -= 1',
                      'have[old] -= 1', 'return s[start:stop]'):
             expect(source).to_contain_text(line)
+        baseline = source.text_content()
+        best = panel.locator('[data-pp-piece="best"]')
+        best.scroll_into_view_if_needed()
+        scroll_before = tab.evaluate('el => el.scrollTop')
+        best.tap()
+        assert source.is_visible(), 'Selecting a placed tile must keep assembled Python open'
+        assert source.text_content() == baseline, 'Selecting a tile must not rewrite Python'
+        expect(best).to_be_focused()
+        if scroll_before > 0:
+            assert tab.evaluate('el => el.scrollTop') > 0, 'Selecting a tile must not jump back to the top'
+
+        indent_action = panel.get_by_role('button', name='Indent', exact=True)
+        indent_action.tap()
+        expect(source).to_be_visible()
+        assert '                size = right - left + 1' in source.text_content().splitlines()
+        assert '            size = right - left + 1' in baseline.splitlines()
+        expect(indent_action).to_be_focused()
+
+        undo = panel.get_by_role('button', name='Undo', exact=True)
+        undo.tap()
+        expect(source).to_be_visible()
+        assert source.text_content() == baseline
+        expect(undo).to_be_focused()
+
+        best.tap()
+        move = panel.get_by_role('button', name='Move down', exact=True)
+        move.tap()
+        expect(source).to_be_visible()
+        assert source.text_content() != baseline
+        expect(move).to_be_focused()
+        undo.tap()
+        expect(source).to_be_visible()
+        assert source.text_content() == baseline
+
+        panel.locator('[data-pp-piece="finish"]').tap()
+        panel.get_by_role('button', name='Remove', exact=True).tap()
+        expect(source).to_be_visible()
+        expect(source).not_to_contain_text('return s[start:stop]')
+        panel.locator('[data-pp-tile="finish"]').tap()
+        panel.get_by_role('button', name='Add to end', exact=True).tap()
+        expect(source).to_be_visible()
+        assert source.text_content() == baseline
+
+        summary = panel.locator('details.pp-preview summary')
+        assert summary.bounding_box()['height'] >= 44
+        summary.press('Space')
+        expect(source).to_be_hidden()
+        best.tap()
+        expect(source).to_be_hidden()
+        summary.tap()
+        expect(source).to_be_visible()
+        assert source.text_content() == baseline
+        page.wait_for_function("""() => {
+          const source = document.querySelector('#challengeTab details.pp-preview[open] > pre');
+          return source && source.offsetHeight > 44;
+        }""")
+        if out:
+            source.scroll_into_view_if_needed()
+            page.screenshot(path=str(out/'assemble-live-preview-320x390.png'), animations='disabled')
+
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_be_focused()
+        expect(editor).to_have_value(draft)
+        assemble.tap()
+        expect(source).to_be_hidden()
+        summary.tap()
+        expect(source).to_be_visible()
+
+        learn = shell.locator('ion-tab-button[data-tab="learning"]')
+        playlist = shell.locator('#learningTab select.learning-select')
+        playlist_card = shell.locator('#learningTab .learning-card').filter(has=page.locator('select.learning-select'))
+        learn.tap()
+        playlist.select_option('foundations')
+        playlist_card.get_by_role('button', name='Two Sum', exact=True).tap()
+        assemble.tap()
+        expect(panel.locator('details.pp-preview summary')).to_be_visible()
+        expect(source).to_be_hidden()
+
+        learn.tap()
+        playlist.select_option(b['playlist'])
+        playlist_card.get_by_role('button', name=b['title'], exact=True).tap()
+        expect(editor).to_have_value(draft)
+        assemble.tap()
+        expect(source).to_be_hidden()
+        assert [p[0] for p in board_state()] == order
+        print('Live assembled Python preview 320×390 reduced motion: select, indent, move, remove, add, Undo, focus, close and mission isolation: OK', flush=True)
     if id == 'character-replacement':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
