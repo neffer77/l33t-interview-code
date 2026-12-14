@@ -14,6 +14,12 @@
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-head{flex:none}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{min-height:0;grid-auto-rows:max-content;align-content:start;overscroll-behavior:contain}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close{min-width:44px;min-height:44px;flex:none}
+        .p1-build-fab:focus-visible,
+        .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
+        @media(prefers-reduced-motion:no-preference){
+          .p1-catalog.p1-catalog--enter:not(.p1-catalog--starter){animation:p1CatalogIn .14s ease-out both}
+        }
+        @keyframes p1CatalogIn{from{opacity:.72}to{opacity:1}}
         .p1-catalog-title{display:flex;gap:6px;align-items:center;min-width:0}
         .p1-catalog-title .p1-catalog-name{min-width:0;overflow-wrap:anywhere}
         /* The shared City canvas rule also matches nested atlas canvases. */
@@ -38,8 +44,19 @@
         @media(max-width:600px){.p1-catalog-grid{grid-template-columns:1fr 1fr}.p1-catalog{bottom:6px;max-height:67%}.p1-build-fab{right:10px;bottom:58px}}
       `;document.head.appendChild(style);
       this.host.style.position='relative';
-      const fab=document.createElement('button');fab.className='p1-build-fab';fab.id='p1BuildFab';fab.textContent='🏗️ Build';fab.onclick=()=>this.open();this.host.appendChild(fab);
-      const panel=document.createElement('section');panel.className='p1-catalog hidden';panel.id='p1BuildingCatalog';panel.innerHTML='<div class="p1-catalog-head"><div><h3 id="p1CatalogHeading">🏗️ Build in Codeopolis</h3><small id="p1CatalogTile">Choose a structure</small></div><button class="p1-catalog-close" aria-label="Close building catalog">×</button></div><div class="p3-learning-feedback" id="p3LearningFeedback"></div><div class="p1-catalog-grid"></div>';this.host.appendChild(panel);panel.querySelector('.p1-catalog-close').onclick=()=>this.close();
+      const fab=document.createElement('button');fab.className='p1-build-fab';fab.id='p1BuildFab';fab.textContent='🏗️ Build';
+      fab.setAttribute('aria-controls','p1BuildingCatalog');fab.setAttribute('aria-expanded','false');
+      fab.onclick=()=>this.open(null,{focusClose:true});this.host.appendChild(fab);
+      const panel=document.createElement('section');panel.className='p1-catalog hidden';panel.id='p1BuildingCatalog';
+      panel.setAttribute('aria-labelledby','p1CatalogHeading');
+      panel.innerHTML='<div class="p1-catalog-head"><div><h3 id="p1CatalogHeading">🏗️ Build in Codeopolis</h3><small id="p1CatalogTile">Choose a structure</small></div><button class="p1-catalog-close" aria-label="Close building catalog">×</button></div><div class="p3-learning-feedback" id="p3LearningFeedback"></div><div class="p1-catalog-grid"></div>';
+      this.host.appendChild(panel);
+      this.fab=fab;this.closeButton=panel.querySelector('.p1-catalog-close');
+      this.closeButton.onclick=()=>this.close({returnFocus:true});
+      panel.addEventListener('keydown',e=>{
+        if(e.key!=='Escape'||e.defaultPrevented||!this.isOrdinaryOpen())return;
+        e.preventDefault();e.stopPropagation();this.close({returnFocus:true});
+      });
       const toast=document.createElement('div');toast.id='p1ConstructionToast';toast.className='p1-construction-toast';this.host.appendChild(toast);
       this.panel=panel;this.grid=panel.querySelector('.p1-catalog-grid');this.tileLabel=panel.querySelector('#p1CatalogTile');this.heading=panel.querySelector('#p1CatalogHeading');this.feedback=panel.querySelector('#p3LearningFeedback');
     }
@@ -51,8 +68,26 @@
       C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};if(!C.CityPayoff?.isFirstPaidCompletion?.(e))this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
-    open(tile=null){if(tile)this.selected=tile;this.panel?.classList.remove('hidden');this.render();if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;const pending=this.state?.learningCity?.pending;if(pending)this.showLearningFeedback(pending)}
-    close(){this.panel?.classList.add('hidden')}
+    isOrdinaryOpen(){return !!this.panel&&!this.panel.classList.contains('hidden')&&!this.panel.classList.contains('p1-catalog--starter')}
+    open(tile=null,{focusClose=false}={}){
+      if(!this.panel)return;
+      if(tile)this.selected=tile;
+      const opening=this.panel.classList.contains('hidden');
+      this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');
+      this.render();
+      if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;
+      const pending=this.state?.learningCity?.pending;if(pending)this.showLearningFeedback(pending);
+      if(!this.isOrdinaryOpen())return;
+      if(opening)this.panel.classList.add('p1-catalog--enter');
+      if(focusClose)this.closeButton.focus({preventScroll:true});
+    }
+    close({returnFocus=false}={}){
+      if(!this.panel)return;
+      const restore=returnFocus&&this.isOrdinaryOpen();
+      this.panel.classList.add('hidden');this.panel.classList.remove('p1-catalog--enter');
+      this.fab.setAttribute('aria-expanded','false');
+      if(restore)this.fab.focus({preventScroll:true});
+    }
     notify(text){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('show'),2100)}
     showLearningFeedback(result){if(!this.feedback||!result)return;const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
     acquire(id){
@@ -96,6 +131,7 @@
         ?list.filter(s=>s.def.id==='house'||s.def.id==='park'):[];
       const comparing=pair.length===2;
       this.panel.classList.toggle('p1-catalog--starter',comparing);
+      if(comparing)this.panel.classList.remove('p1-catalog--enter');
       this.heading.textContent=comparing?'Choose your first building':'🏗️ Build in Codeopolis';
       if(comparing)this.tileLabel.textContent='Pick one, then place it on the map.';
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
