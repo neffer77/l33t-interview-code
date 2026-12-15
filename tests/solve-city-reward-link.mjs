@@ -5,7 +5,7 @@ import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:asser
 const ctx={window:{},console,setTimeout:()=>0,clearTimeout(){},Date,Math,JSON};ctx.window.window=ctx.window;vm.createContext(ctx);
 const run=f=>vm.runInContext(fs.readFileSync(f,'utf8'),ctx,{filename:f});
 run('src/core/namespace.js');const C=ctx.window.Codeopolis;
-for(const f of['src/progression/concept-resources.js','src/progression/coding-reward-pipeline.js','src/game/reward-engine.js'])run(f);
+for(const f of['src/progression/concept-resources.js','src/progression/coding-reward-pipeline.js','src/game/reward-engine.js','src/story/narrative.js'])run(f);
 const seen=[];const emit=C.events.emit.bind(C.events);C.events.emit=(n,p)=>{seen.push({n,p});return emit(n,p)};
 const state={solved:[],history:[],mastery:{},money:0,research:0,xp:0,districtXP:{},hints:0,streak:0,level:1};
 C.ConceptResources.install(state);C.CodingRewardPipeline.install(state);
@@ -27,4 +27,37 @@ assert.ok(Object.values(state.learningResources.balances).some(v=>v>0),'the gran
 assert.equal(state.codingRewards.solves,1);
 seen.length=0;solve();const again=seen.find(e=>e.n==='challenge:solved');
 assert.equal(again.p.firstSolve,false,'a re-solve is reported as a review');assert.equal(again.p.hintsUsed,0,'old hints are not charged twice');assert.equal(again.p.attempts,1);
+// Use a real reward event for each mode, choosing a deterministic bonus roll so
+// the secondary breakthrough sentence cannot contradict the mentor receipt.
+const bonusId=Array.from({length:100},(_,i)=>'receipt-'+i).find(id=>C.util.hash(id+':1:1')%1000<195);
+assert.ok(bonusId,'test must exercise a first-solve breakthrough');
+const bonusChallenge={...challenge,id:bonusId};
+function receipt(assisted){
+  const player={solved:[],history:[],mastery:{},money:0,research:0,level:1};
+  const rewards=new(C.get('RewardEngine'))(player,world,null);
+  const mentor=new(C.get('NarrativeSystem'))(player,{bestForDistrict:()=>({id:'marcus',name:'Marcus'})});
+  const before=rewards.snapshot(bonusChallenge);
+  player.solved.push(bonusId);
+  player.history.unshift({id:bonusId,passed:true,assemblyAssisted:assisted});
+  const first=rewards.resolve(before,bonusChallenge);
+  mentor.onMastery(first);
+  const firstCopy=mentor.data.active.text;
+  assert.equal(first.assisted,assisted);
+  assert.ok(first.breakthrough,'real reward engine must produce the breakthrough');
+  const replayBefore=rewards.snapshot(bonusChallenge);
+  player.history.unshift({id:bonusId,passed:true,assemblyAssisted:assisted});
+  mentor.onMastery(rewards.resolve(replayBefore,bonusChallenge));
+  return {first,firstCopy,replayCopy:mentor.data.active.text,money:player.money,research:player.research};
+}
+const assisted=receipt(true),typed=receipt(false);
+assert.match(assisted.firstCopy,/passed with help from code pieces/i);
+assert.match(assisted.replayCopy,/passed with help from code pieces/i);
+assert.doesNotMatch(assisted.firstCopy+' '+assisted.replayCopy,/toolkit|durable skill/i);
+assert.match(assisted.first.breakthrough.text,/bonus research from this assisted solve/i);
+assert.match(typed.firstCopy,/now part of your toolkit/);
+assert.match(typed.replayCopy,/Good review/);
+assert.match(typed.first.breakthrough.text,/newly mastered pattern/);
+assert.equal(assisted.first.breakthrough.researchBonus,typed.first.breakthrough.researchBonus);
+assert.equal(assisted.research,typed.research);
+console.log('Assisted receipts credit passing Python, preserve payouts and do not claim independent skill: OK');
 console.log('Solve to city reward link: ok');

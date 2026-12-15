@@ -32,21 +32,21 @@
       const newHistory=!!latest&&latest!==before.historyHead;
       const passed=!!(newHistory&&latest?.id===challenge.id&&latest.passed);
       if(!passed){C.events.emit('learning:attempt',{challenge,passed:false});return null}
-      const first=!before.wasSolved&&(this.state.solved||[]).includes(challenge.id),review=!first;
+      const first=!before.wasSolved&&(this.state.solved||[]).includes(challenge.id),review=!first,assisted=latest.assemblyAssisted===true;
       const difficulty=challenge.diff==='Hard'?3:challenge.diff==='Medium'?2:1;
       this.decayMomentum();this.meta.momentum=clamp(this.meta.momentum+(first?8:5)+difficulty*2,0,100);this.meta.lastMeaningfulAt=new Date().toISOString();this.meta.totalMeaningfulActions++;this.meta.celebrations++;
       let breakthrough=null;
       if(first&&!this.meta.breakthroughs.includes(challenge.id)){
-        // Variable reinforcement only follows demonstrated mastery. It never rewards opening the app or waiting.
+        // Bonus research follows an accepted first solve, never opening the app or waiting.
         const roll=(hash(`${challenge.id}:${this.meta.totalMeaningfulActions}:${this.state.level||1}`)%1000)/1000;
         const chance=.14+difficulty*.055;
         if(roll<chance){
           const researchBonus=15+difficulty*15;this.state.research=(this.state.research||0)+researchBonus;this.state.happiness=Math.min(100,(this.state.happiness||75)+2);this.meta.breakthroughs.push(challenge.id);
-          breakthrough={title:`${challenge.pattern} breakthrough`,researchBonus,text:'Your research team extracted a reusable insight from this newly mastered pattern.'};
+          breakthrough={title:`${challenge.pattern} breakthrough`,researchBonus,text:assisted?'Your city earned bonus research from this assisted solve.':'Your research team extracted a reusable insight from this newly mastered pattern.'};
         }
       }
       const event={
-        challenge,first,review,difficulty,assisted:latest.assemblyAssisted===true,
+        challenge,first,review,difficulty,assisted,
         moneyDelta:(this.state.money||0)-before.money,
         researchDelta:(this.state.research||0)-before.research,
         xpDelta:(this.state.xp||0)-before.xp,
