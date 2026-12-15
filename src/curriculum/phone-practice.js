@@ -417,6 +417,18 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'lca-bst': {
+      id: 'lca-bst', version: 1, mode: 'tiles', mission: true,
+      signature: 'def lowest_common_ancestor(root, p, q):',
+      think: 'Compare p.val and q.val with the current node. If both are strictly smaller, go left; if both are strictly larger, go right. Otherwise, the current node is their lowest common ancestor, even if it is one of the targets.',
+      hiddenCheck: 'When both targets are larger, keep going right. If you then reach either target, stop there and return that node, not its value.',
+      tiles: [
+        tile('right', 1, ["elif p.val > root.val and q.val > root.val:","    root = root.right"]),
+        tile('found', 1, ["else:","    return root"]),
+        tile('walk', 0, ["while root is not None:"]),
+        tile('left', 1, ["if p.val < root.val and q.val < root.val:","    root = root.left"]),
+      ],
+    },
     'kth-smallest-bst': {
       id: 'kth-smallest-bst', version: 1, mode: 'tiles', mission: true,
       signature: 'def kth_smallest(root, k):',

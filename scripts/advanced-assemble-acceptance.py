@@ -14,6 +14,16 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'lca-bst': {
+        'title': 'Lowest Common Ancestor of a BST', 'playlist': 'graphs',
+        'signature': 'def lowest_common_ancestor(root, p, q):',
+        'order': ('walk','left','right','found'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'kth-smallest-bst',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': "while root is not None:\n    if p.val < root.val and q.val < root.val:\n        root = root.left\n    else:\n        return root",
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, both-right hidden case rejects stopping before the target ancestor, four directed-walk tiles, Research once, both drafts after replay and reload',
+    },
     'kth-smallest-bst': {
         'title': 'Kth Smallest Element in a BST', 'playlist': 'graphs',
         'signature': 'def kth_smallest(root, k):',
@@ -614,7 +624,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -625,7 +635,7 @@ def run(browser, url, id, out, configure=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
@@ -968,6 +978,11 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'lca-bst':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_have_text("def lowest_common_ancestor(root, p, q):\n    while root is not None:\n        if p.val < root.val and q.val < root.val:\n            root = root.left\n        elif p.val > root.val and q.val > root.val:\n            root = root.right\n        else:\n            return root\n")
+        expect(source).to_be_visible()
     if id == 'kth-smallest-bst':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
