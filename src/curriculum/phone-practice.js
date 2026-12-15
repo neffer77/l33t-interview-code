@@ -417,6 +417,21 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'validate-bst': {
+      id: 'validate-bst', version: 1, mode: 'tiles', mission: true,
+      signature: 'def is_valid_bst(root):',
+      think: 'Checking a node against just its parent is not enough. Carry a lower and upper limit from earlier ancestors. Values must be strictly between those limits, so duplicates are not valid.',
+      hiddenCheck: 'A value below the root still breaks the rules if it appears anywhere in the root’s right subtree. Keep the inherited lower limit when going left, and the inherited upper limit when going right.',
+      tiles: [
+        tile('right', 1, ['return valid(node.right, node.val, hi)']),
+        tile('upper', 1, ['if hi is not None and node.val >= hi:', '    return False']),
+        tile('start', 0, ['return valid(root, None, None)']),
+        tile('missing', 1, ['if node is None:', '    return True']),
+        tile('left', 1, ['if not valid(node.left, lo, node.val):', '    return False']),
+        tile('helper', 0, ['def valid(node, lo, hi):']),
+        tile('lower', 1, ['if lo is not None and node.val <= lo:', '    return False']),
+      ],
+    },
     'level-order': {
       id: 'level-order', version: 1, mode: 'tiles', mission: true,
       signature: 'def level_order(root):',

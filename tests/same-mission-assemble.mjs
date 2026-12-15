@@ -1042,6 +1042,100 @@ for side in ("left", "right"):
   }
   console.log('Level Order Assemble: real judge rejects deduplicating values and accepts DFS; 10,067 independent shapes/value cases and both 700-node chains pass: OK');
 }
+const bstTask=registry.find(c=>c.id==='validate-bst');
+assert.equal(bstTask,run('PHASE5_CHALLENGES.find(c=>c.id==="validate-bst")',regs),'Use the original Phase 5 Validate BST');
+assert.equal(registry.filter(c=>c.id==='validate-bst').length,1);
+assert.equal(registry[registry.indexOf(bstTask)-1].id,'level-order');
+assert.deepEqual([bstTask.fn,bstTask.inputAdapter,bstTask.diff,bstTask.district,bstTask.money,bstTask.rp],
+  ['is_valid_bst','tree_first','Medium','search',320,58]);
+const bstBoard=M.get('validate-bst');
+assert.ok(bstBoard?.mission && bstBoard.mode==='tiles','The original Validate BST needs a touch board');
+assert.ok(run('PRACTICE_PLAYLISTS.graphs.ids.includes("validate-bst")',regs));
+assert.ok(!M.challengeIds.includes('validate-bst'));
+assert.equal(M.resolveRoute(bstBoard,'validate-bst',true),null);
+{
+  const order=['helper','missing','lower','upper','left','right','start'];
+  const draft=order.reduce((d,id,index)=>M.change(bstBoard,d,{type:'put',id,index}),M.fresh(bstBoard));
+  assert.ok(M.ready(bstBoard,draft));
+  const code=M.code(bstBoard,draft);
+  const publicCases=[['([2,1,3],)','True'],['([5,1,4,None,None,3,6],)','False']];
+  const oldHidden=['([2,2,2],)','False'];
+  const deep=['([10,5,15,None,None,6,20],)','False'];
+  assert.deepEqual(JSON.parse(JSON.stringify(bstTask.public)),publicCases);
+  assert.deepEqual(JSON.parse(JSON.stringify(bstTask.hidden)),[oldHidden,deep]);
+  const worker=vm.createContext({});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const evaluate=(source,cases)=>{
+    const job={fn:bstTask.fn,inputAdapter:bstTask.inputAdapter,code:source,cases};
+    const generated=run('harness('+JSON.stringify(job)+')',worker);
+    const proc=spawnSync('python3',['-c',generated+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    const out=JSON.parse(proc.stdout);
+    assert.equal(out.fatal,null);
+    assert.equal(out.results.length,cases.length);
+    assert.ok(out.results.every(row=>!row.error),proc.stdout);
+    return out.results;
+  };
+  const shortcut=[
+    'def is_valid_bst(root):',
+    '    if root is None: return True',
+    '    if root.left is not None and root.left.val >= root.val: return False',
+    '    if root.right is not None and root.right.val <= root.val: return False',
+    '    return is_valid_bst(root.left) and is_valid_bst(root.right)',
+  ].join('\n');
+  const cases=[...bstTask.public,...bstTask.hidden];
+  assert.deepEqual(evaluate(shortcut,cases).map(row=>row.ok),[true,true,true,false]);
+  const alt=[
+    'def is_valid_bst(root):',
+    '    stack, values = [], []',
+    '    while root is not None or stack:',
+    '        while root is not None:',
+    '            stack.append(root)',
+    '            root = root.left',
+    '        root = stack.pop()',
+    '        values.append(root.val)',
+    '        root = root.right',
+    '    return all(a < b for a, b in zip(values, values[1:]))',
+  ].join('\n');
+  const extra=[
+    ['([],)', 'True'], ['([-2,-5,0,None,-3,-1,3],)', 'True'],
+    ['([10,5,15,2,12],)', 'False'], ['([10,5,15,None,10],)', 'False'],
+  ];
+  for(const source of [code,bstTask.solution,alt])assert.ok(evaluate(source,[...cases,...extra]).every(row=>row.ok));
+  const oracle=`
+from functools import lru_cache
+
+class Node:
+    def __init__(self, val, left, right):
+        self.val, self.left, self.right = val, left, right
+
+@lru_cache(None)
+def trees(size):
+    if size == 0:
+        return (None,)
+    return tuple(Node(v, l, r) for i in range(size) for l in trees(i)
+                 for r in trees(size - 1 - i) for v in (-2, 0, 3))
+
+def inorder(root):
+    if root is None:
+        return ()
+    return inorder(root.left) + (root.val,) + inorder(root.right)
+
+checked = 0
+for size in range(6):
+    for root in trees(size):
+        values = inorder(root)
+        assert is_valid_bst(root) is all(a < b for a, b in zip(values, values[1:]))
+        assert inorder(root) == values
+        checked += 1
+assert checked == 11497, checked
+`;
+  for(const source of [code,bstTask.solution]){
+    const proc=spawnSync('python3',['-c',source+'\n'+oracle],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+  }
+  console.log('Validate BST Assemble: ancestor-only violation catches parent-only checks, strict duplicates and valid sparse trees, inorder alternative and 11,497 independent tree cases: OK');
+}
 const redundant = registry.find(c=>c.id==='redundant-connection');
 assert.equal(redundant,run('PHASE4_CHALLENGES.find(c=>c.id==="redundant-connection")',regs),
   'Use the original Phase 4 Redundant Connection mission');
@@ -1553,8 +1647,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -1564,7 +1658,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
