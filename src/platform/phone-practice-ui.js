@@ -821,7 +821,7 @@
         live.passed = true;
         setNotice(live, result.recorded
           ? 'Mission cleared. This was an assisted solve.'
-          : 'All Python tests passed. Replay complete.', 'pass');
+          : 'All Python tests passed. Replay complete. No Daily Quest credit.', 'pass');
       } else if (result?.status === 'visible' && failure) {
         setNotice(live, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
       } else if (result?.status === 'hidden') {
@@ -875,7 +875,7 @@
           setNotice(view, starterDrill(view)
             ? 'All checks passed. Looking first means only earlier crates can match.'
             : offered
-              ? 'Supply order filled. Choose your first building. This was an assisted pass.'
+              ? 'Supply order filled. Choose your first building. No Daily Quest credit for this assisted starter.'
               : 'Assisted practice complete. All Python tests passed.', 'pass');
           if (view.follow) view.follow.hidden = !followReady(view);
         } else {

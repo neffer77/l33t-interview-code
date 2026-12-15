@@ -1259,6 +1259,9 @@ def run(browser, url, id, out, configure=None):
     expect(overlay.locator('.reward-problem')).to_have_text(b['title'])
     expect(overlay.locator('.reward-problem')).to_have_css('color','rgb(244, 243, 229)')
     accepted=snapshot()
+    if id == 'subsets':
+        quest=page.locator('#dailyQuest')
+        expect(quest.locator('small')).to_contain_text('1/2')
     assert accepted['solved'].count(id)==1 and accepted['xp']==before['xp']+b.get('xp', 100 if from_library else 150), accepted
     reward=accepted['latest']
     if reward_label:
@@ -1298,6 +1301,9 @@ def run(browser, url, id, out, configure=None):
     expect(check).to_be_enabled(timeout=60000)
     check.tap()
     expect(status).to_contain_text('All Python tests passed. Replay complete.',timeout=20000)
+    if id == 'subsets':
+        expect(status).to_contain_text('No Daily Quest credit.')
+        expect(quest.locator('small')).to_contain_text('1/2')
     assert snapshot()==accepted
     page.reload(wait_until='domcontentloaded')
     expect(code).to_be_visible(timeout=25000)
@@ -1331,6 +1337,17 @@ def run(browser, url, id, out, configure=None):
         print(f'Library-origin Assemble {id} {b["width"]}×{b["height"]}: real typed hidden rejection, same-ID non-paying library, one assisted Code reward, free repeat and separate drafts: OK', flush=True)
         context.close()
         return
+    if id == 'subsets':
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_be_visible()
+        editor.fill('def subsets(nums):\n    out = [[]]\n    for value in nums:\n        out += [part + [value] for part in out]\n    return out\n')
+        repeat_submit=tab.get_by_role('button',name='Re-submit',exact=True)
+        expect(repeat_submit).to_be_enabled(timeout=60000)
+        repeat_submit.tap()
+        page.wait_for_function('() => state.daily.progress === 2 && state.daily.completed', timeout=20000)
+        expect(quest.locator('small')).to_contain_text('2/2')
+        expect(quest.locator('small')).to_contain_text('+150')
+        print('Daily Quest ordinary 320×390: first Assemble 1/2, assisted replay uncredited, typed replay 2/2 and completion reward shown: OK', flush=True)
     if id == 'product-except-self':
         print(f'Advanced ordinary Assemble {id} {b["width"]}×{b["height"]}: typed examples pass and two-zero hidden reject, division-free board, one real assisted reward, replay and both drafts after reload: OK',flush=True)
     else:
