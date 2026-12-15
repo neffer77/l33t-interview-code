@@ -14,6 +14,29 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'level-order': {
+        'title': 'Binary Tree Level Order Traversal', 'playlist': 'graphs',
+        'signature': 'def level_order(root):',
+        'order': ('prepare','queue','level','visit','left','right','record','done'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'same-tree',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('from collections import deque\n'
+                  'if root is None: return []\n'
+                  'queue, seen, levels = deque([root]), set(), []\n'
+                  'while queue:\n'
+                  '    level = []\n'
+                  '    for _ in range(len(queue)):\n'
+                  '        node = queue.popleft()\n'
+                  '        if node.val in seen: continue\n'
+                  '        seen.add(node.val)\n'
+                  '        level.append(node.val)\n'
+                  '        if node.left: queue.append(node.left)\n'
+                  '        if node.right: queue.append(node.right)\n'
+                  '    if level: levels.append(level)\n'
+                  'return levels'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden duplicate values must both be included, eight deque tiles, Research once, separate drafts and explicit Write Python carryover after reload',
+    },
     'same-tree': {
         'title': 'Same Tree', 'playlist': 'graphs',
         'signature': 'def is_same_tree(p, q):',
@@ -560,7 +583,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -571,7 +594,7 @@ def run(browser, url, id, out, configure=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
@@ -914,6 +937,30 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'level-order':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        level_source = (
+            'def level_order(root):\n'
+            '    from collections import deque\n'
+            '    if root is None:\n'
+            '        return []\n'
+            '    queue = deque([root])\n'
+            '    levels = []\n'
+            '    while queue:\n'
+            '        level = []\n'
+            '        for _ in range(len(queue)):\n'
+            '            node = queue.popleft()\n'
+            '            level.append(node.val)\n'
+            '            if node.left is not None:\n'
+            '                queue.append(node.left)\n'
+            '            if node.right is not None:\n'
+            '                queue.append(node.right)\n'
+            '        levels.append(level)\n'
+            '    return levels\n'
+        )
+        expect(source).to_have_text(level_source)
+        expect(source).to_be_visible()
     if id == 'same-tree':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
@@ -1153,6 +1200,17 @@ def run(browser, url, id, out, configure=None):
     # Check its saved value without summoning the OS keyboard again; the
     # dedicated phone-editor tests still cover the Write Python touch path.
     expect(editor).to_have_value(draft)
+    if id == 'level-order':
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(draft)
+        assemble.tap()
+        panel.get_by_role('button', name='Use assembled Python', exact=True).tap()
+        panel.get_by_role('button', name='Replace typed draft', exact=True).tap()
+        expect(editor).to_have_value(level_source)
+        transferred = snapshot()
+        expected_transfer = {**accepted, 'typed': level_source}
+        assert transferred == expected_transfer, {key: (expected_transfer[key], transferred[key])
+                                                 for key in transferred if transferred[key] != expected_transfer[key]}
     if reward_label:
         expect(reward_brief).to_have_text('No new first-solve reward on replay.')
         print(f'Assemble City reward {id} 320×390: names {reward_label}, matches the real payout, no new first reward after replay and reload: OK', flush=True)
