@@ -1822,9 +1822,62 @@ assert.equal(M.resolveRoute(lcaBoard,'lca-bst',true),null);
   console.log('Lowest Common Ancestor Assemble: right ancestor rejection, reversed targets, general traversal accepted, '+proc.stdout.trim()+' independent path-identity checks: OK');
 }
 
+
+const subsetsTask=registry.find(c=>c.id==='subsets');
+assert.equal(subsetsTask,run('PHASE5_CHALLENGES.find(c=>c.id==="subsets")',regs));
+assert.equal(registry.filter(c=>c.id==='subsets').length,1);
+assert.equal(registry[registry.indexOf(subsetsTask)-1].id,'word-dictionary');
+assert.deepEqual([subsetsTask.fn,subsetsTask.normalize,subsetsTask.diff,subsetsTask.district,subsetsTask.money,subsetsTask.rp],
+  ['subsets','groups','Medium','graphs',310,56]);
+const subsetsBoard=M.get('subsets');
+assert.ok(subsetsBoard?.mission && subsetsBoard.mode==='tiles','The original Subsets mission needs its own touch board');
+assert.ok(run('PRACTICE_PLAYLISTS.graphs.ids.includes("subsets")',regs));
+assert.ok(!M.challengeIds.includes('subsets'));
+assert.equal(M.resolveRoute(subsetsBoard,'subsets',true),null);
+{
+  const draft=['seed','loop','copies','extend','done'].reduce((d,id,index)=>M.change(subsetsBoard,d,{type:'put',id,index}),M.fresh(subsetsBoard));
+  assert.ok(M.ready(subsetsBoard,draft));
+  const code=M.code(subsetsBoard,draft);
+  const oldCases=[['([1,2,3],)','[[],[1],[2],[3],[1,2],[1,3],[2,3],[1,2,3]]'],['([],)','[[]]']];
+  const edge=['([4,-2,0],)','[[],[4],[-2],[4,-2],[0],[4,0],[-2,0],[4,-2,0]]'];
+  const cases=[...subsetsTask.public,...subsetsTask.hidden];
+  assert.deepEqual(JSON.parse(JSON.stringify(cases)),[...oldCases,edge]);
+  const worker=vm.createContext({});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const evaluate=(source,input)=>{
+    const job={fn:subsetsTask.fn,normalize:subsetsTask.normalize,code:source,cases:input};
+    const stmt=run('harness('+JSON.stringify(job)+')',worker);
+    const proc=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    const out=JSON.parse(proc.stdout);
+    assert.equal(out.fatal,null);
+    assert.equal(out.results.length,input.length);
+    assert.ok(out.results.every(r=>!r.error),proc.stdout);
+    return out.results;
+  };
+  const shortcut=['def subsets(nums):','    out = [[]]','    for i in range(1, len(nums) + 1):','        out += [part + [i] for part in out]','    return out'].join('\n');
+  assert.deepEqual(evaluate(shortcut,cases).map(r=>r.ok),[true,true,false]);
+  const recursive=[
+    'def subsets(nums):','    out, path = [], []',
+    '    def visit(i):','        if i == len(nums):',
+    '            out.append(path[::-1])','            return',
+    '        path.append(nums[i])','        visit(i+1)',
+    '        path.pop()','        visit(i+1)',
+    '    visit(0)','    return out',
+  ].join('\n');
+  for(const source of [code,subsetsTask.solution,recursive])assert.ok(evaluate(source,cases).every(row=>row.ok));
+  const oracle="from itertools import permutations\ndef canon(groups):\n    return sorted(tuple(sorted(group)) for group in groups)\ncount=0\nfor n in range(7):\n    for vals in permutations([-7,-2,0,3,6,9],n):\n        expected=[[v for i,v in enumerate(vals) if mask & (1<<i)] for mask in range(1<<n)]\n        result=subsets(list(vals))\n        assert canon(result)==canon(expected)\n        assert len({id(group) for group in result})==len(result)\n        count+=1\nprint(count)\n";
+  for(const source of [code,subsetsTask.solution]){
+    const proc=spawnSync('python3',['-c',source+'\n'+oracle],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    assert.equal(proc.stdout.trim(),'1957');
+  }
+  console.log('Subsets Assemble: real order-independent judge, index/value shortcut caught, recursive alternate and 1,957 independent bit-mask inputs: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
@@ -1835,7 +1888,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
