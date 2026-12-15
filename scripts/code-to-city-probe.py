@@ -72,7 +72,7 @@ SHELF_SOLUTION = """def search(nums, target):
 """
 
 
-def assert_solve_mentor(page, assisted):
+def assert_solve_mentor(page, assisted, coached=False):
     card = page.locator('#rewardCard')
     quote = card.locator('.reward-mentor blockquote')
     if assisted:
@@ -80,10 +80,16 @@ def assert_solve_mentor(page, assisted):
         expect(quote).to_contain_text('Your Python passed with help from code pieces.')
         expect(card).not_to_contain_text('part of your toolkit')
         expect(card).not_to_contain_text('newly mastered pattern')
+    elif coached:
+        expect(card.locator('.reward-kicker')).to_have_text('COACHED SOLVE')
+        expect(card.locator('.reward-title')).to_have_text('MISSION CLEARED')
+        expect(quote).to_contain_text('Your Python passed with approach coaching.')
+        expect(card).not_to_contain_text('part of your toolkit')
+        expect(card).not_to_contain_text('newly mastered pattern')
     else:
         expect(card.locator('.reward-kicker')).to_have_text('NEW KNOWLEDGE')
         expect(quote).to_contain_text('is now part of your toolkit.')
-    print(f'Solve mentor receipt ({"assisted" if assisted else "typed"}): judged path gets matching feedback: OK', flush=True)
+    print(f'Solve mentor receipt ({"assisted" if assisted else "coached typed" if coached else "typed"}): judged path gets matching feedback: OK', flush=True)
 
 
 def assert_receipt_above_pending_dock(page, control):
@@ -636,7 +642,10 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
         expect(mixed.get_by_role('button', name='This job', exact=True)).not_to_be_attached()
         mixed.get_by_role('button', name='Back to Binary Search', exact=True).tap()
         page.locator('#challengeTab').get_by_role('button', name='Re-submit', exact=True).tap()
-        expect(page.locator('#rewardCard')).to_contain_text('MASTERY REINFORCED', timeout=25000)
+        # Coaching provenance remains attached to this job's history after a
+        # reload. The ordinary replay is coached but never reissues the first reward.
+        expect(page.locator('#rewardCard .reward-problem')).to_have_text('Binary Search', timeout=25000)
+        assert_solve_mentor(page, assisted=False, coached=True)
         expect(back).not_to_be_visible()
         replay = read_awards()
         assert replay['firstAwards'] == earned['firstAwards'] and replay['xp'] == earned['xp']
@@ -1636,7 +1645,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
 
-def stock_running_minimum(page, editor, placed, draft, out):
+def stock_running_minimum(page, editor, placed, draft, out, skip=False):
     entry = page.get_by_role('button',name='Think first',exact=True)
     card = page.locator('[data-approach-practice]')
     write = card.get_by_role('button',name='Write Python',exact=True)
@@ -1670,6 +1679,8 @@ def stock_running_minimum(page, editor, placed, draft, out):
     expect(editor).to_have_value(draft)
     assert not page.evaluate(seen), 'Opening, visiting mixed review and skipping are not assisted exposure'
     assert lesson_state() == before
+    if skip:
+        return
     entry.tap()
     card.get_by_role('button',name='Show choices',exact=True).tap()
     choices = card.locator('[data-approach-choice]')
@@ -2485,6 +2496,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     continued.tap()
     expect(editor).to_have_value(draft)
     expect(submit).to_be_enabled(timeout=60000)
+    if stack_recall:
+        stock_running_minimum(page, editor, placed, draft, out, skip=building == 'house')
     submit.tap()
     expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
     assert 'max-profit' not in snapshot(page)['solved']
@@ -2494,6 +2507,23 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('max-profit')", timeout=25000)
     expect(back).to_be_visible(timeout=8000)
+    if stack_recall:
+        coached = building == 'park'
+        proof = page.evaluate("""() => {
+          const state=Codeopolis.game.state;
+          const rows=state.history.filter(r=>r.id==='max-profit' && r.passed);
+          const reward=state.codingRewards.history.at(-1);
+          return {passes:rows.length,coached:rows[0]?.approachAssisted===true,
+            assembled:rows[0]?.assemblyAssisted===true,first:reward.firstSolve,
+            assistedReward:reward.assisted===true,hints:reward.hintsUsed,amount:reward.granted,
+            variety:Codeopolis.game.phase27?.tuning?.meta?.grants?.includes('variety:max-profit')};
+        }""")
+        assert proof == {**proof,'passes':1,'coached':coached,'assembled':False,'first':True,
+                         'assistedReward':False,'hints':0,'variety':True} and proof['amount']>0, proof
+        assert_solve_mentor(page, assisted=False, coached=coached)
+        if out:
+            page.screenshot(path=str(out.with_name(f'{out.stem}-depot-typed-receipt{out.suffix}')))
+        print(f'Typed depot receipt {building} {page.viewport_size}: {"coached" if coached else "skipped before reveal"}, one real payout and family variety bonus: OK',flush=True)
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'challenge')
     reward_before_return = snapshot(page)
     if viewport[1] <= 550:
