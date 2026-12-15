@@ -14,6 +14,19 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'validate-bst': {
+        'title': 'Validate Binary Search Tree', 'playlist': 'graphs',
+        'signature': 'def is_valid_bst(root):',
+        'order': ('helper','missing','lower','upper','left','right','start'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'level-order',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('if root is None: return True\n'
+                  'if root.left is not None and root.left.val >= root.val: return False\n'
+                  'if root.right is not None and root.right.val <= root.val: return False\n'
+                  'return is_valid_bst(root.left) and is_valid_bst(root.right)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, a deep node breaks an inherited ancestor bound, seven strict-bound tiles, Research once, both drafts after replay and reload',
+    },
     'level-order': {
         'title': 'Binary Tree Level Order Traversal', 'playlist': 'graphs',
         'signature': 'def level_order(root):',
@@ -583,7 +596,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -594,7 +607,7 @@ def run(browser, url, id, out, configure=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
@@ -937,6 +950,24 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'validate-bst':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_have_text(
+            'def is_valid_bst(root):\n'
+            '    def valid(node, lo, hi):\n'
+            '        if node is None:\n'
+            '            return True\n'
+            '        if lo is not None and node.val <= lo:\n'
+            '            return False\n'
+            '        if hi is not None and node.val >= hi:\n'
+            '            return False\n'
+            '        if not valid(node.left, lo, node.val):\n'
+            '            return False\n'
+            '        return valid(node.right, node.val, hi)\n'
+            '    return valid(root, None, None)\n'
+        )
+        expect(source).to_be_visible()
     if id == 'level-order':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
