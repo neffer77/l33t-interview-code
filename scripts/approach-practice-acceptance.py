@@ -242,6 +242,92 @@ def verify_think_first(browser, args):
         print('390x500 touch: one Think first entry, direct This job, mixed fallback, skip, feedback, redraw, and return with no game writes: OK', flush=True)
 
 
+def verify_dictionary_operations(browser, args):
+    with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
+        }""")
+        boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        entry = page.get_by_role('button', name='Think first', exact=True)
+        board = page.locator('[data-phone-practice]')
+        panel = page.locator('[data-approach-practice]')
+        assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
+        editor.fill(DRAFT)
+        editor.blur()
+        assemble.tap()
+        board.locator('[data-pp-tile]').first.tap()
+        board.get_by_role('button', name='Add to end', exact=True).tap()
+        piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(DRAFT)
+        baseline = progress(page)
+        entry.tap()
+        drill = panel.get_by_role('button', name='Practice dictionary operations', exact=True)
+        expect(drill).to_have_count(0)
+        panel.get_by_role('button', name='Show choices', exact=True).tap()
+        panel.get_by_role('button', name='A dictionary from weight to original index', exact=True).tap()
+        expect(drill).to_be_visible()
+        drill.tap()
+        expect(panel.get_by_role('heading', name='Dictionary operations', exact=True)).to_be_visible()
+        choices = panel.locator('[data-dictionary-choice]')
+        expect(choices).to_have_count(3)
+        assert all(h >= 44 for h in choices.evaluate_all("bs => bs.map(b => b.getBoundingClientRect().height)"))
+        choice = lambda key: panel.locator(f'[data-dictionary-choice="{key}"]')
+        status = panel.get_by_role('status')
+        trace = panel.locator('[data-dictionary-trace]')
+        expect(trace).to_have_count(0)
+        choice('set').tap()
+        expect(status).to_contain_text('does not store an index')
+        expect(trace).to_contain_text('set()')
+        expect(status).to_be_focused()
+        expect(choice('dict')).to_be_disabled()
+        panel.get_by_role('button', name='Next operation', exact=True).tap()
+        choice('earlier-index').tap()
+        expect(trace).to_contain_text('returns 0')
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(trace).to_contain_text('returns 0')
+        panel.get_by_role('button', name='Next operation', exact=True).tap()
+        choice('store-first').tap()
+        expect(trace).to_contain_text('[1, 1]')
+        expect(status).to_contain_text('same item')
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'two-sum-dictionary-390x500.png'))
+        assert progress(page) == baseline, 'Optional practice cannot spend or award city resources, change the draft, or submit a solve'
+        assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
+        expect(panel.locator('[data-think-prompt]')).to_be_visible()
+        panel.get_by_role('button', name='This job', exact=True).tap()
+        drill.tap()
+        # A new run starts at the first card, and Assemble still opens the same draft.
+        expect(trace).to_have_count(0)
+        choice('dict').tap()
+        expect(trace).to_contain_text('seen = {}')
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(DRAFT)
+        submit = page.get_by_role('button', name='Submit mission', exact=True)
+        expect(submit).to_be_enabled(timeout=60000)
+        # The canonical judge must not accept reusing one index, including the
+        # duplicate case. The first real pass, not the drill, still grants the lot.
+        editor.fill(SOLUTION.replace('        if target', '        prior[n] = i\n        if target'))
+        submit.tap()
+        page.wait_for_function("() => state.history[0]?.id==='two-sum' && state.history[0]?.passed===false")
+        assert progress(page)['grants']==0
+        editor.fill(SOLUTION)
+        submit.tap()
+        page.wait_for_function("() => state.solved.includes('two-sum') && state.r4Construction?.starterSuppliesIssued", timeout=30000)
+        assert progress(page)['grants']==1
+        assert page.evaluate("() => state.history[0]?.approachAssisted === true")
+        expect(page.get_by_role('button', name='Choose your first building →', exact=True)).to_be_visible(timeout=12000)
+        print('390x500 touch: Two Sum dictionary operations keep both drafts, teach key/index and distinct duplicates, keep Mixed review, and pay only the real judge: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -249,11 +335,16 @@ if __name__ == '__main__':
     cli.add_argument('--out', type=Path)
     cli.add_argument('--executable')
     cli.add_argument('--only-think', action='store_true')
+    cli.add_argument('--only-dictionary', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        verify_think_first(browser, args)
-        if not args.only_think:
-            verify(browser, args, True)
-            verify(browser, args, False)
+        if args.only_dictionary:
+            verify_dictionary_operations(browser, args)
+        else:
+            verify_think_first(browser, args)
+            if not args.only_think:
+                verify(browser, args, True)
+                verify(browser, args, False)
+                verify_dictionary_operations(browser, args)
