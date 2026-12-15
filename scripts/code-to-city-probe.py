@@ -1925,7 +1925,7 @@ def check_road_planner(page, plot, out, reduced):
       const ax=right.x-a.x,ay=right.y-a.y,bx=down.x-a.x,by=down.y-a.y, det=ax*by-bx*ay;
       if(!Number.isFinite(det) || Math.abs(det)<1e-6)return null;
       const pick=(x,y)=>{
-        if (!w.inside(x,y) || w.tile(x,y)?.buildingId || w.tile(x,y)?.road) return null;
+        if (!w.inside(x,y) || w.tile(x,y)?.buildingId || w.tile(x,y)?.road || w.tile(x,y)?.terrain==='water') return null;
         const p=s.toWorld(x,y), dx=p.x-a.x, dy=p.y-a.y;
         const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),
               py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
@@ -1955,22 +1955,36 @@ def check_road_planner(page, plot, out, reduced):
     points = page.wait_for_function(map_points).json_value()
     first=points[0]
     device=page.context.new_cdp_session(page)
+    frame = "() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))"
+    camera = """() => {
+      const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+      return [c.scrollX,c.scrollY,c.zoom];
+    }"""
+    anchor = page.evaluate(camera)
+    cash_before = page.evaluate('() => Codeopolis.game.state.money')
+    samples = []
     device.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':first['px'],'y':first['py']}]})
-    for pt in points[1:]:
+    # Deliberately skip the middle tile in a single fast input sample.
+    for pt in points[2:]:
         device.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':pt['px'],'y':pt['py']}]})
-        page.evaluate("() => new Promise(done=>requestAnimationFrame(done))")
+        page.evaluate(frame)
+        samples.append(page.evaluate(camera))
     device.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+    page.evaluate(frame)
+    samples.append(page.evaluate(camera))
+    assert all(sample==anchor for sample in samples), ('Road paint must not move the camera',anchor,samples)
     expect(undo).to_have_attribute('title','Undo Paint road stroke')
     painted=page.evaluate(road_state)
     assert painted['edits']==before_stroke['edits']+1, painted
     road_set={tuple(x) for x in painted['roads']}
-    # The existing camera can shift while painting; measure the resulting
-    # connected stroke, not an assumed screen-to-map projection for its end.
-    assert len(road_set)>=2, (road_set,points)
-    connected={next(iter(road_set))}
-    for _ in range(len(road_set)):
-        connected |= {p for p in road_set if any(abs(p[0]-q[0])+abs(p[1]-q[1])==1 for q in connected)}
-    assert connected==road_set,(road_set,points)
+    expected={(pt['x'],pt['y']) for pt in points}
+    assert road_set==expected, ('A steady stroke must paint the exact endpoints and middle',road_set,expected)
+    assert all(painted[k]==before_stroke[k] for k in ('resources','structures','solved'))
+    assert page.evaluate('() => Codeopolis.game.state.money') >= cash_before, 'Road paint unexpectedly debited cash'
+    saved_roads = "() => Object.entries(JSON.parse(localStorage.getItem('codeopolis-save')).world.tiles).filter(([,t])=>t.road).map(([k])=>k)"
+    assert set(page.evaluate(saved_roads))=={f'{x},{y}' for x,y in expected}
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-road-stroke.png')))
     hit=page.evaluate(inspect)
     page.touchscreen.tap(hit['x'],hit['y'])
     expect(hud).not_to_be_visible()
@@ -1978,6 +1992,62 @@ def check_road_planner(page, plot, out, reduced):
     undone=page.evaluate(road_state)
     assert undone==before_stroke, ('One Undo must erase the stroke without touching the paid plot',before_stroke,undone)
     expect(more).to_have_attribute('aria-expanded','false')
+    assert not page.evaluate(saved_roads)
+    assert page.evaluate("() => Codeopolis.game.world.world.tool.mode")=='inspect'
+    expect(hud).not_to_be_visible()
+    expect(page.locator('#p1BuildingCatalog')).not_to_be_visible()
+    if page.viewport_size=={'width':390,'height':500}:
+        # A mouse drag on the same playable canvas must not reclaim the camera.
+        fab.tap()
+        expect(hud).to_contain_text('Tap Done to pan')
+        expect(fab).to_have_text('✓ Road mode')
+        points=page.wait_for_function(map_points).json_value()
+        a,b,c=points
+        anchor=page.evaluate(camera)
+        page.mouse.move(a['px'],a['py'])
+        page.mouse.down()
+        page.mouse.move(c['px'],c['py'])
+        page.evaluate(frame)
+        assert page.evaluate(camera)==anchor, 'Mouse paint moved the camera'
+        page.mouse.up()
+        assert {tuple(x) for x in page.evaluate(road_state)['roads']}=={(pt['x'],pt['y']) for pt in points}
+        done.tap()
+        undo.tap()
+        assert page.evaluate(road_state)==before_stroke
+
+        # Adding a second finger during paint cancels the uncommitted stroke
+        # instead of leaving half a road or discarding the usual pinch zoom.
+        fab.tap()
+        a,b,c=page.wait_for_function(map_points).json_value()
+        def finger(pt, number, x_offset=0):
+            return {'x':pt['px']+x_offset,'y':pt['py'],'id':number}
+        def touch(kind, *fingers):
+            device.send('Input.dispatchTouchEvent', {'type':kind,'touchPoints':list(fingers)})
+            page.evaluate(frame)
+        touch('touchStart',finger(a,0))
+        touch('touchMove',finger(b,0))
+        assert page.evaluate(road_state)['roads'], 'First finger did not begin painting'
+        zoom=page.evaluate(camera)[2]
+        touch('touchStart',finger(b,0),finger(c,1))
+        dx=1 if c['px']>b['px'] else -1
+        touch('touchMove',finger(b,0,-10*dx),finger(c,1,10*dx))
+        touch('touchEnd')
+        assert page.evaluate(camera)[2]>zoom, 'Pinch must still zoom in Road mode'
+        assert page.evaluate(road_state)==before_stroke, 'A pinch must not leave paint or an Undo entry'
+        done.tap()
+        page.evaluate(frame)
+        points=page.wait_for_function(map_points).json_value()
+        a,c=points[0],points[-1]
+        anchor=page.evaluate(camera)
+        for first,last in ((a,c),(c,a)):
+            touch('touchStart',finger(first,0))
+            touch('touchMove',finger(last,0))
+            touch('touchEnd')
+            if page.evaluate(camera)[:2]!=anchor[:2]:
+                break
+        assert page.evaluate(camera)[:2]!=anchor[:2], 'Done must restore ordinary one-finger pan'
+        assert page.evaluate(road_state)==before_stroke
+        print('390x500 touch and mouse: steady Road paint, pinch rolls back partial stroke, Done restores pan: OK',flush=True)
     # On exit Done is absent from hit-testing and the ordinary Build control
     # remains usable; returning to Roads must not reopen More.
     assert hud.evaluate("""h=>h.getClientRects().length===0""")
@@ -1988,7 +2058,7 @@ def check_road_planner(page, plot, out, reduced):
     expect(catalog).to_be_visible()
     catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
     expect(catalog).not_to_be_visible()
-    print(f"Road planner Done {page.viewport_size} {'reduced' if reduced else 'normal'}: clear of wrapped dock, touch closes without opening More, focus returns, connected stroke and one Undo: OK",flush=True)
+    print(f"Road planner Done {page.viewport_size} {'reduced' if reduced else 'normal'}: clear of wrapped dock, touch closes without opening More, steady exact connected road stroke saved and one Undo: OK",flush=True)
 
 
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
