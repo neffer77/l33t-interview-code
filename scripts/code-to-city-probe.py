@@ -1369,7 +1369,7 @@ def return_motion_probe(page, back, placed, confirmation, out, mode):
         assert page.evaluate("""({x,y,id}) => Codeopolis.ManualConstructionLoop.completedNeighborhoodJob(
             Codeopolis.game.state,Codeopolis.game.world,{x,y,id})""", placed) == confirmation
         after=snapshot(page)
-        for k in ('resources','xp','solved'):
+        for k in ('resources','xp','solved','structures'):
             assert state[k]==after[k], (k,state[k],after[k])
         assert learning==page.evaluate("""() => ({
           draft:Codeopolis.game.state.attempts['valid-parens'],
@@ -1385,6 +1385,45 @@ def return_motion_probe(page, back, placed, confirmation, out, mode):
     print(f"Neighborhood return {mode} {placed['id']} {w}×{h} {motion}: {len(frames)} frames, p95 {p95} ms, "
           f"pan frames {sum(bool(f['pan']) for f in frames)}, zoom frames {sum(bool(f['zoom']) for f in frames)}, "
           f"next target owns first read {take['owns']}: OK",flush=True)
+
+
+def growth_ledger(page):
+    return page.evaluate("() => state.simCityGrowth?.history || []")
+
+
+def assert_neighborhood_bonus(page, placed, previous, out):
+    """Compare the actual growth outcome with the two distinct reward labels."""
+    current = growth_ledger(page)
+    growth = current[-1] if len(current) == len(previous) + 1 else None
+    assert current == previous or (growth and current[:-1] == previous), (previous, current)
+    card = page.locator('#rewardCard')
+    original = card.locator('[data-block-return-receipt]')
+    city = card.locator('.reward-city-growth')
+    name = 'Housing Block' if placed['id'] == 'house' else 'Recovery Park'
+    if placed['id'] == 'house':
+        assert growth and growth['kind'] == 'build' and growth['id'] == 'park', growth
+    if growth and growth['kind'] == 'build':
+        assert (growth['x'], growth['y']) != (placed['x'], placed['y'])
+        assert {k:growth[k] for k in ('id','x','y')} in snapshot(page)['structures']
+        assert page.evaluate('''bonus => {
+          const C = Codeopolis;
+          return C.ManualConstructionLoop.completedNeighborhoodJob(C.game.state,C.game.world,bonus);
+        }''', {k:growth[k] for k in ('id','x','y')}) is None
+        expect(original).to_contain_text('Your original ' + name)
+        expect(city).to_contain_text('Bonus ' + growth['name'])
+        expect(city).to_contain_text('Construction started automatically on another lot')
+        if out:
+            page.screenshot(path=str(out.with_name(f'{out.stem}-bonus-building{out.suffix}')))
+        print(f"Neighborhood bonus {placed['id']}: actual {growth['name']} on a separate lot, original receipt kept: OK", flush=True)
+    else:
+        expect(original).to_contain_text(name)
+        if growth:
+            expect(city).not_to_contain_text('Bonus ')
+            expect(city).to_contain_text('upgraded')
+        else:
+            expect(city).to_have_count(0)
+        print(f"Neighborhood bonus {placed['id']}: no new building claim for {growth['kind'] if growth else 'no growth'}: OK", flush=True)
+    return current
 
 
 def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expected, out):
@@ -1414,6 +1453,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     assert page.locator('#challengeTab .code-action-row').first.get_by_role(
         'button',name='Submit mission',exact=True).bounding_box()['height'] >= 44
     before = page.evaluate(read)
+    before_growth = growth_ledger(page)
     assert all(before['origin'][k] == placed[k] for k in ('x','y')), before
     expect(code_assemble).to_be_visible()
     assert code_assemble.bounding_box()['height'] >= 44
@@ -1477,6 +1517,8 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     check.tap()
     expect(back).to_be_visible(timeout=25000)
     expect(page.locator('#rewardCard')).to_contain_text('ASSISTED SOLVE')
+    won_growth = assert_neighborhood_bonus(page, placed, before_growth, out)
+    won_structures = snapshot(page)['structures']
     won = page.evaluate(read)
     assert won['citySolves'] == before['citySolves'] + 1
     assert won['xp'] == before['xp'] + 100 and won['stackPasses'] == before['stackPasses'] + 1
@@ -1517,6 +1559,8 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     shell.wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
     assert plot_job() == expected and page.evaluate(read) == returned
+    assert growth_ledger(page) == won_growth and snapshot(page)['structures'] == won_structures, (
+        'replay and reload preserve the exact city without a second bonus')
     R14.switch_view(page,'challenge')
     expect(editor).to_have_value(draft)
     code_assemble.tap()
@@ -1714,6 +1758,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
     # The reward button, not a fallback navigation or an automatic popup, must open the shop.
     expect(step).to_be_visible(timeout=12000)
+    expect(page.locator('#rewardCard .reward-city-growth')).to_have_count(0)
     catalog = page.locator('#p1BuildingCatalog')
     expect(catalog).not_to_be_visible()
     step.tap()
@@ -1970,6 +2015,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(editor).to_have_value(first_draft)
     expect(submit).to_be_enabled(timeout=60000)
     editor.fill(SECOND_SOLUTION)
+    before_growth = growth_ledger(page)
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
     if stack_recall:
@@ -1984,6 +2030,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
     expect(back).to_be_visible(timeout=8000)
     assert plot_job() == expected_toast, 'the completed local job should be recorded before tapping Back'
+    assert_neighborhood_bonus(page, placed, before_growth, out)
     if return_motion:
         return_motion_probe(page,back,placed,expected_toast,out,return_motion)
         context.close()
