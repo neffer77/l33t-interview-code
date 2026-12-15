@@ -14,6 +14,24 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'kth-smallest-bst': {
+        'title': 'Kth Smallest Element in a BST', 'playlist': 'graphs',
+        'signature': 'def kth_smallest(root, k):',
+        'order': ('stack','walk','left','visit','rank','found','right'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'validate-bst',
+        'objective_audit_resource': 'research', 'reward_label': 'Research',
+        'wrong': ('stack = []\n'
+                  'while root is not None:\n'
+                  '    stack.append(root)\n'
+                  '    root = root.left\n'
+                  'while stack:\n'
+                  '    node = stack.pop()\n'
+                  '    k -= 1\n'
+                  '    if k == 0: return node.val\n'
+                  '    if node.right is not None: stack.append(node.right)'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, right-then-left hidden case rejects counting the right child too early, seven inorder stack tiles, Research once, both drafts after replay and reload',
+    },
     'validate-bst': {
         'title': 'Validate Binary Search Tree', 'playlist': 'graphs',
         'signature': 'def is_valid_bst(root):',
@@ -596,7 +614,7 @@ def run(browser, url, id, out, configure=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -607,7 +625,7 @@ def run(browser, url, id, out, configure=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
@@ -950,6 +968,23 @@ def run(browser, url, id, out, configure=None):
                      'area = (right - left) * shorter', 'best = max(best, area)',
                      'if height[left] < height[right]:', 'right -= 1', 'return best'):
             expect(source).to_contain_text(line)
+    if id == 'kth-smallest-bst':
+        panel.get_by_text('View assembled Python', exact=True).tap()
+        source = panel.locator('details.pp-preview pre')
+        expect(source).to_have_text(
+            'def kth_smallest(root, k):\n'
+            '    stack = []\n'
+            '    while True:\n'
+            '        while root is not None:\n'
+            '            stack.append(root)\n'
+            '            root = root.left\n'
+            '        root = stack.pop()\n'
+            '        k -= 1\n'
+            '        if k == 0:\n'
+            '            return root.val\n'
+            '        root = root.right\n'
+        )
+        expect(source).to_be_visible()
     if id == 'validate-bst':
         panel.get_by_text('View assembled Python', exact=True).tap()
         source = panel.locator('details.pp-preview pre')
