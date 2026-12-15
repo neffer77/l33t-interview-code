@@ -33,6 +33,8 @@
       const passed=!!(newHistory&&latest?.id===challenge.id&&latest.passed);
       if(!passed){C.events.emit('learning:attempt',{challenge,passed:false});return null}
       const first=!before.wasSolved&&(this.state.solved||[]).includes(challenge.id),review=!first,assisted=latest.assemblyAssisted===true;
+      // Receipt provenance is separate from Assemble credit and scored hints.
+      const approachCoached=!assisted&&latest.approachAssisted===true;
       const difficulty=challenge.diff==='Hard'?3:challenge.diff==='Medium'?2:1;
       this.decayMomentum();this.meta.momentum=clamp(this.meta.momentum+(first?8:5)+difficulty*2,0,100);this.meta.lastMeaningfulAt=new Date().toISOString();this.meta.totalMeaningfulActions++;this.meta.celebrations++;
       let breakthrough=null;
@@ -42,11 +44,11 @@
         const chance=.14+difficulty*.055;
         if(roll<chance){
           const researchBonus=15+difficulty*15;this.state.research=(this.state.research||0)+researchBonus;this.state.happiness=Math.min(100,(this.state.happiness||75)+2);this.meta.breakthroughs.push(challenge.id);
-          breakthrough={title:`${challenge.pattern} breakthrough`,researchBonus,text:assisted?'Your city earned bonus research from this assisted solve.':'Your research team extracted a reusable insight from this newly mastered pattern.'};
+          breakthrough={title:`${challenge.pattern} breakthrough`,researchBonus,text:assisted?'Your city earned bonus research from this assisted solve.':approachCoached?'Your city earned bonus research from this coached solve.':'Your research team extracted a reusable insight from this newly mastered pattern.'};
         }
       }
       const event={
-        challenge,first,review,difficulty,assisted,
+        challenge,first,review,difficulty,assisted,...(approachCoached?{approachCoached:true}:{}),
         moneyDelta:(this.state.money||0)-before.money,
         researchDelta:(this.state.research||0)-before.research,
         xpDelta:(this.state.xp||0)-before.xp,

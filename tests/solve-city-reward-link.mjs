@@ -32,24 +32,24 @@ assert.equal(again.p.firstSolve,false,'a re-solve is reported as a review');asse
 const bonusId=Array.from({length:100},(_,i)=>'receipt-'+i).find(id=>C.util.hash(id+':1:1')%1000<195);
 assert.ok(bonusId,'test must exercise a first-solve breakthrough');
 const bonusChallenge={...challenge,id:bonusId};
-function receipt(assisted){
+function receipt(assisted, approachAssisted=false){
   const player={solved:[],history:[],mastery:{},money:0,research:0,level:1};
   const rewards=new(C.get('RewardEngine'))(player,world,null);
   const mentor=new(C.get('NarrativeSystem'))(player,{bestForDistrict:()=>({id:'marcus',name:'Marcus'})});
   const before=rewards.snapshot(bonusChallenge);
   player.solved.push(bonusId);
-  player.history.unshift({id:bonusId,passed:true,assemblyAssisted:assisted});
+  player.history.unshift({id:bonusId,passed:true,assemblyAssisted:assisted,approachAssisted});
   const first=rewards.resolve(before,bonusChallenge);
   mentor.onMastery(first);
   const firstCopy=mentor.data.active.text;
   assert.equal(first.assisted,assisted);
   assert.ok(first.breakthrough,'real reward engine must produce the breakthrough');
   const replayBefore=rewards.snapshot(bonusChallenge);
-  player.history.unshift({id:bonusId,passed:true,assemblyAssisted:assisted});
+  player.history.unshift({id:bonusId,passed:true,assemblyAssisted:assisted,approachAssisted});
   mentor.onMastery(rewards.resolve(replayBefore,bonusChallenge));
   return {first,firstCopy,replayCopy:mentor.data.active.text,money:player.money,research:player.research};
 }
-const assisted=receipt(true),typed=receipt(false);
+const assisted=receipt(true),typed=receipt(false),coached=receipt(false,true),both=receipt(true,true);
 assert.match(assisted.firstCopy,/passed with help from code pieces/i);
 assert.match(assisted.replayCopy,/passed with help from code pieces/i);
 assert.doesNotMatch(assisted.firstCopy+' '+assisted.replayCopy,/toolkit|durable skill/i);
@@ -59,5 +59,14 @@ assert.match(typed.replayCopy,/Good review/);
 assert.match(typed.first.breakthrough.text,/newly mastered pattern/);
 assert.equal(assisted.first.breakthrough.researchBonus,typed.first.breakthrough.researchBonus);
 assert.equal(assisted.research,typed.research);
+assert.match(coached.firstCopy,/passed with approach coaching/i);
+assert.match(coached.replayCopy,/passed with approach coaching/i);
+assert.doesNotMatch(coached.firstCopy+' '+coached.replayCopy,/toolkit|durable skill/i);
+assert.match(coached.first.breakthrough.text,/bonus research from this coached solve/i);
+assert.match(both.firstCopy,/help from code pieces/i);
+assert.match(both.first.breakthrough.text,/bonus research from this assisted solve/i);
+assert.equal(coached.first.assisted,false,'presentation does not turn coaching into Assemble');
+assert.equal(coached.first.breakthrough.researchBonus,typed.first.breakthrough.researchBonus);
+assert.equal(coached.research,typed.research);
 console.log('Assisted receipts credit passing Python, preserve payouts and do not claim independent skill: OK');
 console.log('Solve to city reward link: ok');
