@@ -607,11 +607,13 @@
       const actions = el('div', 'pp-row');
       actions.append(button(index + 1 < steps.length ? 'Next operation' : 'Done with practice',
         index + 1 < steps.length ? 'operation-next' : 'prep-job', { style: 'pp-button pp-primary' }));
+      if (drill.model.retry?.(answers, index)) actions.append(button('Try this step again', 'operation-retry'));
       children.push(status, el('p', 'pp-subtle', 'Result of your choice'), trace, actions);
       if (focus === 'feedback') target = status;
     }
     view.approach.replaceChildren(...children);
-    if (focus) target.focus();
+    if (focus === 'choices') choices.firstElementChild?.focus();
+    else if (focus) target.focus();
   }
 
   function restorePrep(view, prep, moreApproachesOpen = false) {
@@ -995,6 +997,11 @@
     if (prep && Object.hasOwn(drills, prep.mode)) {
       if (action === 'operation-next' && prep.answers[prep.index] != null) {
         return showOperations(view, prep.mode, prep.answers, prep.index + 1);
+      }
+      if (action === 'operation-retry') {
+        const answers = drills[prep.mode].model.retry?.(prep.answers, prep.index);
+        if (answers) showOperations(view, prep.mode, answers, prep.index, 'choices');
+        return;
       }
       if (action === 'operation-answer') {
         const answers = drills[prep.mode].model.record(prep.answers, prep.index, id);

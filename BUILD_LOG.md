@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 15, 2026 | 8 | 8 | Daily Quest, starter prices and placement, exact neighborhood jobs and extra builds, placed counts, assisted receipts, and depot practice. |
+| December 15, 2026 | 11 | 11 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, Two Sum dictionary practice, and persistent Python feedback. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
@@ -16,7 +16,37 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 15, 2026 · 8 shipped · 8 weighted
+## December 15, 2026 · 11 shipped · 11 weighted
+
+### S · Keep failed Python checks visible while fixing code · PR #377
+
+**Release:** [PR #377](https://github.com/neffer77/l33t-interview-code/pull/377) went live in [Pages build `e6d28e5`](https://github.com/neffer77/l33t-interview-code/actions/runs/49615265692/job/152823767157), independently checked at 11:22 a.m. Pacific.
+
+**Before:** Redrawing the editor replaced the reason a typed check failed with Ready.
+
+**After:** Visible failures retain the example, expected value and actual value while the player edits. Hidden details stay private; a retry or new job replaces the result.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7746982540).
+
+### S · Practice Python dictionary operations in Two Sum · PR #376
+
+**Release:** [PR #376](https://github.com/neffer77/l33t-interview-code/pull/376) went live in [Pages build `6307e22`](https://github.com/neffer77/l33t-interview-code/actions/runs/49603156878/job/152783155470), independently checked at 10:23 a.m. Pacific.
+
+**Before:** The approach picker named the right data structure but did not let the player practice its Python operations.
+
+**After:** An optional exercise teaches creating the dictionary, looking up an earlier index and checking before storing. Both coding drafts are preserved, and only the judge pays.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7745337277).
+
+### S · Keep Road planner Done clear on short phones · PR #375
+
+**Release:** [PR #375](https://github.com/neffer77/l33t-interview-code/pull/375) went live in [Pages build `47b5294`](https://github.com/neffer77/l33t-interview-code/actions/runs/49590040000/job/152737460968), independently checked at 9:23 a.m. Pacific.
+
+**Before:** Wrapped City actions could cover Done; tapping its visible position opened More instead.
+
+**After:** The planner sits above the measured City controls and has a reachable Done button. Connected road painting and one-step Undo still work.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7743613169).
 
 ### S · Give the depot stock job a short Think first warm-up · PR #374
 

@@ -110,7 +110,7 @@
       ],
     },
   ];
-  function operations(steps) {
+  function operations(steps, allowRetry = false) {
     function read(value) {
       const valid = [];
       if (!Array.isArray(value)) return valid;
@@ -128,6 +128,13 @@
         if (index !== answers.length || !steps[index]?.choices.some(choice => choice[0] === key)) return null;
         return [...answers, key];
       },
+      ...(allowRetry ? {
+        retry(value, index) {
+          const answers = read(value);
+          if (index < 0 || index !== answers.length - 1 || answers[index] === steps[index]?.correct) return null;
+          return answers.slice(0, index);
+        },
+      } : {}),
     };
   }
   const stackOps = operations(stackSteps);
@@ -163,7 +170,7 @@
         ['check-first', 'if need in seen:', 'Yes. Look up the earlier 3 before storing this one. If there is no match, then store seen[n] = i.', 'seen[3] is 0; the pair is [0, 1]'],
       ],
     },
-  ]);
+  ], true);
 
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
