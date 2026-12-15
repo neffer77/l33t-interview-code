@@ -271,6 +271,7 @@ def verify_dictionary_operations(browser, args):
         expect(drill).to_be_visible()
         drill.tap()
         expect(panel.get_by_role('heading', name='Dictionary operations', exact=True)).to_be_visible()
+        retry = panel.get_by_role('button', name='Try this step again', exact=True)
         choices = panel.locator('[data-dictionary-choice]')
         expect(choices).to_have_count(3)
         assert all(h >= 44 for h in choices.evaluate_all("bs => bs.map(b => b.getBoundingClientRect().height)"))
@@ -283,9 +284,11 @@ def verify_dictionary_operations(browser, args):
         expect(trace).to_contain_text('set()')
         expect(status).to_be_focused()
         expect(choice('dict')).to_be_disabled()
+        # Wrong answers don't force a retry; the ordinary advance still works.
         panel.get_by_role('button', name='Next operation', exact=True).tap()
         choice('earlier-index').tap()
         expect(trace).to_contain_text('returns 0')
+        expect(retry).to_have_count(0)
         page.reload(wait_until='domcontentloaded')
         page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
         PHONE.show_challenge(page)
@@ -294,11 +297,41 @@ def verify_dictionary_operations(browser, args):
         choice('store-first').tap()
         expect(trace).to_contain_text('[1, 1]')
         expect(status).to_contain_text('same item')
+        expected_before = panel.locator('.pp-stack-before').inner_text()
+        exposure = page.evaluate("() => state.approachPractice['two-sum']")
+        done = panel.get_by_role('button', name='Done with practice', exact=True)
+        expect(done).to_be_enabled()
+        expect(retry).to_be_visible()
+        assert retry.bounding_box()['height'] >= 44
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'two-sum-dictionary-retry-choice-390x500.png'))
+        retry.tap()
+        expect(panel).to_contain_text('Two Sum · 3 of 3')
+        expect(panel.locator('.pp-stack-before')).to_have_text(expected_before)
+        expect(choices.first).to_be_focused()
+        expect(trace).to_have_count(0)
+        expect(retry).to_have_count(0)
+        expect(choice('store-first')).to_be_enabled()
+        assert progress(page) == baseline
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(panel).to_contain_text('Two Sum · 3 of 3')
+        expect(panel.locator('.pp-stack-before')).to_have_text(expected_before)
+        expect(trace).to_have_count(0)
+        choice('check-first').tap()
+        expect(status).to_be_focused()
+        expect(trace).to_contain_text('[0, 1]')
+        expect(retry).to_have_count(0)
+        assert page.evaluate("() => state.approachPractice['two-sum']") == exposure
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(args.out / 'two-sum-dictionary-390x500.png'))
         assert progress(page) == baseline, 'Optional practice cannot spend or award city resources, change the draft, or submit a solve'
         assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+        done.tap()
+        expect(drill).to_be_visible()
         panel.get_by_role('button', name='Mixed review', exact=True).tap()
         expect(panel.locator('[data-think-prompt]')).to_be_visible()
         panel.get_by_role('button', name='This job', exact=True).tap()
@@ -325,7 +358,7 @@ def verify_dictionary_operations(browser, args):
         assert progress(page)['grants']==1
         assert page.evaluate("() => state.history[0]?.approachAssisted === true")
         expect(page.get_by_role('button', name='Choose your first building →', exact=True)).to_be_visible(timeout=12000)
-        print('390x500 touch: Two Sum dictionary operations keep both drafts, teach key/index and distinct duplicates, keep Mixed review, and pay only the real judge: OK',flush=True)
+        print('390x500 touch: Two Sum dictionary operations keep both drafts, teach key/index and distinct duplicates, retry [1,1] to [0,1] in place after reload, keep Mixed review, and pay only the real judge: OK',flush=True)
 
 
 if __name__ == '__main__':

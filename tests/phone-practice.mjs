@@ -237,6 +237,17 @@ assert.deepEqual([...dictionaryOps.read(['set', 'not-an-answer', 'check-first'])
 assert.match(dictionaryOps.steps[1].choices.find(c => c[0] === 'membership')[3], /True/);
 assert.match(dictionaryOps.steps[2].choices.find(c => c[0] === 'check-first')[3], /0, 1/);
 assert.match(dictionaryOps.steps[2].choices.find(c => c[0] === 'store-first')[3], /1, 1/);
+const missedPair = ['dict', 'earlier-index', 'store-first'];
+const retryPair = dictionaryOps.retry(missedPair, 2);
+assert.deepEqual([...retryPair], ['dict', 'earlier-index'], 'retry keeps the two earlier answers');
+assert.deepEqual(missedPair, ['dict', 'earlier-index', 'store-first'], 'retry must not mutate saved inputs');
+assert.deepEqual([...dictionaryOps.record(retryPair, 2, 'check-first')], ['dict', 'earlier-index', 'check-first']);
+assert.equal(dictionaryOps.retry(['dict', 'earlier-index', 'check-first'], 2), null, 'a correct choice cannot be retried');
+assert.equal(dictionaryOps.retry(missedPair, 0), null, 'a retry cannot erase an earlier step');
+assert.equal(dictionaryOps.retry(['dict', 'earlier-index'], 2), null, 'an unanswered step has nothing to retry');
+assert.equal(dictionaryOps.retry(['dict', 'earlier-index', 'invalid'], 2), null, 'malformed answers cannot be retried');
+assert.equal(ops.retry, undefined, 'stack practice does not gain a retry action');
+
 const stockRep = approach.get('max-profit');
 assert.ok(stockRep, 'The depot job needs its running-minimum warm-up');
 assert.equal(approach.getForChallenge('max-profit', null), undefined);
