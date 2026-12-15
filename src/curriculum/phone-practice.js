@@ -417,6 +417,19 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'subsets': {
+      id: 'subsets', version: 1, mode: 'tiles', mission: true,
+      signature: 'def subsets(nums):',
+      think: 'Start with one subset: the empty list. For each input value, keep every old subset as-is and make a new copy with that value included. Build the new copies before extending the result.',
+      hiddenCheck: 'Use each number from nums, not its position. Zero and negative numbers belong in subsets too.',
+      tiles: [
+        tile('copies', 1, ["with_value = [part + [value] for part in out]"]),
+        tile('done', 0, ["return out"]),
+        tile('seed', 0, ["out = [[]]"]),
+        tile('extend', 1, ["out.extend(with_value)"]),
+        tile('loop', 0, ["for value in nums:"]),
+      ],
+    },
     'lca-bst': {
       id: 'lca-bst', version: 1, mode: 'tiles', mission: true,
       signature: 'def lowest_common_ancestor(root, p, q):',
