@@ -82,7 +82,34 @@
     const label = resources?.RESOURCE_DEFS?.[resourceId]?.name || 'a reward';
     return 'First pass can earn ' + label + ' for your city.';
   }
+  function syncNeighborhoodBrief(view) {
+    const job = construction()?.activeJobBrief?.(state, city()?.world, view.parent.id);
+    const label = job && 'City job: ' + job;
+
+    // Update only this line when the City changes, without replacing the
+    // editor, focus, or a partly assembled board.
+    const typed = view.card.querySelector('[data-code-city-job]');
+    if (!label) typed?.remove();
+    else if (typed) text(typed, label);
+    else {
+      const brief = el('p', 'muted', label);
+      brief.dataset.codeCityJob = '';
+      if (view.parent.id === 'binary-search') brief.dataset.shelfJob = '';
+      view.card.querySelector(':scope > h3')?.after(brief);
+    }
+
+    const assembled = view.panel.querySelector('[data-pp-city-job]');
+    if (!label || !sameMission(view)) assembled?.remove();
+    else if (assembled) text(assembled, label);
+    else if (view.missionReward?.isConnected) {
+      const brief = el('p', 'pp-subtle', label);
+      brief.dataset.ppCityJob = '';
+      view.missionReward.before(brief);
+    }
+  }
+
   function updateButtons(view) {
+    syncNeighborhoodBrief(view);
     if (!view.exercise) return;
     if (view.build) view.build.hidden = !buildReady(view);
     if (view.follow) view.follow.hidden = view.busy || !followReady(view);
@@ -751,12 +778,6 @@
     }
     if (sameStarter(view)) panel.append(el('p', 'pp-subtle', CITY_BRIEF));
     if (sameMission(view)) {
-      const job = construction()?.assemblyJobBrief?.(state, city()?.world, exercise.id);
-      if (job) {
-        const brief = el('p', 'pp-subtle', 'City job: ' + job);
-        brief.dataset.ppCityJob = '';
-        panel.append(brief);
-      }
       view.missionReward = el('p', 'pp-subtle');
       view.missionReward.dataset.ppMissionReward = '';
       panel.append(view.missionReward);
@@ -1091,6 +1112,7 @@
     switcher.addEventListener('click', event => handleClick(view, event));
     approach.addEventListener('click', event => handleClick(view, event));
     card.prepend(switcher, panel, approach);
+    syncNeighborhoodBrief(view);
     addScratchEntry(view);
     const route = readRoute();
     if (previous?.scratchRound) showScratch(view, previous.scratchRound, false);
@@ -1152,6 +1174,9 @@
     // Runtime messages outside Challenge can change availability without replacing the editor.
     const runtime = document.querySelector('#pythonStatus');
     if (runtime) new MutationObserver(schedule).observe(runtime, { childList: true, subtree: true, attributes: true });
+    for (const event of ['civilization:phaser-ready', 'world:building-placed',
+      'world:building-unplaced', 'world:building-demolished', 'world:city-restored',
+      'r4:neighborhood-completed']) window.Codeopolis?.events?.on?.(event, schedule);
     document.addEventListener('visibilitychange', schedule);
     window.addEventListener('pageshow', schedule);
   }
