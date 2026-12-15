@@ -24,6 +24,10 @@
       setInterval(()=>{try{persist(false)}catch{}},30000);
       let last=performance.now();function frame(now){const dt=Math.max(0,(now-last)/1000);last=now;if(!document.hidden)simulation.update(dt);renderer.render(now);requestAnimationFrame(frame)}requestAnimationFrame(frame);
       C.events.on('learning:mastered',e=>{const target=world.districtTile(e.challenge.district);if(target)renderer.focus(target,800)});C.events.on('world:road-changed',()=>{try{persist(false)}catch{}ui.refresh()});C.events.on('world:building-unplaced',()=>{try{persist(false)}catch{}ui.refresh()});window.addEventListener('resize',()=>renderer.requestDraw());
+      // Live map edits can bypass the legacy full render.
+      for(const event of ['r4:empty-land-ready','world:starter-settlement-ready','world:building-placed','world:building-unplaced','world:building-demolished','world:city-restored']){
+        C.events.on(event,()=>{if(typeof refreshPlacedBuildingCount==='function')refreshPlacedBuildingCount()});
+      }
       world.resetCamera();if(typeof render==='function')render();status.ready=true;status.error=null;status.waitingFor=[];status.readyAt=Date.now();C.events.emit('phase6:ready',{version:C.version,attempts:status.attempts});return true
     }catch(err){status.error=String(err?.stack||err);console.error('Phase 6 bootstrap failed',err);C.events?.emit?.('phase6:error',{error:status.error});if(status.attempts<480)schedule();return false}finally{starting=false}
   }

@@ -1687,6 +1687,20 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
     print(f'First paid placement {site["id"]} {page.viewport_size}: {shape}, +{proof["amount"]} base {effect}, exact lot, one paid build and optional next tap during cue, no reload replay: OK',flush=True)
 
 
+def check_placed_building_count(page, expected, step):
+    label = 'building' if expected == 1 else 'buildings'
+    expect(page.locator('#citySummary')).to_contain_text(f'🏘️ {expected} {label}')
+    page.locator('#codeopolisIonicTabs [data-tab="stats"]').tap()
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'stats')
+    metric = page.locator('#statsTab .metric').filter(has_text=re.compile(r'building[s]?$'))
+    expect(metric).to_be_visible()
+    expect(metric.locator('b')).to_have_text(str(expected))
+    expect(metric.locator('.muted')).to_have_text(label)
+    page.locator('#codeopolisIonicTabs [data-tab="city"]').tap()
+    R14.wait_city(page)
+    print(f'Placed building count ({step}): Progress and City both show {expected} {label}: OK', flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False):
@@ -1717,6 +1731,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     R14.wait_city(page)
     before = snapshot(page)
     assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before
+    if catalog_only:
+        check_placed_building_count(page, 0, 'fresh city')
     if entry == 'map':
         page.locator('[data-r4-earn]').tap()
     else:
@@ -1845,6 +1861,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         choices.locator('[data-build-id="park"]').tap()
         expect(instruction).to_be_visible()
         print('Starter placement prompt park: hidden off City, cancel retains paid park, resume without another purchase: OK', flush=True)
+    if catalog_only:
+        check_placed_building_count(page, 0, 'paid but not placed')
+        expect(instruction).to_be_visible()
     # Let the placement layout settle before calculating tap coordinates.
     page.wait_for_timeout(600)
     if first_placement and out:
@@ -1909,12 +1928,16 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         check_followup_assemble_chain(page,final['structures'][0],placed_card,editor,submit,entry,out)
         context.close()
         return
+    if catalog_only:
+        check_placed_building_count(page, 1, 'after real placement')
     page.reload(wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
     restored = snapshot(page)
     assert restored['structures'] == final['structures'] and restored['solved'] == final['solved'], restored
     assert restored['cash'] >= final['cash'] and restored['resources'] == final['resources'], (final, restored)
+    if catalog_only:
+        check_placed_building_count(page, 1, 'after reload')
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     page.locator('#p1BuildFab').tap()
     expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
