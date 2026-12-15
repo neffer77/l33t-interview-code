@@ -1,5 +1,16 @@
 (function(C){
   'use strict';
+  // Quote the same economy cost the purchase consumes; starter supplies fund
+  // the choice, but do not change that cost.
+  function starterCostText(cost,owned){
+    if(owned)return 'Already paid';
+    const parts=[];
+    if(cost.money)parts.push(`${cost.money} Coins`);
+    for(const [id,n] of Object.entries(cost.resources||{})){
+      if(n)parts.push(`${n} ${C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||id}`);
+    }
+    return parts.map(text=>`<span>${text}</span>`).join(' ')||'Free';
+  }
   class BuildingCatalogUI{
     constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.selected=null;this.install();this.bind()}
     install(){
@@ -28,6 +39,8 @@
         .p1-starter-choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
         .p1-starter-choices .p1-building-card{min-width:0;overflow-wrap:anywhere;gap:5px}
         .p1-starter-choices .p1-building-desc{font-size:13px;color:#e4edeb}
+        .p1-starter-choices .p1-building-cost{display:flex;flex-wrap:wrap;column-gap:6px}
+        .p1-starter-choices .p1-building-cost span{white-space:nowrap}
         .p1-starter-choices .p1-building-action{min-height:44px}
         .p1-starter-choices .p1-building-action:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
         .p1-starter-heading{display:grid;gap:6px;min-width:0}
@@ -133,14 +146,14 @@
       this.panel.classList.toggle('p1-catalog--starter',comparing);
       if(comparing)this.panel.classList.remove('p1-catalog--enter');
       this.heading.textContent=comparing?'Choose your first building':'🏗️ Build in Codeopolis';
-      if(comparing)this.tileLabel.textContent='Pick one, then place it on the map.';
+      if(comparing)this.tileLabel.textContent='Starter supplies cover either build.';
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
         shortAction=starter&&!disabled?`${verb} ${d.id==='house'?'house':'park'}`:action,
         name=`${d.name}${highlight?' ✨':''}`,
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}"><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const rest=comparing?list.filter(s=>!pair.includes(s)):list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${pair.map(s=>renderCard(s,true)).join('')}</section>`:'';
       this.grid.innerHTML=(starterHTML+rest.map(s=>renderCard(s)).join(''))||'<div>No buildings available yet.</div>';
