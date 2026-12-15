@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 15, 2026 | 13 | 13 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, Two Sum dictionary practice and retries, and persistent Python feedback. |
+| December 15, 2026 | 14 | 14 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary and set practice, and persistent Python feedback. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
@@ -16,7 +16,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 15, 2026 · 13 shipped · 13 weighted
+## December 15, 2026 · 14 shipped · 14 weighted
+
+### S · Practice Python sets in Contains Duplicate · PR #380
+
+**Release:** [PR #380](https://github.com/neffer77/l33t-interview-code/pull/380) went live in [Pages build `f2688ed`](https://github.com/neffer77/l33t-interview-code/actions/runs/49653592456/job/152969241946), independently checked at 2:55 p.m. Pacific.
+
+**Before:** Think first named the set, but did not show how Python creates, checks, or updates it.
+
+**After:** The optional drill compares `set()` with `{}`, checks a specific ID with `in`, and shows why checking comes before `.add()`. Missed operations can be retried without changing either coding draft; only the Python judge pays.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7752574892).
 
 ### S · Retry a missed Two Sum dictionary step in place · PR #379
 

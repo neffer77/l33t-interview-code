@@ -205,6 +205,49 @@
     },
   ], true);
 
+  const queueBrief = {
+    id: 'level-order', title: 'Binary Tree Level Order Traversal',
+    prompt: 'Node 3 has children 9 (left) and 20 (right). You queued 9, then 20. Which should come out first to visit this level left to right?',
+    correct: 'fifo',
+    choices: [
+      ['latest', 'The newest queued node', 'That takes 20 before 9. A stack gives you the newest entry, but this level needs the oldest entry first.'],
+      ['fifo', 'The oldest queued node', 'Right. Take 9 before 20. A queue is first in, first out (FIFO). Take the current queue length before the level so newly added children wait for the next one.'],
+      ['smallest', 'The node with the smaller value', '9 comes first here because it was queued first, not because it is smaller. Swapping the values would not change the visit order.'],
+    ],
+  };
+  const queueOps = operations([
+    {
+      id: 'make', title: 'Start with the root',
+      question: 'Which Python code starts a deque with the root already waiting?',
+      before: 'root.val = 3\nchildren (left to right): 9, 20', correct: 'deque',
+      choices: [
+        ['empty', 'from collections import deque\nqueue = deque()', 'That starts an empty queue, so the loop never visits the root. Seed it with [root].', 'queue values: []'],
+        ['deque', 'from collections import deque\nqueue = deque([root])', 'Yes. The list gives deque one item: the root node, whose value is 3.', 'queue values: [3]'],
+        ['list', 'queue = [root]', 'The root is there, but a list has no popleft() method. Use deque so both ends are available.', 'queue values: [3] (list, not deque)'],
+      ],
+    },
+    {
+      id: 'enqueue', title: 'Add the right child',
+      question: 'You visited 3. Its left child 9 is already waiting. How do you add its right child without letting it jump the line?',
+      before: 'queue values (front → back): [9]\nnode.right.val = 20', correct: 'append',
+      choices: [
+        ['appendleft', 'queue.appendleft(node.right)', 'This puts 20 at the front, ahead of 9. Add at the back to keep the level in order.', 'queue values: [20, 9]'],
+        ['append', 'queue.append(node.right)', 'Yes. Append puts the new node behind 9, so 9 is still next.', 'queue values: [9, 20]'],
+        ['extend', 'queue.extend(node.right)', 'Extend expects something iterable. A tree node is one item, so use append.', 'TypeError: the node is not iterable\nqueue values: [9]'],
+      ],
+    },
+    {
+      id: 'dequeue', title: 'Take the next node',
+      question: '9 arrived before 20. Which line removes and returns the next node?',
+      before: 'queue values (front → back): [9, 20]', correct: 'popleft',
+      choices: [
+        ['pop', 'node = queue.pop()', 'pop() removes from the back, so 20 comes out before 9. That is stack order.', 'returns 20\nqueue values: [9]'],
+        ['peek', 'node = queue[0]', 'This looks at 9 without removing it. The queue would still start with 9 on the next read.', 'returns 9\nqueue values: [9, 20] (unchanged)'],
+        ['popleft', 'node = queue.popleft()', 'Yes. Remove from the front to visit the oldest queued node and move on to 20.', 'returns 9\nqueue values: [20]'],
+      ],
+    },
+  ], true);
+
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
@@ -236,7 +279,8 @@
   };
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const get = id => id === stackBrief.id ? stackBrief : cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief]]);
+  const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
   const answer = (state, id) => state?.approachPractice?.[id];
@@ -491,5 +535,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, queueOps, scratch };
 })();

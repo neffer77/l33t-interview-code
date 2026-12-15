@@ -9,6 +9,7 @@
     stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps },
     dictionary: { id: 'two-sum', label: 'Dictionary operations', choices: 'dictionaryChoice', trace: 'dictionaryTrace', model: A?.dictionaryOps, codingNav: true },
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
+    queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
   };
   if (!M) return;
 
@@ -475,8 +476,8 @@
 
   function optionButtons(prompt, answer, action, marker) {
     const choices = el('div', 'pp-approach-choices');
+    const codeChoice = Object.values(drills).some(drill => drill.choices === marker);
     for (const [key, label] of prompt.choices) {
-      const codeChoice = marker === 'stackChoice' || marker === 'dictionaryChoice' || marker === 'setChoice';
       const choice = button(codeChoice ? null : label, action, { id: key, disabled: answer != null });
       if (codeChoice) choice.append(el('code', null, label));
       choice.dataset[marker] = key;
