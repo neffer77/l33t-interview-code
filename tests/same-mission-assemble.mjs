@@ -2308,14 +2308,15 @@ for (const spec of [
   assert.match(hidden.stderr,/AssertionError/);
 }
 
-const snippet = app.slice(app.indexOf('let pendingSubmission'), app.indexOf('function showHint('));
+const snippet = app.slice(app.indexOf('let typedCheck'),app.indexOf('function renderChallenge()'))
+  + app.slice(app.indexOf('function testRows('),app.indexOf('function showHint('));
 assert.match(snippet,/function submitCode\(/);
 const context = (judge, withMock=false) => {
   const ledger = {attempts:{'valid-parens':'typed draft'},mastery:{},solved:[],history:[],money:0,research:0,xp:0,streak:0,daily:{progress:0,target:5},districtXP:{structures:0}};
   const editor={value:'typed draft'}, fb={className:'',innerHTML:''};
   const ctx = vm.createContext({window:{CodeopolisPhonePractice:M},state:ledger,judge,current:()=>challenge,
     $:s=>s==='#editor'?editor:fb,masteryFor:id=>ledger.mastery[id]||{attempts:0,passes:0,bestMs:null},
-    persist(){},render(){},renderStats(){},esc:x=>x,testRows:()=>'',complexityCoach:()=>''});
+    persist(){},render(){},renderStats(){},esc:x=>x,pyStatus:'ready',complexityCoach:()=>''});
   run(snippet,ctx);
   const mock={problemIds:[challenge.id],attempts:{},passed:{},runtime:{}};
   if(withMock){
@@ -2323,7 +2324,7 @@ const context = (judge, withMock=false) => {
     const phase5=file('phase5.js');
     run(cut(phase5.slice(phase5.indexOf('const phase5RecordHistory=')),'function renderMock('),ctx);
   }
-  return {submit:ctx.submitCode,ledger,editor,mock};
+  return {submit:ctx.submitCode,ledger,editor,fb,mock};
 };
 const ok = cases => ({elapsed:1,results:cases.map((_,index)=>({index,ok:true}))});
 let release, started=0;
@@ -2384,6 +2385,26 @@ assert.equal((await late).status,'stale');
 assert.equal(later.ledger.history.length,0);
 assert.equal(later.ledger.money,0);
 
+for(const replace of [
+  app=>{app.editor.value='a different draft';},
+  app=>{app.ledger.r4Construction.neighborhoodJob={challengeId:challenge.id,buildingId:'house',x:4,y:4,placedAt:2};},
+]){
+  let resolve;
+  const app=context(async(_c,_code,cases)=>{await new Promise(r=>{resolve=r;});return ok(cases);});
+  app.ledger.r4Construction={neighborhoodJob:{challengeId:challenge.id,buildingId:'house',x:3,y:3,placedAt:1}};
+  const waiting=app.submit();
+  replace(app);resolve();
+  assert.equal((await waiting).status,'stale','A typed result belongs to the checked draft and exact plot');
+  assert.equal(app.ledger.history.length,0);
+  assert.equal(app.ledger.money,0);
+  assert.match(app.fb.innerHTML,/Ready/);
+}
+const privateDetails=context(async(_c,_code,cases)=>({elapsed:1,results:cases.map((_,index)=>({
+  index,ok:cases!==challenge.hidden,expected:'private-expected',actual:'private-actual',error:'private-input via error',
+}))}));
+assert.equal((await privateDetails.submit()).status,'hidden');
+assert.match(privateDetails.fb.innerHTML,/hidden test/);
+assert.doesNotMatch(privateDetails.fb.innerHTML,/private-(expected|actual|input)/i);
 let passes=0;
 const reject=context(async(_c,_src,cases)=>{passes++;const o=ok(cases);
   if(cases===challenge.hidden)o.results[0].ok=false;return o;});

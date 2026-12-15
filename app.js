@@ -97,22 +97,79 @@ function renderCitySummary(){const r=productionRates(),count=placedBuildingCount
 function districtStats(){return Object.entries(DISTRICTS).map(([id,d])=>{const xp=state.districtXP[id]||0;const level=1+Math.floor(xp/3);const solved=CHALLENGES.filter(c=>c.district===id&&state.solved.includes(c.id)).length;return{id,...d,xp,level,solved}})}
 function renderCityTab(){const r=productionRates();cityTab.innerHTML=`<div class="metric-grid"><div class="metric"><b>${Math.floor(state.population)}</b><div class="muted">population</div></div><div class="metric"><b>${Math.floor(state.happiness)}%</b><div class="muted">happiness</div></div><div class="metric"><b>${state.energy}</b><div class="muted">net energy</div></div><div class="metric"><b>${r.moneyRate.toFixed(1)}</b><div class="muted">money / minute</div></div></div><h3>District specialization</h3><div class="district-grid">${districtStats().map(d=>`<div class="district-card"><div class="district-icon">${d.icon}</div><div><b>${d.name}</b><div class="muted">Level ${d.level} · ${d.xp} mastery XP · ${d.solved} solved</div><div class="progress"><i style="width:${(d.xp%3)/3*100}%"></i></div><small>${d.desc}</small></div></div>`).join('')}</div>`}
 
-function renderChallenge(){const c=current(),done=state.solved.includes(c.id),m=masteryFor(c.id),C=window.Codeopolis,jobBrief=c.id==='binary-search'?C?.ManualConstructionLoop?.shelfJobBrief?.(state,C?.game?.world):C?.ManualConstructionLoop?.activeJobBrief?.(state,C?.game?.world,c.id),approach=window.CodeopolisApproachPractice?.getForChallenge(c.id,jobBrief);challengeTab.innerHTML=`<div class="challenge"><span class="tag">${c.diff}</span> ${approach?'':`<span class="tag">${c.pattern}</span> `}${approach?.jobBrief?'':`<span class="tag">${DISTRICTS[c.district].icon} ${DISTRICTS[c.district].name}</span>`}<h3>${c.title}</h3><p>${c.prompt}</p><div class="muted">Target: ${c.complexity}</div><div class="actions code-action-row" aria-label="Run Python"><button type="button" class="btn" onclick="runVisibleTests()" ${pyStatus!=='ready'?'disabled':''}>▶ Run tests</button><button type="button" class="btn primary" onclick="submitCode()" ${pyStatus!=='ready'?'disabled':''}>${done?'Re-submit':'Submit mission'}</button></div><textarea id="editor" class="code" spellcheck="false">${esc(state.attempts[c.id]||c.starter)}</textarea><div class="actions"><button class="btn" onclick="showHint()">Hint</button><button class="btn" onclick="nextChallenge()">Next Mission</button></div><div id="feedback" class="feedback muted">${pyStatus==='ready'?`Ready. ${c.public.length} visible tests + ${c.hidden.length} hidden tests.`:'Python runtime is loading…'}${done?' · ✅ completed':''}</div><div class="muted" style="margin-top:8px">Attempts ${m.attempts} · passes ${m.passes}${m.bestMs!=null?` · best ${m.bestMs.toFixed(1)} ms`:''}</div></div>`;const ed=$('#editor');if(ed)ed.oninput=e=>{state.attempts[c.id]=e.target.value;const C=window.Codeopolis;C?.ManualConstructionLoop?.recordNeighborhoodDraft?.(state,C.game?.world,c.id);persist(false)}}
+// Keep feedback in memory rather than on a DOM node that the city redraws.
+let typedCheck = null;
+function typedJobKey(c) {
+  const job=state.r4Construction?.neighborhoodJob;
+  return job?.challengeId===c.id ? JSON.stringify([job.buildingId,job.x,job.y,job.placedAt]) : '';
+}
+function typedFeedbackFor(c) {
+  if(typedCheck&&(typedCheck.owner!==state||typedCheck.id!==c.id||typedCheck.job!==typedJobKey(c)))typedCheck=null;
+  return typedCheck;
+}
+function readyFeedback(c) {
+  return (pyStatus==='ready'?`Ready. ${c.public.length} visible tests + ${c.hidden.length} hidden tests.`:'Python runtime is loading…')
+    +(state.solved.includes(c.id)?' · ✅ completed':'');
+}
+function paintTypedFeedback(c) {
+  const fb=$('#feedback'),result=typedFeedbackFor(c);
+  if(fb){fb.className='feedback '+(result?.tone??'muted');fb.innerHTML=result?.html??readyFeedback(c);}
+}
+function beginTypedCheck(c,code,html) {
+  const run={owner:state,id:c.id,job:typedJobKey(c),source:code,pending:true,tone:'',html};
+  typedCheck=run;
+  paintTypedFeedback(c);
+  return run;
+}
+function activeTypedCheck(c,run) {
+  return typedCheck===run&&run.pending&&run.owner===state&&current()?.id===c.id
+    &&run.job===typedJobKey(c)&&$('#editor')?.value===run.source;
+}
+function finishTypedCheck(c,run,tone,html) {
+  if(!activeTypedCheck(c,run))return;
+  Object.assign(run,{pending:false,source:null,tone,html});
+  paintTypedFeedback(c);
+}
+function dropTypedCheck(c,run) {
+  if(typedCheck!==run||!run?.pending)return;
+  typedCheck=null;
+  if(current()?.id===c.id)paintTypedFeedback(c);
+}
+
+function renderChallenge(){const c=current(),done=state.solved.includes(c.id),m=masteryFor(c.id),C=window.Codeopolis,jobBrief=c.id==='binary-search'?C?.ManualConstructionLoop?.shelfJobBrief?.(state,C?.game?.world):C?.ManualConstructionLoop?.activeJobBrief?.(state,C?.game?.world,c.id),approach=window.CodeopolisApproachPractice?.getForChallenge(c.id,jobBrief);challengeTab.innerHTML=`<div class="challenge"><span class="tag">${c.diff}</span> ${approach?'':`<span class="tag">${c.pattern}</span> `}${approach?.jobBrief?'':`<span class="tag">${DISTRICTS[c.district].icon} ${DISTRICTS[c.district].name}</span>`}<h3>${c.title}</h3><p>${c.prompt}</p><div class="muted">Target: ${c.complexity}</div><div class="actions code-action-row" aria-label="Run Python"><button type="button" class="btn" onclick="runVisibleTests()" ${pyStatus!=='ready'?'disabled':''}>▶ Run tests</button><button type="button" class="btn primary" onclick="submitCode()" ${pyStatus!=='ready'?'disabled':''}>${done?'Re-submit':'Submit mission'}</button></div><textarea id="editor" class="code" spellcheck="false">${esc(state.attempts[c.id]??c.starter)}</textarea><div class="actions"><button class="btn" onclick="showHint()">Hint</button><button class="btn" onclick="nextChallenge()">Next Mission</button></div><div id="feedback" class="feedback muted" aria-live="polite"></div><div class="muted" style="margin-top:8px">Attempts ${m.attempts} · passes ${m.passes}${m.bestMs!=null?` · best ${m.bestMs.toFixed(1)} ms`:''}</div></div>`;paintTypedFeedback(c);const ed=$('#editor');if(ed)ed.oninput=e=>{state.attempts[c.id]=e.target.value;const run=typedFeedbackFor(c);if(run?.pending&&run.source!==e.target.value)dropTypedCheck(c,run);const C=window.Codeopolis;C?.ManualConstructionLoop?.recordNeighborhoodDraft?.(state,C.game?.world,c.id);persist(false)}}
 function pythonHarness(c,code,cases){const payload=JSON.stringify(cases);const normalizer=c.normalize==='triplets'?`def normalize(v):\n    return sorted([sorted(list(x)) for x in v])`:`def normalize(v):\n    return v`;return `import json, traceback, time, copy\n${normalizer}\nns={}\ntry:\n    exec(${JSON.stringify(code)}, ns)\n    fn=ns.get(${JSON.stringify(c.fn)})\n    if not callable(fn):\n        raise NameError('Expected a function named ${c.fn}')\n    cases=json.loads(${JSON.stringify(payload)})\n    results=[]\n    started=time.perf_counter()\n    for idx,pair in enumerate(cases):\n        args=eval(pair[0], {})\n        expected=eval(pair[1], {})\n        try:\n            actual=fn(*copy.deepcopy(args))\n            ok=normalize(actual)==normalize(expected)\n            results.append({'index':idx,'ok':ok,'actual':repr(actual),'expected':repr(expected),'error':None})\n        except Exception as e:\n            results.append({'index':idx,'ok':False,'actual':None,'expected':repr(expected),'error':type(e).__name__+': '+str(e)})\n    elapsed=(time.perf_counter()-started)*1000\n    json.dumps({'fatal':None,'elapsed':elapsed,'results':results})\nexcept Exception as e:\n    json.dumps({'fatal':type(e).__name__+': '+str(e),'trace':traceback.format_exc(limit=2),'elapsed':0,'results':[]})`}
 async function judge(c,code,cases){try{return JSON.parse(await pyodide.runPythonAsync(pythonHarness(c,code,cases)))}catch(e){return{fatal:String(e),elapsed:0,results:[]}}}
 function complexityCoach(c,code){const loops=(code.match(/\b(for|while)\b/g)||[]).length;const nested=/\b(for|while)\b[^\n]*:\s*\n\s+.*\b(for|while)\b/s.test(code);let note=`Target complexity: ${c.complexity}. `;if(c.pattern==='Hash Map'&&!/[{]|dict\(|defaultdict/.test(code))note+='I do not see an obvious hash-map structure; check whether you are doing repeated scans. ';if(c.pattern==='Binary Search'&&!/\/\/\s*2|>>\s*1/.test(code))note+='Make sure the search interval shrinks by roughly half each step. ';if(nested&&['Hash Map','One Pass','Sliding Window'].includes(c.pattern))note+='Your code appears to contain nested loops; that may be slower than the intended pattern. ';else if(loops)note+=`Detected ${loops} loop construct${loops===1?'':'s'}; validate the real Big-O rather than relying on this heuristic.`;return note}
-function testRows(c,result,hidden=false){if(result.fatal)return `<div class="test-row fail">❌ ${esc(result.fatal)}</div>`;return result.results.map((r,i)=>`<div class="test-row ${r.ok?'pass':'fail'}">${r.ok?'✅':'❌'} ${hidden?'Hidden test '+(i+1):'Test '+(i+1)}${r.ok?' passed':`: expected ${esc(r.expected)}, got ${esc(r.error||r.actual)}`}</div>`).join('')}
-async function runVisibleTests(){const c=current(),code=$('#editor').value;state.attempts[c.id]=code;const fb=$('#feedback');fb.className='feedback';fb.innerHTML='Running Python tests…';const result=await judge(c,code,c.public);const all=!result.fatal&&result.results.every(r=>r.ok);fb.className='feedback '+(all?'pass':'fail');fb.innerHTML=`<b>${all?'Visible tests passed':'Tests need work'}</b> · ${result.elapsed.toFixed(1)} ms<div class="tests">${testRows(c,result)}</div><div class="muted" style="margin-top:8px">${esc(complexityCoach(c,code))}</div>`;persist(false)}
+function testRows(c,result,hidden=false) {
+  if(hidden)return result.results.map((r,i)=>`<div class="test-row ${r.ok?'pass':'fail'}">${r.ok?'✅':'❌'} Hidden test ${i+1} ${r.ok?'passed':'failed'}</div>`).join('');
+  if(result.fatal)return `<div class="test-row fail">❌ ${esc(result.fatal)}</div>`;
+  return result.results.map((r,i)=>`<div class="test-row ${r.ok?'pass':'fail'}">${r.ok?'✅':'❌'} Test ${i+1}${r.ok?' passed':`: expected ${esc(r.expected)}, got ${esc(r.error||r.actual)}<div class="muted">Input: ${esc(c.public[i]?.[0]??'')}</div>`}</div>`).join('');
+}
 let pendingSubmission = false;
+async function runVisibleTests() {
+  if(pendingSubmission)return;
+  const c=current(),code=$('#editor').value;
+  state.attempts[c.id]=code;
+  const run=beginTypedCheck(c,code,'Running Python tests…');
+  try {
+    const result=await judge(c,code,c.public);
+    if(!activeTypedCheck(c,run))return;
+    const all=!result.fatal&&result.results.length===c.public.length&&result.results.every(r=>r.ok);
+    finishTypedCheck(c,run,all?'pass':'fail',`<b>${all?'Visible tests passed':'Tests need work'}</b> · ${result.elapsed.toFixed(1)} ms<div class="tests">${testRows(c,result)}</div><div class="muted" style="margin-top:8px">${esc(complexityCoach(c,code))}</div>`);
+    persist(false);
+  } finally {dropTypedCheck(c,run);}
+}
 async function submitCode(request) {
   if (pendingSubmission) return {status:'busy', recorded:false};
   const c=current(), owner=state, assembly=request?.kind==='assemble';
   const practice=window.CodeopolisPhonePractice;
   if (assembly && (!practice?.get(c.id)?.mission || request.challengeId!==c.id
       || typeof request.source!=='string' || typeof request.isCurrent!=='function')) return {status:'stale',recorded:false};
-  const stillCurrent=()=>state===owner && current()?.id===c.id && (!assembly||request.isCurrent());
-  if (!stillCurrent()) return {status:'stale',recorded:false};
+  if(assembly&&!request.isCurrent())return {status:'stale',recorded:false};
   const code=assembly?request.source:$('#editor').value;
+  if(!assembly)state.attempts[c.id]=code;
+  const run=assembly?null:beginTypedCheck(c,code,'Running visible + hidden tests…');
+  const stillCurrent=()=>state===owner&&current()?.id===c.id&&(assembly?request.isCurrent():activeTypedCheck(c,run));
   const approachAssisted=window.CodeopolisApproachPractice?.seen(state,c.id)===true;
   const assemblyAssisted=assembly||typeof state.assemblyEditorSources?.[c.id]==='string';
   const trainingOnly=assemblyAssisted&&state.solved.includes(c.id);
@@ -120,12 +177,7 @@ async function submitCode(request) {
     (!result?.fatal&&Array.isArray(result?.results)&&result.results.length===count
       ? {kind:result.results.every(r=>r.ok===true)?'pass':'fail',failed:result.results.filter(r=>!r.ok)}
       : {kind:'unavailable'});
-  const feedback=(tone,html)=>{
-    const fb=$('#feedback');
-    if(!assembly&&fb){fb.className='feedback'+(tone?' '+tone:'');fb.innerHTML=html;}
-  };
-  if(!assembly) state.attempts[c.id]=code;
-  feedback('','Running visible + hidden tests…');
+  const feedback=(tone,html)=>{if(!assembly)finishTypedCheck(c,run,tone,html);};
   pendingSubmission=true;
   try {
     const visible=await judge(c,code,c.public);
@@ -185,6 +237,7 @@ async function submitCode(request) {
     render();
     return {status:'passed',recorded:true,passed:true,first};
   } finally {
+    if(!assembly)dropTypedCheck(c,run);
     pendingSubmission=false;
   }
 }
@@ -222,6 +275,7 @@ function selectChallenge(id){
   // Deliberate mission selection starts from here. Map entry records its
   // origin after selection; changing tabs or reloading never calls this.
   if(state.r4Construction)delete state.r4Construction.neighborhoodJob;
+  typedCheck=null;
   state.current=id;
   persist();
   switchTab('challenge');
