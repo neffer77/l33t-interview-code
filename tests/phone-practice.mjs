@@ -226,6 +226,17 @@ assert.match(ops.steps[1].choices.find(c => c[0] === 'push')[2], /AttributeError
 assert.match(ops.steps[2].choices.find(c => c[0] === 'pop')[3], /'\['.*\['\('\]/);
 assert.match(ops.steps[2].choices.find(c => c[0] === 'oldest')[3], /'\('.*\['\['\]/);
 assert.equal(ops.record(['list', 'append', 'pop'], 3, 'pop'), null);
+const dictionaryOps = approach.dictionaryOps;
+assert.ok(dictionaryOps, 'Two Sum offers a Python dictionary drill');
+assert.deepEqual([...dictionaryOps.steps.map(step => step.correct)], ['dict', 'earlier-index', 'check-first']);
+assert.equal(dictionaryOps.record([], 1, 'earlier-index'), null);
+assert.equal(dictionaryOps.record(['dict'], 0, 'list'), null);
+const dictionaryWrong = dictionaryOps.record([], 0, 'set');
+assert.deepEqual([...dictionaryWrong], ['set']);
+assert.deepEqual([...dictionaryOps.read(['set', 'not-an-answer', 'check-first'])], ['set']);
+assert.match(dictionaryOps.steps[1].choices.find(c => c[0] === 'membership')[3], /True/);
+assert.match(dictionaryOps.steps[2].choices.find(c => c[0] === 'check-first')[3], /0, 1/);
+assert.match(dictionaryOps.steps[2].choices.find(c => c[0] === 'store-first')[3], /1, 1/);
 const stockRep = approach.get('max-profit');
 assert.ok(stockRep, 'The depot job needs its running-minimum warm-up');
 assert.equal(approach.getForChallenge('max-profit', null), undefined);

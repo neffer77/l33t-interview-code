@@ -5,6 +5,10 @@
   const M = window.CodeopolisPhonePractice;
   const A = window.CodeopolisApproachPractice;
   const H = A?.scratch;
+  const drills = {
+    stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps },
+    dictionary: { id: 'two-sum', label: 'Dictionary operations', choices: 'dictionaryChoice', trace: 'dictionaryTrace', model: A?.dictionaryOps },
+  };
   if (!M) return;
 
   const ROUTE = 'codeopolis.phonePractice.route';
@@ -454,9 +458,10 @@
     const nav = el('div', 'pp-row pp-prep-nav');
     nav.setAttribute('role', 'group');
     nav.setAttribute('aria-label', 'Practice options');
-    if (mode === 'job' && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
+    if ((mode === 'job' || mode === 'dictionary') && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
     if (mode !== 'job' && approachFor(view.parent.id)) nav.append(button('This job', 'prep-job'));
     nav.append(button('Write Python', 'approach-write'));
+    if (mode === 'dictionary') nav.append(button('Assemble', 'approach-assemble'));
     return nav;
   }
 
@@ -470,8 +475,9 @@
   function optionButtons(prompt, answer, action, marker) {
     const choices = el('div', 'pp-approach-choices');
     for (const [key, label] of prompt.choices) {
-      const choice = button(marker === 'stackChoice' ? null : label, action, { id: key, disabled: answer != null });
-      if (marker === 'stackChoice') choice.append(el('code', null, label));
+      const codeChoice = marker === 'stackChoice' || marker === 'dictionaryChoice';
+      const choice = button(codeChoice ? null : label, action, { id: key, disabled: answer != null });
+      if (codeChoice) choice.append(el('code', null, label));
       choice.dataset[marker] = key;
       if (answer === key) choice.dataset.chosen = '';
       choices.append(choice);
@@ -542,7 +548,10 @@
     if (!revealed) nextMode.append(button('Show choices', 'approach-reveal', { style: 'pp-button pp-primary' }));
     if (isJob && (answer != null || M.get(id)?.mission)) {
       if (M.get(id)?.mode === 'tiles') nextMode.append(button('Assemble', 'approach-assemble'));
-      if (id === 'valid-parens' && answer != null) nextMode.append(button('Practice stack operations', 'stack-open', { style: 'pp-button pp-primary' }));
+      const drillMode = Object.keys(drills).find(mode => drills[mode].id === id);
+      const drill = drills[drillMode];
+      if (drill?.model && answer != null) nextMode.append(button('Practice ' + drill.label.toLowerCase(),
+        'operation-open', { id: drillMode, style: 'pp-button pp-primary' }));
     }
     // Name the actual City work, but never give an ordinary Code visit a plot.
     const job = prompt.jobBrief ? construction()?.neighborhoodContract(state, city()?.world) : null;
@@ -571,18 +580,21 @@
     else if (focus) heading.focus({ preventScroll: true });
   }
 
-  function showStack(view, answers, index, focus = 'heading') {
-    if (view.parent.id !== 'valid-parens' || A.answer(state, view.parent.id) == null) return showApproach(view, view.parent.id, focus);
-    const { steps, read } = A.stackOps;
+  function showOperations(view, mode, answers, index, focus = 'heading') {
+    const drill = drills[mode];
+    if (!drill?.model || view.parent.id !== drill.id || A.answer(state, drill.id) == null) {
+      return showApproach(view, view.parent.id, focus);
+    }
+    const { steps, read } = drill.model;
     answers = read(answers);
     index = Number.isInteger(index) ? Math.min(Math.max(0, index), answers.length, steps.length - 1) : 0;
     const step = steps[index], picked = answers[index];
-    paintPrep(view, { mode: 'stack', answers, index });
-    const { top, heading } = approachHeader(view, 'Valid Parentheses · ' + (index + 1) + ' of ' + steps.length, 'Stack operations');
-    const nav = prepNav(view, 'stack');
+    paintPrep(view, { mode, answers, index });
+    const { top, heading } = approachHeader(view, view.parent.title + ' · ' + (index + 1) + ' of ' + steps.length, drill.label);
+    const nav = prepNav(view, mode);
     const before = el('pre', 'pp-stack-before');
     before.append(el('code', null, step.before));
-    const choices = optionButtons(step, picked, 'stack-answer', 'stackChoice');
+    const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question),
       el('p', 'pp-subtle', 'Before'), before, choices];
     let target = heading;
@@ -590,11 +602,11 @@
       const status = approachFeedback(step, picked);
       if (step.note) status.append(' ', step.note);
       const trace = el('pre', 'pp-stack-result');
-      trace.dataset.stackTrace = '';
+      trace.dataset[drill.trace] = '';
       trace.append(el('code', null, step.choices.find(choice => choice[0] === picked)[3]));
       const actions = el('div', 'pp-row');
       actions.append(button(index + 1 < steps.length ? 'Next operation' : 'Done with practice',
-        index + 1 < steps.length ? 'stack-next' : 'prep-job', { style: 'pp-button pp-primary' }));
+        index + 1 < steps.length ? 'operation-next' : 'prep-job', { style: 'pp-button pp-primary' }));
       children.push(status, el('p', 'pp-subtle', 'Result of your choice'), trace, actions);
       if (focus === 'feedback') target = status;
     }
@@ -605,7 +617,7 @@
   function restorePrep(view, prep, moreApproachesOpen = false) {
     view.prep = prep;
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
-    if (prep.mode === 'stack') return showStack(view, prep.answers, prep.index, false);
+    if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false);
     if (prep.mode === 'job') {
       const id = prep.id === view.parent.id || A.prompts.some(prompt => prompt.id === prep.id) ? prep.id : view.parent.id;
       showApproach(view, id, false);
@@ -963,7 +975,9 @@
       closeApproach(view, false);
       return view.editor.focus();
     }
-    if (action === 'approach-assemble' && atJob && prep.id === view.parent.id && (A.answer(state, prep.id) != null || M.get(prep.id)?.mission)) {
+    const dictionaryDrill = prep?.mode === 'dictionary' && view.parent.id === drills.dictionary.id;
+    if (action === 'approach-assemble' && (dictionaryDrill || (atJob && prep.id === view.parent.id))
+        && (A.answer(state, view.parent.id) != null || M.get(view.parent.id)?.mission)) {
       const exercise = M.get(view.parent.id);
       if (exercise?.mode !== 'tiles') return;
       closeApproach(view, false);
@@ -975,14 +989,18 @@
       persist(false);
       return showApproach(view, prep.id, 'feedback');
     }
-    if (action === 'stack-open' && atJob && prep.id === 'valid-parens') return showStack(view, [], 0);
-    if (action === 'stack-next' && prep?.mode === 'stack' && prep.answers[prep.index] != null) {
-      return showStack(view, prep.answers, prep.index + 1);
+    if (action === 'operation-open' && atJob && Object.hasOwn(drills, id) && prep.id === drills[id].id) {
+      return showOperations(view, id, [], 0);
     }
-    if (action === 'stack-answer' && prep?.mode === 'stack') {
-      const answers = A.stackOps.record(prep.answers, prep.index, id);
-      if (answers) showStack(view, answers, prep.index, 'feedback');
-      return;
+    if (prep && Object.hasOwn(drills, prep.mode)) {
+      if (action === 'operation-next' && prep.answers[prep.index] != null) {
+        return showOperations(view, prep.mode, prep.answers, prep.index + 1);
+      }
+      if (action === 'operation-answer') {
+        const answers = drills[prep.mode].model.record(prep.answers, prep.index, id);
+        if (answers) showOperations(view, prep.mode, answers, prep.index, 'feedback');
+        return;
+      }
     }
     if (action === 'open' || action === 'library-open') {
       const current = M.get(view.parent.id);

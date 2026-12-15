@@ -110,24 +110,60 @@
       ],
     },
   ];
-  const stackOps = {
-    steps: stackSteps,
-    read(value) {
+  function operations(steps) {
+    function read(value) {
       const valid = [];
       if (!Array.isArray(value)) return valid;
-      for (const step of stackSteps) {
+      for (const step of steps) {
         const key = value[valid.length];
         if (!step.choices.some(choice => choice[0] === key)) break;
         valid.push(key);
       }
       return valid;
+    }
+    return {
+      steps, read,
+      record(value, index, key) {
+        const answers = read(value);
+        if (index !== answers.length || !steps[index]?.choices.some(choice => choice[0] === key)) return null;
+        return [...answers, key];
+      },
+    };
+  }
+  const stackOps = operations(stackSteps);
+
+  const dictionaryOps = operations([
+    {
+      id: 'make', title: 'Make a dictionary',
+      question: 'Which line starts a dictionary that can store a weight and its earlier index?',
+      before: 'No weights seen yet', correct: 'dict',
+      choices: [
+        ['dict', 'seen = {}', 'Yes. A dictionary lets you use the weight as the key and its index as the value.', 'seen = {} (dict)'],
+        ['set', 'seen = set()', 'A set remembers whether a weight appeared, but does not store an index.', 'seen = set() (set)'],
+        ['list', 'seen = []', 'A list is indexed by position. Here you want to look up an index by weight.', 'seen = [] (list)'],
+      ],
     },
-    record(value, index, key) {
-      const answers = stackOps.read(value);
-      if (index !== answers.length || !stackSteps[index]?.choices.some(choice => choice[0] === key)) return null;
-      return [...answers, key];
+    {
+      id: 'lookup', title: 'Get the earlier index',
+      question: 'You know need is in seen. Which expression gives you the index stored for that weight?',
+      before: 'seen = {3: 0}\nneed = 3', correct: 'earlier-index',
+      choices: [
+        ['membership', 'need in seen', 'This checks whether the key exists. It returns a boolean, not the index.', 'returns True'],
+        ['earlier-index', 'seen[need]', 'Yes. The key 3 maps to its earlier index, 0.', 'returns 0'],
+        ['value-test', 'need in seen.values()', 'That checks the stored indices, not which weights have appeared.', 'returns False'],
+      ],
     },
-  };
+    {
+      id: 'order', title: 'Check before you store',
+      question: 'You are at the second 3. Which line belongs first so you can use two different items?',
+      before: 'nums = [3, 3], target = 6\nseen = {3: 0}, n = 3, i = 1\nneed = 3', correct: 'check-first',
+      choices: [
+        ['store-first', 'seen[n] = i', 'That overwrites index 0 with 1. Looking up the complement now would match the same item twice.', 'seen[3] is 1; the pair would be [1, 1]'],
+        ['index-key', 'if i in seen:', 'The keys are weights, not indices. Checking for 1 misses the earlier 3.', '1 is not a key in {3: 0}'],
+        ['check-first', 'if need in seen:', 'Yes. Look up the earlier 3 before storing this one. If there is no match, then store seen[n] = i.', 'seen[3] is 0; the pair is [0, 1]'],
+      ],
+    },
+  ]);
 
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
@@ -415,5 +451,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, scratch };
 })();

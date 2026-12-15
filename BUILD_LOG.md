@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 15, 2026 | 1 | 1 | Daily Quest explains which solves count. |
+| December 15, 2026 | 8 | 8 | Daily Quest, starter prices and placement, exact neighborhood jobs and extra builds, placed counts, assisted receipts, and depot practice. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
@@ -16,7 +16,77 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 15, 2026 · 1 shipped · 1 weighted
+## December 15, 2026 · 8 shipped · 8 weighted
+
+### S · Give the depot stock job a short Think first warm-up · PR #374
+
+**Release:** [PR #374](https://github.com/neffer77/l33t-interview-code/pull/374) went live in [Pages build `74b2f7f`](https://github.com/neffer77/l33t-interview-code/actions/runs/49576191794/job/152685226716), verified at 8:11 a.m. Pacific.
+
+**Before:** Think first on the stock depot started an unrelated Mixed review question instead of addressing when a buy can precede a sale.
+
+**After:** Buy-before-sell recall plus an optional Python trace framed by the active depot job; Mixed review remains accessible.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7741699992).
+
+### S · Credit Assisted Solve without claiming independent mastery · PR #373
+
+**Release:** [PR #373](https://github.com/neffer77/l33t-interview-code/pull/373) went live in [Pages build `9215076`](https://github.com/neffer77/l33t-interview-code/actions/runs/49560758848/job/152646570736), verified at 7:23 a.m. Pacific.
+
+**Before:** An assisted pass, including code transferred from Assemble, could display the same toolkit claim as an unassisted solve.
+
+**After:** Mentor and bonus-research copy celebrate Python passing with code-piece help, including transferred Python, without changing rewards or independent progress.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7740055859).
+
+### S · Count only placed buildings in City and Progress · PR #372
+
+**Release:** [PR #372](https://github.com/neffer77/l33t-interview-code/pull/372) went live in [Pages build `2d1212f`](https://github.com/neffer77/l33t-interview-code/actions/runs/49548818928/job/152585848035), verified at 6:02 a.m. Pacific.
+
+**Before:** The City and Progress building counters could show a negative number in a fresh town or include a building not yet placed.
+
+**After:** Fresh and paid-but-unplaced cities show 0; a real map placement raises both counts to 1 and stays counted after reload.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7737635556).
+
+### S · Distinguish bonus construction from the original lot · PR #371
+
+**Release:** [PR #371](https://github.com/neffer77/l33t-interview-code/pull/371) went live in [Pages build `2aaa453`](https://github.com/neffer77/l33t-interview-code/actions/runs/49536677946/job/152538608019), verified at 4:53 a.m. Pacific.
+
+**Before:** The reward made it hard to tell whether it was describing work on the original plot or starting a second building.
+
+**After:** Labels separately started bonus buildings, not upgrades, and preserves the original job receipt and return target.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7735942313).
+
+### S · Show where to place the first building · PR #370
+
+**Release:** [PR #370](https://github.com/neffer77/l33t-interview-code/pull/370) went live in [Pages build `a93e19e`](https://github.com/neffer77/l33t-interview-code/actions/runs/49525169670/job/152499653477), verified at 3:52 a.m. Pacific.
+
+**Before:** After choosing a first building, the map did not tell players where to put it.
+
+**After:** After a funded starter purchase, City names the building and prompts an empty lot. Cancel preserves the paid building, and placement remains on the map.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7734103126).
+
+### S · Keep the same neighborhood job visible in both coding modes · PR #369
+
+**Release:** [PR #369](https://github.com/neffer77/l33t-interview-code/pull/369) went live in [Pages build `6b5cf7e`](https://github.com/neffer77/l33t-interview-code/actions/runs/49513727085/job/152458363400), verified at 2:41 a.m. Pacific.
+
+**Before:** Switching between the Python editor and Assemble could make the reason for the neighborhood job disappear.
+
+**After:** A real map job carries its plot-specific ask into Write Python and Assemble, without changing saved drafts or rewards.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7732476544).
+
+### S · Starter catalog shows the real cost of both first builds · PR #367
+
+**Release:** [PR #367](https://github.com/neffer77/l33t-interview-code/pull/367) went live in [Pages build `f80bf7c`](https://github.com/neffer77/l33t-interview-code/actions/runs/49501465760/job/152415230426), verified at 1:33 a.m. Pacific.
+
+**Before:** The starter catalog used icon-heavy price tags, hiding the full charge and what the starter supplies covered.
+
+**After:** Both starter cards name Coins, Materials and Trade, explain starter coverage, and match the actual one-time charge without changing ordinary prices.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7730647707).
 
 ### S · Explain Daily Quest credit · PR #366
 
