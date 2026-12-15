@@ -72,6 +72,20 @@ SHELF_SOLUTION = """def search(nums, target):
 """
 
 
+def assert_solve_mentor(page, assisted):
+    card = page.locator('#rewardCard')
+    quote = card.locator('.reward-mentor blockquote')
+    if assisted:
+        expect(card.locator('.reward-kicker')).to_have_text('ASSISTED SOLVE')
+        expect(quote).to_contain_text('Your Python passed with help from code pieces.')
+        expect(card).not_to_contain_text('part of your toolkit')
+        expect(card).not_to_contain_text('newly mastered pattern')
+    else:
+        expect(card.locator('.reward-kicker')).to_have_text('NEW KNOWLEDGE')
+        expect(quote).to_contain_text('is now part of your toolkit.')
+    print(f'Solve mentor receipt ({"assisted" if assisted else "typed"}): judged path gets matching feedback: OK', flush=True)
+
+
 def assert_receipt_above_pending_dock(page, control):
     # Resolve the receipt inside the measurement, not via a retained handle:
     # City may redraw its inspector between locator resolution and evaluation.
@@ -396,7 +410,7 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     expect(back).to_be_visible(timeout=25000)
     expect(overlay).to_have_class(re.compile(r'\bshow\b'))
     expect(page.locator('#rewardCard .reward-problem')).to_have_text(spec['title'])
-    expect(page.locator('#rewardCard .reward-kicker')).to_have_text('ASSISTED SOLVE')
+    assert_solve_mentor(page, assisted=True)
     accepted=record()
     assert accepted['solved'].count(challenge_id)==1 and accepted['xp']==before['xp']+100,accepted
     assert accepted['firstCount']==before['firstCount']+1 and accepted['reward']['assisted'] is True,accepted
@@ -1516,7 +1530,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(check).to_be_enabled(timeout=20000)
     check.tap()
     expect(back).to_be_visible(timeout=25000)
-    expect(page.locator('#rewardCard')).to_contain_text('ASSISTED SOLVE')
+    assert_solve_mentor(page, assisted=True)
     won_growth = assert_neighborhood_bonus(page, placed, before_growth, out)
     won_structures = snapshot(page)['structures']
     won = page.evaluate(read)
@@ -1774,6 +1788,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
     # The reward button, not a fallback navigation or an automatic popup, must open the shop.
     expect(step).to_be_visible(timeout=12000)
+    if entry != 'assemble':
+        assert_solve_mentor(page, assisted=False)
     expect(page.locator('#rewardCard .reward-city-growth')).to_have_count(0)
     catalog = page.locator('#p1BuildingCatalog')
     expect(catalog).not_to_be_visible()

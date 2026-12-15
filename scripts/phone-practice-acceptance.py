@@ -528,6 +528,10 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         tab.get_by_role('button',name='Submit mission',exact=True).tap(timeout=60000)
         overlay=page.locator('#rewardOverlay')
         expect(overlay.locator('.reward-kicker')).to_have_text('ASSISTED SOLVE',timeout=25000)
+        expect(overlay.locator('.reward-mentor blockquote')).to_contain_text(
+            'Your Python passed with help from code pieces.')
+        expect(overlay).not_to_contain_text('part of your toolkit')
+        print('Transferred Assemble code: assisted receipt credits the judged Python without claiming independent mastery: OK', flush=True)
         won=page.evaluate(stats)
         assert won['solved'].count(id) == 1 and won['xp'] == before['xp']+100, won
         assert won['history'][0]['id'] == id and won['history'][0]['assemblyAssisted'] is True, won
