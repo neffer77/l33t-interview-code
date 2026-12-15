@@ -143,10 +143,26 @@
     ],
   };
 
-  const get = id => id === stackBrief.id ? stackBrief
-    : id === shelfBrief.id ? shelfBrief : prompts.find(prompt => prompt.id === id);
-  // Only offer the shelf-specific prompt when the live plot supplies its brief.
-  const getForChallenge = (id, activeShelfBrief) => id === shelfBrief.id && !activeShelfBrief ? undefined : get(id);
+  const stockBrief = {
+    id: 'max-profit', title: 'Best Time to Buy and Sell Stock',
+    prompt: 'The depot sees prices [7, 1, 5] in that order. If you sell at today’s price of 5, which earlier price gives you the best buy?',
+    correct: 'earlier-low',
+    jobBrief: true,
+    countsAsHint: false,
+    revealFirst: true,
+    recallLabel: 'Price recall',
+    choices: [
+      ['first-price', 'Buy at 7, the first price', '7 is earlier, but it is not the lowest earlier price. Buying at 1 and selling at 5 gives a profit of 4.'],
+      ['earlier-low', 'Buy at 1, the lowest earlier price', 'Right. You can buy at 1 before selling at 5. In this example, the best profit so far is 4.'],
+      ['today', 'Buy at 5, today’s price', 'The buy must happen before the sale. Compare today’s 5 with the lowest earlier price, 1.'],
+    ],
+    trace: 'best = max(best, 5 - 1)  # best becomes 4\nlow = min(low, 5)      # low stays 1\n\n# [7, 6, 4]: no later price is higher, so best stays 0.',
+  };
+
+  const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
+  const get = id => id === stackBrief.id ? stackBrief : cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
+  // Offer plot-specific recall only when the real active job supplies its brief.
+  const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
   const answer = (state, id) => state?.approachPractice?.[id];
   const seen = (state, id) => !!get(id) && Object.hasOwn(state?.approachPractice ?? {}, id);
 

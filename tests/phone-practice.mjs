@@ -226,6 +226,18 @@ assert.match(ops.steps[1].choices.find(c => c[0] === 'push')[2], /AttributeError
 assert.match(ops.steps[2].choices.find(c => c[0] === 'pop')[3], /'\['.*\['\('\]/);
 assert.match(ops.steps[2].choices.find(c => c[0] === 'oldest')[3], /'\('.*\['\['\]/);
 assert.equal(ops.record(['list', 'append', 'pop'], 3, 'pop'), null);
+const stockRep = approach.get('max-profit');
+assert.ok(stockRep, 'The depot job needs its running-minimum warm-up');
+assert.equal(approach.getForChallenge('max-profit', null), undefined);
+assert.equal(approach.getForChallenge('max-profit', 'Help the depot plan'), stockRep);
+assert.equal(stockRep.correct, 'earlier-low');
+assert.equal(stockRep.jobBrief, true);
+assert.equal(stockRep.countsAsHint, false);
+assert.equal(stockRep.revealFirst, true);
+assert.ok(!approach.prompts.includes(stockRep), 'Keep city-specific recall out of generic examples');
+assert.match(stockRep.prompt, /7, 1, 5/);
+assert.match(stockRep.trace, /5 - 1/);
+assert.match(stockRep.trace, /7, 6, 4.*0/);
 const shelfRep = approach.get('binary-search');
 assert.ok(shelfRep, 'Supply shelf lookup needs its own boundary-recall prompt');
 assert.equal(shelfRep.correct, 'check-and-move');

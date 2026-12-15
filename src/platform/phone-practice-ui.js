@@ -12,8 +12,10 @@
   const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
   const city = () => window.Codeopolis?.game;
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
-  const shelfBrief = () => construction()?.shelfJobBrief?.(state, city()?.world);
-  const approachFor = id => A?.getForChallenge(id, shelfBrief());
+  const approachJobBrief = id => id === 'binary-search'
+    ? construction()?.shelfJobBrief?.(state, city()?.world)
+    : construction()?.activeJobBrief?.(state, city()?.world, id);
+  const approachFor = id => A?.getForChallenge(id, approachJobBrief(id));
   const sameMission = view => view.scope === 'mission' && view.parent.id === view.exercise?.id;
   const sameStarter = view => view.scope === 'starter';
   const starterDrill = view => view.scope === 'starter-drill';
@@ -525,7 +527,7 @@
     const answer = A.answer(state, id);
     paintPrep(view, { mode: 'job', id });
     const { top, heading } = approachHeader(view,
-      isJob ? (prompt.revealFirst ? 'This job · Boundary recall' : 'This job') : 'Approach example', prompt.title);
+      isJob ? (prompt.revealFirst ? 'This job · ' + (prompt.recallLabel || 'Boundary recall') : 'This job') : 'Approach example', prompt.title);
     const nav = isJob ? prepNav(view, 'job') : el('div', 'pp-row pp-prep-nav');
     if (!isJob) nav.append(button('This job', 'prep-job'), button('Mixed review', 'mixed-open'));
     const choices = revealed ? optionButtons(prompt, answer, 'approach-answer', 'approachChoice') : null;
@@ -549,9 +551,16 @@
       && origin.buildingId === job.buildingId && origin.placedAt === job.placedAt
       ? [el('p', 'pp-eyebrow', job.brief)] : [];
     const context = prompt.revealFirst
-      ? [el('p', 'pp-eyebrow', shelfBrief()), el('p', 'pp-subtle', view.parent.prompt)]
+      ? [el('p', 'pp-eyebrow', approachJobBrief(id)), el('p', 'pp-subtle', view.parent.prompt)]
       : brief;
     const body = revealed ? [choices, status] : [el('p', 'pp-think', 'Think of your answer before showing the choices.')];
+    if (answer != null && prompt.trace) {
+      const trace = el('details', 'pp-preview');
+      const source = el('pre', null);
+      source.append(el('code', null, prompt.trace));
+      trace.append(el('summary', null, 'See the Python trace'), source);
+      body.push(trace);
+    }
     view.approach.replaceChildren(top, nav, ...context, el('p', 'pp-prompt', prompt.prompt), ...body, nextMode,
       el('p', 'pp-think', prompt.jobBrief
         ? 'Optional practice. Only passing the Python tests earns city rewards.'
