@@ -115,6 +115,16 @@
         max-height:calc(100% - 96px);overflow-y:auto;
         background:#0b141dee;border:1px solid #26414d;border-radius:14px;box-shadow:0 6px 22px #0008;
         scrollbar-width:none;-webkit-overflow-scrolling:touch}
+      /* Roads is a contextual strip, not another action in the scrolling dock.
+         Use the actual wrapped height, including changes when More opens. */
+      @media (max-width:899px){
+        .phaser-city-host>.p1-road-hud{
+          bottom:calc(var(--city-action-dock-height,0px) + env(safe-area-inset-bottom,0px) + 16px)
+        }
+        .phaser-city-host:has(>.p1-road-hud.show)>.hud-dock-open{
+          max-height:calc(100% - 148px)
+        }
+      }
       .hud-dock::-webkit-scrollbar{display:none}
       .hud-dock>*{position:static!important;inset:auto!important;top:auto!important;left:auto!important;
         right:auto!important;bottom:auto!important;margin:0!important;transform:none!important;
@@ -173,6 +183,22 @@
   }
 
   let stacks = null;
+  let watchedDock = null;
+  const dockObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      if (target === watchedDock) syncDockHeight(target);
+    }
+  }) : null;
+
+  function syncDockHeight(dock) {
+    if (!dock?.parentElement) return;
+    const css = dock.parentElement.style;
+    const height = dock.offsetHeight + 'px';
+    if (css.getPropertyValue('--city-action-dock-height') !== height) {
+      css.setProperty('--city-action-dock-height', height);
+    }
+  }
+
   function ensureStacks() {
     const h = host();
     if (!h) return null;
@@ -190,6 +216,11 @@
       tr: mk('hud-stack', 'tr'),
       dock: isMobile() ? mk('hud-dock', '') : null,
     };
+    if (stacks.dock !== watchedDock) {
+      if (watchedDock) dockObserver?.unobserve(watchedDock);
+      watchedDock = stacks.dock;
+      if (watchedDock) dockObserver?.observe(watchedDock);
+    }
     return stacks;
   }
 
@@ -244,6 +275,7 @@
       ensureMore(s, overflow, attention);
     }
     ensureToggle(h, s);
+    if (!dockObserver && s.dock) syncDockHeight(s.dock);
     layoutFloating(h);
   }
 
