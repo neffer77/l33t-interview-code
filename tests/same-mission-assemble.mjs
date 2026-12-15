@@ -1764,9 +1764,67 @@ assert.equal(M.resolveRoute(waterBoard,'container-water',true),null,'The scored 
 const board = M.get('valid-parens');
 assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Parentheses mission has an Assemble board');
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
+
+const lcaTask=registry.find(c=>c.id==='lca-bst');
+assert.equal(lcaTask,run('PHASE5_CHALLENGES.find(c=>c.id==="lca-bst")',regs));
+assert.equal(registry.filter(c=>c.id==='lca-bst').length,1);
+assert.equal(registry[registry.indexOf(lcaTask)-1].id,'kth-smallest-bst');
+assert.deepEqual([lcaTask.fn,lcaTask.inputAdapter,lcaTask.outputAdapter,lcaTask.diff,lcaTask.district,lcaTask.money,lcaTask.rp],
+  ['lowest_common_ancestor','tree_pq','nodeval','Medium','search',310,55]);
+const lcaBoard=M.get('lca-bst');
+assert.ok(lcaBoard?.mission && lcaBoard.mode==='tiles','The original Lowest Common Ancestor needs its touch board');
+assert.ok(run('PRACTICE_PLAYLISTS.graphs.ids.includes("lca-bst")',regs));
+assert.ok(!M.challengeIds.includes('lca-bst'));
+assert.equal(M.resolveRoute(lcaBoard,'lca-bst',true),null);
+{
+  const draft=['walk','left','right','found'].reduce((d,id,index)=>M.change(lcaBoard,d,{type:'put',id,index}),M.fresh(lcaBoard));
+  assert.ok(M.ready(lcaBoard,draft));
+  const code=M.code(lcaBoard,draft);
+  const oldCases=[['([6,2,8,0,4,7,9,None,None,3,5],2,8)','6'],['([6,2,8,0,4,7,9,None,None,3,5],2,4)','2'],['([2,1],2,1)','2']];
+  const rightAncestor=['([6,2,8,0,4,7,9,None,None,3,5],8,9)','8'];
+  const shortcut=[
+    'def lowest_common_ancestor(root, p, q):',
+    '    while root is not None:',
+    '        if p.val < root.val and q.val < root.val:',
+    '            root = root.left',
+    '        else:',
+    '            return root',
+  ].join('\n');
+  const worker=vm.createContext({});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const evaluate=(source,cases)=>{
+    const job={fn:lcaTask.fn,inputAdapter:lcaTask.inputAdapter,outputAdapter:lcaTask.outputAdapter,code:source,cases};
+    const generated=run('harness('+JSON.stringify(job)+')',worker);
+    const proc=spawnSync('python3',['-c',generated+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    const out=JSON.parse(proc.stdout);
+    assert.equal(out.fatal,null);
+    assert.equal(out.results.length,cases.length);
+    return out.results;
+  };
+  const cases=[...lcaTask.public,...lcaTask.hidden];
+  assert.deepEqual(JSON.parse(JSON.stringify(cases)),[...oldCases,rightAncestor]);
+  const wrong=evaluate(shortcut,cases);
+  assert.deepEqual(wrong.map(row=>row.ok),[true,true,true,false]);
+  assert.equal(wrong.at(-1).actual,'6');
+  const alternative=[
+    'def lowest_common_ancestor(root, p, q):',
+    '    if root is None or root is p or root is q: return root',
+    '    left = lowest_common_ancestor(root.left, p, q)',
+    '    right = lowest_common_ancestor(root.right, p, q)',
+    '    return root if left and right else left or right',
+  ].join('\n');
+  const extra=[['([6,2,8,0,4,7,9,None,None,3,5],9,8)','8'],['([6,2,8,0,4,7,9,None,None,3,5],7,9)','8'],['([0,-5,10,None,-1],-1,-5)','-5']];
+  for(const source of [code,lcaTask.solution,alternative]) assert.ok(evaluate(source,[...cases,...extra]).every(row=>row.ok));
+  const oracle="\nfrom functools import lru_cache\n\nclass Node:\n    def __init__(self, v, left, right):\n        self.val, self.left, self.right = v, left, right\n\n@lru_cache(None)\ndef trees(lo, hi):\n    if lo > hi:\n        return (None,)\n    return tuple(Node(3*v-8, left, right)\n                 for v in range(lo, hi+1)\n                 for left in trees(lo,v-1)\n                 for right in trees(v+1,hi))\n\ndef paths(root, trail=()):\n    if root is not None:\n        trail = (*trail, root)\n        yield trail\n        yield from paths(root.left, trail)\n        yield from paths(root.right, trail)\n\ncount = 0\nfor n in range(2, 8):\n    for root in trees(0,n-1):\n        options = list(paths(root))\n        for a in options:\n            for b in options:\n                if a[-1] is b[-1]:\n                    continue\n                want = [x for x,y in zip(a,b) if x is y][-1]\n                assert lowest_common_ancestor(root,a[-1],b[-1]) is want\n                count += 1\nprint(count)\n";
+  const proc=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+  console.log('Lowest Common Ancestor Assemble: right ancestor rejection, reversed targets, general traversal accepted, '+proc.stdout.trim()+' independent path-identity checks: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
@@ -1777,7 +1835,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
