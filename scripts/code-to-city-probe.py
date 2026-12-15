@@ -726,6 +726,47 @@ def snapshot(page):
     }""")
 
 
+def starter_price_before_purchase(page, choices):
+    prices = choices.locator('article').evaluate_all('''cards => Object.fromEntries(cards.map(card => {
+      const price=card.querySelector('.p1-building-cost');
+      const box=price.getBoundingClientRect(), within=card.getBoundingClientRect();
+      return [card.querySelector('[data-build-id]').dataset.buildId,
+        {text:price.textContent.trim(),fits:box.left>=within.left&&box.right<=within.right
+          &&price.scrollWidth<=price.clientWidth+1}];
+    }))''')
+    page.evaluate('''() => {
+      const C=Codeopolis, state=C.game.state, world=C.game.world;
+      window.__starterPriceProbe={
+        before:{coins:state.money,balances:C.ConceptResources.balances(state)},
+        expected:Object.fromEntries(['house','park'].map(id=>
+          [id,C.BuildingRegistry.status(world,state,id).economyCost])),
+        names:Object.fromEntries(Object.entries(C.ConceptResources.RESOURCE_DEFS).map(([id,r])=>[id,r.name])),
+        spends:[]};
+      C.events.on('economy:spent', result=>{
+        if(result.source.startsWith('building:'))window.__starterPriceProbe.spends.push(result);
+      });
+    }''')
+    return prices
+
+
+def starter_price_matches_purchase(page, building, prices, viewport):
+    proof=page.evaluate('''() => ({...window.__starterPriceProbe,
+      now:{coins:Codeopolis.game.state.money,balances:Codeopolis.ConceptResources.balances(Codeopolis.game.state)}})''')
+    before, now, spends, cost = proof['before'], proof['now'], proof['spends'], proof['expected'][building]
+    assert len(spends)==1 and spends[0]['source']==f'building:{building}' and spends[0]['cost']==cost, proof
+    assert abs(before['coins']-spends[0]['money']-cost['money']) < 0.01, proof
+    assert now['coins'] >= spends[0]['money'] and all(
+        before['balances'][id]-spends[0]['balances'][id]==cost['resources'].get(id,0)
+        for id in before['balances']), proof
+    for id, label in prices.items():
+        quote = proof['expected'][id]
+        items=[f"{quote['money']} Coins", *(f"{n} {proof['names'][key]}" for key,n in quote['resources'].items())]
+        assert label['fits'] and all(item in label['text'] for item in items), (
+            f'{id} must show the named and exact price paid at purchase', label, proof)
+    print(f'Starter price {building} {viewport}: both named offers match actual purchase quote; '
+          f"coins {before['coins']:.2f} → {spends[0]['money']:.2f}; {cost['resources']}; one debit: OK", flush=True)
+
+
 def assert_starter_art(page, choices):
     art = choices.evaluate("""section => {
       const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
@@ -1661,6 +1702,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(catalog).to_be_visible(timeout=12000)
     expect(catalog.get_by_role('heading', name='Choose your first building', exact=True)).to_be_visible()
     choices = catalog.get_by_role('region', name='First building options', exact=True)
+    expect(catalog.locator('#p1CatalogTile')).to_contain_text('Starter supplies cover either build')
     expect(choices.locator('[data-build-id]')).to_have_count(2)
     expect(choices).to_contain_text('+25 population')
     expect(choices).to_contain_text('-1 energy')
@@ -1706,6 +1748,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             };
           },true);
         }""",building)
+    starter_prices = starter_price_before_purchase(page, choices)
     build.tap()
     expect(catalog).not_to_be_visible()
     page.wait_for_function("""() => Codeopolis.game.world.world.tool?.mode === 'building'""")
@@ -1745,6 +1788,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             raise AssertionError(f'Map tap at {target} produced no {building} receipt: {trace}') from exc
         if receipt['event'] == 'placement:confirmed':
             break
+    starter_price_matches_purchase(page, building, starter_prices, viewport)
     final = snapshot(page)
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final
@@ -1775,9 +1819,20 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     R14.wait_city(page)
     restored = snapshot(page)
     assert restored['structures'] == final['structures'] and restored['solved'] == final['solved'], restored
+    assert restored['cash'] >= final['cash'] and restored['resources'] == final['resources'], (final, restored)
+    expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     page.locator('#p1BuildFab').tap()
     expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
     expect(choices).to_have_count(0)
+    expect(catalog).not_to_contain_text('Starter supplies cover either build')
+    ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
+      const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
+      const C=Codeopolis, world=C.game.world, state=C.game.state;
+      return [card.querySelector('.p1-building-cost').textContent,
+        C.MultiResourceEconomy.format(C.BuildingRegistry.status(world,state,id).economyCost)];
+    })''')
+    assert all(actual == expected for actual, expected in ordinary_prices), ordinary_prices
+    print(f'Starter price {building} {viewport}: reload keeps one paid plot and ordinary prices unchanged: OK', flush=True)
     expect(catalog.locator('canvas[data-starter-frame]')).to_have_count(0)
     assert catalog.locator('[data-build-id]').evaluate_all(
         "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
