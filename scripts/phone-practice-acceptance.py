@@ -230,8 +230,8 @@ def assert_reachable(buttons):
         assert evidence['reachable'], evidence
 
 
-def run_action_reach(browser, url, out, cache):
-    context = mobile_context(browser, 390, 844, cache)
+def run_action_reach(browser, url, out, cache, width=390):
+    context = mobile_context(browser, width, 844, cache)
     context.add_init_script("""() => {
       if (!localStorage.getItem('codeopolis-save'))
         localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
@@ -246,7 +246,7 @@ def run_action_reach(browser, url, out, cache):
     typed_submit = page.get_by_role('button', name='Submit mission', exact=True)
     expect(typed_run).to_be_enabled(timeout=60000)
     assert_reachable([typed_run, typed_submit])
-    page.set_viewport_size({'width':390,'height':500})
+    page.set_viewport_size({'width':width,'height':500})
     editor.focus()
     page.wait_for_timeout(650)
     expect(editor).to_be_focused()
@@ -275,15 +275,21 @@ def run_action_reach(browser, url, out, cache):
     assert_reachable([assisted_run,assisted_check])
     assisted_run.tap()
     expect(panel.get_by_role('status')).to_contain_text('Examples passed',timeout=20000)
-    page.set_viewport_size({'width':390,'height':844})
+    page.set_viewport_size({'width':width,'height':844})
     page.wait_for_timeout(650)
     assert_reachable([assisted_run,assisted_check])
     assisted_check.tap()
     expect(panel.get_by_role('status')).to_contain_text('Supply order filled',timeout=20000)
+    quest = page.locator('#dailyQuest')
+    expect(quest).to_contain_text('The assisted starter and assisted replays do not count.')
+    expect(quest.locator('small')).to_contain_text('0/2')
+    expect(panel.get_by_role('status')).to_contain_text('No Daily Quest credit for this assisted starter.')
+    expect(panel.get_by_role('button', name='Choose your first building', exact=True)).to_be_visible()
+    print(f'Daily Quest starter {width}×844: judged supply order opens first building with no Daily Quest credit (0/2): OK', flush=True)
     check_two_sum_drill(page,panel)
     if out:
         page.screenshot(path=str(out / 'phone-actions.png'), full_page=False)
-    print('Phone action reach: both genuine Python routes and exposed unique actions at 390×500 and normal height',flush=True)
+    print(f'Phone action reach: both genuine Python routes and exposed unique actions at width {width}',flush=True)
     context.close()
 
 
