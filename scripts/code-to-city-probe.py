@@ -1585,6 +1585,59 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
 
+def stock_running_minimum(page, editor, placed, draft, out):
+    entry = page.get_by_role('button',name='Think first',exact=True)
+    card = page.locator('[data-approach-practice]')
+    write = card.get_by_role('button',name='Write Python',exact=True)
+    title = FOLLOWUP_BOARDS['max-profit']['title']
+    read = """() => {
+      const s = Codeopolis.game.state;
+      return {current:s.current, origin:s.r4Construction.neighborhoodJob,
+        completed:s.r4Construction.neighborhoodCompletion, attempts:s.attempts, daily:s.daily,
+        history:s.history, mastery:s.mastery, rewards:s.codingRewards,
+        boards:s.assemblyDrafts, scratch:localStorage.getItem('codeopolis.unaidedPython.v1')};
+    }"""
+    seen = "() => Object.hasOwn(Codeopolis.game.state.approachPractice || {}, 'max-profit')"
+    before = {**snapshot(page), **page.evaluate(read)}
+    entry.tap()
+    expect(card.get_by_role('heading',name=title,exact=True)).to_be_visible()
+    expect(card).to_contain_text('Help the depot plan')
+    expect(card).to_contain_text('[7, 1, 5]')
+    expect(card.locator('[data-approach-choice]')).to_have_count(0)
+    expect(card.get_by_text('See the Python trace',exact=True)).to_have_count(0)
+    card.get_by_role('button',name='Mixed review',exact=True).tap()
+    expect(card.locator('[data-think-prompt]')).to_be_visible()
+    card.get_by_role('button',name='This job',exact=True).tap()
+    expect(card.get_by_role('heading',name=title,exact=True)).to_be_visible()
+    write.tap()
+    expect(editor).to_have_value(draft)
+    assert not page.evaluate(seen), 'Opening, visiting mixed review and skipping are not assisted exposure'
+    assert {**snapshot(page), **page.evaluate(read)} == before
+    entry.tap()
+    card.get_by_role('button',name='Show choices',exact=True).tap()
+    choices = card.locator('[data-approach-choice]')
+    expect(choices).to_have_count(3)
+    assert all(h >= 44 for h in choices.evaluate_all('items => items.map(b => b.getBoundingClientRect().height)'))
+    expect(choices.first).to_be_focused()
+    answer = 'earlier-low' if placed['id'] == 'park' else 'first-price'
+    card.locator(f'[data-approach-choice="{answer}"]').tap()
+    feedback = card.get_by_role('status')
+    expect(feedback).to_contain_text('best profit so far is 4' if answer == 'earlier-low' else 'not the lowest earlier price')
+    expect(feedback).to_be_focused()
+    expect(card.locator('[data-approach-choice="today"]')).to_be_disabled()
+    trace = card.get_by_text('See the Python trace',exact=True)
+    trace.tap()
+    expect(card.locator('details[open]')).to_contain_text('5 - 1')
+    expect(card.locator('details[open]')).to_contain_text('[7, 6, 4]')
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-depot-recall{out.suffix}')))
+    write.tap()
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value(draft)
+    assert {**snapshot(page), **page.evaluate(read)} == before, 'Recall cannot change rewards, mastery, drafts or job origin'
+    print(f'Stock depot running-minimum recall {placed["id"]} {page.viewport_size}: same job before choices, Mixed review, {answer} feedback, trace, same draft and no payout: OK',flush=True)
+
+
 def check_followup_assemble_chain(page, placed, placed_card, editor, submit, entry, out):
     """Earn the same jobs through player controls, without the unrelated catalog probes."""
     shell=page.locator('#codeopolisIonicShell')
@@ -1615,6 +1668,11 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     # opening it there cannot manufacture the city briefing or a plot origin.
     page.evaluate("() => selectChallenge('max-profit')")
     expect(page.locator('[data-code-city-job]')).not_to_be_attached()
+    page.get_by_role('button',name='Think first',exact=True).tap()
+    mixed = page.locator('[data-approach-practice]')
+    expect(mixed.locator('[data-think-prompt]')).to_be_visible()
+    expect(mixed.get_by_role('button',name='This job',exact=True)).not_to_be_attached()
+    mixed.get_by_role('button',name='Back to '+FOLLOWUP_BOARDS['max-profit']['title'],exact=True).tap()
     page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
     ordinary=page.locator('[data-phone-practice]')
     expect(ordinary.get_by_role('heading',name=FOLLOWUP_BOARDS['max-profit']['title'],exact=True)).to_be_visible()
@@ -1630,6 +1688,7 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     draft='def max_profit(prices):\n    # This draft belongs to the depot job.\n    return 0\n'
     editor.fill(draft)
     editor.blur()
+    stock_running_minimum(page, editor, placed, draft, out)
     assemble_followup_job(page,placed,editor,draft,'max-profit',[previous],out)
     supply_shelf_job(page,placed,previous,editor,submit,back,entry,out,followup_assemble=True)
 
