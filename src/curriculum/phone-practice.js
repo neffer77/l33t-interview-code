@@ -417,6 +417,21 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'kth-smallest-bst': {
+      id: 'kth-smallest-bst', version: 1, mode: 'tiles', mission: true,
+      signature: 'def kth_smallest(root, k):',
+      think: 'Left, node, right visits a BST in sorted order. Use a Python list as a stack: append() saves a node for later, and pop() retrieves the last one saved. Count only when you pop, and return as soon as the remaining rank reaches zero.',
+      hiddenCheck: 'After turning right, go as far left as you can again before counting another node. The right child itself might not be the next smallest.',
+      tiles: [
+        tile('visit', 1, ['root = stack.pop()']),
+        tile('right', 1, ['root = root.right']),
+        tile('walk', 0, ['while True:']),
+        tile('found', 1, ['if k == 0:', '    return root.val']),
+        tile('stack', 0, ['stack = []']),
+        tile('rank', 1, ['k -= 1']),
+        tile('left', 1, ['while root is not None:', '    stack.append(root)', '    root = root.left']),
+      ],
+    },
     'validate-bst': {
       id: 'validate-bst', version: 1, mode: 'tiles', mission: true,
       signature: 'def is_valid_bst(root):',

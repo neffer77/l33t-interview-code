@@ -1136,6 +1136,125 @@ assert checked == 11497, checked
   }
   console.log('Validate BST Assemble: ancestor-only violation catches parent-only checks, strict duplicates and valid sparse trees, inorder alternative and 11,497 independent tree cases: OK');
 }
+const kthBstTask=registry.find(c=>c.id==='kth-smallest-bst');
+assert.equal(kthBstTask,run('PHASE5_CHALLENGES.find(c=>c.id==="kth-smallest-bst")',regs),'Use the original Phase 5 BST rank mission');
+assert.equal(registry.filter(c=>c.id==='kth-smallest-bst').length,1);
+assert.equal(registry[registry.indexOf(kthBstTask)-1].id,'validate-bst');
+assert.deepEqual([kthBstTask.fn,kthBstTask.inputAdapter,kthBstTask.diff,kthBstTask.district,kthBstTask.money,kthBstTask.rp],
+  ['kth_smallest','tree_first','Medium','search',320,58]);
+const kthBstBoard=M.get('kth-smallest-bst');
+assert.ok(kthBstBoard?.mission && kthBstBoard.mode==='tiles','The original Kth Smallest in BST needs its touch board');
+assert.ok(run('PRACTICE_PLAYLISTS.graphs.ids.includes("kth-smallest-bst")',regs));
+assert.ok(!M.challengeIds.includes('kth-smallest-bst'));
+assert.equal(M.resolveRoute(kthBstBoard,'kth-smallest-bst',true),null);
+{
+  const order=['stack','walk','left','visit','rank','found','right'];
+  const draft=order.reduce((d,id,index)=>M.change(kthBstBoard,d,{type:'put',id,index}),M.fresh(kthBstBoard));
+  assert.ok(M.ready(kthBstBoard,draft));
+  const code=M.code(kthBstBoard,draft);
+  const publicCases=[['([3,1,4,None,2],1)','1'],['([5,3,6,2,4,None,None,1],3)','3']];
+  const oldHidden=['([2,1,3],2)','2'];
+  const rightLeft=['([8,3,12,1,6,10,14,None,None,4,7,9,11,13,15],3)','4'];
+  assert.deepEqual(JSON.parse(JSON.stringify(kthBstTask.public)),publicCases);
+  assert.deepEqual(JSON.parse(JSON.stringify(kthBstTask.hidden)),[oldHidden,rightLeft]);
+  const worker=vm.createContext({});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const evaluate=(source,cases)=>{
+    const job={fn:kthBstTask.fn,inputAdapter:kthBstTask.inputAdapter,code:source,cases};
+    const generated=run('harness('+JSON.stringify(job)+')',worker);
+    const proc=spawnSync('python3',['-c',generated+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    const out=JSON.parse(proc.stdout);
+    assert.equal(out.fatal,null);
+    assert.equal(out.results.length,cases.length);
+    assert.ok(out.results.every(row=>!row.error),proc.stdout);
+    return out.results;
+  };
+  const shortcut=[
+    'def kth_smallest(root, k):',
+    '    stack = []',
+    '    while root is not None:',
+    '        stack.append(root)',
+    '        root = root.left',
+    '    while stack:',
+    '        node = stack.pop()',
+    '        k -= 1',
+    '        if k == 0: return node.val',
+    '        if node.right is not None: stack.append(node.right)',
+  ].join('\n');
+  const cases=[...kthBstTask.public,...kthBstTask.hidden];
+  const wrong=evaluate(shortcut,cases);
+  assert.deepEqual(wrong.map(row=>row.ok),[true,true,true,false]);
+  assert.equal(wrong.at(-1).actual,'6');
+  const alternative=[
+    'def kth_smallest(root, k):',
+    '    def ordered(node):',
+    '        if node is not None:',
+    '            yield from ordered(node.left)',
+    '            yield node.val',
+    '            yield from ordered(node.right)',
+    '    for rank, value in enumerate(ordered(root), 1):',
+    '        if rank == k: return value',
+  ].join('\n');
+  const extra=[['([-10],1)','-10'],['([3,1,4,None,2],4)','4'],['([0,-5,10,None,-1,7,13],4)','7']];
+  for(const source of [code,kthBstTask.solution,alternative])assert.ok(evaluate(source,[...cases,...extra]).every(row=>row.ok));
+  const oracle=`
+from functools import lru_cache
+
+class Node:
+    def __init__(self, val, left, right):
+        self.val, self.left, self.right = val, left, right
+
+@lru_cache(None)
+def shapes(size):
+    if size == 0:
+        return (None,)
+    return tuple((l,r) for i in range(size) for l in shapes(i) for r in shapes(size - 1 - i))
+
+def shape_with_values(shape, values):
+    if shape is None:
+        return None
+    left = shape_with_values(shape[0], values)
+    val = next(values)
+    return Node(val, left, shape_with_values(shape[1], values))
+
+def collect(root):
+    pending, values = [root], []
+    while pending:
+        node = pending.pop()
+        if node is not None:
+            values.append(node.val)
+            pending.extend((node.left, node.right))
+    return sorted(values)
+
+checked = 0
+for size in range(1, 8):
+    for shape in shapes(size):
+        for start, step in ((-23, 3), (-2, 7)):
+            root = shape_with_values(shape, iter(start + step*i for i in range(size)))
+            expected = collect(root)
+            for k, value in enumerate(expected, 1):
+                assert kth_smallest(root, k) == value
+                checked += 1
+            assert collect(root) == expected
+assert checked == 8162, checked
+
+class StopAtFirst:
+    val = -4
+    left = None
+
+    @property
+    def right(self):
+        raise AssertionError("Visited a branch after reaching the requested rank")
+
+assert kth_smallest(StopAtFirst(), 1) == -4
+`;
+  for(const source of [code,kthBstTask.solution]){
+    const proc=spawnSync('python3',['-c',source+'\n'+oracle],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+  }
+  console.log('Kth Smallest in BST Assemble: shortcut returns 6 instead of 4, generator alternative accepted, 8,162 independent sorted ranks and early stop: OK');
+}
 const redundant = registry.find(c=>c.id==='redundant-connection');
 assert.equal(redundant,run('PHASE4_CHALLENGES.find(c=>c.id==="redundant-connection")',regs),
   'Use the original Phase 4 Redundant Connection mission');
@@ -1647,8 +1766,8 @@ assert.ok(board?.mission && board.mode === 'tiles', 'The real current Valid Pare
 assert.equal(M.challengeIds.includes('valid-parens'), false, 'The scored board cannot be opened from another mission’s library');
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst', ...formerLibrary]));
-for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst']){
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst', ...formerLibrary]));
+for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
   assert.ok(!M.challengeIds.includes(id),'A city mission cannot be launched as library practice');
@@ -1658,7 +1777,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
