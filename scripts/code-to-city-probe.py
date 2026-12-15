@@ -550,14 +550,59 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
     page.locator('[data-approach-practice]').get_by_role('button', name='Write Python', exact=True).tap()
     expect(editor).to_have_value(draft)
     expect(submit).to_be_enabled(timeout=60000)
+    feedback = page.locator('#challengeTab #feedback')
     submit.tap()
-    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+    expect(feedback).to_contain_text('Visible tests failed', timeout=20000)
+    expect(feedback).to_contain_text('expected 4, got -1')
+    # A normal Code redraw must restore the graded feedback, not only Ready.
+    page.evaluate("() => renderChallenge()")
+    expect(editor).to_have_value(draft)
+    expect(feedback).to_contain_text('expected 4, got -1')
+    expect(feedback).to_contain_text('Input: ([-1,0,3,5,9,12], 9)')
     assert 'binary-search' not in read_awards()['solved'] and not read_awards()['shelf']
     expect(back).not_to_be_visible()
+    missing_boundary = SHELF_SOLUTION.replace('lo <= hi','lo < hi')
+    editor.fill(missing_boundary)
+    expect(feedback).to_contain_text('expected 4, got -1')
+    page.locator('#challengeTab').get_by_role('button',name=re.compile('Run tests')).tap()
+    expect(feedback).to_contain_text('Visible tests passed')
+    expect(feedback).not_to_contain_text('got -1')
+    submit.tap()
+    expect(feedback).to_contain_text('1 hidden test(s) failed', timeout=20000)
+    page.evaluate("() => renderChallenge()")
+    expect(editor).to_have_value(missing_boundary)
+    expect(feedback).to_contain_text('1 hidden test(s) failed')
+    expect(feedback).to_contain_text('edge cases')
+    expect(feedback).not_to_contain_text(re.compile(r'expected|got|\[5\]'))
+    assert not read_awards()['shelf']
+    if out:
+        feedback.scroll_into_view_if_needed()
+        page.screenshot(path=str(out.with_name(f'{out.stem}-typed-failure{out.suffix}')))
+    # Hold the real judge response just long enough to edit the current code.
+    # The old result must not paint, record a new attempt, or pay a reward.
+    attempts = page.evaluate("() => Codeopolis.game.state.mastery['binary-search'].attempts")
+    page.evaluate("""() => {
+      const live=judge;
+      judge=async (...args)=>{
+        const result=await live(...args);
+        await new Promise(resolve=>{window.__releaseHeldTypedJudge=()=>{judge=live;resolve()};});
+        return result;
+      };
+    }""")
+    submit.tap()
+    page.wait_for_function("() => typeof window.__releaseHeldTypedJudge==='function'")
     editor.fill(SHELF_SOLUTION)
+    page.evaluate("() => window.__releaseHeldTypedJudge()")
+    page.wait_for_function("() => !pendingSubmission")
+    expect(editor).to_have_value(SHELF_SOLUTION)
+    expect(feedback).to_contain_text('Ready.')
+    expect(feedback).not_to_contain_text('hidden test(s) failed')
+    assert page.evaluate("() => Codeopolis.game.state.mastery['binary-search'].attempts")==attempts
+    assert not read_awards()['shelf']
     submit.tap()
     expect(back).to_be_visible(timeout=25000)
     expect(shell).to_have_attribute('data-view', 'challenge')
+    expect(feedback).not_to_contain_text('hidden test(s) failed')
     earned = read_awards()
     assert earned['shelf'] and earned['solved'].count('binary-search') == 1 and earned['xp'] == before['xp'] + 100
     assert earned['firstAwards'] == before['firstAwards'] + 1, earned
@@ -599,6 +644,12 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
         R14.switch_view(page, 'city')
         page.evaluate(here, placed)
         expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
+    page.evaluate("() => selectChallenge('two-sum')")
+    expect(feedback).not_to_contain_text(re.compile(r'expected 4, got -1|hidden test\(s\) failed'))
+    R14.switch_view(page, 'city')
+    page.evaluate(here, placed)
+    expect(receipt.get_by_role('listitem')).to_have_text([*old_items,shelf])
+    print(f"Typed judge feedback {placed['id']} {page.viewport_size}: retained visible example and safe hidden failure through redraw, cleared on retry and mission change, stale edited result discarded, real first reward: OK", flush=True)
     print(f"{placed['id']} {page.viewport_size}: Supply shelf lookup optional tap, failed draft, one real first Python payout, and exact-plot receipt after reload: OK", flush=True)
     earned_plot_upgrade(page,placed,[*old_items,shelf],out)
 
