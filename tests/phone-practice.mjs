@@ -247,6 +247,14 @@ assert.equal(dictionaryOps.retry(missedPair, 0), null, 'a retry cannot erase an 
 assert.equal(dictionaryOps.retry(['dict', 'earlier-index'], 2), null, 'an unanswered step has nothing to retry');
 assert.equal(dictionaryOps.retry(['dict', 'earlier-index', 'invalid'], 2), null, 'malformed answers cannot be retried');
 assert.equal(ops.retry, undefined, 'stack practice does not gain a retry action');
+const setOps = approach.setOps;
+assert.ok(setOps, 'Contains Duplicate offers Python set practice');
+assert.deepEqual([...setOps.steps.map(s => s.correct)], ['set', 'membership', 'check-first']);
+const setWrong = setOps.record(['set', 'membership'], 2, 'add-first');
+assert.deepEqual([...setOps.retry(setWrong, 2)], ['set', 'membership']);
+assert.match(setOps.steps[2].choices.find(c => c[0] === 'add-first')[3], /8 in seen is True/);
+assert.match(setOps.steps[2].choices.find(c => c[0] === 'check-first')[3], /False.*\{4, 8\}/);
+
 
 const stockRep = approach.get('max-profit');
 assert.ok(stockRep, 'The depot job needs its running-minimum warm-up');

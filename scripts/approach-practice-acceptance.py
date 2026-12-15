@@ -361,6 +361,116 @@ def verify_dictionary_operations(browser, args):
         print('390x500 touch: Two Sum dictionary operations keep both drafts, teach key/index and distinct duplicates, retry [1,1] to [0,1] in place after reload, keep Mixed review, and pay only the real judge: OK',flush=True)
 
 
+def verify_set_operations(browser, args):
+    with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        # Focus this test on the unlocked mission's normal entry surface, not
+        # on replaying the era gates. No attempted or solved rows are seeded.
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({
+            current:'contains-duplicate', quality:{onboardingDone:true}
+          }));
+        }""")
+        boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        board = page.locator('[data-phone-practice]')
+        panel = page.locator('[data-approach-practice]')
+        think = page.get_by_role('button', name='Think first', exact=True)
+        typed = PHONE.TYPED_DRAFT
+        editor.fill(typed)
+        editor.blur()
+        page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+        board.locator('[data-pp-tile]').first.tap()
+        board.get_by_role('button', name='Add to end', exact=True).tap()
+        piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+
+        def score():
+            return [progress(page), page.evaluate("() => state.codingRewards?.solves || 0")]
+        baseline = score()
+        assert baseline[0]['solved'] == [] and baseline[0]['history'] == []
+        think.tap()
+        expect(panel.get_by_role('heading', name='Contains Duplicate', exact=True)).to_be_visible()
+        start = panel.get_by_role('button', name='Practice set operations', exact=True)
+        write = panel.get_by_role('button', name='Write Python', exact=True)
+        expect(start).to_have_count(0)
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
+        expect(panel.locator('[data-think-prompt]')).to_be_visible()
+        panel.get_by_role('button', name='This job', exact=True).tap()
+        write.tap()
+        assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'contains-duplicate')")
+        assert score() == baseline
+        think.tap()
+        panel.get_by_role('button', name='Show choices', exact=True).tap()
+        panel.get_by_role('button', name='A set of values already seen', exact=True).tap()
+        expect(start).to_be_visible()
+        start.tap()
+        choices = panel.locator('[data-set-choice]')
+        status = panel.get_by_role('status')
+        trace = panel.locator('[data-set-trace]')
+        next_op = panel.get_by_role('button', name='Next operation', exact=True)
+        retry = panel.get_by_role('button', name='Try this step again', exact=True)
+        choose = lambda key: panel.locator(f'[data-set-choice="{key}"]').tap()
+        expect(choices).to_have_count(3)
+        assert all(y >= 44 for y in choices.evaluate_all("bs => bs.map(b => b.getBoundingClientRect().height)"))
+        choose('dict')
+        expect(trace).to_contain_text('dict')
+        expect(status).to_contain_text('empty dictionary')
+        retry.tap()
+        expect(choices.first).to_be_focused()
+        choose('set')
+        expect(trace).to_contain_text('empty set')
+        next_op.tap()
+        choose('nonempty')
+        expect(trace).to_contain_text('True')
+        expect(status).to_contain_text('not whether it contains 8')
+        retry.tap()
+        choose('membership')
+        expect(trace).to_contain_text('False')
+        next_op.tap()
+        choose('add-first')
+        expect(trace).to_contain_text('8 in seen is True')
+        expect(status).to_contain_text('new ID')
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'contains-duplicate-add-first-390x500.png'))
+        retry.tap()
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(panel).to_contain_text('Contains Duplicate · 3 of 3')
+        choose('check-first')
+        expect(trace).to_contain_text('False')
+        expect(trace).to_contain_text('{4, 8}')
+        expect(retry).to_have_count(0)
+        assert score() == baseline
+        assert page.evaluate("() => state.approachPractice['contains-duplicate'] === 'set'")
+        assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+        if args.out:
+            page.screenshot(path=str(args.out / 'contains-duplicate-set-operations-390x500.png'))
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+
+        solution = "def contains_duplicate(nums):\n    seen = set()\n    for n in nums:\n        if n in seen:\n            return True\n        seen.add(n)\n    return False"
+        submit = page.get_by_role('button', name='Submit mission', exact=True)
+        expect(submit).to_be_enabled(timeout=60000)
+        editor.fill(solution.replace("        if n in seen:", "        seen.add(n)\n        if n in seen:", 1))
+        submit.tap()
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('[1,2,3,4]')
+        assert score()[0]['solved'] == [] and score()[1] == baseline[1]
+        editor.fill(solution)
+        submit.tap()
+        page.wait_for_function("() => state.solved.includes('contains-duplicate') && state.codingRewards?.solves > 0", timeout=30000)
+        assert score()[0]['solved'] == ['contains-duplicate'] and score()[1] == baseline[1] + 1
+        assert page.evaluate("() => state.history[0].approachAssisted && !state.history[0].assemblyAssisted")
+        expect(page.locator('#rewardCard .reward-kicker')).to_have_text('COACHED SOLVE')
+        print('390x500 touch: Contains Duplicate set(), membership and add after checking, retry/reload, both drafts, real reject and one judged payout: OK', flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -369,15 +479,19 @@ if __name__ == '__main__':
     cli.add_argument('--executable')
     cli.add_argument('--only-think', action='store_true')
     cli.add_argument('--only-dictionary', action='store_true')
+    cli.add_argument('--only-set', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
         if args.only_dictionary:
             verify_dictionary_operations(browser, args)
+        elif args.only_set:
+            verify_set_operations(browser, args)
         else:
             verify_think_first(browser, args)
             if not args.only_think:
                 verify(browser, args, True)
                 verify(browser, args, False)
                 verify_dictionary_operations(browser, args)
+                verify_set_operations(browser, args)

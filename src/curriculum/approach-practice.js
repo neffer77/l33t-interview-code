@@ -172,6 +172,39 @@
     },
   ], true);
 
+  const setOps = operations([
+    {
+      id: 'make', title: 'Make a set',
+      question: 'You only need to remember whether an ID has appeared. Which line starts an empty set?',
+      before: 'No IDs seen yet', correct: 'set',
+      choices: [
+        ['dict', 'seen = {}', 'That makes an empty dictionary. Use set() when you only need membership.', 'seen = {} (dict)'],
+        ['set', 'seen = set()', 'Yes. A set stores unique IDs and supports fast membership checks.', 'seen = set() (empty set)'],
+        ['list', 'seen = []', 'That makes a list. Testing list membership may scan every item.', 'seen = [] (list)'],
+      ],
+    },
+    {
+      id: 'membership', title: 'Check one ID',
+      question: 'Which Python expression tells you whether this specific ID has been seen?',
+      before: 'seen = {4}\nn = 8', correct: 'membership',
+      choices: [
+        ['subscript', 'seen[n]', 'Sets do not have indices or key-value lookups. Use in for membership.', 'TypeError: a set is not subscriptable'],
+        ['nonempty', 'len(seen) > 0', 'That only checks whether the set has any IDs, not whether it contains 8.', 'True: the set contains 4'],
+        ['membership', 'n in seen', 'Yes. The expression checks for 8 itself, so it is False here.', 'False: 8 is not in {4}'],
+      ],
+    },
+    {
+      id: 'remember', title: 'Check before adding',
+      question: 'You just read 8. Which order tells you whether it was already seen before you remember it?',
+      before: 'seen = {4}\nn = 8', correct: 'check-first',
+      choices: [
+        ['add-first', 'seen.add(n) → n in seen', 'Adding the new ID first makes it look like a repeat. Test membership before inserting.', '8 in seen is True after inserting 8'],
+        ['append', 'n in seen → seen.append(n)', 'The order is right, but a set uses add(), not the list method append().', 'False, then AttributeError; seen = {4}'],
+        ['check-first', 'n in seen → seen.add(n)', 'Yes. The check is False, so it is a new ID. Add it now so a later 8 will match.', 'False, then seen = {4, 8}'],
+      ],
+    },
+  ], true);
+
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
@@ -458,5 +491,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, scratch };
 })();
