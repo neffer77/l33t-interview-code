@@ -53,8 +53,18 @@ const localCity = {r4Construction:{manualStart:true,starterSuppliesIssued:true},
 context.selectChallenge = id => { localCity.current = id; };
 assert.equal(flow.launchNeighborhoodJob(localCity,field([housePlot])),true);
 assert.equal(localCity.current,'valid-parens');
+assert.equal(flow.activeJobBrief(localCity,originalPlot,'valid-parens'),'Check the bracket pairs in the new address records.');
+assert.equal(flow.activeJobBrief(localCity,originalPlot,'max-profit'),null,'another mission cannot reuse the brief');
+assert.equal(flow.activeJobBrief(localCity,field([{...housePlot,tile:{placedAt:2345}}]),'valid-parens'),null,'a rebuilt site cannot reuse the brief');
+assert.equal(flow.activeJobBrief(localCity,field([]),'valid-parens'),null,'a removed plot cannot supply a brief');
+const parkPlot = {id:'park',x:1,y:8,tile:{buildingId:'park',placedAt:3456}};
+const parkBriefState = {r4Construction:{manualStart:true,starterSuppliesIssued:true,neighborhoodJob:{
+  buildingId:'park',x:1,y:8,placedAt:3456,challengeId:'valid-parens'}},current:'valid-parens',solved:['two-sum']};
+assert.equal(flow.activeJobBrief(parkBriefState,field([parkPlot]),'valid-parens'),'Check the bracket pairs in the park route signs.');
+
 assert.equal(flow.neighborhoodWin?.(localCity,field([housePlot]),{first:true,challenge:{id:'valid-parens'}}) ?? null,null,'the challenge must actually be in the scored solved ledger');
 localCity.solved.push('valid-parens');
+assert.equal(flow.activeJobBrief(localCity,originalPlot,'valid-parens'),null,'a solved job no longer shows a briefing');
 const judgedWin = {first:true,challenge:{id:'valid-parens'}};
 assert.equal(flow.neighborhoodWin?.(localCity,field([housePlot]),judgedWin)?.buildingId,'house','the first real local pass should return to the exact job site');
 assert.equal(flow.neighborhoodWin(localCity,field([housePlot]),judgedWin).confirmation,'Address records checked');
@@ -92,9 +102,9 @@ context.selectChallenge=id=>{recalled.current=id};
 assert.equal(flow.launchNextNeighborhoodJob(recalled,originalPlot,housePlot,'valid-parens'),false,'a stale action cannot launch a different job');
 assert.equal(flow.launchNextNeighborhoodJob(recalled,originalPlot,housePlot,'max-profit'),true);
 assert.equal(recalled.current,'max-profit');
-assert.match(flow.assemblyJobBrief?.(recalled,originalPlot,'max-profit')||'',/Help the depot plan/,'The assembled Stock job explains its actual depot work');
-assert.equal(flow.assemblyJobBrief?.(recalled,field([replaced]),'max-profit'),null,'A different physical plot cannot supply an Assemble briefing');
-assert.equal(flow.assemblyJobBrief?.({...recalled,current:'binary-search'},originalPlot,'max-profit'),null,'No stale briefing on another Code mission');
+assert.match(flow.activeJobBrief?.(recalled,originalPlot,'max-profit')||'',/Help the depot plan/,'The assembled Stock job explains its actual depot work');
+assert.equal(flow.activeJobBrief?.(recalled,field([replaced]),'max-profit'),null,'A different physical plot cannot supply an Assemble briefing');
+assert.equal(flow.activeJobBrief?.({...recalled,current:'binary-search'},originalPlot,'max-profit'),null,'No stale briefing on another Code mission');
 const depotWin = {first:true,challenge:{id:'max-profit'}};
 const depotSave = JSON.parse(JSON.stringify(recalled));
 assert.equal(flow.neighborhoodWin(depotSave,originalPlot,depotWin),null,'no plot return before the real solved ledger records the pass');
@@ -244,8 +254,8 @@ assert.equal(shelfState.r4Construction.neighborhoodJob,undefined,'merely renderi
 assert.equal(flow.shelfJobBrief(shelfState,originalPlot),null,'ordinary Code does not show the City briefing');
 assert.equal(openShelf(shelfState),true);
 assert.match(flow.shelfJobBrief(shelfState,originalPlot),/^Supply shelf lookup:/);
-assert.match(flow.assemblyJobBrief?.(shelfState,originalPlot,'binary-search')||'',/^Supply shelf lookup:/);
-assert.equal(flow.assemblyJobBrief?.(depotReceipt,originalPlot,'binary-search'),null,'Ordinary Code carries no plot origin');
+assert.match(flow.activeJobBrief?.(shelfState,originalPlot,'binary-search')||'',/^Supply shelf lookup:/);
+assert.equal(flow.activeJobBrief?.(depotReceipt,originalPlot,'binary-search'),null,'Ordinary Code carries no plot origin');
 assert.equal(flow.shelfJobBrief(shelfState,field([replaced])),null,'a replaced site is not an active City job');
 const shelfWin={first:true,challenge:{id:'binary-search'}};
 assert.equal(flow.neighborhoodWin(shelfState,originalPlot,shelfWin),null,'no successful ledger entry yet');

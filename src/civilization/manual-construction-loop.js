@@ -153,7 +153,7 @@ function shelfJobBrief(state,world){
     ||!completedNeighborhoodJob(state,world,{id:buildingId,x,y}))return null;
   return 'Supply shelf lookup: find the shelf index for a supply code, or report that it’s missing.';
 }
-function assemblyJobBrief(state,world,id){
+function activeJobBrief(state,world,id){
   if(state?.current!==id||state.solved?.includes(id))return null;
   const target=liveJobPlot(state,world);
   if(target?.challengeId!==id)return null;
@@ -356,4 +356,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,assemblyJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

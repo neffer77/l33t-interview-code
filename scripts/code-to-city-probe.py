@@ -353,6 +353,7 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     assert before['receipts']==prior_receipts and before['origin']=={
         'buildingId':placed['id'],'x':placed['x'],'y':placed['y'],
         'challengeId':challenge_id,'placedAt':before['placedAt']},before
+    expect(page.locator('[data-code-city-job]')).to_contain_text(spec['brief'])
     if challenge_id=='binary-search':
         page.get_by_role('button',name='Think first',exact=True).tap()
         think=page.locator('[data-approach-practice]')
@@ -1404,6 +1405,14 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
         typed: s.attempts['valid-parens'], matching: s.history.filter(x=>x.id==='valid-parens' && x.passed),
         readiness: s.interviewReadiness?.cleanMockSolves ?? 0, transfer: s.transferGeneralization?.transferSolves ?? 0 };
     }"""
+    job_text = ('Check the bracket pairs in the new address records.' if placed['id'] == 'house'
+                else 'Check the bracket pairs in the park route signs.')
+    typed_brief = page.locator('#challengeTab [data-code-city-job]')
+    tile_brief = panel.locator('[data-pp-city-job]')
+    expect(typed_brief).to_have_text('City job: ' + job_text, timeout=4000)
+    expect(typed_brief).to_be_visible()
+    assert page.locator('#challengeTab .code-action-row').first.get_by_role(
+        'button',name='Submit mission',exact=True).bounding_box()['height'] >= 44
     before = page.evaluate(read)
     assert all(before['origin'][k] == placed[k] for k in ('x','y')), before
     expect(code_assemble).to_be_visible()
@@ -1412,7 +1421,11 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(panel.get_by_role('heading', name='Valid Parentheses', exact=True)).to_be_visible()
     expect(panel.get_by_role('group', name='Practice challenges')).to_have_count(0)
     reward_brief = panel.locator('[data-pp-mission-reward]')
-    expect(panel.locator('[data-pp-city-job]')).to_be_visible()
+    expect(tile_brief).to_have_text('City job: ' + job_text)
+    expect(tile_brief).to_be_visible()
+    expect(typed_brief).not_to_be_visible()
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-city-brief-assemble{out.suffix}')))
     expect(reward_brief).to_have_text('First pass can earn Trade for your city.')
     expect(editor).not_to_be_visible()
     for piece in ('pairs','stack','scan','opener','empty','match','finish'):
@@ -1427,16 +1440,19 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(tail).to_have_attribute('style', re.compile(r'--pp-indent:\s*1'))
     write.tap()
     expect(editor).to_have_value(draft)
+    expect(typed_brief).to_have_text('City job: ' + job_text)
     R14.switch_view(page,'city')
     page.reload(wait_until='domcontentloaded')
     shell.wait_for(state='visible', timeout=20000)
     R14.wait_city(page)
     offer.get_by_role('button', name='Continue: Valid Parentheses', exact=True).tap()
     expect(editor).to_have_value(draft)
+    expect(typed_brief).to_have_text('City job: ' + job_text)
     page.get_by_role('button', name='Think first', exact=True).tap()
     expect(approach.get_by_role('heading',name='Valid Parentheses')).to_be_visible()
     approach.get_by_role('button',name='Assemble',exact=True).tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*1'))
+    expect(tile_brief).to_have_text('City job: ' + job_text)
     expect(check).to_be_enabled(timeout=60000)
     page.evaluate('''() => {
       window.__assembledJobCelebrations = 0;
@@ -1481,7 +1497,9 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     if panel.is_visible():
         write.tap()
     expect(editor).to_have_value(draft)
+    expect(typed_brief).not_to_be_attached()
     code_assemble.tap()
+    expect(tile_brief).not_to_be_attached()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
     check.tap()
     expect(reward_brief).to_have_text('No new first-solve reward on replay.')
@@ -1504,6 +1522,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     code_assemble.tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
     expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+    print(f'City job brief {placed["id"]} {page.viewport_size}: same job in Write Python and Assemble, both drafts and exact plot after reload, no stale brief or extra replay credit: OK',flush=True)
     print(f'Assemble City reward real {placed["id"]} lot: keeps exact origin, names and pays Trade, replay and reload show no new reward: OK', flush=True)
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
@@ -1537,6 +1556,7 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     # The same unsolved Code board is reachable away from the job, but
     # opening it there cannot manufacture the city briefing or a plot origin.
     page.evaluate("() => selectChallenge('max-profit')")
+    expect(page.locator('[data-code-city-job]')).not_to_be_attached()
     page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
     ordinary=page.locator('[data-phone-practice]')
     expect(ordinary.get_by_role('heading',name=FOLLOWUP_BOARDS['max-profit']['title'],exact=True)).to_be_visible()
@@ -1878,6 +1898,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(editor).to_be_visible(timeout=12000)
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
     expect(submit).to_be_enabled(timeout=60000)
+    if second_assemble:
+        job_text = ('Check the bracket pairs in the new address records.' if building == 'house'
+                    else 'Check the bracket pairs in the park route signs.')
+        typed_brief = page.locator('#challengeTab [data-code-city-job]')
+        expect(typed_brief).to_have_text('City job: ' + job_text, timeout=4000)
+        expect(typed_brief).to_be_in_viewport()
+        if out:
+            page.screenshot(path=str(out.with_name(f'{out.stem}-city-brief-python{out.suffix}')))
     first_draft = (BALANCE_ONLY if stack_recall else
                    'def is_valid(s):\n    return False  # working on the local job\n')
     editor.fill(first_draft)
