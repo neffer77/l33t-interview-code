@@ -1595,10 +1595,16 @@ def stock_running_minimum(page, editor, placed, draft, out):
       return {current:s.current, origin:s.r4Construction.neighborhoodJob,
         completed:s.r4Construction.neighborhoodCompletion, attempts:s.attempts, daily:s.daily,
         history:s.history, mastery:s.mastery, rewards:s.codingRewards,
-        boards:s.assemblyDrafts, scratch:localStorage.getItem('codeopolis.unaidedPython.v1')};
+        board:CodeopolisPhonePractice.load(localStorage, CodeopolisPhonePractice.get('max-profit'), 'mission'),
+        scratch:localStorage.getItem('codeopolis.unaidedPython.v1')};
     }"""
     seen = "() => Object.hasOwn(Codeopolis.game.state.approachPractice || {}, 'max-profit')"
-    before = {**snapshot(page), **page.evaluate(read)}
+    def lesson_state():
+        # House income ticks independently while the card is open. Affordability
+        # follows that cash balance; use the actual reward ledger instead.
+        return {**{k: v for k, v in snapshot(page).items() if k not in ('cash','catalog')},
+                **page.evaluate(read)}
+    before = lesson_state()
     entry.tap()
     expect(card.get_by_role('heading',name=title,exact=True)).to_be_visible()
     expect(card).to_contain_text('Help the depot plan')
@@ -1612,7 +1618,7 @@ def stock_running_minimum(page, editor, placed, draft, out):
     write.tap()
     expect(editor).to_have_value(draft)
     assert not page.evaluate(seen), 'Opening, visiting mixed review and skipping are not assisted exposure'
-    assert {**snapshot(page), **page.evaluate(read)} == before
+    assert lesson_state() == before
     entry.tap()
     card.get_by_role('button',name='Show choices',exact=True).tap()
     choices = card.locator('[data-approach-choice]')
@@ -1634,7 +1640,8 @@ def stock_running_minimum(page, editor, placed, draft, out):
     write.tap()
     expect(editor).to_be_focused()
     expect(editor).to_have_value(draft)
-    assert {**snapshot(page), **page.evaluate(read)} == before, 'Recall cannot change rewards, mastery, drafts or job origin'
+    after = lesson_state()
+    assert after == before, {k: (v, after.get(k)) for k,v in before.items() if v != after.get(k)}
     print(f'Stock depot running-minimum recall {placed["id"]} {page.viewport_size}: same job before choices, Mixed review, {answer} feedback, trace, same draft and no payout: OK',flush=True)
 
 
