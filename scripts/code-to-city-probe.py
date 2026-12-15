@@ -89,7 +89,7 @@ def assert_solve_mentor(page, assisted, coached=False):
     else:
         expect(card.locator('.reward-kicker')).to_have_text('NEW KNOWLEDGE')
         expect(quote).to_contain_text('is now part of your toolkit.')
-    print(f'Solve mentor receipt ({"assisted" if assisted else "typed"}): judged path gets matching feedback: OK', flush=True)
+    print(f'Solve mentor receipt ({"assisted" if assisted else "coached typed" if coached else "typed"}): judged path gets matching feedback: OK', flush=True)
 
 
 def assert_receipt_above_pending_dock(page, control):
@@ -642,7 +642,10 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
         expect(mixed.get_by_role('button', name='This job', exact=True)).not_to_be_attached()
         mixed.get_by_role('button', name='Back to Binary Search', exact=True).tap()
         page.locator('#challengeTab').get_by_role('button', name='Re-submit', exact=True).tap()
-        expect(page.locator('#rewardCard')).to_contain_text('MASTERY REINFORCED', timeout=25000)
+        # Coaching provenance remains attached to this job's history after a
+        # reload. The ordinary replay is coached but never reissues the first reward.
+        expect(page.locator('#rewardCard .reward-problem')).to_have_text('Binary Search', timeout=25000)
+        assert_solve_mentor(page, assisted=False, coached=True)
         expect(back).not_to_be_visible()
         replay = read_awards()
         assert replay['firstAwards'] == earned['firstAwards'] and replay['xp'] == earned['xp']
