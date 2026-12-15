@@ -7,7 +7,8 @@
   const H = A?.scratch;
   const drills = {
     stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps },
-    dictionary: { id: 'two-sum', label: 'Dictionary operations', choices: 'dictionaryChoice', trace: 'dictionaryTrace', model: A?.dictionaryOps },
+    dictionary: { id: 'two-sum', label: 'Dictionary operations', choices: 'dictionaryChoice', trace: 'dictionaryTrace', model: A?.dictionaryOps, codingNav: true },
+    set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
   };
   if (!M) return;
 
@@ -458,10 +459,10 @@
     const nav = el('div', 'pp-row pp-prep-nav');
     nav.setAttribute('role', 'group');
     nav.setAttribute('aria-label', 'Practice options');
-    if ((mode === 'job' || mode === 'dictionary') && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
+    if ((mode === 'job' || drills[mode]?.codingNav) && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
     if (mode !== 'job' && approachFor(view.parent.id)) nav.append(button('This job', 'prep-job'));
     nav.append(button('Write Python', 'approach-write'));
-    if (mode === 'dictionary') nav.append(button('Assemble', 'approach-assemble'));
+    if (drills[mode]?.codingNav) nav.append(button('Assemble', 'approach-assemble'));
     return nav;
   }
 
@@ -475,7 +476,7 @@
   function optionButtons(prompt, answer, action, marker) {
     const choices = el('div', 'pp-approach-choices');
     for (const [key, label] of prompt.choices) {
-      const codeChoice = marker === 'stackChoice' || marker === 'dictionaryChoice';
+      const codeChoice = marker === 'stackChoice' || marker === 'dictionaryChoice' || marker === 'setChoice';
       const choice = button(codeChoice ? null : label, action, { id: key, disabled: answer != null });
       if (codeChoice) choice.append(el('code', null, label));
       choice.dataset[marker] = key;
@@ -977,8 +978,9 @@
       closeApproach(view, false);
       return view.editor.focus();
     }
-    const dictionaryDrill = prep?.mode === 'dictionary' && view.parent.id === drills.dictionary.id;
-    if (action === 'approach-assemble' && (dictionaryDrill || (atJob && prep.id === view.parent.id))
+    const operationsDrill = drills[prep?.mode];
+    const fromOperations = operationsDrill?.codingNav && view.parent.id === operationsDrill.id;
+    if (action === 'approach-assemble' && (fromOperations || (atJob && prep.id === view.parent.id))
         && (A.answer(state, view.parent.id) != null || M.get(view.parent.id)?.mission)) {
       const exercise = M.get(view.parent.id);
       if (exercise?.mode !== 'tiles') return;
