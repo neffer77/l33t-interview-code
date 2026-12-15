@@ -417,6 +417,22 @@
         tile('scan', 0, ['for y, line in enumerate(grid):', '    for x, cell in enumerate(line):']),
       ],
     },
+    'combination-sum': {
+      id: 'combination-sum', version: 1, mode: 'tiles', mission: true,
+      signature: 'def combination_sum(candidates, target):',
+      think: 'Taking a candidate keeps the same index so you can reuse it. Undo that choice with pop() before skipping to the next index. When the remaining target is zero, save a copy of the path before it changes.',
+      hiddenCheck: 'The candidates are not necessarily sorted. A value that is too large does not mean the next one is too large too.',
+      tiles: [
+        tile('skip', 1, ["dfs(i + 1, remaining)"]),
+        tile('stop', 1, ["if i == len(candidates) or remaining < 0:","    return"]),
+        tile('done', 0, ["return out"]),
+        tile('setup', 0, ["out, path = [], []"]),
+        tile('take', 1, ["value = candidates[i]","path.append(value)","dfs(i, remaining - value)","path.pop()"]),
+        tile('helper', 0, ["def dfs(i, remaining):"]),
+        tile('start', 0, ["dfs(0, target)"]),
+        tile('target', 1, ["if remaining == 0:","    out.append(path[:])","    return"]),
+      ],
+    },
     'subsets': {
       id: 'subsets', version: 1, mode: 'tiles', mission: true,
       signature: 'def subsets(nums):',
