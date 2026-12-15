@@ -62,10 +62,21 @@
   function enqueue(m){queue=queue.filter(fresh).filter(q=>!(m.type==='complete'&&q.type==='complete'&&q.x===m.x&&q.y===m.y));queue.push(m);if(queue.length>MAX_QUEUE)queue.splice(0,queue.length-MAX_QUEUE);watch()}
 
   /* The reward card's "Your city" rows, in the order they matter to the player. */
-  function summary(m=current){
+  function summary(m=current,{returnPlot}={}){
     if(!m||m.type!=='solve')return[];const rows=[];
     if(m.resource)rows.push({key:'resource',icon:m.resource.icon,ico:m.resource.id,text:`+${m.resource.amount} ${m.resource.name}`,detail:'for your city'});
-    if(m.growth)rows.push(m.growth.kind==='upgrade'?{key:'growth',icon:'⬆️',text:`${m.growth.name} → Level ${m.growth.level}`,detail:'upgraded'}:{key:'growth',icon:'🏗️',text:`New ${m.growth.name}`,detail:'under construction'});
+    if(m.growth?.kind==='upgrade'){
+      rows.push({key:'growth',icon:'⬆️',text:`${m.growth.name} → Level ${m.growth.level}`,detail:'upgraded'});
+    }else if(m.growth){
+      // Only successful applied growth makes it here; distinguish a separate
+      // construction job from the exact paid plot used by Back to your block.
+      const g=m.growth;
+      const separateBonus=g.kind==='build'&&returnPlot&&Number.isInteger(g.x)&&Number.isInteger(g.y)
+        &&Number.isInteger(returnPlot.x)&&Number.isInteger(returnPlot.y)&&(g.x!==returnPlot.x||g.y!==returnPlot.y);
+      rows.push(separateBonus
+        ?{key:'growth',icon:'🏗️',text:`Bonus ${g.name}`,detail:'Construction started automatically on another lot',separateBonus:true}
+        :{key:'growth',icon:'🏗️',text:`New ${g.name}`,detail:'under construction'});
+    }
     if(m.boostMs>0)rows.push({key:'boost',icon:'⚡',ico:'build-boost',text:`+${Math.round(m.boostMs/1000)}s build boost`,detail:'banked for your crew'});
     if(m.unlock)rows.push({key:'unlock',icon:'🏛️',text:`${m.unlock.name} unlocked`,detail:'ready to place'});
     const next=nextGoal();if(next)rows.push({key:'goal',icon:'🎯',ico:'goal',text:next,detail:'next city goal'});
