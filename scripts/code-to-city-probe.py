@@ -1773,6 +1773,33 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(catalog).not_to_be_visible()
     page.wait_for_function("""() => Codeopolis.game.world.world.tool?.mode === 'building'""")
     expect(page.locator('.r4-start-panel')).not_to_be_visible(timeout=5000)
+    building_name = 'Housing Block' if building == 'house' else 'Recovery Park'
+    placement_prompt = page.locator('.p1-placement-hud')
+    instruction = placement_prompt.get_by_text(f'Tap an empty tile to place {building_name}', exact=True)
+    expect(instruction).to_be_visible(timeout=5000)
+    assert placement_prompt.evaluate("""hud => {
+      const r = hud.getBoundingClientRect(), b = hud.querySelector('button').getBoundingClientRect();
+      const t = hud.querySelector('[data-placement-title]').getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+        && b.width >= 44 && b.height >= 44
+        && hud.querySelector('button').contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2))
+        && document.elementFromPoint(t.x + t.width/2, t.y + t.height/2)?.tagName === 'CANVAS';
+    }"""), 'Starter instruction must stay in view and allow map taps through the label'
+    if first_placement and building == 'park':
+        R14.switch_view(page, 'challenge')
+        expect(placement_prompt).not_to_be_visible()
+        R14.switch_view(page, 'city')
+        expect(instruction).to_be_visible()
+        before_cancel = snapshot(page)
+        placement_prompt.get_by_role('button', name='Cancel', exact=True).tap()
+        expect(placement_prompt).not_to_be_visible()
+        for key in ('cash', 'resources', 'placed'):
+            assert snapshot(page)[key] == before_cancel[key]
+        page.locator('[data-r4-earn]').tap()
+        expect(choices.locator('[data-build-id="park"]')).to_have_accessible_name('Place Recovery Park')
+        choices.locator('[data-build-id="park"]').tap()
+        expect(instruction).to_be_visible()
+        print('Starter placement prompt park: hidden off City, cancel retains paid park, resume without another purchase: OK', flush=True)
     # Let the placement layout settle before calculating tap coordinates.
     page.wait_for_timeout(600)
     if first_placement and out:
@@ -1808,12 +1835,15 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             raise AssertionError(f'Map tap at {target} produced no {building} receipt: {trace}') from exc
         if receipt['event'] == 'placement:confirmed':
             break
+        expect(instruction).to_be_visible()
+        expect(placement_prompt.locator('[data-placement-status]')).to_contain_text(receipt['reason'])
     starter_price_matches_purchase(page, building, starter_prices, viewport)
+    expect(placement_prompt).not_to_be_visible()
+    print(f'Starter placement prompt {building} {viewport}: visible step, map pass-through, 44px Cancel, dismissed on successful placement: OK', flush=True)
     final = snapshot(page)
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final
     placed_card = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
-    building_name = 'Housing Block' if building == 'house' else 'Recovery Park'
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
