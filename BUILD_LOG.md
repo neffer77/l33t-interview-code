@@ -8,14 +8,137 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 14, 2026 | 10 | 18 | Eight same-mission Assemble boards, a persistent phone preview, and City reward labels before solving. |
+| December 15, 2026 | 1 | 1 | Daily Quest explains which solves count. |
+| December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 14, 2026 · 10 shipped · 18 weighted
+## December 15, 2026 · 1 shipped · 1 weighted
+
+### S · Explain Daily Quest credit · PR #366
+
+**Release:** [PR #366](https://github.com/neffer77/l33t-interview-code/pull/366) went live in [Pages build `108abaf`](https://github.com/neffer77/l33t-interview-code/actions/runs/49490487832/job/152384795634), verified at 12:42 a.m. Pacific.
+
+**Before:** The quest wording made it sound like any accepted solve would count, even when an assisted starter or replay did not.
+
+**After:** The quest names the exception: a first ordinary Assemble solve counts, but the assisted starter still only unlocks construction and assisted replays do not advance the quest. Eligible typed reviews still count. No reward rules changed.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49490487832/artifacts/16859746418) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7728921564).
+
+## December 14, 2026 · 21 shipped · 30 weighted
+
+### S · Assemble Combination Sum · PR #365
+
+**Release:** [PR #365](https://github.com/neffer77/l33t-interview-code/pull/365) went live in [Pages build `1f81e99`](https://github.com/neffer77/l33t-interview-code/actions/runs/49480851952/job/152348384407), verified at 11:33 p.m. Pacific.
+
+**Before:** The existing backtracking job had no touch board, and a premature stop could miss a reusable candidate in unsorted input.
+
+**After:** Eight pieces keep the same index when taking a candidate and advance only when skipping it. The hidden [9, 2] case catches a premature break; first acceptance earns Compute.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49480851952/artifacts/16854711559) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7727339369).
+
+### S · Assemble Subsets · PR #364
+
+**Release:** [PR #364](https://github.com/neffer77/l33t-interview-code/pull/364) went live in [Pages build `5d7536e`](https://github.com/neffer77/l33t-interview-code/actions/runs/49471940212/job/152316620593), verified at 10:27 p.m. Pacific.
+
+**Before:** Typing the whole subset builder on a phone made it easy to miss how new subsets are formed.
+
+**After:** Five pieces copy each subset before including the next value. A zero/negative input checks that the solver uses values, not positions. First acceptance earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49471940212/artifacts/16851570474) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7725938234).
+
+### S · Assemble Lowest Common Ancestor in a BST · PR #362
+
+**Release:** [PR #362](https://github.com/neffer77/l33t-interview-code/pull/362) went live in [Pages build `7fabba5`](https://github.com/neffer77/l33t-interview-code/actions/runs/49462513467/job/152284259398), verified at 9:15 p.m. Pacific.
+
+**Before:** Players had to type the full walk to the ancestor by hand.
+
+**After:** Four pieces use strict comparisons to choose a branch, so a target can itself be the common ancestor. First acceptance earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49462513467/artifacts/16845722126) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7724576337).
+
+### S · Assemble Kth Smallest in a BST · PR #361
+
+**Release:** [PR #361](https://github.com/neffer77/l33t-interview-code/pull/361) went live in [Pages build `c45b08d`](https://github.com/neffer77/l33t-interview-code/actions/runs/49453702883/job/152249606156), verified at 7:58 p.m. Pacific.
+
+**Before:** There was no touch path for seeing how a stack visits BST values in sorted order.
+
+**After:** Seven pieces use a Python list stack to traverse left first and count values in order. A hidden case catches counting a right child too early; first acceptance earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49453702883/artifacts/16841203923) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7723032648).
+
+### S · Assemble Validate Binary Search Tree · PR #360
+
+**Release:** [PR #360](https://github.com/neffer77/l33t-interview-code/pull/360) went live in [Pages build `644b977`](https://github.com/neffer77/l33t-interview-code/actions/runs/49444244468/job/152220277972), verified at 6:53 p.m. Pacific.
+
+**Before:** Local parent comparisons can miss a value that violates a more distant ancestor’s rule.
+
+**After:** Seven pieces pass strict inherited bounds down the tree; the acceptance case catches comparisons to the parent alone. First acceptance earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49444244468/artifacts/16837847142) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7721796527).
+
+### S · Assemble Binary Tree Level Order Traversal · PR #359
+
+**Release:** [PR #359](https://github.com/neffer77/l33t-interview-code/pull/359) went live in [Pages build `f39e8c5`](https://github.com/neffer77/l33t-interview-code/actions/runs/49432126011/job/152184281598), verified at 5:39 p.m. Pacific.
+
+**Before:** The phone editor offered no touch path for writing a FIFO queue and batching each level.
+
+**After:** Eight pieces use deque with append and popleft, processing a fixed batch per level. The judge rejects discarding distinct nodes with equal values; first acceptance earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49432126011/artifacts/16833302375) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7720588230).
+
+### S · Assemble Same Tree · PR #358
+
+**Release:** [PR #358](https://github.com/neffer77/l33t-interview-code/pull/358) went live in [Pages build `e2a95a2`](https://github.com/neffer77/l33t-interview-code/actions/runs/49420842136/job/152146921392), verified at 4:29 p.m. Pacific.
+
+**Before:** The tree comparison required typing from scratch, and visual shape alone was an easy wrong shortcut.
+
+**After:** Five pieces compare node values as well as both branches. A nested mismatch tests the distinction, and an accepted first solve earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49420842136/artifacts/16828725639) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7719087830).
+
+### M · Carry Assemble work into Write Python · PR #357
+
+**Release:** [PR #357](https://github.com/neffer77/l33t-interview-code/pull/357) went live in [Pages build `a51a0f5`](https://github.com/neffer77/l33t-interview-code/actions/runs/49410336002/job/152105969222), verified at 3:17 p.m. Pacific.
+
+**Before:** Switching to the editor could display a blank starter even after assembling code.
+
+**After:** Write Python carries the exact partial or complete work with indentation. Existing typed work stays unless the player explicitly replaces it; passing Python is still required for the assisted reward.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49410336002/artifacts/16819613465) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/355#issuecomment-7717523228).
+
+### S · Assemble Maximum Depth of Binary Tree · PR #354
+
+**Release:** [PR #354](https://github.com/neffer77/l33t-interview-code/pull/354) went live in [Pages build `72b6bb1`](https://github.com/neffer77/l33t-interview-code/actions/runs/49396607788/job/152061777656), verified at 2:09 p.m. Pacific.
+
+**Before:** Players had to write the entire depth calculation or could overlook the deeper branch.
+
+**After:** Four pieces visit both branches and return one plus the larger depth. The deeper-left test rejects following only the right child; first acceptance earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49396607788/artifacts/16814653041) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7715663043).
+
+### S · Assemble Invert Binary Tree · PR #353
+
+**Release:** [PR #353](https://github.com/neffer77/l33t-interview-code/pull/353) went live in [Pages build `ca18484`](https://github.com/neffer77/l33t-interview-code/actions/runs/49386453571/job/152022933341), verified at 1:14 p.m. Pacific.
+
+**Before:** The tree inversion mission required typing the whole recursive solution on a phone.
+
+**After:** Five pieces swap both child links, then recurse even when only one branch exists. An accepted first solve earns Research.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49386453571/artifacts/16809553861) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/276#issuecomment-7714434884).
+
+### S · City Build catalog motion and focus · PR #351
+
+**Release:** [PR #351](https://github.com/neffer77/l33t-interview-code/pull/351) went live in [Pages build `405bfb1`](https://github.com/neffer77/l33t-interview-code/actions/runs/49344058445/job/151871631958), verified at 9:49 a.m. Pacific.
+
+**Before:** Opening the ordinary Build catalog was abrupt, and keyboard Close left focus on the page.
+
+**After:** The panel fades in without moving taps, opens instantly with reduced motion, and returns keyboard focus to Build when closed. Placement does not lose focus.
+
+**Verification:** [Public browser and Chromium Home Screen evidence](https://github.com/neffer77/l33t-interview-code/actions/runs/49344058445/artifacts/16791811483) and [release details and test results](https://github.com/neffer77/l33t-interview-code/issues/271#issuecomment-7708567362).
 
 ### M · Assemble Redundant Connection · PR #349
 
