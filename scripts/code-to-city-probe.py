@@ -1781,9 +1781,157 @@ def check_placed_building_count(page, expected, step):
     print(f'Placed building count ({step}): Progress and City both show {expected} {label}: OK', flush=True)
 
 
+def check_road_planner(page, plot, out, reduced):
+    fab = page.locator('#p1RoadFab')
+    hud = page.locator('.p1-road-hud')
+    more = page.locator('.hud-dock-more')
+    done = hud.get_by_role('button', name='Done', exact=True)
+    undo = page.locator('#p1UndoFab')
+    inspect = """() => {
+      const hud=document.querySelector('.p1-road-hud'), b=hud.querySelector('button');
+      const dock=document.querySelector('.hud-dock'), host=document.querySelector('#phaserCityHost');
+      const r=b.getBoundingClientRect(), h=hud.getBoundingClientRect();
+      const d=dock?.getBoundingClientRect(), a=host.getBoundingClientRect();
+      const x=r.left+r.width/2, y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      return {x,y,height:r.height,owns:b.contains(hit),target:hit?.textContent.trim().slice(0,90),
+        clear:!d?.height || h.bottom <= d.top,
+        inFrame:h.top>=Math.max(0,a.top)-1 && h.bottom<=Math.min(innerHeight,a.bottom)+1,
+        expanded:dock?.classList.contains('hud-dock-open')||false};
+    }"""
+    road_state = """() => {
+      const C=Codeopolis,w=C.game.world;
+      return {roads:w.roadTiles().map(t=>[t.x,t.y]),structures:w.placedBuildings().map(t=>[t.id,t.x,t.y]),
+        solved:[...C.game.state.solved], resources:C.ConceptResources.balances(C.game.state),
+        edits:w.ensureEditState().undo.length};
+    }"""
+    expect(hud).not_to_be_visible()
+    # Short landscape can open the earned plot inspector after the first build.
+    # Dismiss it through its own control before trying another City tool.
+    inspector = page.locator('#p1BuildingManager')
+    close_plot = inspector.get_by_role('button', name='Close', exact=True)
+    if close_plot.is_visible():
+        close_plot.tap()
+        expect(inspector).not_to_be_visible()
+    expect(fab).to_be_visible()
+    expect(more).to_have_attribute('aria-expanded','false')
+    baseline = page.evaluate(road_state)
+    assert baseline['structures']==[[plot['id'],plot['x'],plot['y']]] and not baseline['roads'],baseline
+    fab.tap()
+    expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
+    expect(hud).to_contain_text('Undo removes')
+    hit = page.evaluate(inspect)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-road-closed-more.png')))
+    # Use the physical center even on the predecessor: old layout dispatches it to More.
+    page.touchscreen.tap(hit['x'],hit['y'])
+    assert hit['owns'] and hit['clear'] and hit['inFrame'] and hit['height']>=44,(
+        'Road planner must sit above the dock and own its Done touch',
+        hit,more.get_attribute('aria-expanded'))
+    expect(hud).not_to_be_visible()
+    expect(more).to_have_attribute('aria-expanded','false')
+    expect(fab).to_be_focused()
+    assert page.evaluate(road_state)==baseline
+
+    # Moving the dock's height (More opens a second set of actions) must not
+    # put the planner back underneath it. Leave More as the player set it.
+    fab.tap()
+    more.tap()
+    expect(more).to_have_attribute('aria-expanded','true')
+    page.wait_for_function("""() => {
+      const hud=document.querySelector('.p1-road-hud'), dock=document.querySelector('.hud-dock');
+      const b=hud.querySelector('button'), r=b.getBoundingClientRect();
+      return hud.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top
+        && b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }""",timeout=5000)
+    hit=page.evaluate(inspect)
+    assert hit['owns'] and hit['clear'] and hit['inFrame'] and hit['expanded'],hit
+    page.touchscreen.tap(hit['x'],hit['y'])
+    expect(hud).not_to_be_visible()
+    expect(more).to_have_attribute('aria-expanded','true')
+    expect(fab).to_be_focused()
+    more.tap()
+    expect(more).to_have_attribute('aria-expanded','false')
+
+    # From a real earned plot, use trusted touch input on the real canvas.
+    fab.tap()
+    map_points = """() => {
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+      const canvas=s.game.canvas, r=canvas.getBoundingClientRect(), cam=s.cameras.main, scale=s.scale;
+      const map=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+      const a=map(r.left,r.top), right=map(r.right,r.top), down=map(r.left,r.bottom);
+      const ax=right.x-a.x,ay=right.y-a.y,bx=down.x-a.x,by=down.y-a.y, det=ax*by-bx*ay;
+      if(!Number.isFinite(det) || Math.abs(det)<1e-6)return null;
+      const pick=(x,y)=>{
+        if (!w.inside(x,y) || w.tile(x,y)?.buildingId || w.tile(x,y)?.road) return null;
+        const p=s.toWorld(x,y), dx=p.x-a.x, dy=p.y-a.y;
+        const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),
+              py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
+        const mapped=map(px,py),t=s.fromWorld(mapped.x,mapped.y);
+        return t.x===x && t.y===y && document.elementFromPoint(px,py)===canvas ? {x,y,px,py} : null;
+      };
+      for(let y=1;y<w.world.height-2;y++) for(let x=1;x<w.world.width-2;x++){
+        for(const [dx,dy] of [[1,0],[0,1]]){
+          const row=[0,1,2].map(i=>pick(x+i*dx,y+i*dy));
+          if(row.every(Boolean))return row;
+        }
+      }
+      return null;
+    }"""
+    points = page.wait_for_function(map_points).json_value()
+    first=points[0]
+    page.touchscreen.tap(first['px'],first['py'])
+    expect(fab).to_have_text('✓ Road mode')
+    page.wait_for_function("p=>Codeopolis.game.world.tile(p.x,p.y)?.road",arg=first)
+    page.touchscreen.tap(first['px'],first['py'])
+    page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=first)
+    before_stroke=page.evaluate(road_state)
+    assert {k:v for k,v in before_stroke.items() if k!='edits'} == {k:v for k,v in baseline.items() if k!='edits'}
+    # Selection from the toggle can reframe the camera. Measure the live input
+    # projection again on settled animation frames before the continuous gesture.
+    page.evaluate("() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
+    points = page.wait_for_function(map_points).json_value()
+    first=points[0]
+    device=page.context.new_cdp_session(page)
+    device.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':first['px'],'y':first['py']}]})
+    for pt in points[1:]:
+        device.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':pt['px'],'y':pt['py']}]})
+        page.evaluate("() => new Promise(done=>requestAnimationFrame(done))")
+    device.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+    expect(undo).to_have_attribute('title','Undo Paint road stroke')
+    painted=page.evaluate(road_state)
+    assert painted['edits']==before_stroke['edits']+1, painted
+    road_set={tuple(x) for x in painted['roads']}
+    # The existing camera can shift while painting; measure the resulting
+    # connected stroke, not an assumed screen-to-map projection for its end.
+    assert len(road_set)>=2, (road_set,points)
+    connected={next(iter(road_set))}
+    for _ in range(len(road_set)):
+        connected |= {p for p in road_set if any(abs(p[0]-q[0])+abs(p[1]-q[1])==1 for q in connected)}
+    assert connected==road_set,(road_set,points)
+    hit=page.evaluate(inspect)
+    page.touchscreen.tap(hit['x'],hit['y'])
+    expect(hud).not_to_be_visible()
+    undo.tap()
+    undone=page.evaluate(road_state)
+    assert undone==before_stroke, ('One Undo must erase the stroke without touching the paid plot',before_stroke,undone)
+    expect(more).to_have_attribute('aria-expanded','false')
+    # On exit Done is absent from hit-testing and the ordinary Build control
+    # remains usable; returning to Roads must not reopen More.
+    assert hud.evaluate("""h=>h.getClientRects().length===0""")
+    build=page.locator('#p1BuildFab')
+    expect(build).to_be_visible()
+    build.tap()
+    catalog=page.locator('#p1BuildingCatalog')
+    expect(catalog).to_be_visible()
+    catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
+    expect(catalog).not_to_be_visible()
+    print(f"Road planner Done {page.viewport_size} {'reduced' if reduced else 'normal'}: clear of wrapped dock, touch closes without opening More, focus returns, connected stroke and one Undo: OK",flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
-        first_placement=False, followup_assemble=False):
+        first_placement=False, followup_assemble=False, road_planner=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -1873,7 +2021,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(out.with_name(f'{out.stem}-choices{out.suffix}')))
-    assert_starter_art(page, choices)
+    if not road_planner:
+        assert_starter_art(page, choices)
     visible = choices.locator('[data-build-id]').evaluate_all("""buttons => buttons.map(b => {
         const r = b.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -2006,6 +2155,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     trace=page.evaluate("() => window.__placementTrace")
     print(entry, building, trace, flush=True)
     assert all(r.get('view') == 'city' and r.get('old','city') == 'city' for r in trace), trace
+    if road_planner:
+        check_road_planner(page,final['structures'][0],out,reduced_motion=='reduce')
+        context.close()
+        return
     if followup_assemble:
         check_followup_assemble_chain(page,final['structures'][0],placed_card,editor,submit,entry,out)
         context.close()
@@ -2385,6 +2538,7 @@ if __name__ == '__main__':
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
     cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
+    cli.add_argument('--road-planner', action='store_true', help='Check Done, real road painting and Undo after the starter build')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
@@ -2395,5 +2549,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner)
         browser.close()
