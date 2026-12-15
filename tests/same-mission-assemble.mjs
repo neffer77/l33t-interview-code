@@ -1875,9 +1875,70 @@ assert.equal(M.resolveRoute(subsetsBoard,'subsets',true),null);
   console.log('Subsets Assemble: real order-independent judge, index/value shortcut caught, recursive alternate and 1,957 independent bit-mask inputs: OK');
 }
 
+
+const comboTask=registry.find(c=>c.id==='combination-sum');
+assert.equal(comboTask,run('PHASE5_CHALLENGES.find(c=>c.id==="combination-sum")',regs));
+assert.equal(registry.filter(c=>c.id==='combination-sum').length,1);
+assert.equal(registry[registry.indexOf(comboTask)-1].id,'subsets');
+assert.deepEqual([comboTask.fn,comboTask.normalize,comboTask.diff,comboTask.district,comboTask.money,comboTask.rp],
+  ['combination_sum','groups','Medium','dp',340,62]);
+const comboBoard=M.get('combination-sum');
+assert.ok(comboBoard?.mission && comboBoard.mode==='tiles','The original Combination Sum mission needs its own touch board');
+assert.ok(run('PRACTICE_PLAYLISTS.dp.ids.includes("combination-sum")',regs));
+assert.ok(!M.challengeIds.includes('combination-sum'));
+assert.equal(M.resolveRoute(comboBoard,'combination-sum',true),null);
+{
+  const order=['setup','helper','target','stop','take','skip','start','done'];
+  const draft=order.reduce((d,id,index)=>M.change(comboBoard,d,{type:'put',id,index}),M.fresh(comboBoard));
+  assert.ok(M.ready(comboBoard,draft));
+  const code=M.code(comboBoard,draft);
+  const oldCases=[['([2,3,6,7],7)','[[2,2,3],[7]]'],['([2,3,5],8)','[[2,2,2,2],[2,3,3],[3,5]]'],['([2],1)','[]']];
+  const edge=['([9,2],4)','[[2,2]]'];
+  const cases=[...comboTask.public,...comboTask.hidden];
+  assert.deepEqual(JSON.parse(JSON.stringify(cases)),[...oldCases,edge]);
+  const worker=vm.createContext({});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const evaluate=(source,input)=>{
+    const job={fn:comboTask.fn,normalize:comboTask.normalize,code:source,cases:input};
+    const stmt=run('harness('+JSON.stringify(job)+')',worker);
+    const proc=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    const out=JSON.parse(proc.stdout);
+    assert.equal(out.fatal,null);
+    assert.equal(out.results.length,input.length);
+    assert.ok(out.results.every(row=>!row.error),proc.stdout);
+    return out.results;
+  };
+  const loop=[
+    '    out = []',
+    '    def visit(start, remaining, path):',
+    '        if remaining == 0:',
+    '            out.append(path[::-1])',
+    '            return',
+    '        for j in range(start, len(candidates)):',
+    '            value = candidates[j]',
+    '            if value > remaining: break',
+    '            visit(j, remaining - value, path + [value])',
+    '    visit(0, target, [])',
+    '    return out[::-1]',
+  ];
+  const signature='def combination_sum(candidates, target):';
+  const shortcut=[signature,...loop].join('\n');
+  assert.deepEqual(evaluate(shortcut,cases).map(r=>r.ok),[true,true,true,false]);
+  const alternative=[signature,'    candidates = sorted(candidates)',...loop].join('\n');
+  for(const source of [code,comboTask.solution,alternative])assert.ok(evaluate(source,cases).every(r=>r.ok));
+  const oracle="from itertools import permutations, product\ndef canon(groups):\n    return sorted(tuple(sorted(group)) for group in groups)\nchecks=0\nfor length in range(1,5):\n    for values in permutations((1,2,3,5,9), length):\n        for target in range(1,13):\n            possible = product(*(range(target // v + 1) for v in values))\n            expected = [[v for v, n in zip(values, counts) for _ in range(n)]\n                        for counts in possible\n                        if sum(v*n for v,n in zip(values,counts)) == target]\n            actual = combination_sum(list(values),target)\n            assert canon(actual)==canon(expected)\n            assert len({id(row) for row in actual})==len(actual)\n            checks += 1\nprint(checks)\n";
+  for(const source of [code,comboTask.solution]){
+    const proc=spawnSync('python3',['-c',source+'\n'+oracle],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr||proc.error?.message);
+    assert.equal(proc.stdout.trim(),'2460');
+  }
+  console.log('Combination Sum Assemble: real groups judge, unsorted premature-break rejection, sorted-loop alternate and 2,460 count-vector cases: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
@@ -1888,7 +1949,7 @@ assert.match(M.get('daily-temperatures').hiddenCheck, /equal temperatures/i);
 assert.deepEqual([...coverage.starter], ['two-sum']);
 assert.deepEqual([...coverage.practiceOnly], []);
 for(const id of formerLibrary) assert.ok(M.challengeIds.includes(id), 'Preserve the separate practice picker: '+id);
-for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets']) assert.ok(!coverage.missing.includes(id), id);
+for(const id of ['binary-search','max-profit','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum']) assert.ok(!coverage.missing.includes(id), id);
 assert.equal(Object.values(coverage).flat().length, new Set(registry.map(c => c.id)).size);
 
 {
