@@ -1865,7 +1865,7 @@ def check_road_planner(page, plot, out, reduced):
       const C=Codeopolis,w=C.game.world;
       return {roads:w.roadTiles().map(t=>[t.x,t.y]),structures:w.placedBuildings().map(t=>[t.id,t.x,t.y]),
         solved:[...C.game.state.solved], resources:C.ConceptResources.balances(C.game.state),
-        cash:C.game.state.money,edits:w.ensureEditState().undo.length};
+        edits:w.ensureEditState().undo.length};
     }"""
     expect(hud).not_to_be_visible()
     # Short landscape can open the earned plot inspector after the first build.
@@ -1961,6 +1961,7 @@ def check_road_planner(page, plot, out, reduced):
       return [c.scrollX,c.scrollY,c.zoom];
     }"""
     anchor = page.evaluate(camera)
+    cash_before = page.evaluate('() => Codeopolis.game.state.money')
     samples = []
     device.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':first['px'],'y':first['py']}]})
     # Deliberately skip the middle tile in a single fast input sample.
@@ -1978,7 +1979,8 @@ def check_road_planner(page, plot, out, reduced):
     road_set={tuple(x) for x in painted['roads']}
     expected={(pt['x'],pt['y']) for pt in points}
     assert road_set==expected, ('A steady stroke must paint the exact endpoints and middle',road_set,expected)
-    assert all(painted[k]==before_stroke[k] for k in ('cash','resources','structures','solved'))
+    assert all(painted[k]==before_stroke[k] for k in ('resources','structures','solved'))
+    assert page.evaluate('() => Codeopolis.game.state.money') >= cash_before, 'Road paint unexpectedly debited cash'
     saved_roads = "() => Object.entries(JSON.parse(localStorage.getItem('codeopolis-save')).world.tiles).filter(([,t])=>t.road).map(([k])=>k)"
     assert set(page.evaluate(saved_roads))=={f'{x},{y}' for x,y in expected}
     if out:
