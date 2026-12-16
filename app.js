@@ -269,12 +269,13 @@ function renderBoss(){const b=currentBoss();if(!b){bossCard.innerHTML='<b>🏆 E
 function startBoss(){const b=currentBoss();if(!bossEligible(b))return;state.bossRun={id:b.id,index:0,score:0};persist()}
 function answerBoss(choice){const b=currentBoss();if(!b||!state.bossRun)return;const q=b.questions[state.bossRun.index];if(choice===q.answer)state.bossRun.score++;state.bossRun.index++;if(state.bossRun.index>=b.questions.length){const passed=state.bossRun.score>=Math.ceil(b.questions.length*.67);if(passed){state.bossesPassed.push(b.id);state.eraLevel=b.nextEra;state.money+=b.rewardMoney;state.research+=b.rewardResearch;state.happiness=Math.min(100,state.happiness+5);state.eventLog.unshift({title:`Boss passed: ${b.title}`,result:`Advanced to ${eraName()}`,at:new Date().toISOString()})}else state.eventLog.unshift({title:`Boss attempt: ${b.title}`,result:'Interview not passed. Review patterns and try again.',at:new Date().toISOString()});state.bossRun=null}persist()}
 
-function selectChallenge(id){
+function selectChallenge(id,origin){
   const c=CHALLENGES.find(x=>x.id===id);
   if(!c||!unlocked(c))return;
   // Deliberate mission selection starts from here. Map entry records its
   // origin after selection; changing tabs or reloading never calls this.
   if(state.r4Construction)delete state.r4Construction.neighborhoodJob;
+  window.Codeopolis?.TownCenterAdvancement?.selectPractice?.(state,id,origin);
   typedCheck=null;
   state.current=id;
   persist();
