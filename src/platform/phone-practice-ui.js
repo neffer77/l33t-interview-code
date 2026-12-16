@@ -120,7 +120,12 @@
   function updateButtons(view) {
     syncNeighborhoodBrief(view);
     if (!view.exercise) return;
-    if (view.build) view.build.hidden = !buildReady(view);
+    const starterOfferOpen = buildReady(view);
+    if (view.build) view.build.hidden = !starterOfferOpen;
+    if (view.starterReceipt) {
+      // The durable City grant is not a verdict for the current draft.
+      view.starterReceipt.hidden = !earnedWithTiles() || (view.passed && starterOfferOpen);
+    }
     if (view.follow) view.follow.hidden = view.busy || !followReady(view);
     const ready = M.ready(view.exercise, view.draft);
     const status = runtimeStatus();
@@ -837,7 +842,11 @@
     view.follow.hidden = !followReady(view);
     view.build = button('Choose your first building', 'build', { style: 'pp-button pp-primary' });
     view.build.hidden = !buildReady(view);
-    result.append(view.runNote, view.notice, view.saveNote, view.build, view.follow);
+    view.starterReceipt = sameStarter(view) ? el('p', 'pp-subtle',
+      'Starter supplies already earned. Check solution to test this draft.') : null;
+    result.append(view.runNote, view.notice, view.saveNote);
+    if (view.starterReceipt) result.append(view.starterReceipt);
+    result.append(view.build, view.follow);
     panel.append(result);
     if (exercise.mode === 'tiles') drawAssembly(view);
     else if (exercise.mode === 'choice') drawChoice(view);
