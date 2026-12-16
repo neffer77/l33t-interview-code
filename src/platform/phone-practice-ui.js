@@ -33,6 +33,9 @@
   let active;
   let scheduled = false;
   let returnFocusMission = null;
+  // The page may redraw the editor while Write Python is open. Hold only
+  // this session's bounded history, never write it into the saved draft.
+  let pendingBoardUndo = null;
   const unsavedScratch = new Map();
 
   function storage(name) {
@@ -173,6 +176,12 @@
     view.exercise = exercise;
     view.draft = M.load(storage('localStorage'), exercise, scope);
     view.history = [];
+    if (pendingBoardUndo?.parent === view.parent.id && pendingBoardUndo.exercise === exercise
+        && pendingBoardUndo.scope === scope) {
+      // Do not apply an old undo stack to a draft that changed elsewhere.
+      if (pendingBoardUndo.snapshot === JSON.stringify(view.draft)) view.history = pendingBoardUndo.history;
+      pendingBoardUndo = null;
+    }
     view.selected = null;
     view.quickAppend = false;
     view.saveBlocked = false;
@@ -205,6 +214,12 @@
       && value !== state.assemblyEditorSources?.[view.parent.id];
   }
   function writePython(view, replace = false) {
+    if ((sameMission(view) || sameStarter(view)) && view.exercise?.mode === 'tiles') {
+      pendingBoardUndo = view.history.length ? {
+        parent: view.parent.id, exercise: view.exercise, scope: view.scope,
+        snapshot: JSON.stringify(view.draft), history: view.history.slice(),
+      } : null;
+    }
     if (canCarryDraft(view) && (replace || !hasTypedChanges(view))) {
       const source = M.code(view.exercise, view.draft);
       // Keep this provenance after edits and reload; from-scratch practice
@@ -1146,6 +1161,7 @@
     const card = editor?.closest('.challenge');
     const parent = liveChallenge();
     if (!card || !parent) return;
+    if (pendingBoardUndo && pendingBoardUndo.parent !== parent.id) pendingBoardUndo = null;
     if (active?.editor === editor && active.parent.id === parent.id && active.panel.isConnected) {
       addScratchEntry(active);
       updateScratch(active);
