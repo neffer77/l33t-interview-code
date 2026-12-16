@@ -956,6 +956,112 @@ def run_recall_score(browser, url, pyodide_dir=None):
                   'and the next real answer counts once: OK', flush=True)
 
 
+def run_desktop_starter(browser, url):
+    """Desktop, real judge, and an independently loading City renderer."""
+    pieces = ('seen = {}', 'for i, n in enumerate(nums):', 'need = target - n',
+              'if need in seen: return [seen[need], i]', 'seen[n] = i', 'return []')
+    for city_load in ('delayed', 'unavailable', 'background', 'ready'):
+        delayed = city_load != 'ready'
+        with browser.new_context(viewport={'width':1280,'height':800},service_workers='block') as context:
+            held = []
+            # Hold only the renderer asset. Python, navigation, save and
+            # judgement all use their real runtime. Also matches our CDN mirror.
+            if delayed:
+                context.route(re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$'),
+                              lambda route: held.append(route), times=1)
+            page = context.new_page()
+            page.goto(url, wait_until='domcontentloaded')
+            start = page.get_by_role('button', name='Start building', exact=True)
+            if start.is_visible():
+                start.click()
+            tab = page.locator('#challengeTab')
+            assemble = tab.get_by_role('button', name='Assemble', exact=True)
+            panel = tab.get_by_role('region', name='Phone Python practice')
+            board = panel.locator('[data-pp-piece]')
+            status = panel.get_by_role('status')
+            check = panel.get_by_role('button', name='Check solution', exact=True)
+            choose = panel.get_by_role('button', name='Choose your first building', exact=True)
+            ledger = """() => ({money:state.money, grant:!!state.r4Construction?.starterSuppliesIssued,
+              counts:(state.learningResources?.history||[]).filter(r=>r.concept==='Starter construction').length,
+              solved:state.solved, xp:state.xp, quest:state.daily.progress})"""
+            if not delayed:
+                page.wait_for_function('() => !!Codeopolis.phaserCity?.catalog',timeout=25000)
+            before = page.evaluate(ledger)
+            assert before == {'money':100,'grant':False,'counts':0,'solved':[],'xp':0,'quest':0},before
+            assemble.click()
+
+            def put(order):
+                for piece in order:
+                    panel.get_by_role('button', name=piece, exact=True).click()
+                    panel.get_by_role('button', name='Add to end', exact=True).click()
+
+            if not delayed:
+                put((pieces[-1], *pieces[:-1]))
+                expect(check).to_be_enabled(timeout=45000)
+                check.click()
+                expect(status).to_contain_text('Example 1',timeout=20000)
+                assert page.evaluate(ledger) == before
+                panel.get_by_role('button', name='Reset this exercise', exact=True).click()
+                panel.get_by_role('button', name='Clear draft', exact=True).click()
+                expect(board).to_have_count(0)
+
+            put(pieces)
+            expect(board).to_have_count(6)
+            expect(check).to_be_enabled(timeout=45000)
+            panel.get_by_role('button', name='Run examples', exact=True).click()
+            expect(status).to_contain_text('Examples passed',timeout=20000)
+            assert page.evaluate(ledger) == before
+            check.click()
+
+            if delayed:
+                assert len(held)==1, 'Expected one delayed renderer request'
+                expect(choose).not_to_be_visible()
+                try:
+                    expect(status).to_contain_text('Python passed. Waiting for City to finish loading.',timeout=8000)
+                    assert page.evaluate(ledger) == before
+                    if city_load == 'background':
+                        page.get_by_role('button', name=re.compile(r'^🏙️ City$')).click()
+                        expect(panel).not_to_be_visible()
+                finally:
+                    route = held.pop()
+                    if city_load == 'unavailable':
+                        route.abort()
+                    else:
+                        route.continue_()
+                if city_load == 'unavailable':
+                    expect(status).to_contain_text('City couldn’t open. Reload, then check your assembled solution again.',timeout=12000)
+                    expect(board).to_have_count(6)
+                    expect(choose).not_to_be_visible()
+                    assert page.evaluate(ledger) == before
+                    print('1280x800 desktop starter with unavailable City: passing board stays intact and player gets a truthful retry, no grant: OK',flush=True)
+                    continue
+                if city_load == 'background':
+                    page.wait_for_function('() => !!Codeopolis.phaserCity?.catalog',timeout=25000)
+                    # The full-screen desktop City uses its visible onboarding
+                    # action rather than the legacy Challenge tab.
+                    page.get_by_role('button', name=re.compile(r'Earn starter resources|Return to coding')).filter(visible=True).first.click(timeout=15000)
+                    expect(status).to_contain_text('City is ready. Go back to Two Sum and check your solution to claim supplies.')
+                    assert page.evaluate(ledger) == before
+                    check.click()
+
+            expect(status).to_contain_text('Supply order filled',timeout=20000)
+            expect(choose).to_be_visible()
+            won = page.evaluate(ledger)
+            assert won['money']==143 and won['grant'] and won['counts']>0,won
+            assert {k:won[k] for k in ('solved','xp','quest')} == {k:before[k] for k in ('solved','xp','quest')}
+            check.click()
+            expect(status).to_contain_text('Supply order filled',timeout=20000)
+            assert page.evaluate(ledger) == won
+            page.reload(wait_until='domcontentloaded')
+            page.wait_for_function('() => !!Codeopolis.phaserCity?.catalog',timeout=25000)
+            expect(board).to_have_count(6)
+            expect(choose).to_be_visible()
+            assert page.evaluate(ledger) == won
+            scenario = {'delayed':'with delayed City','ready':'with City ready','background':'after leaving Code while City loads'}
+            print('1280x800 desktop starter '+scenario[city_load]+
+                  ': real Assemble unlocks one building choice; examples, replay and reload never pay again: OK',flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--url', required=True)
@@ -966,6 +1072,7 @@ def main():
     parser.add_argument('--paired-keys', action='store_true')
     parser.add_argument('--quick-append', action='store_true')
     parser.add_argument('--recall-score', action='store_true')
+    parser.add_argument('--desktop-starter', action='store_true')
     parser.add_argument('--assemble-transfer', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
     parser.add_argument('--ignore-https-errors', action='store_true', help='Only for a TLS-inspecting local test environment')
@@ -977,7 +1084,9 @@ def main():
         launch_args.append('--ignore-certificate-errors')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
-        if args.recall_score:
+        if args.desktop_starter:
+            run_desktop_starter(browser, args.url)
+        elif args.recall_score:
             run_recall_score(browser, args.url, args.pyodide_dir)
         elif args.quick_append:
             run_quick_append(browser, args.url, args.out, args.pyodide_dir)
@@ -989,6 +1098,7 @@ def main():
             run_action_reach(browser, args.url, args.out, args.pyodide_dir)
         else:
             if args.width is None:
+                run_desktop_starter(browser, args.url)
                 run_recall_score(browser, args.url, args.pyodide_dir)
                 run_quick_append(browser, args.url, args.out, args.pyodide_dir)
                 run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
