@@ -7,3 +7,5 @@
 .recall-prediction-options .btn{min-height:44px;max-width:100%;text-align:left}
 .recall-prediction-options .btn[aria-pressed="true"]{border-color:var(--blue)}
 .recall-prediction-result:not(:empty){margin-top:8px;color:var(--text)}
+.recall-prediction-options .btn[aria-disabled="true"]{cursor:default}
+.recall-prediction-retry{min-height:44px;margin-top:8px}
