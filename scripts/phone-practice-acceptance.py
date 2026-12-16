@@ -894,6 +894,9 @@ def run_recall_score(browser, url, pyodide_dir=None):
                 has=page.get_by_role('heading', name=re.compile(r'Recall Drill')))
             score = drill.get_by_text(re.compile(r'^Recall accuracy:'))
             next_question = drill.get_by_role('button', name='Next recall', exact=True)
+            pair_example = drill.locator('#recallPairExample')
+            hash_example = re.compile(r'Unsorted Two Sum.*before storing.*sorted', re.I|re.S)
+            pointer_example = re.compile(r'Sorted pair search.*right -= 1.*left \+= 1.*dictionary', re.I|re.S)
             city_effects = """() => ({money:state.money, research:state.research, happiness:state.happiness,
                 xp:state.xp, solved:state.solved.slice(), wins:state.history.length})"""
 
@@ -922,13 +925,17 @@ def run_recall_score(browser, url, pyodide_dir=None):
             # the actual Recall reward and penalty against a clean baseline.
             page.wait_for_function("() => state.r4Construction?.initialized === true", timeout=18000)
             before = page.evaluate(city_effects)
+            expect(pair_example).to_have_count(0)
             wrong = drill.get_by_role('button', name='To guarantee recursion', exact=True)
             stale = wrong.element_handle()
             activate(wrong)
             expect(drill.get_by_text('Not quite', exact=False)).to_be_visible()
             expect(score).to_have_text('Recall accuracy: 0% (0/1)', timeout=2200)
-            if touch:
-                expect(next_question).to_be_focused()
+            expect(pair_example).to_be_visible()
+            expect(pair_example).to_have_text(hash_example)
+            expect(pair_example.locator('code')).to_have_text(['[8, 3, 1, 5]', 'seen = {}', 'target - 5'])
+            expect(next_question).to_have_accessible_description(hash_example)
+            expect(next_question).to_be_focused()
             # Dispatch from the detached first option, modeling a late duplicate
             # event. It cannot grade the next question or change the ledger.
             stale.evaluate('button => button.click()')
@@ -938,10 +945,17 @@ def run_recall_score(browser, url, pyodide_dir=None):
             assert after_wrong == expected_wrong, (width, 'wrong or stale answer', expected_wrong, after_wrong)
             activate(next_question)
             expect(score).to_have_text('Recall accuracy: 0% (0/1)')
+            expect(pair_example).to_have_count(0)
             correct = drill.get_by_role('button', name='When relationships depend on two positions in ordered or symmetric data', exact=True)
             activate(correct)
             expect(drill.get_by_text('Correct', exact=False)).to_be_visible()
             expect(score).to_have_text('Recall accuracy: 50% (1/2)', timeout=2200)
+            expect(pair_example).to_be_visible()
+            expect(pair_example).to_have_text(pointer_example)
+            expect(pair_example.locator('code')).to_have_text(['[1, 3, 5, 8]', 'right -= 1', 'left += 1'])
+            expect(next_question).to_have_accessible_description(pointer_example)
+            expect(next_question).to_be_focused()
+            assert pair_example.evaluate('el => el.scrollWidth <= el.clientWidth')
             after_correct = page.evaluate(city_effects)
             expected_correct = {**expected_wrong, 'research': before['research'] + 4}
             assert after_correct == expected_correct, (width, 'correct answer', expected_correct, after_correct)
@@ -951,8 +965,10 @@ def run_recall_score(browser, url, pyodide_dir=None):
             page.reload(wait_until='domcontentloaded')
             open_learn()
             expect(score).to_have_text('Recall accuracy: 50% (1/2)')
+            expect(pair_example).to_have_count(0)
             activate(drill.get_by_role('button', name='The answer depends on a contiguous region whose validity can be updated incrementally', exact=True))
             expect(score).to_have_text('Recall accuracy: 67% (2/3)')
+            expect(pair_example).to_have_count(0)
             activate(next_question)
             expect(score).to_have_text('Recall accuracy: 67% (2/3)')
             # Independent City boot can settle passive rewards after reload;
@@ -961,6 +977,8 @@ def run_recall_score(browser, url, pyodide_dir=None):
             assert all(final_city[k] == before[k] for k in ('xp', 'solved', 'wins')), final_city
             print(f'{width}x{height} Recall Drill: wrong/right score appears with feedback, stale tap/Next/reload do not count again, '
                   'and the next real answer counts once: OK', flush=True)
+            print(f'{width}x{height} Recall pair contrast: both Python examples visible only after their answers, '
+                  'Next exposes the example and stays focused, unrelated question unchanged: OK', flush=True)
 
 
 def run_desktop_starter(browser, url):

@@ -117,6 +117,15 @@ function recallAccuracy(){
   const percent=recallTotal?Math.round(recallCorrect/recallTotal*100):0;
   return `Recall accuracy: ${percent}% (${recallCorrect}/${recallTotal})`;
 }
+function recallPairExample(pattern){
+  if(pattern==='Hash Map'){
+    return '<strong>Unsorted Two Sum:</strong> In <code>[8, 3, 1, 5]</code>, target 8, use <code>seen = {}</code> to store earlier values and indices. At 5, look for <code>target - 5</code> (3) before storing 5, so you cannot reuse its index. Sorted order can tell you which end to move instead.';
+  }
+  if(pattern==='Two Pointers'){
+    return '<strong>Sorted pair search:</strong> In <code>[1, 3, 5, 8]</code>, target 8, 1 + 8 is too high, so <code>right -= 1</code>. Now 1 + 5 is too low, so <code>left += 1</code>. You reach 3 + 5. Without sorted order, use a dictionary to look up the complement.';
+  }
+  return '';
+}
 function answerRecall(index,button){
   const drill=$('#recallDrill');
   // A replaced option cannot submit another answer for the next question.
@@ -128,7 +137,8 @@ function answerRecall(index,button){
   else state.happiness=Math.max(25,state.happiness-1);
   state.learning.lastRecall=q.q;
   persist(false);
-  drill.innerHTML=`<div class="feedback ${ok?'pass':'fail'}"><b>${ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div><button class="btn" onclick="renderLearning()">Next recall</button>`;
+  const example=recallPairExample(q.pattern);
+  drill.innerHTML=`<div class="feedback ${ok?'pass':'fail'}"><b>${ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div>${example?`<p id="recallPairExample">${example}</p>`:''}<button class="btn"${example?' aria-describedby="recallPairExample"':''} onclick="renderLearning()">Next recall</button>`;
   $('#recallAccuracy').textContent=recallAccuracy();
   drill.querySelector('button').focus({preventScroll:true});
 }
