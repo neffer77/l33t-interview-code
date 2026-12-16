@@ -169,6 +169,7 @@
     view.draft = M.load(storage('localStorage'), exercise, scope);
     view.history = [];
     view.selected = null;
+    view.quickAppend = false;
     view.saveBlocked = false;
     view.panel.hidden = false;
     view.switcher.hidden = true;
@@ -653,11 +654,17 @@
   function drawAssembly(view) {
     const { exercise, draft } = view;
     const tray = el('div', 'pp-tray');
-    tray.append(el('h4', null, 'Code pieces'));
+    const trayHeading = el('div', 'pp-row pp-tray-heading');
+    trayHeading.append(el('h4', null, 'Code pieces'), button('Tap to append', 'quick-mode', {
+      pressed: view.quickAppend,
+    }));
+    tray.append(trayHeading);
     const available = exercise.tiles.filter(tile => !draft.order.includes(tile.id));
     for (const tile of available) {
-      const piece = button(null, 'select', {
-        id: tile.id, pressed: view.selected === tile.id, style: 'pp-button pp-tile',
+      const piece = button(null, view.quickAppend ? 'append-piece' : 'select', {
+        id: tile.id, style: 'pp-button pp-tile',
+        pressed: view.quickAppend ? undefined : view.selected === tile.id,
+        label: view.quickAppend ? 'Append: ' + tile.lines.join(' ') : undefined,
       });
       piece.dataset.ppTile = tile.id;
       piece.append(el('code', null, tile.lines.join('\n')));
@@ -674,7 +681,9 @@
     changes.append(top, button('Undo', 'undo', { disabled: !view.history.length }));
     board.append(changes, el('code', 'pp-signature', exercise.signature));
     if (view.selected) board.append(el('p', 'pp-subtle', 'Tap where this piece should go.'));
-    else if (!draft.order.length) board.append(el('p', 'pp-subtle', 'Pick a piece to begin.'));
+    else if (!draft.order.length) board.append(el('p', 'pp-subtle', view.quickAppend
+      ? 'Tap a piece to add it at the end.'
+      : 'Pick a piece to begin.'));
     draft.order.forEach((id, index) => {
       if (view.selected) board.append(slot(view, index, false));
       const tile = M.tileFor(exercise, id);
@@ -1057,6 +1066,23 @@
       input.focus();
       return;
     }
+    if (action === 'quick-mode' && view.exercise?.mode === 'tiles') {
+      view.quickAppend = !view.quickAppend;
+      view.selected = null;
+      return draw(view, 'quick-mode');
+    }
+    if (action === 'append-piece' && view.quickAppend && view.exercise?.mode === 'tiles') {
+      if (view.draft.order.includes(id)) return;
+      const order = view.draft.order;
+      if (!commit(view, M.change(view.exercise, view.draft, { type: 'put', id, index: order.length }))) return;
+      view.selected = null;
+      draw(view);
+      const next = view.panel.querySelector('[data-pp-tile]')
+        || view.panel.querySelector('[data-pp-action="run"]:not(:disabled)')
+        || view.panel.querySelector('[data-pp-action="quick-mode"]');
+      next?.focus({ preventScroll: true });
+      return;
+    }
     if (action === 'select') {
       view.selected = view.selected === id ? null : id;
       draw(view);
@@ -1164,6 +1190,7 @@
       view.draft = previous.draft;
       view.history = previous.history;
       view.selected = previous.selected;
+      view.quickAppend = previous.quickAppend;
       view.passed = previous.passed;
       view.saveBlocked = previous.saveBlocked;
       view.transferConfirm = previous.transferConfirm;

@@ -143,8 +143,17 @@ def run(browser, url, width, height, out, pyodide_dir=None):
         panel.get_by_role('button', name='Add to end', exact=True).tap()
 
     # Produce a syntactically valid but incorrect program, then repair it.
-    for piece in ('no', 'seen', 'loop', 'repeat', 'yes', 'remember'):
-        add(piece)
+    library_pieces = ('no', 'seen', 'loop', 'repeat', 'yes', 'remember')
+    if width == 320:
+        quick = panel.get_by_role('button', name='Tap to append', exact=True)
+        quick.tap()
+        for count, piece in enumerate(library_pieces, 1):
+            panel.locator(f'[data-pp-tile="{piece}"]').tap()
+            expect(panel.locator('[data-pp-piece]')).to_have_count(count)
+        quick.tap()
+    else:
+        for piece in library_pieces:
+            add(piece)
     check = panel.get_by_role('button', name='Check solution', exact=True)
     expect(check).to_be_enabled(timeout=60000)
     check.tap()
@@ -474,7 +483,9 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
             board.get_by_role('button', name='Add to end', exact=True).tap()
 
         assemble.tap()
-        add('pairs')
+        board.get_by_role('button',name='Tap to append',exact=True).tap()
+        board.locator('[data-pp-tile="pairs"]').tap()
+        expect(board.locator('[data-pp-piece]')).to_have_count(1)
         partial = preview.text_content()
         assert 'pairs = ' in partial and 'stack' not in partial, partial
         write.tap()
@@ -613,6 +624,112 @@ def check_two_sum_drill(page, panel):
     assert ledger() == before, 'reload or return altered gameplay or the typed draft'
 
 
+def run_quick_append(browser, url, out=None, pyodide_dir=None):
+    """A fresh player can opt into one press per Two Sum piece."""
+    with mobile_context(browser, 390, 500, pyodide_dir) as context:
+        page = context.new_page()
+        page.goto(url, wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        start = page.get_by_role('button', name='Start building', exact=True)
+        if start.is_visible():
+            start.tap()
+        # Fresh launch already opens Code. Wait for the actual editor control
+        # instead of trying to activate an already-selected Ionic tab.
+        tab = page.locator('#challengeTab')
+        assemble = tab.get_by_role('button', name='Assemble', exact=True)
+        expect(assemble).to_be_visible(timeout=15000)
+        assemble.tap()
+        panel = tab.locator('[data-phone-practice]')
+        expect(panel.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
+        board = panel.locator('[data-pp-piece]')
+        undo = panel.get_by_role('button', name='Undo', exact=True)
+        quick = panel.get_by_role('button', name='Tap to append', exact=True)
+        add = panel.get_by_role('button', name='Add to end', exact=True)
+        check = panel.get_by_role('button', name='Check solution', exact=True)
+        status = panel.get_by_role('status')
+        def supplies():
+            return page.evaluate('''() => {
+              const save = Codeopolis.game.state;
+              return {cash: save.money, grants: (save.learningResources?.history || [])
+                .filter(r => r.concept === 'Starter construction').length,
+                funded: !!save.r4Construction?.starterSuppliesIssued};
+            }''')
+
+        def order():
+            return board.evaluate_all("pieces => pieces.map(p => p.dataset.ppPiece)")
+
+        def tile(piece):
+            return panel.locator(f'[data-pp-tile="{piece}"]')
+
+        before = supplies()
+        assert before == {'cash':100,'grants':0,'funded':False}, before
+        expect(board).to_have_count(0)
+        tile('loop').tap()
+        expect(board).to_have_count(0)
+        add.tap()
+        expect(board).to_have_count(1)
+        undo.tap()
+        expect(board).to_have_count(0)
+        print('390x500 fresh Two Sum baseline: selecting a piece alone does not place it; Add to end is a second action', flush=True)
+
+        expect(quick).to_have_attribute('aria-pressed', 'false', timeout=4000)
+        assert quick.evaluate('b => Math.min(b.offsetHeight, b.offsetWidth) >= 44')
+        quick.tap()
+        expect(quick).to_have_attribute('aria-pressed', 'true')
+        expect(quick).to_be_focused()
+        tile('loop').tap()
+        assert order() == ['loop']
+        expect(add).not_to_be_visible()
+        quick.press('Space')
+        expect(quick).to_have_attribute('aria-pressed', 'false')
+        tile('seen').tap()
+        expect(board).to_have_count(1)
+        panel.get_by_role('button', name='Place before line group 1', exact=True).tap()
+        assert order() == ['seen', 'loop']
+        undo.tap()
+        assert order() == ['loop']
+        undo.tap()
+        expect(board).to_have_count(0)
+
+        quick.tap()
+        sequence = ('seen', 'loop', 'need', 'found', 'remember', 'no')
+        for i, piece in enumerate(sequence, 1):
+            if piece == 'no':
+                tile(piece).press('Enter')
+                assert panel.locator('[data-pp-action="run"]').evaluate('b => b === document.activeElement')
+            else:
+                tile(piece).tap()
+            assert order() == list(sequence[:i])
+        undo.tap()
+        assert order() == list(sequence[:-1])
+        tile('no').tap()
+        assert order() == list(sequence)
+        assert supplies() == before
+        expect(check).to_be_enabled(timeout=60000)
+        if out:
+            quick.scroll_into_view_if_needed()
+            page.screenshot(path=str(out / 'assemble-quick-390x500.png'))
+        panel.get_by_role('button', name='Run examples', exact=True).tap()
+        expect(status).to_contain_text('Examples passed', timeout=25000)
+        assert supplies() == before
+        check.tap()
+        expect(status).to_contain_text('Supply order filled', timeout=25000)
+        after = supplies()
+        assert after['cash'] == 143 and after['grants'] > 0 and after['funded'], after
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        expect(panel).to_be_visible(timeout=20000)
+        expect(board).to_have_count(6)
+        assert order() == list(sequence)
+        expect(quick).to_have_attribute('aria-pressed', 'false')
+        expect(check).to_be_enabled(timeout=60000)
+        check.tap()
+        expect(status).to_contain_text('Supply order filled', timeout=25000)
+        assert supplies() == after, 'replay must not fund starter supplies again'
+        print('390x500 touch: one-action Two Sum pieces, keyboard toggle and append, deliberate insertion and Undo, '
+              'board reload and one real City payout: OK', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--url', required=True)
@@ -621,6 +738,7 @@ def main():
     parser.add_argument('--pyodide-dir', type=Path, help='Optional exact Pyodide 314.0.3 asset cache')
     parser.add_argument('--action-reach', action='store_true')
     parser.add_argument('--paired-keys', action='store_true')
+    parser.add_argument('--quick-append', action='store_true')
     parser.add_argument('--assemble-transfer', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
     parser.add_argument('--ignore-https-errors', action='store_true', help='Only for a TLS-inspecting local test environment')
@@ -632,7 +750,9 @@ def main():
         launch_args.append('--ignore-certificate-errors')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
-        if args.assemble_transfer:
+        if args.quick_append:
+            run_quick_append(browser, args.url, args.out, args.pyodide_dir)
+        elif args.assemble_transfer:
             run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
         elif args.paired_keys:
             run_paired_keys(browser, args.url, args.out, args.pyodide_dir)
@@ -640,6 +760,7 @@ def main():
             run_action_reach(browser, args.url, args.out, args.pyodide_dir)
         else:
             if args.width is None:
+                run_quick_append(browser, args.url, args.out, args.pyodide_dir)
                 run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
             for width, height in ((320, 568), (390, 844), (430, 932)):
                 if args.width is None or args.width == width:

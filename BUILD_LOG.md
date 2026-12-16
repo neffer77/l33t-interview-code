@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 15, 2026 | 16 | 16 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, and queue practice, persistent Python feedback, and steadier road painting. |
+| December 15, 2026 | 17 | 17 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, and steadier road painting. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
@@ -16,7 +16,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 15, 2026 · 16 shipped · 16 weighted
+## December 15, 2026 · 17 shipped · 17 weighted
+
+### S · Practice Python recursion in Maximum Depth · PR #383
+
+**Release:** [PR #383](https://github.com/neffer77/l33t-interview-code/pull/383) went live in [Pages build `793d12a`](https://github.com/neffer77/l33t-interview-code/actions/runs/49696983216/job/153104591880), independently checked at 6:49 p.m. Pacific.
+
+**Before:** Think first did not walk through the Python steps for finding the depth of a binary tree.
+
+**After:** The same-job drill checks that an empty tree has depth zero, recurses on both children, and adds one to the deeper result. Retry keeps both coding drafts, and only the real judge pays.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7757404854).
 
 ### S · Practice Python FIFO queues in Level Order Traversal · PR #382
 
