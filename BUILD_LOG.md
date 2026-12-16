@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 16, 2026 | 1 | 1 | Recall Drill answers update accuracy immediately. |
+| December 16, 2026 | 2 | 2 | Recall Drill answers update accuracy immediately, and desktop Assemble unlocks the first building. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
@@ -17,7 +17,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 16, 2026 · 1 shipped · 1 weighted
+## December 16, 2026 · 2 shipped · 2 weighted
+
+### S · Unlock the first building after desktop Assemble · PR #390
+
+**Release:** [PR #390](https://github.com/neffer77/l33t-interview-code/pull/390) went live in [Pages build `ad65675`](https://github.com/neffer77/l33t-interview-code/actions/runs/49783755881/job/153413331405), independently checked at 4:35 a.m. Pacific.
+
+**Before:** On desktop, a passing starter board could be treated as non-paying practice if the City was still loading.
+
+**After:** A passing board remains eligible and grants the starter supplies once City is ready. If City cannot open, the board stays intact and the player gets a clear retry instead of a false success.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7770843401).
 
 ### S · See your Recall score with each answer · PR #388
 
