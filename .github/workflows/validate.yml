@@ -186,6 +186,7 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --second-assemble --building house --viewport 390 844 --out artifacts/r14-clean-local/local-assemble-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --second-assemble --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/local-assemble-park.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --copied-stack-lesson --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/local-copied-stack-park.png
       - name: Solve Stock Prices and Binary Search on both real lots with Assemble
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --followup-assemble --building house --viewport 390 844 --out artifacts/r14-clean-local/followup-assemble-house.png

@@ -1,6 +1,10 @@
 (function(C){
   'use strict';
   const ROAD_COST=15;
+  const STACK_GUARD_LESSON=Object.freeze({
+    title:'Why check if the stack is empty?',
+    body:'<p>If the input starts with <code>]</code>, there’s no opener to match. <code>if not stack</code> returns <code>False</code> before <code>stack.pop()</code>, which would raise <code>IndexError</code> on an empty list. After the loop, <code>return not stack</code> checks for unmatched openers, like <code>[</code>.</p>'
+  });
   class GameUI{
     constructor(world,camera,renderer,audio,rewards){this.world=world;this.camera=camera;this.renderer=renderer;this.audio=audio;this.rewards=rewards;this.rewardTimer=null;this.install();this.bindEvents()}
     install(){
@@ -82,8 +86,8 @@
       const back=block?`<section class="reward-neighborhood" data-block-return-receipt aria-label="Completed neighborhood job"><div class="reward-neighborhood-label">NEIGHBORHOOD JOB COMPLETE</div><b>${esc(receiptName)}</b><span>${esc(block.confirmation)}</span></section><div class="reward-actions reward-block-action"><button class="btn primary reward-continue" data-reward-neighborhood>Back to your block →</button></div>`:'';
       const stackExplanation=e.first&&e.fromAssemble&&e.challenge.id==='valid-parens'?[
         '<details class="reward-stack-explanation" data-stack-guard-explanation>',
-        '<summary>Why check if the stack is empty?</summary>',
-        '<p>If the input starts with <code>]</code>, there’s no opener to match. <code>if not stack</code> returns <code>False</code> before <code>stack.pop()</code>, which would raise <code>IndexError</code> on an empty list. After the loop, <code>return not stack</code> checks for unmatched openers, like <code>[</code>.</p>',
+        `<summary>${STACK_GUARD_LESSON.title}</summary>`,
+        STACK_GUARD_LESSON.body,
         '</details>'
       ].join(''):'';
       overlay.classList.toggle('reward-local-return',!!block);
@@ -109,5 +113,6 @@
     }
     toast(message,tone=''){let t=document.getElementById('gameToast');if(!t){t=document.createElement('div');t.id='gameToast';t.className='game-toast';t.setAttribute('role','status');document.body.appendChild(t)}t.classList.toggle('game-toast-neighborhood',tone==='neighborhood');t.textContent=message;t.classList.remove('show');requestAnimationFrame(()=>t.classList.add('show'));clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
   }
+  GameUI.stackGuardLesson=STACK_GUARD_LESSON;
   C.register('GameUI',GameUI);
 })(window.Codeopolis);

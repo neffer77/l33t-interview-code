@@ -85,6 +85,21 @@ assert.equal(localCity.r4Construction.neighborhoodJob,undefined,'an acknowledged
 assert.equal(flow.completedNeighborhoodJob?.(localCity,originalPlot,housePlot),'Address records checked','the original plot keeps the completed job after return');
 const recalled = JSON.parse(JSON.stringify(localCity));
 assert.equal(flow.completedNeighborhoodJob(recalled,originalPlot,housePlot),'Address records checked','the completion survives save/reload');
+const stackLessonSave=fromAssemble=>{
+  const city=JSON.parse(JSON.stringify(recalled));
+  delete city.r4Construction.neighborhoodCompletion;
+  city.r4Construction.neighborhoodJob={buildingId:'house',x:6,y:3,placedAt:1234,challengeId:'valid-parens'};
+  // A copied board reports assisted on the typed submission, but lacks fromAssemble.
+  flow.neighborhoodWin(city,originalPlot,{...judgedWin,assisted:true,fromAssemble});
+  return JSON.parse(JSON.stringify(city));
+};
+const directStack=stackLessonSave(true),copiedStack=stackLessonSave(false);
+assert.equal(flow.completedStackLesson?.(directStack,originalPlot,housePlot),true,'first direct Assemble stores eligibility on the exact receipt');
+assert.equal(flow.completedStackLesson(directStack,field([{...housePlot,tile:{buildingId:'house',placedAt:5678}}]),housePlot),false,'a replacement plot cannot inherit the lesson');
+assert.equal(flow.completedStackLesson(directStack,originalPlot,parkPlot),false,'an unrelated plot cannot get the lesson');
+assert.equal(flow.completedStackLesson(copiedStack,originalPlot,housePlot),false,'copied code submitted through Write Python is not direct Assemble');
+assert.equal(flow.completedStackLesson(recalled,originalPlot,housePlot),false,'older or typed receipts do not infer source mode');
+
 assert.equal(flow.completedNeighborhoodJob(ordinaryCity,originalPlot,housePlot),null,'a normal solve away from the plot does not create a completion');
 const replaced = {...housePlot,tile:{buildingId:'house',placedAt:5678}};
 assert.equal(flow.completedNeighborhoodJob(recalled,field([replaced]),replaced),null,'a replacement on the same tile has a new placement');
