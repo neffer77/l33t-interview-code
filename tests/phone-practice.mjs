@@ -257,6 +257,17 @@ assert.match(queueOps.steps[2].choices.find(c => c[0] === 'pop')[3], /20.*\[9\]/
 assert.match(queueOps.steps[2].choices.find(c => c[0] === 'popleft')[3], /9.*\[20\]/s);
 assert.deepEqual([...queueOps.retry(queueOps.record(['deque', 'append'], 2, 'pop'), 2)], ['deque', 'append']);
 assert.equal(queueOps.retry(['deque', 'append', 'popleft'], 2), null);
+const recursionOps = approach.recursionOps;
+assert.equal(approach.getForChallenge('max-depth-tree', false)?.correct, 'both-subtrees');
+assert.ok(recursionOps, 'Maximum Depth offers executable Python recursion choices');
+assert.deepEqual([...recursionOps.steps.map(step => step.correct)], ['zero', 'both', 'max-plus-one']);
+assert.match(recursionOps.steps[0].choices.find(c => c[0] === 'zero')[1], /if root is None:\s+return 0/);
+assert.match(recursionOps.steps[1].choices.find(c => c[0] === 'both')[1], /max_depth\(root.left\).*max_depth\(root.right\)/s);
+assert.match(recursionOps.steps[2].choices.find(c => c[0] === 'sum')[3], /returns 5/);
+assert.match(recursionOps.steps[2].choices.find(c => c[0] === 'max-plus-one')[3], /returns 4/);
+assert.deepEqual([...recursionOps.retry(recursionOps.record(['zero', 'both'], 2, 'sum'), 2)], ['zero', 'both']);
+assert.equal(recursionOps.retry(['zero', 'both', 'max-plus-one'], 2), null);
+
 
 const setOps = approach.setOps;
 assert.ok(setOps, 'Contains Duplicate offers Python set practice');
