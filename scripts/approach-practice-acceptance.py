@@ -471,6 +471,133 @@ def verify_set_operations(browser, args):
         print('390x500 touch: Contains Duplicate set(), membership and add after checking, retry/reload, both drafts, real reject and one judged payout: OK', flush=True)
 
 
+def verify_queue_operations(browser, args):
+    with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        # Select the already-authored mission without seeding attempts, rewards, or a solution.
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({
+            current:'level-order', quality:{onboardingDone:true}
+          }));
+        }""")
+        boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        board = page.locator('[data-phone-practice]')
+        panel = page.locator('[data-approach-practice]')
+        think = page.get_by_role('button', name='Think first', exact=True)
+        typed = 'def level_order(root):\n    # My separate draft\n    pass\n'
+        editor.fill(typed)
+        editor.blur()
+        page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+        board.locator('[data-pp-tile]').first.tap()
+        board.get_by_role('button', name='Add to end', exact=True).tap()
+        piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+
+        def score():
+            return progress(page), page.evaluate("() => state.codingRewards?.solves || 0")
+        baseline = score()
+        assert baseline[0]['solved'] == [] and baseline[0]['history'] == []
+        think.tap()
+        expect(panel.get_by_role('heading', name='Binary Tree Level Order Traversal', exact=True)).to_be_visible(timeout=5000)
+        start = panel.get_by_role('button', name='Practice queue operations', exact=True)
+        expect(start).to_have_count(0)
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
+        expect(panel.locator('[data-think-prompt]')).to_be_visible()
+        panel.get_by_role('button', name='This job', exact=True).tap()
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+        assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'level-order')")
+        assert score() == baseline
+        think.tap()
+        panel.get_by_role('button', name='Show choices', exact=True).tap()
+        panel.get_by_role('button', name='The oldest queued node', exact=True).tap()
+        expect(start).to_be_visible()
+        start.tap()
+        choices = panel.locator('[data-queue-choice]')
+        trace = panel.locator('[data-queue-trace]')
+        retry = panel.get_by_role('button', name='Try this step again', exact=True)
+        step_next = panel.get_by_role('button', name='Next operation', exact=True)
+        def choose(key):
+            panel.locator(f'[data-queue-choice="{key}"]').tap()
+        expect(choices).to_have_count(3)
+        expect(choices.get_by_text('from collections import deque', exact=False).first).to_be_visible()
+        assert all(y >= 44 for y in choices.evaluate_all("bs => bs.map(b => b.getBoundingClientRect().height)"))
+        choose('empty')
+        expect(trace).to_contain_text('[]')
+        retry.tap()
+        expect(choices.first).to_be_focused()
+        choose('deque')
+        expect(trace).to_contain_text('[3]')
+        step_next.tap()
+        choose('appendleft')
+        expect(trace).to_contain_text('[20, 9]')
+        retry.tap()
+        choose('append')
+        expect(trace).to_contain_text('[9, 20]')
+        step_next.tap()
+        choose('pop')
+        expect(trace).to_contain_text('returns 20')
+        expect(trace).to_contain_text('[9]')
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'level-order-wrong-pop-390x500.png'))
+        retry.tap()
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(panel).to_contain_text('Binary Tree Level Order Traversal · 3 of 3')
+        choose('popleft')
+        expect(trace).to_contain_text('returns 9')
+        expect(trace).to_contain_text('[20]')
+        expect(retry).to_have_count(0)
+        assert score() == baseline
+        assert page.evaluate("() => state.approachPractice['level-order'] === 'fifo'")
+        assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+        if args.out:
+            page.screenshot(path=str(args.out / 'level-order-queue-390x500.png'))
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+        solution = """def level_order(root):
+    from collections import deque
+    if root is None:
+        return []
+    queue = deque([root])
+    levels = []
+    while queue:
+        level = []
+        for _ in range(len(queue)):
+            node = queue.popleft()
+            level.append(node.val)
+            if node.left is not None:
+                queue.append(node.left)
+            if node.right is not None:
+                queue.append(node.right)
+        levels.append(level)
+    return levels"""
+        submit = page.get_by_role('button', name='Submit mission', exact=True)
+        expect(submit).to_be_enabled(timeout=60000)
+        editor.fill(solution.replace('queue.popleft()', 'queue.pop()'))
+        submit.tap()
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
+        failure = page.locator('#challengeTab #feedback')
+        expect(failure).to_contain_text('expected [[3], [9, 20], [15, 7]]')
+        expect(failure).to_contain_text('got [[3], [20, 7], [15, 9]]')
+        assert score()[0]['solved'] == [] and score()[1] == baseline[1]
+        editor.fill(solution)
+        submit.tap()
+        page.wait_for_function("() => state.solved.includes('level-order') && state.codingRewards?.solves > 0", timeout=30000)
+        assert score()[0]['solved'] == ['level-order'] and score()[1] == baseline[1] + 1
+        assert page.evaluate("() => state.history[0].approachAssisted && !state.history[0].assemblyAssisted")
+        expect(page.locator('#rewardCard .reward-kicker')).to_have_text('COACHED SOLVE')
+        print('390x500 touch: Level Order deque, append, popleft versus pop, retry/reload, both drafts, real LIFO rejection and one judged payout: OK', flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -480,12 +607,15 @@ if __name__ == '__main__':
     cli.add_argument('--only-think', action='store_true')
     cli.add_argument('--only-dictionary', action='store_true')
     cli.add_argument('--only-set', action='store_true')
+    cli.add_argument('--only-queue', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
         if args.only_dictionary:
             verify_dictionary_operations(browser, args)
+        elif args.only_queue:
+            verify_queue_operations(browser, args)
         elif args.only_set:
             verify_set_operations(browser, args)
         else:
@@ -495,3 +625,4 @@ if __name__ == '__main__':
                 verify(browser, args, False)
                 verify_dictionary_operations(browser, args)
                 verify_set_operations(browser, args)
+                verify_queue_operations(browser, args)

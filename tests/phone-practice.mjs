@@ -247,6 +247,17 @@ assert.equal(dictionaryOps.retry(missedPair, 0), null, 'a retry cannot erase an 
 assert.equal(dictionaryOps.retry(['dict', 'earlier-index'], 2), null, 'an unanswered step has nothing to retry');
 assert.equal(dictionaryOps.retry(['dict', 'earlier-index', 'invalid'], 2), null, 'malformed answers cannot be retried');
 assert.equal(ops.retry, undefined, 'stack practice does not gain a retry action');
+const queueOps = approach.queueOps;
+assert.equal(approach.getForChallenge('level-order', false)?.correct, 'fifo');
+assert.ok(queueOps, 'Level Order Traversal offers real Python queue operations');
+assert.deepEqual([...queueOps.steps.map(step => step.correct)], ['deque', 'append', 'popleft']);
+assert.match(queueOps.steps[0].choices.find(c => c[0] === 'deque')[1], /from collections import deque.*deque\(\[root\]\)/s);
+assert.match(queueOps.steps[1].choices.find(c => c[0] === 'append')[3], /\[9, 20\]/);
+assert.match(queueOps.steps[2].choices.find(c => c[0] === 'pop')[3], /20.*\[9\]/s);
+assert.match(queueOps.steps[2].choices.find(c => c[0] === 'popleft')[3], /9.*\[20\]/s);
+assert.deepEqual([...queueOps.retry(queueOps.record(['deque', 'append'], 2, 'pop'), 2)], ['deque', 'append']);
+assert.equal(queueOps.retry(['deque', 'append', 'popleft'], 2), null);
+
 const setOps = approach.setOps;
 assert.ok(setOps, 'Contains Duplicate offers Python set practice');
 assert.deepEqual([...setOps.steps.map(s => s.correct)], ['set', 'membership', 'check-first']);
