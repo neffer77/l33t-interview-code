@@ -126,6 +126,25 @@ function recallPairExample(pattern){
   }
   return '';
 }
+function renderRecallPointerPrediction(){
+  return `<details id="recallPointerPrediction">
+    <summary>Try another pair (optional)</summary>
+    <p>In <code>[1, 2, 6, 9]</code>, target 8, the two endpoints give <strong>1 + 9 = 10</strong>. Which pointer moves next?</p>
+    <div class="recall-prediction-options">
+      <button type="button" class="btn" aria-pressed="false" onclick="answerRecallPointerPrediction(false,this)">Move left pointer</button>
+      <button type="button" class="btn" aria-pressed="false" onclick="answerRecallPointerPrediction(true,this)">Move right pointer</button>
+    </div>
+    <div class="recall-prediction-result" role="status"></div>
+  </details>`;
+}
+function answerRecallPointerPrediction(moveRight,button){
+  const prediction=$('#recallPointerPrediction');
+  if(!prediction?.open||!prediction.contains(button))return;
+  for(const choice of prediction.querySelectorAll('button'))choice.setAttribute('aria-pressed',String(choice===button));
+  const result=prediction.querySelector('[role="status"]');
+  const feedback=moveRight?'Correct.':'Not quite. Moving left picks a larger value.';
+  result.innerHTML=`<strong>${feedback}</strong> The sum is too high, so move right inward to a smaller value: <code>right -= 1</code>.`;
+}
 function answerRecall(index,button){
   const drill=$('#recallDrill');
   // A replaced option cannot submit another answer for the next question.
@@ -139,7 +158,9 @@ function answerRecall(index,button){
   persist(false);
   const example=recallPairExample(q.pattern);
   drill.innerHTML=`<div class="feedback ${ok?'pass':'fail'}"><b>${ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div>${example?`<p id="recallPairExample">${example}</p>`:''}<button class="btn"${example?' aria-describedby="recallPairExample"':''} onclick="renderLearning()">Next recall</button>`;
-  $('#recallAccuracy').textContent=recallAccuracy();
+  const accuracy=$('#recallAccuracy');
+  accuracy.textContent=recallAccuracy();
+  if(q.pattern==='Two Pointers')accuracy.insertAdjacentHTML('afterend',renderRecallPointerPrediction());
   drill.querySelector('button').focus({preventScroll:true});
 }
 

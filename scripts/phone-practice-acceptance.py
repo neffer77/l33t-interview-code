@@ -917,11 +917,13 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
 
 def run_recall_score(browser, url, pyodide_dir=None):
     """Use the real Learn controls, feedback and saved quiz state."""
-    for width, height, touch in [(390, 500, True), (1280, 800, False)]:
+    for width, height, touch in [(320, 390, True), (390, 500, True), (1280, 800, False)]:
         context = (mobile_context(browser, width, height, pyodide_dir) if touch
                    else browser.new_context(viewport={'width': width, 'height': height}, service_workers='block'))
         with context:
             page = context.new_page()
+            if width == 320:
+                page.emulate_media(reduced_motion='reduce')
 
             def activate(control):
                 (control.tap if touch else control.click)(timeout=12000)
@@ -931,10 +933,12 @@ def run_recall_score(browser, url, pyodide_dir=None):
             score = drill.get_by_text(re.compile(r'^Recall accuracy:'))
             next_question = drill.get_by_role('button', name='Next recall', exact=True)
             pair_example = drill.locator('#recallPairExample')
+            prediction = drill.locator('#recallPointerPrediction')
             hash_example = re.compile(r'Unsorted Two Sum.*before storing.*sorted', re.I|re.S)
             pointer_example = re.compile(r'Sorted pair search.*right -= 1.*left \+= 1.*dictionary', re.I|re.S)
             city_effects = """() => ({money:state.money, research:state.research, happiness:state.happiness,
                 xp:state.xp, solved:state.solved.slice(), wins:state.history.length})"""
+            unchanged_learning = """() => JSON.stringify([state.learning, state.mastery])"""
 
             def open_learn():
                 if touch:
@@ -969,6 +973,7 @@ def run_recall_score(browser, url, pyodide_dir=None):
             expect(score).to_have_text('Recall accuracy: 0% (0/1)', timeout=2200)
             expect(pair_example).to_be_visible()
             expect(pair_example).to_have_text(hash_example)
+            expect(prediction).to_have_count(0)
             expect(pair_example.locator('code')).to_have_text(['[8, 3, 1, 5]', 'seen = {}', 'target - 5'])
             expect(next_question).to_have_accessible_description(hash_example)
             expect(next_question).to_be_focused()
@@ -983,8 +988,9 @@ def run_recall_score(browser, url, pyodide_dir=None):
             expect(score).to_have_text('Recall accuracy: 0% (0/1)')
             expect(pair_example).to_have_count(0)
             correct = drill.get_by_role('button', name='When relationships depend on two positions in ordered or symmetric data', exact=True)
+            expect(prediction).to_have_count(0)
             activate(correct)
-            expect(drill.get_by_text('Correct', exact=False)).to_be_visible()
+            expect(drill.locator('.feedback').get_by_text('Correct', exact=False)).to_be_visible()
             expect(score).to_have_text('Recall accuracy: 50% (1/2)', timeout=2200)
             expect(pair_example).to_be_visible()
             expect(pair_example).to_have_text(pointer_example)
@@ -995,6 +1001,60 @@ def run_recall_score(browser, url, pyodide_dir=None):
             after_correct = page.evaluate(city_effects)
             expected_correct = {**expected_wrong, 'research': before['research'] + 4}
             assert after_correct == expected_correct, (width, 'correct answer', expected_correct, after_correct)
+
+            reveal = prediction.locator('summary')
+            expect(reveal).to_have_text('Try another pair (optional)')
+            expect(prediction).not_to_have_attribute('open', '')
+            expect(reveal).to_be_visible()
+            expect(prediction.get_by_text('1 + 9 = 10', exact=True)).not_to_be_visible()
+            if touch:
+                assert reveal.bounding_box()['height'] >= 44
+            if width == 320:
+                # Skip without opening or answering. The next main card is ready.
+                activate(next_question)
+                expect(prediction).to_have_count(0)
+                expect(score).to_have_text('Recall accuracy: 50% (1/2)')
+                assert page.evaluate(city_effects) == after_correct
+                print(f'{width}x{height} Recall pointer prediction: collapsed and skippable, normal score unchanged: OK', flush=True)
+            else:
+                if width == 390:
+                    # Keyboard on a phone-sized viewport; open/choose via real controls.
+                    next_question.press('Tab')
+                    expect(reveal).to_be_focused()
+                    reveal.press('Enter')
+                else:
+                    activate(reveal)
+                expect(prediction.get_by_text('1 + 9 = 10', exact=True)).to_be_visible()
+                expect(prediction.get_by_text('[1, 2, 6, 9]', exact=True)).to_be_visible()
+                expect(prediction.get_by_text('target 8', exact=False)).to_be_visible()
+                response = prediction.get_by_role('status')
+                expect(response).to_be_empty()
+                expect(prediction.get_by_text('right -= 1', exact=True)).to_have_count(0)
+                left = prediction.get_by_role('button', name='Move left pointer', exact=True)
+                right = prediction.get_by_role('button', name='Move right pointer', exact=True)
+                if touch:
+                    assert min(left.bounding_box()['height'], right.bounding_box()['height']) >= 44
+                saved_learning = page.evaluate(unchanged_learning)
+                activate(left)
+                expect(response).to_contain_text('Not quite')
+                expect(response).to_contain_text('right -= 1')
+                expect(left).to_have_attribute('aria-pressed', 'true')
+                if width == 390:
+                    right.focus()
+                    right.press('Space')
+                else:
+                    activate(right)
+                expect(response).to_contain_text('Correct')
+                expect(response).to_contain_text('right -= 1')
+                expect(right).to_have_attribute('aria-pressed', 'true')
+                expect(left).to_have_attribute('aria-pressed', 'false')
+                expect(score).to_have_text('Recall accuracy: 50% (1/2)')
+                expect(next_question).to_be_enabled()
+                assert page.evaluate(city_effects) == after_correct
+                assert page.evaluate(unchanged_learning) == saved_learning
+                assert prediction.evaluate('el => el.scrollWidth <= el.clientWidth')
+                print(f'{width}x{height} Recall pointer prediction: new example, no early answer, wrong/right feedback, '
+                      'Next and learning/city totals unchanged: OK', flush=True)
 
             # Reload from feedback without pressing Next. Preserve the tally
             # once, then answer the different question actually presented.
