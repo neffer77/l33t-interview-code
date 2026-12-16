@@ -904,8 +904,12 @@ def run_recall_score(browser, url, pyodide_dir=None):
                 if start.is_visible():
                     activate(start)
                 if not drill.is_visible():
-                    learn = (page.get_by_role('tab', name='Learn', exact=True) if touch else
-                             page.get_by_role('button', name=re.compile(r'^🧠 Learn$')))
+                    if touch:
+                        # Tap the actual Ionic tab, including its slotted icon.
+                        # The shadow anchor alone is not the whole touch target.
+                        learn = page.locator('#codeopolisIonicShell ion-tab-button[data-tab="learning"].hydrated')
+                    else:
+                        learn = page.get_by_role('button', name=re.compile(r'^🧠 Learn$'))
                     activate(learn)
                 expect(drill).to_be_visible()
                 expect(score).to_be_visible()
