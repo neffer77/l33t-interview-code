@@ -569,11 +569,18 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         assert page.evaluate('key => localStorage.getItem(key)', scratch_key) == scratch_record
         assert page.evaluate(stats) == won
 
-        # The first mission's special starter board still carries its own
-        # pieces, without transferring the next mission's code or its payout.
+        # Leaving for a different job must not transport an Undo stack.
+        undo = board.get_by_role('button', name='Undo', exact=True)
+        assemble.tap()
+        board.locator('[data-pp-piece="finish"]').tap()
+        board.get_by_role('button', name='Remove', exact=True).tap()
+        expect(undo).to_be_enabled()
+        write.tap()
+        expect(editor).to_have_value(draft)
         page.evaluate("() => selectChallenge('two-sum')")
         expect(editor).to_have_value(re.compile(r'^def two_sum'))
         assemble.tap()
+        expect(undo).to_be_disabled()
         add('remember')  # deliberately incomplete, including over-indentation
         starter_preview = preview.text_content()
         assert starter_preview == 'def two_sum(nums, target):\n        seen[n] = i\n'
@@ -581,7 +588,73 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         expect(editor).to_have_value(starter_preview)
         assert page.evaluate('id => state.attempts[id]', id) == draft
         assert page.evaluate(stats) == won
+        page.evaluate("id => selectChallenge(id)", id)
+        expect(editor).to_have_value(draft)
+        assemble.tap()
+        expect(board.locator('[data-pp-piece]')).to_have_count(6)
+        expect(undo).to_be_disabled()
+        write.tap()
+
         print('Assemble → Write Python 320×390: exact partial/indented source, protected typed edit, explicit replace, reload, real assisted Trade once, no mock or transfer credit, starter and fresh recall isolated: OK', flush=True)
+
+
+    # Start a separate higher-era fixture, as this problem is not unlocked
+    # in the starter city. Real touch controls and storage remain in use.
+    with mobile_context(browser, 320, 390, pyodide_dir) as context:
+        context.add_init_script("""(() => {
+          if (!localStorage.getItem('codeopolis-save'))
+            localStorage.setItem('codeopolis-save', JSON.stringify({
+              current:'contains-duplicate', eraLevel:3, ageProgression:{level:3},
+              solved:['coin-change'], attempts:{}, quality:{onboardingDone:true}
+            }));
+        })()""")
+        page = context.new_page()
+        page.goto(url, wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=25000)
+        tab = page.locator('#challengeTab')
+        editor = tab.locator('#editor')
+        board = tab.locator('[data-phone-practice]')
+        assemble = tab.get_by_role('button', name='Assemble', exact=True)
+        undo = board.get_by_role('button', name='Undo', exact=True)
+        write = board.get_by_role('button', name='Write Python', exact=True)
+        expect(editor).to_have_value(re.compile(r'^def contains_duplicate'))
+
+        def add(piece):
+            board.locator(f'[data-pp-tile="{piece}"]').tap()
+            board.get_by_role('button', name='Add to end', exact=True).tap()
+
+        won = page.evaluate(stats)
+        # Identical problem IDs with different scoring scopes still have
+        # separate boards. A Library visit must not consume the mission undo.
+        assemble.tap()
+        expect(board.get_by_role('heading', name='Contains Duplicate', exact=True)).to_be_visible()
+        add('seen')
+        expect(undo).to_be_enabled()
+        write.tap()
+        set_draft = editor.input_value() + '# keep the separate set draft'
+        editor.fill(set_draft)
+        tab.get_by_role('button', name='Practice library', exact=True).tap()
+        expect(board.get_by_role('group', name='Practice challenges')).to_be_visible()
+        expect(undo).to_be_disabled()
+        add('loop')
+        expect(undo).to_be_enabled()
+        board.get_by_role('button', name='Back to Code', exact=True).tap()
+        expect(editor).to_have_value(set_draft)
+        assemble.tap()
+        expect(board.locator('[data-pp-piece="seen"]')).to_have_count(1)
+        expect(board.locator('[data-pp-piece="loop"]')).to_have_count(0)
+        undo.tap()
+        expect(board.locator('[data-pp-piece]')).to_have_count(0)
+        expect(undo).to_be_disabled()
+        write.tap()
+        expect(editor).to_have_value(set_draft)
+        tab.get_by_role('button', name='Practice library', exact=True).tap()
+        expect(board.locator('[data-pp-piece="loop"]')).to_have_count(1)
+        expect(undo).to_be_disabled()
+        assert page.evaluate(stats) == won
+        print('320x390 touch: Assemble Undo never crosses another mission or the same-ID non-paying Library; '
+              'both drafts and rewards stay separate: OK', flush=True)
+
 
 def check_two_sum_drill(page, panel):
     def ledger():
@@ -762,6 +835,21 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         assemble.tap()
         assert order() == list(sequence)
         assert_receipt()
+        # A genuine Remove immediately before editing Python must still be undoable
+        # on the same board. Keep the typed edit and judge feedback separate.
+        panel.locator('[data-pp-piece="no"]').tap()
+        panel.get_by_role('button', name='Remove', exact=True).tap()
+        assert order() == list(sequence[:-1])
+        expect(undo).to_be_enabled()
+        write.tap()
+        expect(editor).to_have_value(typed)
+        assemble.tap()
+        assert order() == list(sequence[:-1])
+        expect(undo).to_be_enabled(timeout=2500)
+        undo.tap()
+        assert order() == list(sequence)
+        assert_receipt()
+        expect(undo).to_be_disabled()
         write.tap()
         expect(editor).to_have_value(typed)
         assemble.tap()
@@ -771,6 +859,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         expect(board).to_have_count(6)
         assert order() == list(sequence)
         expect(quick).to_have_attribute('aria-pressed', 'false')
+        expect(undo).to_be_disabled()
         assert_receipt()
         if out:
             get_receipt.scroll_into_view_if_needed()
@@ -781,6 +870,8 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         assert supplies() == after, 'replay must not fund starter supplies again'
         write.tap()
         expect(editor).to_have_value(typed)
+        print('390x500 touch: same-board Undo survives Write Python, restores the exact removal, protects typed edits, '
+              'and resets on reload without a duplicate starter reward: OK', flush=True)
         print('390x500 touch: starter City receipt survives optional drill, edited board, Undo, Python mode and reload; '
               'real replay pays nothing: OK', flush=True)
         print('390x500 touch: one-action Two Sum pieces, keyboard toggle and append, deliberate insertion and Undo, '
