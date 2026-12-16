@@ -92,6 +92,39 @@ def assert_solve_mentor(page, assisted, coached=False):
     print(f'Solve mentor receipt ({"assisted" if assisted else "coached typed" if coached else "typed"}): judged path gets matching feedback: OK', flush=True)
 
 
+def watch_pattern_bonus(page):
+    page.wait_for_function("() => !!Codeopolis.game?.phase27?.tuning")
+    page.evaluate("""() => {
+      window.__patternBonus = {grants: [], toasts: []};
+      Codeopolis.events.on('phase27:tuning-reward', grant => {
+        if (grant.id.startsWith('variety:')) window.__patternBonus.grants.push(grant);
+      });
+      new MutationObserver(records => {
+        const log = window.__patternBonus.toasts;
+        for (const record of records) for (const node of record.addedNodes) {
+          const toast = record.target.id === 'gameToast' ? record.target : node;
+          if (toast.id === 'gameToast' && toast.getAttribute('role') === 'status') {
+            const text = node.textContent;
+            if (text && log.at(-1) !== text) log.push(text);
+          }
+        }
+      }).observe(document.body, {childList:true, subtree:true});
+    }""")
+
+
+def assert_pattern_bonus(page, challenge, route):
+    probe = page.evaluate('() => window.__patternBonus')
+    assert probe['grants'] == [
+        {'id': f'variety:{challenge}', 'money': 35, 'research': 8, 'label': 'New pattern bonus'}
+    ], probe
+    assert 'New pattern bonus: +35 credits · +8 research' in probe['toasts'], probe
+    assert not any('Skill transfer bonus' in text for text in probe['toasts']), probe
+    assert page.evaluate("""id => Codeopolis.game.phase27.tuning.meta.grants
+        .filter(grant => grant === 'variety:' + id).length""", challenge) == 1
+    print(f'New pattern bonus {route}: real judge, plain wording, unchanged +35 credits/+8 research, one grant: OK', flush=True)
+    return probe['grants']
+
+
 def assert_receipt_above_pending_dock(page, control):
     # Resolve the receipt inside the measurement, not via a retained handle:
     # City may redraw its inspector between locator resolution and evaluation.
@@ -1568,6 +1601,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*1'))
     expect(tile_brief).to_have_text('City job: ' + job_text)
     expect(check).to_be_enabled(timeout=60000)
+    watch_pattern_bonus(page)
     page.evaluate('''() => {
       window.__assembledJobCelebrations = 0;
       Codeopolis.events.on('reward:celebration', e => {
@@ -1591,6 +1625,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     check.tap()
     expect(back).to_be_visible(timeout=25000)
     assert_solve_mentor(page, assisted=True)
+    family_grants = assert_pattern_bonus(page, 'valid-parens', 'assisted Valid Parentheses')
     won_growth = assert_neighborhood_bonus(page, placed, before_growth, out)
     won_structures = snapshot(page)['structures']
     won = page.evaluate(read)
@@ -1625,6 +1660,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
     assert overlay.evaluate("el => getComputedStyle(el).pointerEvents === 'none'")
     assert page.evaluate('() => window.__assembledJobCelebrations') == 1
+    assert page.evaluate('() => window.__patternBonus.grants') == family_grants
     assert page.evaluate(read) == returned, 'repeat does not award or record a second solve'
     write.tap()
     expect(editor).to_have_value(draft)
@@ -2635,6 +2671,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert not page.evaluate(marker_state, depot_marked), 'a wrong depot check cannot earn the crate'
     expect(back).not_to_be_visible()
     editor.fill('def max_profit(prices):\n    low, profit = float("inf"), 0\n    for p in prices:\n        low = min(low, p)\n        profit = max(profit, p - low)\n    return profit\n')
+    if stack_recall:
+        watch_pattern_bonus(page)
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('max-profit')", timeout=25000)
     expect(back).to_be_visible(timeout=8000)
@@ -2652,6 +2690,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         assert proof == {**proof,'passes':1,'coached':coached,'assembled':False,'first':True,
                          'assistedReward':False,'hints':0,'variety':True} and proof['amount']>0, proof
         assert_solve_mentor(page, assisted=False, coached=coached)
+        assert_pattern_bonus(page, 'max-profit', 'coached typed Stock' if coached else 'typed Stock')
         if out:
             page.screenshot(path=str(out.with_name(f'{out.stem}-depot-typed-receipt{out.suffix}')))
         print(f'Typed depot receipt {building} {page.viewport_size}: {"coached" if coached else "skipped before reveal"}, one real payout and family variety bonus: OK',flush=True)
