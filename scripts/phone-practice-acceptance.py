@@ -917,7 +917,9 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
 
 def run_recall_score(browser, url, pyodide_dir=None):
     """Use the real Learn controls, feedback and saved quiz state."""
-    for width, height, touch in [(320, 390, True), (390, 500, True), (1280, 800, False)]:
+    cases = [(w, h, True, outcome) for w, h in [(320, 390), (390, 500)]
+             for outcome in ('wrong-right', 'wrong-wrong', 'right-first', 'skip')]
+    for width, height, touch, outcome in [*cases, (1280, 800, False, 'right-first')]:
         context = (mobile_context(browser, width, height, pyodide_dir) if touch
                    else browser.new_context(viewport={'width': width, 'height': height}, service_workers='block'))
         with context:
@@ -1009,7 +1011,7 @@ def run_recall_score(browser, url, pyodide_dir=None):
             expect(prediction.get_by_text('1 + 9 = 10', exact=True)).not_to_be_visible()
             if touch:
                 assert reveal.bounding_box()['height'] >= 44
-            if width == 320:
+            if outcome == 'skip':
                 # Skip without opening or answering. The next main card is ready.
                 activate(next_question)
                 expect(prediction).to_have_count(0)
@@ -1017,8 +1019,8 @@ def run_recall_score(browser, url, pyodide_dir=None):
                 assert page.evaluate(city_effects) == after_correct
                 print(f'{width}x{height} Recall pointer prediction: collapsed and skippable, normal score unchanged: OK', flush=True)
             else:
-                if width == 390:
-                    # Keyboard on a phone-sized viewport; open/choose via real controls.
+                keyboard = width == 390 and outcome == 'wrong-right'
+                if keyboard:
                     next_question.press('Tab')
                     expect(reveal).to_be_focused()
                     reveal.press('Enter')
@@ -1029,32 +1031,76 @@ def run_recall_score(browser, url, pyodide_dir=None):
                 expect(prediction.get_by_text('target 8', exact=False)).to_be_visible()
                 response = prediction.get_by_role('status')
                 expect(response).to_be_empty()
-                expect(prediction.get_by_text('right -= 1', exact=True)).to_have_count(0)
+                expect(response.locator('code')).to_have_count(0)
                 left = prediction.get_by_role('button', name='Move left pointer', exact=True)
                 right = prediction.get_by_role('button', name='Move right pointer', exact=True)
+                retry = prediction.get_by_role('button', name='Try once more', exact=True)
+                expect(retry).not_to_be_visible()
                 if touch:
                     assert min(left.bounding_box()['height'], right.bounding_box()['height']) >= 44
                 saved_learning = page.evaluate(unchanged_learning)
-                activate(left)
-                expect(response).to_contain_text('Not quite')
-                expect(response).to_contain_text('right -= 1')
-                expect(left).to_have_attribute('aria-pressed', 'true')
-                if width == 390:
-                    right.focus()
-                    right.press('Space')
-                else:
+                expect(next_question).to_be_enabled()
+                assert drill.evaluate("""el => Boolean(el.querySelector('#recallDrill button')
+                    .compareDocumentPosition(el.querySelector('#recallPointerPrediction')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+
+                if outcome == 'right-first':
                     activate(right)
-                expect(response).to_contain_text('Correct')
-                expect(response).to_contain_text('right -= 1')
-                expect(right).to_have_attribute('aria-pressed', 'true')
-                expect(left).to_have_attribute('aria-pressed', 'false')
+                    expect(response).to_contain_text('Correct')
+                    expect(right).to_have_attribute('aria-pressed', 'true')
+                else:
+                    activate(left)
+                    expect(response).to_contain_text('cannot lower the sum', timeout=2200)
+                    expect(response).not_to_contain_text('move right', ignore_case=True)
+                    expect(response.locator('code')).to_have_count(0)
+                    expect(left).to_have_attribute('aria-pressed', 'true')
+                    expect(left).to_be_disabled()
+                    expect(right).to_be_disabled()
+                    # Ignore a duplicate click before the deliberate retry.
+                    left.evaluate('button => button.click()')
+                    expect(response.locator('code')).to_have_count(0)
+                    expect(retry).to_be_visible()
+                    if touch:
+                        assert min(retry.bounding_box()['width'], retry.bounding_box()['height']) >= 44
+                    expect(next_question).to_be_enabled()
+                    if keyboard:
+                        left.press('Tab')
+                        expect(retry).to_be_focused()
+                        retry.press('Enter')
+                        expect(left).to_be_focused()
+                    else:
+                        activate(retry)
+                    expect(retry).not_to_be_visible()
+                    expect(left).to_be_enabled()
+                    expect(right).to_be_enabled()
+                    expect(left).to_have_attribute('aria-pressed', 'false')
+                    expect(response.locator('code')).to_have_count(0)
+                    if outcome == 'wrong-right':
+                        if keyboard:
+                            left.press('Tab')
+                            expect(right).to_be_focused()
+                            right.press('Space')
+                        else:
+                            activate(right)
+                        expect(response).to_contain_text('Correct')
+                        expect(right).to_have_attribute('aria-pressed', 'true')
+                    else:
+                        activate(left)
+                        expect(response).to_contain_text('Not quite')
+                        expect(left).to_have_attribute('aria-pressed', 'true')
+
+                expect(response.locator('code')).to_have_text('right -= 1')
+                expect(retry).not_to_be_visible()
+                expect(left).to_be_disabled()
+                expect(right).to_be_disabled()
                 expect(score).to_have_text('Recall accuracy: 50% (1/2)')
                 expect(next_question).to_be_enabled()
+                if touch:
+                    assert next_question.bounding_box()['height'] >= 44
                 assert page.evaluate(city_effects) == after_correct
                 assert page.evaluate(unchanged_learning) == saved_learning
                 assert prediction.evaluate('el => el.scrollWidth <= el.clientWidth')
-                print(f'{width}x{height} Recall pointer prediction: new example, no early answer, wrong/right feedback, '
-                      'Next and learning/city totals unchanged: OK', flush=True)
+                print(f'{width}x{height} Recall clue-first pointer prediction ({outcome}): no early answer, '
+                      'optional retry, Next and learning/city totals unchanged: OK', flush=True)
 
             # Reload from feedback without pressing Next. Preserve the tally
             # once, then answer the different question actually presented.

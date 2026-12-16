@@ -135,15 +135,36 @@ function renderRecallPointerPrediction(){
       <button type="button" class="btn" aria-pressed="false" onclick="answerRecallPointerPrediction(true,this)">Move right pointer</button>
     </div>
     <div class="recall-prediction-result" role="status"></div>
+    <button type="button" class="btn recall-prediction-retry" hidden onclick="retryRecallPointerPrediction(this)">Try once more</button>
   </details>`;
+}
+function setRecallPointerChoices(prediction,enabled,selected){
+  for(const choice of prediction.querySelectorAll('.recall-prediction-options button')){
+    choice.setAttribute('aria-pressed',String(choice===selected));
+    if(enabled){choice.removeAttribute('aria-disabled');choice.removeAttribute('tabindex')}
+    else{choice.setAttribute('aria-disabled','true');choice.tabIndex=-1}
+  }
 }
 function answerRecallPointerPrediction(moveRight,button){
   const prediction=$('#recallPointerPrediction');
-  if(!prediction?.open||!prediction.contains(button))return;
-  for(const choice of prediction.querySelectorAll('button'))choice.setAttribute('aria-pressed',String(choice===button));
+  if(!prediction?.open||!prediction.contains(button)||button.getAttribute('aria-disabled')==='true')return;
+  setRecallPointerChoices(prediction,false,button);
   const result=prediction.querySelector('[role="status"]');
-  const feedback=moveRight?'Correct.':'Not quite. Moving left picks a larger value.';
+  if(!moveRight&&!prediction.dataset.retryStarted){
+    result.textContent='Not quite. Moving left picks a value at least as large, so it cannot lower the sum.';
+    prediction.querySelector('.recall-prediction-retry').hidden=false;
+    return;
+  }
+  const feedback=moveRight?'Correct.':'Not quite.';
   result.innerHTML=`<strong>${feedback}</strong> The sum is too high, so move right inward to a smaller value: <code>right -= 1</code>.`;
+}
+function retryRecallPointerPrediction(button){
+  const prediction=$('#recallPointerPrediction');
+  if(!prediction?.open||!prediction.contains(button)||button.hidden||prediction.dataset.retryStarted)return;
+  prediction.dataset.retryStarted='true';
+  setRecallPointerChoices(prediction,true);
+  prediction.querySelector('.recall-prediction-options button').focus({preventScroll:true});
+  button.hidden=true;
 }
 function answerRecall(index,button){
   const drill=$('#recallDrill');
