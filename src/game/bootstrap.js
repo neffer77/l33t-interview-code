@@ -16,7 +16,19 @@
       C.game={state:gameState,world,camera,simulation,audio,renderer,rewards,ui,startedAt:Date.now(),requestDraw:()=>renderer.requestDraw()};
       if(typeof renderCityCanvas==='function')renderCityCanvas=function(){renderer.requestDraw()};
       if(typeof render==='function'&&!render.__phase6Wrapped){const legacyRender=render;render=function(){legacyRender();ui.refresh();renderer.requestDraw();const phase=document.getElementById('phaseLabel');if(phase)phase.textContent='Phase 6 · Living Codeopolis'};render.__phase6Wrapped=true}
-      if(typeof submitCode==='function'&&!submitCode.__phase6Wrapped){const legacySubmit=submitCode;submitCode=async function(){const challenge=typeof current==='function'?current():null;if(!challenge)return legacySubmit.apply(this,arguments);const before=rewards.snapshot(challenge),result=await legacySubmit.apply(this,arguments),event=result?.recorded?rewards.resolve(before,challenge):null;if(event){persist(false);render()}return result};submitCode.__phase6Wrapped=true}
+      if(typeof submitCode==='function'&&!submitCode.__phase6Wrapped){
+        const legacySubmit=submitCode;
+        submitCode=async function(request){
+          const challenge=typeof current==='function'?current():null;
+          if(!challenge)return legacySubmit.apply(this,arguments);
+          const fromAssemble=request?.kind==='assemble';
+          const before=rewards.snapshot(challenge),result=await legacySubmit.apply(this,arguments);
+          const event=result?.recorded?rewards.resolve(before,challenge,{fromAssemble}):null;
+          if(event){persist(false);render()}
+          return result;
+        };
+        submitCode.__phase6Wrapped=true;
+      }
       if(typeof showHint==='function'&&!showHint.__phase6Wrapped){const legacyHint=showHint;showHint=function(){const c=typeof current==='function'?current():null;if(c?.id){const h=gameState.hintsByChallenge||(gameState.hintsByChallenge={});h[c.id]=(h[c.id]||0)+1}return legacyHint.apply(this,arguments)};showHint.__phase6Wrapped=true}
       if(typeof buyBuilding==='function'&&!buyBuilding.__phase6Wrapped){const legacyBuy=buyBuilding;buyBuilding=function(id){const before=(gameState.buildings||[]).length,result=legacyBuy.apply(this,arguments);if((gameState.buildings||[]).length>before){world.setTool('building',id);persist(false);if(typeof switchTab==='function')switchTab('city');ui.refresh();ui.toast(`${world.buildingDef(id)?.icon||'🏗️'} Purchased. Choose its location on the city map.`)}return result};buyBuilding.__phase6Wrapped=true}
       if(typeof answerRecall==='function'&&!answerRecall.__phase6Wrapped){const legacyRecall=answerRecall;answerRecall=function(){const before=gameState.learning?.recallCorrect||0,result=legacyRecall.apply(this,arguments);if((gameState.learning?.recallCorrect||0)>before){rewards.recordRecall(true);persist(false);ui.refresh()}return result};answerRecall.__phase6Wrapped=true}
