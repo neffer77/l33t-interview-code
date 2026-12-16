@@ -878,6 +878,80 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
               'board reload and one real City payout: OK', flush=True)
 
 
+
+def run_recall_score(browser, url, pyodide_dir=None):
+    """Use the real Learn controls, feedback and saved quiz state."""
+    for width, height, touch in [(390, 500, True), (1280, 800, False)]:
+        context = (mobile_context(browser, width, height, pyodide_dir) if touch
+                   else browser.new_context(viewport={'width': width, 'height': height}, service_workers='block'))
+        with context:
+            page = context.new_page()
+
+            def activate(control):
+                (control.tap if touch else control.click)(timeout=12000)
+
+            drill = page.locator('section.learning-card').filter(
+                has=page.get_by_role('heading', name=re.compile(r'Recall Drill')))
+            score = drill.get_by_text(re.compile(r'^Recall accuracy:'))
+            next_question = drill.get_by_role('button', name='Next recall', exact=True)
+            city_effects = """() => ({money:state.money, research:state.research, happiness:state.happiness,
+                xp:state.xp, solved:state.solved.slice(), wins:state.history.length})"""
+
+            def open_learn():
+                if touch:
+                    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+                start = page.get_by_role('button', name='Start building', exact=True)
+                if start.is_visible():
+                    activate(start)
+                if not drill.is_visible():
+                    learn = (page.get_by_role('tab', name='Learn', exact=True) if touch else
+                             page.get_by_role('button', name=re.compile(r'^🧠 Learn$')))
+                    activate(learn)
+                expect(drill).to_be_visible()
+                expect(score).to_be_visible()
+
+            page.goto(url, wait_until='domcontentloaded')
+            open_learn()
+            expect(score).to_have_text('Recall accuracy: 0% (0/0)')
+            before = page.evaluate(city_effects)
+            wrong = drill.get_by_role('button', name='To guarantee recursion', exact=True)
+            stale = wrong.element_handle()
+            activate(wrong)
+            expect(drill.get_by_text('Not quite', exact=False)).to_be_visible()
+            expect(score).to_have_text('Recall accuracy: 0% (0/1)', timeout=2200)
+            if touch:
+                expect(next_question).to_be_focused()
+            # Dispatch from the detached first option, modeling a late duplicate
+            # event. It cannot grade the next question or change the ledger.
+            stale.evaluate('button => button.click()')
+            expect(score).to_have_text('Recall accuracy: 0% (0/1)')
+            assert page.evaluate(city_effects) == {**before, 'happiness': max(25, before['happiness'] - 1)}
+            activate(next_question)
+            expect(score).to_have_text('Recall accuracy: 0% (0/1)')
+            correct = drill.get_by_role('button', name='When relationships depend on two positions in ordered or symmetric data', exact=True)
+            activate(correct)
+            expect(drill.get_by_text('Correct', exact=False)).to_be_visible()
+            expect(score).to_have_text('Recall accuracy: 50% (1/2)', timeout=2200)
+            assert page.evaluate(city_effects) == {**before, 'happiness': max(25, before['happiness'] - 1),
+                                                   'research': before['research'] + 4}
+
+            # Reload from feedback without pressing Next. Preserve the tally
+            # once, then answer the different question actually presented.
+            page.reload(wait_until='domcontentloaded')
+            open_learn()
+            expect(score).to_have_text('Recall accuracy: 50% (1/2)')
+            activate(drill.get_by_role('button', name='The answer depends on a contiguous region whose validity can be updated incrementally', exact=True))
+            expect(score).to_have_text('Recall accuracy: 67% (2/3)')
+            activate(next_question)
+            expect(score).to_have_text('Recall accuracy: 67% (2/3)')
+            # Independent City boot can settle passive rewards after reload;
+            # Recall must never record a Python solve or award mission XP.
+            final_city = page.evaluate(city_effects)
+            assert all(final_city[k] == before[k] for k in ('xp', 'solved', 'wins')), final_city
+            print(f'{width}x{height} Recall Drill: wrong/right score appears with feedback, stale tap/Next/reload do not count again, '
+                  'and the next real answer counts once: OK', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--url', required=True)
@@ -887,6 +961,7 @@ def main():
     parser.add_argument('--action-reach', action='store_true')
     parser.add_argument('--paired-keys', action='store_true')
     parser.add_argument('--quick-append', action='store_true')
+    parser.add_argument('--recall-score', action='store_true')
     parser.add_argument('--assemble-transfer', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
     parser.add_argument('--ignore-https-errors', action='store_true', help='Only for a TLS-inspecting local test environment')
@@ -898,7 +973,9 @@ def main():
         launch_args.append('--ignore-certificate-errors')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
-        if args.quick_append:
+        if args.recall_score:
+            run_recall_score(browser, args.url, args.pyodide_dir)
+        elif args.quick_append:
             run_quick_append(browser, args.url, args.out, args.pyodide_dir)
         elif args.assemble_transfer:
             run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
@@ -908,6 +985,7 @@ def main():
             run_action_reach(browser, args.url, args.out, args.pyodide_dir)
         else:
             if args.width is None:
+                run_recall_score(browser, args.url, args.pyodide_dir)
                 run_quick_append(browser, args.url, args.out, args.pyodide_dir)
                 run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
             for width, height in ((320, 568), (390, 844), (430, 932)):
