@@ -4,7 +4,7 @@
   const PROFILES=Object.freeze({
     1:{id:'foundations',name:'Foundations Settlement',background:0x1d3935,road:0x9a7a55,roadAccent:0xc9a46d,fixture:'wood-posts',density:'outpost',architecture:'timber workshops',capability:1},
     2:{id:'data_structures',name:'Data Structures Township',background:0x183b42,road:0x6f7771,roadAccent:0xc6c7b2,fixture:'street-lamps',density:'blocks',architecture:'brick civic blocks',capability:1.02},
-    3:{id:'algorithms',name:'Algorithmic City',background:0x1b3046,road:0x606b76,roadAccent:0xe6d789,fixture:'stone-lamps',density:'campus',architecture:'stone institutes',capability:1.04},
+    3:{id:'algorithms',name:'Algorithmic City',background:0x1b3046,road:0x606b76,roadAccent:0xe6d789,fixture:'algorithm-wayfinders',density:'campus',architecture:'stone institutes',capability:1.04},
     4:{id:'systems',name:'Systems Metropolis',background:0x252e39,road:0x48515b,roadAccent:0xf2a85f,fixture:'utility-poles',density:'industrial',architecture:'industrial infrastructure',capability:1.07},
     5:{id:'advanced_engineering',name:'Advanced Engineering Capital',background:0x20263e,road:0x3c465c,roadAccent:0x86daf1,fixture:'smart-nodes',density:'high-rise',architecture:'glass technical cores',capability:1.1},
     6:{id:'frontier_engineer',name:'Frontier Engineering Arcology',background:0x171e35,road:0x3e385b,roadAccent:0xd7a5ff,fixture:'energy-beacons',density:'arcology',architecture:'frontier arcologies',capability:1.14}
@@ -35,7 +35,28 @@
   function clear(scene){for(const o of scene?.__r10AgeObjects||[])try{o?.destroy?.()}catch{}if(scene)scene.__r10AgeObjects=[]}
   function roadSegments(mask){const out=[];if(mask&1)out.push([0,-16]);if(mask&2)out.push([32,0]);if(mask&4)out.push([0,16]);if(mask&8)out.push([-32,0]);return out}
   function drawRoadOverlay(scene,r,p,lvl){const age=PROFILES[lvl],g=keep(scene,scene.add.graphics().setDepth(scene.iso.depth(r.x,r.y,6.5))),segs=roadSegments(r.mask||0);if(lvl===1){g.lineStyle(2,age.roadAccent,.42);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx,p.y+dy);g.strokePath()}for(let i=-2;i<=2;i++){g.fillStyle(age.roadAccent,.45);g.fillRect(p.x+i*6-1,p.y-1,2,2)}}else if(lvl===2){g.fillStyle(age.roadAccent,.42);for(let i=0;i<5;i++)g.fillCircle(p.x-12+i*6,p.y+((i%2)*2-1),1.3)}else if(lvl===3){g.lineStyle(1,age.roadAccent,.65);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.78,p.y+dy*.78);g.strokePath()}}else if(lvl===4){g.lineStyle(2,age.roadAccent,.72);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.72,p.y+dy*.72);g.strokePath()}g.fillStyle(0xbcc3c8,.55);g.fillRect(p.x-2,p.y-2,4,4)}else if(lvl===5){g.lineStyle(2,age.roadAccent,.72);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.82,p.y+dy*.82);g.strokePath()}g.fillStyle(age.roadAccent,.92);g.fillCircle(p.x,p.y,2)}else{g.lineStyle(3,age.roadAccent,.82);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.88,p.y+dy*.88);g.strokePath()}g.lineStyle(1,0xb5f4ef,.9);g.strokeCircle(p.x,p.y,4)}if((r.x+r.y)%3===0&&lvl>=2)drawRoadFixture(scene,r,p,lvl)}
-  function drawRoadFixture(scene,r,p,lvl){const age=PROFILES[lvl],d=scene.iso.depth(r.x,r.y,14),x=p.x+21,y=p.y-5;if(lvl===2){drawTownFixture(keep(scene,scene.add.graphics().setDepth(d)),x,y,(r.x+r.y)%6===0)}else if(lvl===3){const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x555d6c,1);g.fillRect(x,y-12,2,13);g.fillStyle(age.roadAccent,.95);g.fillRect(x-2,y-14,6,3)}else if(lvl===4){const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x56616a,1);g.fillRect(x,y-16,3,17);g.fillStyle(age.roadAccent,.9);g.fillRect(x-2,y-18,7,4);g.lineStyle(1,0x7f8c93,.8);g.beginPath();g.moveTo(x+2,y-15);g.lineTo(x+8,y-9);g.strokePath()}else{const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x59647a,.9);g.fillRect(x,y-13,2,14);g.fillStyle(age.roadAccent,.98);g.fillCircle(x+1,y-16,lvl===6?4:3);if(lvl===6){g.lineStyle(1,0xb7f3ef,.75);g.strokeCircle(x+1,y-16,7)}}}
+  // One pixel recipe for the static road prop and its Town Center preview.
+  // x,y is the existing curb anchor, never a new tile or hit area.
+  const ALGORITHM_WAYFINDER=[
+    [-8,0,15,3,0x172c32,.46],[-6,-2,12,3,0x343e4c],[-4,-3,9,2,0x86948f],
+    [-2,-14,4,12,0x505c6c],[-1,-13,1,10,0x9aaba3],
+    [-7,-20,13,9,0x203c43],[-6,-21,11,10,0x536c71],[-5,-20,10,8,0x205654],
+    [-5,-20,10,1,0x5ca695],[-4,-19,8,6,0x33766f],
+    [-3,-17,6,2,0x81d2bb],[0,-18,3,1,0x81d2bb],[2,-17,2,2,0x81d2bb],
+    [0,-15,3,1,0x81d2bb],[-7,-12,13,1,0x243840],[-7,-21,2,1,0xcaa96d]
+  ];
+  function algorithmWayfinderPreview(){
+    const pixels=ALGORITHM_WAYFINDER.map(([x,y,w,h,color,alpha=1])=>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#${color.toString(16).padStart(6,'0')}" opacity="${alpha}"/>`).join('');
+    return `<svg viewBox="-14 -25 28 32" width="50" height="56" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${pixels}</svg>`;
+  }
+  function drawAlgorithmWayfinder(g,x,y){
+    for(const [dx,dy,w,h,color,alpha=1] of ALGORITHM_WAYFINDER){
+      g.fillStyle(color,alpha);
+      g.fillRect(x+dx,y+dy,w,h);
+    }
+  }
+  function drawRoadFixture(scene,r,p,lvl){const age=PROFILES[lvl],d=scene.iso.depth(r.x,r.y,14),x=p.x+21,y=p.y-5;if(lvl===2){drawTownFixture(keep(scene,scene.add.graphics().setDepth(d)),x,y,(r.x+r.y)%6===0)}else if(lvl===3){drawAlgorithmWayfinder(keep(scene,scene.add.graphics().setDepth(d).setName('age-three-wayfinder')),x,y)}else if(lvl===4){const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x56616a,1);g.fillRect(x,y-16,3,17);g.fillStyle(age.roadAccent,.9);g.fillRect(x-2,y-18,7,4);g.lineStyle(1,0x7f8c93,.8);g.beginPath();g.moveTo(x+2,y-15);g.lineTo(x+8,y-9);g.strokePath()}else{const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x59647a,.9);g.fillRect(x,y-13,2,14);g.fillStyle(age.roadAccent,.98);g.fillCircle(x+1,y-16,lvl===6?4:3);if(lvl===6){g.lineStyle(1,0xb7f3ef,.75);g.strokeCircle(x+1,y-16,7)}}}
   // Crisp pixel clusters at the existing curb anchor; rendering only, no hit target.
   function drawTownFixture(g,x,y,planter){
     const px=(color,dx,dy,w,h,alpha=1)=>{g.fillStyle(color,alpha);g.fillRect(x+dx,y+dy,w,h)};
@@ -67,5 +88,5 @@
   function apply(scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),stateValue=state()){if(!scene?.add||!scene.iso)return{ok:false,reason:'City scene unavailable'};clear(scene);const lvl=level(stateValue),p=PROFILES[lvl],snap=scene.snapshot||scene.adapter?.snapshot?.();scene.cameras?.main?.setBackgroundColor?.(p.background);for(const r of snap?.roads||[])drawRoadOverlay(scene,r,scene.toWorld(r.x,r.y),lvl);for(const b of snap?.buildings||[])drawBuildingAge(scene,b);const physical=(scene.__r10AgeObjects||[]).length,result={ok:true,version:VERSION,level:lvl,profile:p,technologies:[...techSet(stateValue)],physicalObjects:physical,architecture:p.architecture,roadSystem:p.fixture,density:p.density};C.events?.emit?.('age-city:transformed',result);return result}
   function install(stateValue,world){if(!stateValue||!world)return false;installCapabilities(stateValue,world);const Scene=C.PhaserCityScene;if(Scene?.prototype&&!Scene.prototype.__r10AgeCityTransformation){Scene.prototype.__r10AgeCityTransformation=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);apply(this,C.game?.state||stateValue);return out}}if(!install._events){install._events=true;for(const evt of['age:advanced','town-center:advanced','technology:unlocked','world:building-upgraded','world:building-placed','world:road-changed','zoning:changed'])C.events?.on?.(evt,()=>setTimeout(()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.(),0))}const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)apply(scene,stateValue);C.events?.emit?.('r10:age-city-ready',{version:VERSION,level:level(stateValue),profile:profile(stateValue)});return true}
   function audit(stateValue,world){return{version:VERSION,ready:!!world,level:level(stateValue),profile:profile(stateValue),technologyProps:Object.keys(TECH_PROPS).length,physicalArchitecture:true,ageSpecificRoads:true,technologyHardware:true,capabilityMultiplier:world?.placedBuildings?.()?.[0]?buildingCapability(stateValue,world,world.placedBuildings()[0].x,world.placedBuildings()[0].y).multiplier:PROFILES[level(stateValue)].capability,learningProgressDestructive:false}}
-  C.AgeCityTransformation={VERSION,PROFILES,TECH_PROPS,level,profile,techSet,relevantTechs,buildingCapability,installCapabilities,apply,install,audit};
+  C.AgeCityTransformation={VERSION,PROFILES,TECH_PROPS,algorithmWayfinderPreview,level,profile,techSet,relevantTechs,buildingCapability,installCapabilities,apply,install,audit};
 })(window.Codeopolis);

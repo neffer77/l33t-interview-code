@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 16, 2026 | 5 | 5 | Empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
+| December 16, 2026 | 7 | 7 | Optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
@@ -17,7 +17,27 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 16, 2026 · 5 shipped · 5 weighted
+## December 16, 2026 · 7 shipped · 7 weighted
+
+### S · Predict the next move in Two Pointers Recall · PR #396
+
+**Release:** [PR #396](https://github.com/neffer77/l33t-interview-code/pull/396) went live in [Pages build `79fda5f`](https://github.com/neffer77/l33t-interview-code/actions/runs/49854650170/job/153653097529), independently checked at 10:04 a.m. Pacific.
+
+**Before:** Recall explained which endpoint to move in one worked example without asking players to apply the rule to a new pair.
+
+**After:** Open an optional fresh example and choose which end moves before the Python step is revealed. Next recall, scoring and city rewards are unchanged.
+
+**Verification:** [Public rollout evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7780714975).
+
+### S · Remember Tap to append on the same board · PR #395
+
+**Release:** [PR #395](https://github.com/neffer77/l33t-interview-code/pull/395) went live in [Pages build `4e61100`](https://github.com/neffer77/l33t-interview-code/actions/runs/49840100964/job/153603937026), independently checked at 8:55 a.m. Pacific.
+
+**Before:** Returning from Write Python or the optional starter drill reset the board's Tap to append choice.
+
+**After:** The same Assemble board remembers either choice until reload. Other boards and the Practice Library stay separate; reloading still preserves the draft and resets only the tap preference to its default.
+
+**Verification:** [Public rollout evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7778749541).
 
 ### S · Explain the empty-stack guard after Assemble · PR #394
 

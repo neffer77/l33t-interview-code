@@ -26,10 +26,19 @@
       }).join('')}</ul>
     </section>`;
   }
+  function algorithmsPreview(next){
+    if(next?.level!==3)return '';
+    const art=C.AgeCityTransformation?.algorithmWayfinderPreview?.();
+    if(!art)return '';
+    return `<figure class="township-preview algorithms-preview" data-algorithms-preview>
+      ${art}<figcaption><strong>Age III streetscape</strong><br>Teal wayfinders on stone bases mark the campus streets.</figcaption>
+    </figure>`;
+  }
   class AgeProgressionUI{
     constructor(host,state,world){
       this.host=host;this.state=state;this.world=world;
       this.loadReveal();this.installPanel();this.installCeremony();this.render();
+      C.events?.on?.('r10:age-city-ready',()=>this.render());
     }
     installPanel(){
       const fab=document.createElement('button');
@@ -67,6 +76,7 @@
         .township-preview{display:flex;align-items:center;gap:9px;margin:0 0 8px;padding:0 0 7px;border-bottom:1px solid #42605d;color:#d8e1d4;font-size:12px;line-height:1.35}
         .township-preview img{image-rendering:pixelated;width:66px;height:auto;flex:none;border-radius:5px;border:1px solid #547469}
         .township-preview strong{color:#f7e4b6;font-size:13px}
+        .algorithms-preview svg{width:50px;height:56px;flex:none;background:#21383a;border:1px solid #547469;border-radius:5px}
         .phase44-town-panel [data-town-practice]{display:block;width:100%;margin-top:6px;text-align:left;
           background:#285044;border:1px solid #578070;color:#e9f6e7;overflow-wrap:anywhere}
         .phase44-town-panel [data-town-practice]:focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
@@ -132,7 +142,7 @@
       const nextDescription=next&&!township
         ? `<p><strong>${next.icon} Advance to ${next.short}</strong><br><small>${next.focus} · ${next.difficulty}</small></p>` : '';
       const html=`<p>${township?'Current age':'Current civilization'}: <strong>${current.name}</strong></p>${next
-        ? `${nextDescription}${requirements}<button type="button" data-advance-age ${ready?'':'disabled'}>${ready?`Advance Town Center to Age ${next.level}`:'Keep learning to advance'}</button>`
+        ? `${nextDescription}${algorithmsPreview(next)}${requirements}<button type="button" data-advance-age ${ready?'':'disabled'}>${ready?`Advance Town Center to Age ${next.level}`:'Keep learning to advance'}</button>`
         : '<p>Frontier Engineer age reached.</p>'}`;
       if(html!==this.lastPanel){this.lastPanel=html;this.details.innerHTML=html}
       this.renderPractice(status);
