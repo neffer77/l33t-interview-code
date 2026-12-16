@@ -1533,7 +1533,48 @@ def assert_neighborhood_bonus(page, placed, previous, out):
     return current
 
 
-def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expected, out):
+def open_plot_stack_lesson(page, placed, answer_text, *, keyboard=False):
+    sheet = page.locator('#p1BuildingManager')
+    history = sheet.get_by_role('region', name='Neighborhood jobs', exact=True)
+    primary = sheet.get_by_role('button', name='Start: Best Time to Buy and Sell Stock', exact=True)
+    more = history.get_by_role('button', name='Why it worked', exact=True)
+    dialog = page.get_by_role('dialog', name='Why check if the stack is empty?', exact=True)
+    close = dialog.get_by_role('button', name='Close', exact=True)
+    read = '''() => {
+      const C=Codeopolis,s=C.game.state;
+      return {day:s.daily, xp:s.xp, solved:s.solved, history:s.history, resources:C.ConceptResources.balances(s),
+        rewards:s.codingRewards, boost:s.r4Construction?.constructionBoost, receipt:s.r4Construction?.neighborhoodCompletion,
+        origin:s.r4Construction?.neighborhoodJob, mastery:s.mastery, readiness:s.interviewReadiness?.cleanMockSolves,
+        transfer:s.transferGeneralization?.transferSolves, selected:C.game.world.world.selected};
+    }'''
+    before = page.evaluate(read)
+    expect(primary).to_be_in_viewport()
+    expect(more).to_be_in_viewport()
+    assert more.bounding_box()['height'] >= 44
+    assert more.evaluate("(el,b) => !!(b.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)",primary.element_handle())
+    if keyboard:
+        more.focus()
+        page.keyboard.press('Enter')
+    else:
+        more.tap()
+    expect(dialog).to_be_visible()
+    expect(dialog.locator('p')).to_have_text(answer_text)
+    expect(close).to_be_focused()
+    expect(close).to_be_in_viewport()
+    assert close.bounding_box()['height']>=44
+    assert dialog.evaluate("d=>d.scrollWidth<=d.clientWidth+1")
+    if keyboard:
+        page.keyboard.press('Escape')
+    else:
+        close.tap()
+    expect(dialog).not_to_be_visible()
+    expect(more).to_be_focused()
+    expect(primary).to_be_in_viewport()
+    assert page.evaluate(read) ==before, 'reading the saved lesson cannot modify the ledger or the selected plot'
+    assert all(before['selected'][k]==placed[k] for k in ('x','y'))
+
+
+def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expected, out, copied=False):
     """The current earned plot, not a fixture or practice-library problem."""
     panel = page.locator('[data-phone-practice]')
     approach = page.locator('[data-approach-practice]')
@@ -1624,6 +1665,22 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     tail.tap()
     panel.get_by_role('button',name='Unindent',exact=True).tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
+    if copied:
+        panel.get_by_role('button',name='Use assembled Python',exact=True).tap()
+        panel.get_by_role('button',name='Replace typed draft',exact=True).tap()
+        expect(editor).to_have_value(re.compile(r'if not stack:'))
+        page.locator('#challengeTab').get_by_role('button',name='Submit mission',exact=True).tap()
+        expect(back).to_be_visible(timeout=25000)
+        assert_solve_mentor(page,assisted=True)
+        assert plot_job()==expected
+        expect(explanation).to_have_count(0)
+        back.tap()
+        expect(shell).to_have_attribute('data-view','city')
+        sheet = page.locator('#p1BuildingManager')
+        expect(sheet.get_by_role('region',name='Neighborhood jobs',exact=True)).to_contain_text(expected)
+        expect(sheet.get_by_role('button',name='Why it worked',exact=True)).to_have_count(0)
+        print(f"City stack lesson {placed['id']} copied Python: actual assisted first pass keeps receipt but does not earn the lesson: OK",flush=True)
+        return
     expect(check).to_be_enabled(timeout=20000)
     check.tap()
     expect(back).to_be_visible(timeout=25000)
@@ -1660,6 +1717,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     expect(answer).to_contain_text('return not stack')
     expect(answer).to_contain_text('IndexError')
     expect(answer).to_contain_text('unmatched openers')
+    answer_text=answer.text_content()
     expect(answer.locator('code').last).to_have_text('[')
     assert page.evaluate(read) == won, 'opening the explanation must not change progress'
     assert growth_ledger(page) == won_growth, 'opening the explanation must not change the city'
@@ -1679,6 +1737,14 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     assert plot_job() == expected
     returned = page.evaluate(read)
     assert returned == {**won, 'origin': None}, ('return consumes only the active origin', won, returned)
+    open_plot_stack_lesson(page,placed,answer_text,keyboard=placed['id']=='house')
+    bonus=next((b for b in won_structures if (b['x'],b['y'])!=(placed['x'],placed['y'])),None)
+    if bonus:
+        page.evaluate("p=>Codeopolis.game.world.select(p.x,p.y)",bonus)
+        expect(page.locator('#p1BuildingManager')).to_be_visible()
+        expect(page.locator('#p1BuildingManager').get_by_role('button',name='Why it worked',exact=True)).to_have_count(0)
+        page.evaluate("p=>Codeopolis.game.world.select(p.x,p.y)",placed)
+
     R14.switch_view(page,'challenge')
     if panel.is_visible():
         write.tap()
@@ -1706,6 +1772,10 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     assert plot_job() == expected and page.evaluate(read) == returned
     assert growth_ledger(page) == won_growth and snapshot(page)['structures'] == won_structures, (
         'replay and reload preserve the exact city without a second bonus')
+    page.evaluate("p=>Codeopolis.game.world.select(p.x,p.y)",placed)
+    open_plot_stack_lesson(page,placed,answer_text)
+    print(f"City stack lesson {placed['id']}: original receipt only, same explanation, next job reachable, keyboard/touch close, reload and no reward or credit: OK",flush=True)
+
     R14.switch_view(page,'challenge')
     expect(editor).to_have_value(draft)
     code_assemble.tap()
@@ -2195,7 +2265,7 @@ def check_road_planner(page, plot, out, reduced):
 
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
-        first_placement=False, followup_assemble=False, road_planner=False):
+        first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2495,7 +2565,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(editor).to_be_visible(timeout=12000)
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
     expect(submit).to_be_enabled(timeout=60000)
-    if second_assemble:
+    if second_assemble or copied_stack_lesson:
         job_text = ('Check the bracket pairs in the new address records.' if building == 'house'
                     else 'Check the bracket pairs in the park route signs.')
         typed_brief = page.locator('#challengeTab [data-code-city-job]')
@@ -2507,8 +2577,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
                    'def is_valid(s):\n    return False  # working on the local job\n')
     editor.fill(first_draft)
     editor.blur()
-    if second_assemble:
-        assemble_neighborhood_job(page, placed, first_draft, editor, offer, plot_job, expected_toast, out)
+    if second_assemble or copied_stack_lesson:
+        assemble_neighborhood_job(page, placed, first_draft, editor, offer, plot_job, expected_toast, out, copied_stack_lesson)
         context.close()
         return
     if stack_recall:
@@ -2586,6 +2656,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
       return scene?.worldInteractionPanel?.list?.some(o => o.text === 'Job complete: ' + expected);
     }"""
     page.wait_for_function(shown, arg=expected_toast, timeout=8000)
+    expect(page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)).to_be_visible()
+    expect(page.locator('#p1BuildingManager').get_by_role('button',name='Why it worked',exact=True)).to_have_count(0)
+    print(f"City stack lesson {building} typed: first plot receipt is present without the direct Assemble lesson: OK",flush=True)
+
     if viewport[1] <= 550:
         markers = ['neighborhoodJobMarker']
         inspect_visible_plot(page, placed, markers, out, 'neighborhood')
@@ -2822,6 +2896,7 @@ if __name__ == '__main__':
     cli.add_argument('--out', type=Path)
     cli.add_argument('--catalog-only', action='store_true', help='Finish after the real reload and ordinary Build checks')
     cli.add_argument('--stack-recall', choices=['stack', 'totals'], help='Use optional recall on the first local job')
+    cli.add_argument('--copied-stack-lesson',action='store_true',help='Verify copied code submitted in Write Python does not earn the City lesson')
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
     cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
@@ -2836,5 +2911,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson)
         browser.close()

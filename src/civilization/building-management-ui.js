@@ -6,6 +6,20 @@
       .p1-manager-job-history{margin:4px 0 0;color:#c7f6dc;font-size:12px;line-height:1.3;flex:none}
       .p1-manager-job-history ul{margin:2px 0 0;padding-left:17px}
       .p1-manager-job-history b{color:#f3d492}
+      .p1-manager-job-history .p1-job-with-lesson{display:flex;align-items:center;
+        justify-content:space-between;gap:4px 8px;flex-wrap:wrap;list-style:none;margin-left:-17px}
+      .p1-stack-lesson-link,.p1-stack-lesson-close{min-height:44px;padding:4px 9px;border:1px solid #5a786e;
+        border-radius:8px;background:#243c39;color:#f1f6ed;font:700 12px system-ui;touch-action:manipulation}
+      .p1-stack-lesson-link:focus-visible,.p1-stack-lesson-close:focus-visible{outline:2px solid #f4d392;outline-offset:2px}
+      .p1-stack-lesson-dialog{box-sizing:border-box;width:min(370px,calc(100vw - 32px));max-height:calc(100dvh - 32px);
+        padding:14px;overflow:auto;border:1px solid #5a786e;border-radius:14px;background:#152832;color:#edf5f2;
+        font:14px/1.5 system-ui}
+      .p1-stack-lesson-dialog::backdrop{background:#0b1724c9}
+      .p1-stack-lesson-dialog header{display:flex;gap:8px;align-items:center;justify-content:space-between}
+      .p1-stack-lesson-dialog h2{font-size:16px;line-height:1.3;margin:0}
+      .p1-stack-lesson-dialog p{margin:7px 0 0}
+      .p1-stack-lesson-close{flex:none}
+
       .p1-manager-next-job{background:#1c2d25;border-color:#687d53}
       .p1-manager-next-job button{background:#f3d08a;color:#271d12;font-weight:750}
       .p1-manager-next-job button:focus-visible,.p1-manager-title:focus-visible{outline:2px solid #fff0bf;outline-offset:2px}
@@ -77,7 +91,7 @@
     selected(){const s=this.world.world.selected;if(!s)return null;const a=this.world.anchorFor?.(s.x,s.y)||s,t=this.world.tile(a.x,a.y);return t?.buildingId?{x:a.x,y:a.y,tile:t}:null}
     onSelection(){this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
     open(){this.earnedCompare=null;this.el?.classList.remove('p1-plot-expanded');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
-    close(){this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
+    close(){if(this.stackLessonDialog?.open)this.stackLessonDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
     isOpen(){return !!this.el&&!this.el.classList.contains('hidden')}
     // Keep the earned plot and its markers visible at either phone height.
     hasOpenPeek(){
@@ -124,7 +138,22 @@
       this.earnedCompare=null;
       this.upgrade();
     }
-    describeCompletedJobs(jobs,offer){
+    showStackLesson(plot){
+      const lesson=C.get?.('GameUI')?.stackGuardLesson;
+      if(!lesson||!C.ManualConstructionLoop?.completedStackLesson?.(this.state,this.world,plot))return;
+      if(!this.stackLessonDialog){
+        const dialog=document.createElement('dialog');
+        dialog.className='p1-stack-lesson-dialog';
+        dialog.setAttribute('aria-labelledby','p1StackLessonTitle');
+        dialog.innerHTML=`<header><h2 id="p1StackLessonTitle">${lesson.title}</h2><button type="button"
+          class="p1-stack-lesson-close" autofocus>Close</button></header>${lesson.body}`;
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        this.host.append(dialog);
+        this.stackLessonDialog=dialog;
+      }
+      if(!this.stackLessonDialog.open)this.stackLessonDialog.showModal();
+    }
+    describeCompletedJobs(jobs,offer,plot){
       if(!jobs.length)return;
       const receipt=document.createElement('section');
       receipt.className='p1-manager-job-history';
@@ -132,9 +161,18 @@
       const title=document.createElement('b');
       title.textContent='Completed neighborhood jobs';
       const items=document.createElement('ul');
-      for(const text of jobs){
+      const hasLesson=!!C.get?.('GameUI')?.stackGuardLesson&&C.ManualConstructionLoop?.completedStackLesson?.(this.state,this.world,plot);
+      for(const [index,text] of jobs.entries()){
         const item=document.createElement('li');
         item.textContent=text;
+        if(index===0&&hasLesson){
+          item.className='p1-job-with-lesson';
+          const link=document.createElement('button');
+          link.type='button';link.className='p1-stack-lesson-link';link.textContent='Why it worked';
+          link.setAttribute('aria-haspopup','dialog');
+          link.onclick=()=>this.showStackLesson(plot);
+          item.append(link);
+        }
         items.append(item);
       }
       if(offer){
@@ -157,7 +195,8 @@
         heading.append(title,compare);receipt.append(heading);
       }else receipt.append(title);
       receipt.append(items);
-      this.el.querySelector('.p1-manager-head').after(receipt);
+      const anchor=(hasLesson&&this.el.querySelector('.p1-manager-next-job'))||this.el.querySelector('.p1-manager-head');
+      anchor.after(receipt);
     }
     describeNextJob(b){
       const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y};
@@ -282,7 +321,7 @@
         toggle.textContent='Back to jobs';toggle.removeAttribute('aria-expanded');toggle.removeAttribute('aria-controls');
         toggle.onclick=()=>{this.earnedCompare=null;this.render();this.el.querySelector('.p1-earned-compare')?.focus({preventScroll:true})};
       }else{
-        this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer);
+        this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer,plot);
         toggle.onclick=()=>this.togglePlotDetails();
       }
       this.fitPeek();this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
