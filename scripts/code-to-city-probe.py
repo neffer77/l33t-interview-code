@@ -1541,6 +1541,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     status = panel.get_by_role('status')
     check = panel.get_by_role('button', name='Check solution', exact=True)
     overlay = page.locator('#rewardOverlay')
+    explanation = overlay.locator('[data-stack-guard-explanation]')
     back = overlay.get_by_role('button', name='Back to your block →', exact=True)
     write = panel.get_by_role('button', name='Write Python', exact=True)
     code_assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
@@ -1611,11 +1612,13 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     panel.get_by_role('button', name='Run examples', exact=True).tap()
     expect(status).to_contain_text('Examples passed', timeout=20000)
     expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    expect(explanation).to_have_count(0)
     assert page.evaluate(read) == before, 'examples cannot earn the reward'
     check.tap()
     expect(status).to_contain_text('another test failed', timeout=20000)
     assert page.evaluate(read) == before and plot_job() is None, 'examples-only board cannot earn the reward'
     expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
+    expect(explanation).to_have_count(0)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-hidden-reject{out.suffix}')))
     tail.tap()
@@ -1636,6 +1639,38 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     assert page.evaluate("() => state.codingRewards.history.at(-1).assisted === true")
     assert page.evaluate("() => state.codingRewards.history.at(-1).resourceId") == 'trade'
     assert plot_job() == expected and page.evaluate('() => window.__assembledJobCelebrations') == 1
+    expect(explanation).to_be_visible()
+    summary = explanation.locator('summary')
+    answer = explanation.locator('p')
+    expect(summary).to_have_text('Why check if the stack is empty?')
+    expect(back).to_be_focused()
+    expect(back).to_be_in_viewport()
+    expect(answer).not_to_be_visible()
+    assert summary.bounding_box()['height'] >= 44
+    if placed['id'] == 'house':
+        page.keyboard.press('Tab')
+        expect(summary).to_be_focused()
+        page.keyboard.press('Enter')
+    else:
+        summary.tap()
+    expect(answer).to_be_visible()
+    expect(answer).to_contain_text(']')
+    expect(answer).to_contain_text('if not stack')
+    expect(answer).to_contain_text('before stack.pop()')
+    expect(answer).to_contain_text('return not stack')
+    expect(answer).to_contain_text('IndexError')
+    expect(answer).to_contain_text('unmatched openers')
+    expect(answer.locator('code').last).to_have_text('[')
+    assert page.evaluate(read) == won, 'opening the explanation must not change progress'
+    assert growth_ledger(page) == won_growth, 'opening the explanation must not change the city'
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-stack-explanation{out.suffix}')))
+    if placed['id'] == 'house':
+        page.keyboard.press('Enter')
+    else:
+        summary.tap()
+    expect(answer).not_to_be_visible()
+    print(f"Valid Parentheses stack explanation {placed['id']}: judged-only, optional, primary City action and ledger unchanged: OK", flush=True)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-earned{out.suffix}')))
     back.tap()
@@ -2516,6 +2551,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(offer).not_to_be_attached(timeout=12000)
     back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
     expect(back).to_be_visible(timeout=8000)
+    expect(page.locator('#rewardOverlay [data-stack-guard-explanation]')).to_have_count(0)
     assert plot_job() == expected_toast, 'the completed local job should be recorded before tapping Back'
     assert_neighborhood_bonus(page, placed, before_growth, out)
     if return_motion:

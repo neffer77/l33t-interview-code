@@ -26,7 +26,7 @@
       const mastery=this.state.mastery?.[challenge.id]||{};
       return{id:challenge.id,wasSolved:(this.state.solved||[]).includes(challenge.id),money:this.state.money||0,research:this.state.research||0,xp:this.state.xp||0,districtXP:this.state.districtXP?.[challenge.district]||0,history:(this.state.history||[]).length,historyHead:this.state.history?.[0]||null,passes:mastery.passes||0,hints:this.state.hints||0};
     }
-    resolve(before,challenge){
+    resolve(before,challenge,{fromAssemble=false}={}){
       const history=this.state.history||[],latest=history[0];
       // A new attempt replaces the head even when recordHistory trims the list at 60.
       const newHistory=!!latest&&latest!==before.historyHead;
@@ -49,6 +49,8 @@
       }
       const event={
         challenge,first,review,difficulty,assisted,...(approachCoached?{approachCoached:true}:{}),
+        // Copied code submitted in Write Python is still assisted, but is not a board submission.
+        ...(assisted&&fromAssemble?{fromAssemble:true}:{}),
         moneyDelta:(this.state.money||0)-before.money,
         researchDelta:(this.state.research||0)-before.research,
         xpDelta:(this.state.xp||0)-before.xp,

@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 16, 2026 | 2 | 2 | Recall Drill answers update accuracy immediately, and desktop Assemble unlocks the first building. |
+| December 16, 2026 | 3 | 3 | Recall Drill shows live accuracy and contrasts dictionary and two-pointer pair searches; desktop Assemble unlocks the first building. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
@@ -17,7 +17,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 16, 2026 · 2 shipped · 2 weighted
+## December 16, 2026 · 3 shipped · 3 weighted
+
+### S · Explain when pair search needs a dictionary or two pointers · PR #392
+
+**Release:** [PR #392](https://github.com/neffer77/l33t-interview-code/pull/392) went live in [Pages build `815b34c`](https://github.com/neffer77/l33t-interview-code/actions/runs/49798461985/job/153452220072), independently checked at 5:35 a.m. Pacific.
+
+**Before:** The pair-search Recall answer named the pattern but did not show how sorted order changes the Python you write.
+
+**After:** After answering, see how an unsorted search looks up a complement before storing its index and how a sorted search moves the endpoint that can rule out candidates. Recall scores and rewards are unchanged.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7772532595).
 
 ### S · Unlock the first building after desktop Assemble · PR #390
 

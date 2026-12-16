@@ -46,3 +46,12 @@ img.ui-ico,img.p2-res-ico{display:block;image-rendering:auto;object-fit:contain}
 body:has(.reward-local-return.show) .game-toast{opacity:0}
 .game-toast.game-toast-neighborhood{width:1px;height:1px;padding:0;border:0;overflow:hidden;
   clip-path:inset(50%);white-space:nowrap;transition:none}
+
+/* Optional post-solve explanation: keep the primary reward action ahead of it. */
+.reward-card:has(.reward-stack-explanation){max-height:calc(100dvh - 2 * 18px);overflow-y:auto;overscroll-behavior:contain}
+.reward-stack-explanation{position:relative;z-index:1;margin-top:10px;border:1px solid #80d9ff50;border-radius:10px;background:#0a1626aa;text-align:left;color:#dbe8ff}
+.reward-stack-explanation summary{min-height:44px;padding:12px;font:650 14px/1.4 system-ui,sans-serif;cursor:pointer}
+.reward-stack-explanation summary:focus-visible{outline:2px solid #80d9ff;outline-offset:2px;border-radius:10px}
+.reward-stack-explanation p{margin:0;padding:0 12px 12px;font:400 14px/1.5 system-ui,sans-serif}
+.reward-stack-explanation code{color:#f8d897}
+@media(max-width:760px){.reward-card:has(.reward-stack-explanation){max-height:calc(100dvh - 24px)}}
