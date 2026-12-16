@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 15, 2026 | 19 | 19 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, and optional one-tap code pieces. |
+| December 15, 2026 | 20 | 20 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, and a persistent starter supplies receipt. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
@@ -16,7 +16,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 15, 2026 · 19 shipped · 19 weighted
+## December 15, 2026 · 20 shipped · 20 weighted
+
+### S · Keep the starter supplies receipt visible in Assemble · PR #386
+
+**Release:** [PR #386](https://github.com/neffer77/l33t-interview-code/pull/386) went live in [Pages build `6861b33`](https://github.com/neffer77/l33t-interview-code/actions/runs/49726214598/job/153199523216), independently checked at 10:16 p.m. Pacific.
+
+**Before:** Returning from the optional Two Sum drill kept the board and unlocked building choice, but hid the earned-supplies explanation.
+
+**After:** Assemble shows that starter supplies are already earned, even after edits and reload. This receipt is separate from checking the current Python draft and does not pay again.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7761289068).
 
 ### S · Let players place Assemble pieces with one tap · PR #385
 

@@ -112,14 +112,33 @@ function renderTimer(){const el=$('#interviewTimer');if(!el)return;const remaini
 setInterval(()=>{if(state.learning.timerActive)renderTimer()},1000);
 
 function recallQuestion(){if(state.learning.lastRecall){const last=RECALL_QUESTIONS.findIndex(q=>q.q===state.learning.lastRecall);return RECALL_QUESTIONS[(last+1)%RECALL_QUESTIONS.length]}const weak=adaptiveQueue(5).map(c=>c.pattern);return RECALL_QUESTIONS.find(q=>weak.some(p=>p.includes(q.pattern)||q.pattern.includes(p)))||RECALL_QUESTIONS[0]}
-function answerRecall(index){const q=recallQuestion();state.learning.recallTotal++;const ok=Number(index)===q.answer;if(ok){state.learning.recallCorrect++;state.research+=4}else state.happiness=Math.max(25,state.happiness-1);state.learning.lastRecall=q.q;persist(false);const el=$('#recallDrill');if(el)el.innerHTML=`<div class="feedback ${ok?'pass':'fail'}"><b>${ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div><button class="btn" onclick="renderLearning()">Next recall</button>`}
+function recallAccuracy(){
+  const {recallCorrect,recallTotal}=state.learning;
+  const percent=recallTotal?Math.round(recallCorrect/recallTotal*100):0;
+  return `Recall accuracy: ${percent}% (${recallCorrect}/${recallTotal})`;
+}
+function answerRecall(index,button){
+  const drill=$('#recallDrill');
+  // A replaced option cannot submit another answer for the next question.
+  if(!drill?.contains(button))return;
+  const q=recallQuestion();
+  const ok=Number(index)===q.answer;
+  state.learning.recallTotal++;
+  if(ok){state.learning.recallCorrect++;state.research+=4}
+  else state.happiness=Math.max(25,state.happiness-1);
+  state.learning.lastRecall=q.q;
+  persist(false);
+  drill.innerHTML=`<div class="feedback ${ok?'pass':'fail'}"><b>${ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div><button class="btn" onclick="renderLearning()">Next recall</button>`;
+  $('#recallAccuracy').textContent=recallAccuracy();
+  drill.querySelector('button').focus({preventScroll:true});
+}
 
 function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue=adaptiveQueue(8),playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;const q=recallQuestion();const playlistOptions=Object.entries(PRACTICE_PLAYLISTS).map(([key,p])=>`<option value="${key}" ${state.learning.playlist===key?'selected':''}>${esc(p.name)}</option>`).join('');tab.innerHTML=`
 <div class="learning-grid">
   <section class="learning-card"><h3>🧭 Adaptive Coach</h3><p class="muted">Scores problems using mastery strength, time decay, failures, district weakness, and whether a problem is new.</p><button class="btn primary" onclick="selectRecommended()">Practice highest priority</button><div class="adaptive-list">${queue.map((c,i)=>{const m=masteryFor(c.id);return `<button class="adaptive-row" onclick="selectChallenge('${c.id}')"><b>${i+1}. ${esc(c.title)}</b><span>${esc(c.pattern)} · strength ${effectiveStrength(c)}% ${dueForAdaptive(c)?'· REVIEW DUE':''}</span></button>`}).join('')}</div></section>
   <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div>${playlistChallenges().slice(0,playlist.visibleLimit??10).map(c=>`<button class="btn mini" onclick="selectChallenge('${c.id}')">${esc(c.title)}</button>`).join(' ')||'<span class="muted">Advance your era to unlock this mix.</span>'}</div></section>
   <section class="learning-card"><h3>⏱️ Interview Mode</h3><div id="interviewTimer"></div><p class="muted">Timer is deliberately client-side and does not auto-fail you. The goal is realistic pacing plus post-session reflection.</p></section>
-  <section class="learning-card"><h3>🧠 Recall Drill</h3><div id="recallDrill"><span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${q.options.map((o,i)=>`<button class="recall-option" onclick="answerRecall(${i})">${esc(o)}</button>`).join('')}</div><div class="muted">Recall accuracy: ${state.learning.recallTotal?Math.round(state.learning.recallCorrect/state.learning.recallTotal*100):0}% (${state.learning.recallCorrect}/${state.learning.recallTotal})</div></section>
+  <section class="learning-card"><h3>🧠 Recall Drill</h3><div id="recallDrill"><span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${q.options.map((o,i)=>`<button class="recall-option" onclick="answerRecall(${i},this)">${esc(o)}</button>`).join('')}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div></section>
 </div>`;renderTimer()}
 
 const baseRender=render;
