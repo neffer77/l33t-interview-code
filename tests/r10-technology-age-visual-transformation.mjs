@@ -6,7 +6,7 @@ const service=fs.readFileSync('src/civilization/phaser/service-visuals.js','utf8
 // Capture the actual geometry commands at the renderer boundary, not a duplicated art implementation.
 const roads=[{x:3,y:3,mask:10},{x:6,y:3,mask:3},{x:7,y:3,mask:8}];
 const painter=()=>({
-  commands:[],gone:false,setDepth(d){this.depth=d;return this;},destroy(){this.gone=true;},
+  commands:[],gone:false,setDepth(d){this.depth=d;return this;},setName(n){this.name=n;return this;},destroy(){this.gone=true;},
   fillStyle(c,a){this.color=c;this.alpha=a;},fillRect(...r){this.commands.push([this.color,...r]);},
   fillCircle(...r){this.commands.push([this.color,'circle',...r]);},
   lineStyle(){},beginPath(){},moveTo(){},lineTo(){},strokePath(){},strokeCircle(){}
@@ -30,8 +30,18 @@ T.apply(scene,{eraLevel:1});assert.equal(fixtureRows().length,0,'Age I has no ro
 T.apply(scene,{eraLevel:2});
 const living=Array.from(scene.__r10AgeObjects);
 T.apply(scene,{eraLevel:2});assert.ok(living.every(g=>g.gone));assert.equal(fixtureRows().length,2);
+T.apply(scene,{eraLevel:3});
+const wayfinders=fixtureRows();
+assert.equal(T.profile({eraLevel:3}).fixture,'algorithm-wayfinders');
+assert.deepEqual(Array.from(wayfinders,g=>g.depth),[614,914]);
+assert.ok(wayfinders.every(g=>g.name==='age-three-wayfinder'&&g.commands.some(c=>c[0]===0x81d2bb)));
+const preview=T.algorithmWayfinderPreview(),p=scene.toWorld(3,3);
+const fromMap=Array.from(wayfinders[0].commands,([color,x,y,w,h])=>[x-p.x-21,y-p.y+5,w,h,color]);
+const fromSvg=Array.from(preview.matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" fill="#([0-9a-f]+)"/g),
+  m=>[...m.slice(1,5).map(Number),parseInt(m[5],16)]);
+assert.deepEqual(fromSvg,fromMap,'The Town Center preview uses every exact map pixel rectangle, including its order');
+assert.ok(fromMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'Wayfinder fits the same curb envelope');
 const legacy=[
-  [3,0x555d6c,[217,231,2,13]],
   [4,0x56616a,[217,227,3,17]],
   [5,0x59647a,[217,230,2,14]],
   [6,0x59647a,[217,230,2,14]]

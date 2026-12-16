@@ -57,12 +57,19 @@ def fixture_clip(page):
 
 
 def focus_road(page):
-    page.evaluate("""() => {
-      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
-      const p=s.toWorld(8,4);
-      s.cameras.main.setZoom(1.35).centerOn(p.x+8,p.y+(innerHeight<=420 ? -13 : 8));
-    }""")
-    FRAME.wait_for_map_frame(page)
+    # On reload the shell can finish a deferred camera fit as the scene
+    # wakes. Re-centre after that fit, never sample an off-screen fixture.
+    for _ in range(3):
+        page.evaluate("""() => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          const p=s.toWorld(8,4),cam=s.cameras.main;
+          cam.setZoom(1.35).centerOn(p.x+8,p.y+(innerHeight<=420 ? -13 : 8));
+          s.frameCamera();
+        }""")
+        FRAME.wait_for_map_frame(page)
+        clip=fixture_clip(page)
+        if 0<=clip["x"] and clip["x"]+clip["width"]<=page.viewport_size["width"]:
+            break
     if page.viewport_size["height"] > 420:
         return
     old_clip = fixture_clip(page)
@@ -107,13 +114,14 @@ def crop_fixture(page, path=None):
       const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
       const g=c.getContext('2d');g.drawImage(bitmap,0,0);
       const d=g.getImageData(0,0,c.width,c.height).data;
-      let amber=0,leaf=0;
+      let amber=0,leaf=0,teal=0;
       for(let i=0;i<d.length;i+=4){
         const [r,v,b]=[d[i],d[i+1],d[i+2]];
         if(r>=246&&v>=205&&v<=228&&b>=115&&b<=145)amber++;
         if(r>=116&&r<=129&&v>=161&&v<=175&&b>=103&&b<=119)leaf++;
+        if(r===129&&v===210&&b===187)teal++;
       }
-      return {amber,leaf};
+      return {amber,leaf,teal};
     }""", base64.b64encode(shot).decode("ascii"))
     return counts
 
@@ -125,7 +133,9 @@ def tap_map(page,x,y):
     page.touchscreen.tap(hit["x"],hit["y"])
 
 
-def more(page,show):
+def more(page,show,touch=True):
+    if not touch:  # Desktop shows the full City toolbar without a More drawer.
+        return
     button=page.locator(".hud-dock-more")
     expect(button).to_be_visible()
     if (button.get_attribute("aria-expanded")=="true") != show:
@@ -133,11 +143,11 @@ def more(page,show):
     expect(button).to_have_attribute("aria-expanded",str(show).lower())
 
 
-def open_town(page):
-    more(page,True)
+def open_town(page,touch=True):
+    more(page,True,touch)
     action=page.get_by_role("button",name="Town Center",exact=True)
     expect(action).to_be_visible()
-    action.tap()
+    (action.tap if touch else action.click)()
     panel=page.get_by_role("dialog",name="Town Center",exact=True)
     expect(panel).to_be_visible()
     return panel
@@ -344,14 +354,151 @@ def run(browser,url,out,width,height):
     ctx.close()
 
 
+def run_age_three(browser,url,out,width,height,touch=True):
+    ctx=browser.new_context(viewport={"width":width,"height":height},device_scale_factor=1,
+                            has_touch=touch,is_mobile=touch,reduced_motion="reduce",service_workers="block")
+    with ctx:
+        page=ctx.new_page()
+        errors=[]
+        page.on("pageerror",lambda e:errors.append(str(e)))
+        # Use the standard Town Center setup and both real age gates.
+        page.add_init_script("""if(!localStorage.getItem('codeopolis-save'))
+          localStorage.setItem('codeopolis-save',JSON.stringify({
+            xp:100, quality:{onboardingDone:true}
+          }));""")
+        page.goto(url,wait_until="domcontentloaded",timeout=60000)
+        CITY.wait_city(page)
+        page.wait_for_function("""() => !!Codeopolis.AgeCityTransformation && !!Codeopolis.TownCenterAdvancement &&
+          !!Codeopolis.ConceptMastery && !!Codeopolis.CurriculumDistricts && !!Codeopolis.phaserCity.ages &&
+          !!Codeopolis.phaserCity.roads""",timeout=20000)
+        initial=open_town(page,touch)
+        expect(initial.get_by_text("Age I · Foundations",exact=True)).to_be_visible()
+        page.evaluate("""() => {
+          const C=Codeopolis,s=C.game.state;
+          for(const [i,id] of ['arrays','hash_maps','sets'].entries())
+            C.ConceptMastery.ensure(s).concepts[id]={id,name:id,district:'materials',xp:i<2?30:10,solves:i<2?2:1};
+          Object.assign(C.ConceptResources.ensure(s).earned,{materials:40,trade:40});
+          C.events.emit('mastery:updated',{});
+        }""")
+        initial.get_by_role("button",name="Advance Town Center to Age 2",exact=True).click()
+        page.get_by_role("button",name="Enter the new age").click()
+        more(page,False,touch)
+        page.wait_for_function("() => Codeopolis.AgeProgression.current(Codeopolis.game.state).level===2")
+        page.wait_for_function("() => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects?.length > 0")
+        before=snapshot(page)
+        assert before["age"]==2 and before["fixtures"]==before["expected"],before
+        prefix=out / f"{width}x{height}-algorithm"
+        focus_road(page)
+        amber=crop_fixture(page,prefix.with_name(prefix.name+"-before.png"))
+        assert amber["amber"]>=3 and amber["leaf"]>=2 and amber["teal"]==0,amber
+        panel=open_town(page,touch)
+        expect(panel.get_by_text("Age II · Data Structures",exact=True)).to_be_visible()
+        expect(panel.get_by_role("button",name="Keep learning to advance")).to_be_disabled()
+        preview=panel.locator("[data-algorithms-preview]")
+        expect(preview.locator("figcaption")).to_contain_text("Teal wayfinders")
+        expect(preview).to_be_in_viewport(ratio=1)
+        rects=preview.locator("svg rect").evaluate_all("""els => els.map(el =>
+          ['x','y','width','height','fill','opacity'].map(k=>el.getAttribute(k)))""")
+        assert len(rects)>=12 and any(r[4]=='#81d2bb' for r in rects),rects
+        assert preview.evaluate("""el => {
+          const d=el.closest('dialog');
+          return el.scrollWidth<=el.clientWidth+1 && d.scrollWidth<=d.clientWidth+1 &&
+            el.getAnimations({subtree:true}).length===0 && document.documentElement.scrollWidth<=innerWidth;
+        }""")
+        panel.screenshot(path=str(prefix.with_name(prefix.name+"-preview.png")))
+        before_payout=payout_snapshot(page)
+        panel.get_by_role("button",name="Close",exact=True).click()
+        assert payout_snapshot(page)==before_payout
+        # Prepared records are not a claim about the player learning or earning them.
+        gate=page.evaluate("""() => {
+          const C=Codeopolis,s=C.game.state,w=C.game.world;
+          const mastery=C.ConceptMastery.ensure(s).concepts;
+          for(const [i,id] of ['arrays','hash_maps','sets','stack','binary_search'].entries())
+            mastery[id]={id,name:id,district:'materials',xp:i<2?75:28,solves:i<2?5:2};
+          Object.assign(C.ConceptResources.ensure(s).earned,{materials:40,trade:40,research:40,compute:40});
+          return C.TownCenterAdvancement.status(s,w).readiness.missing;
+        }""")
+        assert gate==[],gate
+        panel=open_town(page,touch)
+        advance=panel.get_by_role("button",name="Advance Town Center to Age 3",exact=True)
+        expect(advance).to_be_enabled()
+        if touch:
+            advance.tap()
+        else:
+            advance.click()
+        expect(panel).not_to_be_visible()
+        page.get_by_role("button",name="Enter the new age").click()
+        more(page,False,touch)
+        page.wait_for_function("() => Codeopolis.AgeProgression.current(Codeopolis.game.state).level===3")
+        focus_road(page)
+        age=snapshot(page)
+        assert age["age"]==3 and age["history"][-1:]==[3] and age["route"]=="city",age
+        assert all(age[k]==before[k] for k in ("roads","buildings","fixtures")),age
+        teal=crop_fixture(page,prefix.with_name(prefix.name+"-age-three.png"))
+        assert teal["teal"]>=8 and teal["amber"]==0 and teal["leaf"]==0,teal
+        # The wayfinder never creates a Phaser input target even at
+        # short-phone sizes where HUD overlays can cover the road center.
+        assert page.evaluate("""n => {
+          const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          const art=scene.__r10AgeObjects.filter(o=>o.name==='age-three-wayfinder');
+          return art.length===n && art.every(o=>!o.input);
+        }""",len(age["fixtures"]))
+        if width>320:
+            # Road tools still act through the fixture, and the removed road no
+            # longer paints a marker. Restore exactly the same layout.
+            page.locator("#p1RoadFab").click()
+            page.wait_for_function("() => Codeopolis.game.world.world.tool.mode==='road'")
+            focus_road(page)
+            candidate=next((r for r in sorted(age["roads"],key=lambda r:(r["x"]-8)**2+(r["y"]-4)**2)
+                            if (r["x"]+r["y"])%3==0 and page.evaluate(PROJECT,[r["x"],r["y"],False])["visible"]),None)
+            assert candidate,age
+            tile=[candidate["x"],candidate["y"]]
+            if touch:
+                tap_map(page,*tile)
+            else:
+                hit=page.evaluate(PROJECT,[*tile,False])
+                page.mouse.click(hit["x"],hit["y"])
+            page.wait_for_function("([x,y]) => !Codeopolis.game.world.tile(x,y).road",arg=tile)
+            page.wait_for_function("n => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.filter(o=>o.name==='age-three-wayfinder').length===n",arg=len(age["fixtures"])-1)
+            if touch:
+                tap_map(page,*tile)
+            else:
+                hit=page.evaluate(PROJECT,[*tile,False])
+                page.mouse.click(hit["x"],hit["y"])
+            page.wait_for_function("([x,y]) => Codeopolis.game.world.tile(x,y).road",arg=tile)
+            page.locator("#p1RoadFab").click()
+        expect(page.locator(".p1-build-fab")).to_be_visible()
+        page.locator(".p1-build-fab").click()
+        expect(page.locator(".p1-catalog:not(.hidden)")).to_be_visible()
+        page.reload(wait_until="domcontentloaded",timeout=60000)
+        CITY.wait_city(page)
+        page.wait_for_function("() => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects?.some(o=>o.name==='age-three-wayfinder')",timeout=20000)
+        focus_road(page)
+        loaded=snapshot(page)
+        assert all(loaded[k]==age[k] for k in ("age","roads","buildings","history","fixtures")),loaded
+        assert crop_fixture(page)["teal"]>=8
+        panel=open_town(page,touch)
+        expect(panel.get_by_text("Age III · Algorithms",exact=True)).to_be_visible()
+        expect(panel.locator("[data-algorithms-preview]")).to_have_count(0)
+        assert not errors,errors
+        print(f"Age III streetscape {width}×{height} {'touch' if touch else 'desktop'}: same-art Town Center preview, real gated advance, "
+              "teal rendered pixels, intact plots/road masks, " + ('road edit and ' if width>320 else '') +
+              "reload and reduced motion: OK",flush=True)
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--url",required=True)
     parser.add_argument("--out",type=Path,required=True)
+    parser.add_argument("--chromium-path")
+    parser.add_argument("--age-three-only",action="store_true")
     args=parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
-        for w,h in ((390,500),(320,390)):
-            run(browser,args.url,args.out,w,h)
+        browser=pw.chromium.launch(executable_path=args.chromium_path,args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
+        if not args.age_three_only:
+            for w,h in ((390,500),(320,390)):
+                run(browser,args.url,args.out,w,h)
+        for w,h,touch in ((320,390,True),(390,500,True),(1280,800,False)):
+            run_age_three(browser,args.url,args.out,w,h,touch)
         browser.close()
