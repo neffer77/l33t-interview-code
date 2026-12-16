@@ -354,6 +354,14 @@ def run(browser,url,out,width,height):
     ctx.close()
 
 
+
+def expect_desktop_webgl_frame(page):
+    page.wait_for_function("""() => {
+      const {game, host}=Codeopolis.phaserCity;
+      return game.renderer.type===Phaser.WEBGL && host.clientWidth>1 && host.clientHeight>1 &&
+        Math.abs(game.canvas.width-host.clientWidth)<=1 && Math.abs(game.canvas.height-host.clientHeight)<=1;
+    }""", timeout=12000)
+
 def run_age_three(browser,url,out,width,height,touch=True):
     ctx=browser.new_context(viewport={"width":width,"height":height},device_scale_factor=1,
                             has_touch=touch,is_mobile=touch,reduced_motion="reduce",service_workers="block")
@@ -368,6 +376,8 @@ def run_age_three(browser,url,out,width,height,touch=True):
           }));""")
         page.goto(url,wait_until="domcontentloaded",timeout=60000)
         CITY.wait_city(page)
+        if not touch:
+            expect_desktop_webgl_frame(page)
         page.wait_for_function("""() => !!Codeopolis.AgeCityTransformation && !!Codeopolis.TownCenterAdvancement &&
           !!Codeopolis.ConceptMastery && !!Codeopolis.CurriculumDistricts && !!Codeopolis.phaserCity.ages &&
           !!Codeopolis.phaserCity.roads""",timeout=20000)
@@ -472,6 +482,8 @@ def run_age_three(browser,url,out,width,height,touch=True):
         expect(page.locator(".p1-catalog:not(.hidden)")).to_be_visible()
         page.reload(wait_until="domcontentloaded",timeout=60000)
         CITY.wait_city(page)
+        if not touch:
+            expect_desktop_webgl_frame(page)
         page.wait_for_function("() => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects?.some(o=>o.name==='age-three-wayfinder')",timeout=20000)
         focus_road(page)
         loaded=snapshot(page)
