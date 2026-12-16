@@ -27,12 +27,18 @@
   const sameStarter = view => view.scope === 'starter';
   const starterDrill = view => view.scope === 'starter-drill';
   const earnedWithTiles = () => !!city()?.state?.r4Construction?.starterAssisted;
+  const starterCityReady = () => !!(city()?.world && construction()?.completeAssistedStarter
+    && window.Codeopolis?.phaserCity?.catalog?.open);
   const buildReady = view => (sameStarter(view) || starterDrill(view)) && earnedWithTiles()
-    && !!construction()?.starterOffer(city()?.state, city()?.world);
+    && starterCityReady() && !!construction()?.starterOffer(city()?.state, city()?.world);
+  const STARTER_FILLED = 'Supply order filled. Choose your first building. No Daily Quest credit for this assisted starter.';
+  const STARTER_WAIT = 'Python passed. Waiting for City to finish loading.';
+  const STARTER_RETRY = 'Python passed, but City couldn’t open. Reload, then check your assembled solution again.';
   const followReady = view => !sameMission(view) && !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
   let active;
   let scheduled = false;
   let returnFocusMission = null;
+  let cityBootFailed = false;
   // The page may redraw the editor while Write Python is open. Hold only
   // this session's bounded history, never write it into the saved draft.
   let pendingBoardUndo = null;
@@ -156,6 +162,7 @@
     view.ticket += 1;
     view.busy = false;
     view.passed = false;
+    view.starterWaiting = false;
     setNotice(view, '');
   }
   function commit(view, draft) {
@@ -918,6 +925,37 @@
     }
   }
 
+  function finishStarter(view, challenge) {
+    const ownJob = sameStarter(view) && liveChallenge()?.id === STARTER;
+    if (!ownJob) return;
+    const loop = construction();
+    if (starterCityReady() && loop.currentView() === 'challenge') {
+      loop.completeAssistedStarter(city()?.state, city()?.world, challenge);
+    }
+    if (buildReady(view)) setNotice(view, STARTER_FILLED, 'pass');
+    else if (!starterCityReady() && !state.solved.includes(STARTER)
+        && !city()?.state?.r4Construction?.starterSuppliesIssued) {
+      // Keep only the current judged board eligible. Edits, a rerun and
+      // leaving Assemble invalidate this result, not the saved pieces.
+      view.starterWaiting = true;
+      setNotice(view, cityBootFailed ? STARTER_RETRY : STARTER_WAIT, 'pass');
+    } else setNotice(view, 'All Python tests passed. No new starter supplies awarded.', 'pass');
+  }
+
+  function resolveWaitingStarter() {
+    const view = active;
+    if (!view?.starterWaiting || !view.passed || !view.panel.isConnected
+        || liveChallenge()?.id !== STARTER || !sameStarter(view)) return;
+    if (cityBootFailed) {
+      setNotice(view, STARTER_RETRY, 'pass');
+    } else if (starterCityReady()) {
+      view.starterWaiting = false;
+      if (construction().currentView() === 'challenge') finishStarter(view, getPracticeChallenge(view.exercise));
+      else setNotice(view, 'City is ready. Go back to Two Sum and check your solution to claim supplies.', 'pass');
+      updateButtons(view);
+    }
+  }
+
   async function run(view, includePrivate) {
     if (!view.exercise || view.busy || runtimeStatus() !== 'ready' || !M.ready(view.exercise, view.draft)) return;
     const challenge = getPracticeChallenge(view.exercise);
@@ -928,6 +966,7 @@
     const currentRun = () => active === view && view.panel.isConnected && view.ticket === ticket && liveChallenge()?.id === view.parent.id;
     view.busy = true;
     view.passed = false;
+    view.starterWaiting = false;
     if (view.follow) view.follow.hidden = true;
     setNotice(view, 'Running Python…');
     updateButtons(view);
@@ -946,17 +985,10 @@
         if (!currentRun()) return;
         if (checked.kind === 'pass') {
           view.passed = true;
-          const loop = construction();
-          if (sameStarter(view) && loop?.currentView() === 'challenge') {
-            loop.completeAssistedStarter(city()?.state, city()?.world, challenge);
-          }
-          const offered = buildReady(view);
-          view.build.hidden = !offered;
-          setNotice(view, starterDrill(view)
+          if (sameStarter(view)) finishStarter(view, challenge);
+          else setNotice(view, starterDrill(view)
             ? 'All checks passed. Looking first means only earlier crates can match.'
-            : offered
-              ? 'Supply order filled. Choose your first building. No Daily Quest credit for this assisted starter.'
-              : 'Assisted practice complete. All Python tests passed.', 'pass');
+            : 'Assisted practice complete. All Python tests passed.', 'pass');
           if (view.follow) view.follow.hidden = !followReady(view);
         } else {
           setNotice(view, checked.kind === 'fail'
@@ -1217,6 +1249,7 @@
       view.selected = previous.selected;
       view.quickAppend = previous.quickAppend;
       view.passed = previous.passed;
+      view.starterWaiting = previous.starterWaiting;
       view.saveBlocked = previous.saveBlocked;
       view.transferConfirm = previous.transferConfirm;
       if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
@@ -1264,7 +1297,18 @@
     // Runtime messages outside Challenge can change availability without replacing the editor.
     const runtime = document.querySelector('#pythonStatus');
     if (runtime) new MutationObserver(schedule).observe(runtime, { childList: true, subtree: true, attributes: true });
-    for (const event of ['civilization:phaser-ready', 'world:building-placed',
+    window.Codeopolis?.events?.on?.('civilization:phaser-ready', () => {
+      cityBootFailed = false;
+      // Run after queued card redraws so only the live board can claim.
+      schedule();
+      queueMicrotask(resolveWaitingStarter);
+    });
+    window.Codeopolis?.events?.on?.('civilization:phaser-fallback', () => {
+      cityBootFailed = true;
+      schedule();
+      queueMicrotask(resolveWaitingStarter);
+    });
+    for (const event of ['world:building-placed',
       'world:building-unplaced', 'world:building-demolished', 'world:city-restored',
       'r4:neighborhood-completed']) window.Codeopolis?.events?.on?.(event, schedule);
     document.addEventListener('visibilitychange', schedule);
