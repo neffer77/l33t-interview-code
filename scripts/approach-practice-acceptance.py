@@ -598,6 +598,125 @@ def verify_queue_operations(browser, args):
         print('390x500 touch: Level Order deque, append, popleft versus pop, retry/reload, both drafts, real LIFO rejection and one judged payout: OK', flush=True)
 
 
+def verify_recursion_operations(browser, args):
+    with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        # Select the already-authored mission without seeding attempts, rewards, or a solution.
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({
+            current:'max-depth-tree', quality:{onboardingDone:true}
+          }));
+        }""")
+        boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        board = page.locator('[data-phone-practice]')
+        panel = page.locator('[data-approach-practice]')
+        think = page.get_by_role('button', name='Think first', exact=True)
+        typed = 'def max_depth(root):\n    # My separate draft\n    pass\n'
+        editor.fill(typed)
+        editor.blur()
+        page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+        board.locator('[data-pp-tile]').first.tap()
+        board.get_by_role('button', name='Add to end', exact=True).tap()
+        piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+
+        def score():
+            return progress(page), page.evaluate("() => state.codingRewards?.solves || 0")
+        baseline = score()
+        assert baseline[0]['solved'] == [] and baseline[0]['history'] == []
+        think.tap()
+        expect(panel.get_by_role('heading', name='Maximum Depth of Binary Tree', exact=True)).to_be_visible(timeout=5000)
+        start = panel.get_by_role('button', name='Practice recursive calls', exact=True)
+        expect(start).to_have_count(0)
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
+        expect(panel.locator('[data-think-prompt]')).to_be_visible()
+        panel.get_by_role('button', name='This job', exact=True).tap()
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+        assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'max-depth-tree')")
+        assert score() == baseline
+        think.tap()
+        panel.get_by_role('button', name='Show choices', exact=True).tap()
+        panel.get_by_role('button', name='Ask both children for their depth', exact=True).tap()
+        expect(start).to_be_visible()
+        start.tap()
+        choices = panel.locator('[data-recursion-choice]')
+        trace = panel.locator('[data-recursion-trace]')
+        retry = panel.get_by_role('button', name='Try this step again', exact=True)
+        step_next = panel.get_by_role('button', name='Next operation', exact=True)
+        def choose(key):
+            panel.locator(f'[data-recursion-choice="{key}"]').tap()
+        expect(choices).to_have_count(3)
+        expect(choices.get_by_text('if root is None:', exact=False).first).to_be_visible()
+        assert all(y >= 44 for y in choices.evaluate_all("bs => bs.map(b => b.getBoundingClientRect().height)"))
+        choose('one')
+        expect(trace).to_contain_text('returns 1')
+        retry.tap()
+        expect(choices.first).to_be_focused()
+        choose('zero')
+        expect(trace).to_contain_text('returns 0')
+        step_next.tap()
+        choose('right-first')
+        expect(trace).to_contain_text('right_depth = 1')
+        expect(trace).to_contain_text('left branch skipped')
+        retry.tap()
+        choose('both')
+        expect(trace).to_contain_text('left_depth = 3')
+        expect(trace).to_contain_text('right_depth = 1')
+        step_next.tap()
+        choose('sum')
+        expect(trace).to_contain_text('returns 5')
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'max-depth-wrong-sum-390x500.png'))
+        retry.tap()
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(panel).to_contain_text('Maximum Depth of Binary Tree · 3 of 3')
+        choose('max-plus-one')
+        expect(trace).to_contain_text('1 + max(3, 1)')
+        expect(trace).to_contain_text('returns 4')
+        expect(retry).to_have_count(0)
+        assert score() == baseline
+        assert page.evaluate("() => state.approachPractice['max-depth-tree'] === 'both-subtrees'")
+        assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+        if args.out:
+            page.screenshot(path=str(args.out / 'max-depth-recursion-390x500.png'))
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+        solution = """def max_depth(root):
+    if root is None:
+        return 0
+    left_depth = max_depth(root.left)
+    right_depth = max_depth(root.right)
+    return 1 + max(left_depth, right_depth)"""
+        submit = page.get_by_role('button', name='Submit mission', exact=True)
+        expect(submit).to_be_enabled(timeout=60000)
+        # Prefer the right child when it exists. This matches both visible cases
+        # but misses the longer left branch of the real hidden case.
+        editor.fill("""def max_depth(root):
+    if root is None:
+        return 0
+    return 1 + max_depth(root.right if root.right is not None else root.left)""")
+        submit.tap()
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests passed, but 1 hidden test(s) failed.', timeout=20000)
+        assert score()[0]['solved'] == [] and score()[1] == baseline[1]
+        editor.fill(solution)
+        submit.tap()
+        page.wait_for_function("() => state.solved.includes('max-depth-tree') && state.codingRewards?.solves > 0", timeout=30000)
+        assert score()[0]['solved'] == ['max-depth-tree'] and score()[1] == baseline[1] + 1
+        assert page.evaluate("() => state.history[0].approachAssisted && !state.history[0].assemblyAssisted")
+        expect(page.locator('#rewardCard .reward-kicker')).to_have_text('COACHED SOLVE')
+        print('390x500 touch: Maximum Depth zero base case, both recursive calls, max plus one, retry/reload, both drafts, real one-branch rejection and one judged payout: OK', flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -608,12 +727,15 @@ if __name__ == '__main__':
     cli.add_argument('--only-dictionary', action='store_true')
     cli.add_argument('--only-set', action='store_true')
     cli.add_argument('--only-queue', action='store_true')
+    cli.add_argument('--only-recursion', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
         if args.only_dictionary:
             verify_dictionary_operations(browser, args)
+        elif args.only_recursion:
+            verify_recursion_operations(browser, args)
         elif args.only_queue:
             verify_queue_operations(browser, args)
         elif args.only_set:
@@ -626,3 +748,4 @@ if __name__ == '__main__':
                 verify_dictionary_operations(browser, args)
                 verify_set_operations(browser, args)
                 verify_queue_operations(browser, args)
+                verify_recursion_operations(browser, args)

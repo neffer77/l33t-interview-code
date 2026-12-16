@@ -248,6 +248,49 @@
     },
   ], true);
 
+  const recursionBrief = {
+    id: 'max-depth-tree', title: 'Maximum Depth of Binary Tree',
+    prompt: 'From node 3, one branch goes 3 → 9 → 5 → 2, and another goes 3 → 20. How can one recursive rule find the deepest route even when you do not know which side is deeper?',
+    correct: 'both-subtrees',
+    choices: [
+      ['pick-right', 'Follow the right child whenever it exists', 'That finds 3 → 20 in this tree but misses the deeper left branch. The side with a child is not necessarily the deepest.'],
+      ['both-subtrees', 'Ask both children for their depth', 'Right. Each call returns the deepest path in that child’s subtree. Keep the larger result and count the current node too.'],
+      ['total-nodes', 'Count the nodes on both sides and add them', 'That counts the size of the tree. Depth counts nodes along just one path from the root to a leaf.'],
+    ],
+  };
+  const recursionOps = operations([
+    {
+      id: 'base', title: 'Stop at an empty child',
+      question: 'The recursive call has reached a missing child. Which Python guard returns its depth?',
+      before: 'root = None', correct: 'zero',
+      choices: [
+        ['one', 'if root is None:\n    return 1', 'A missing child is not a node. Returning 1 would also make a leaf look two levels deep.', 'max_depth(None) returns 1'],
+        ['zero', 'if root is None:\n    return 0', 'Yes. An empty subtree contains zero nodes on any path. This also stops the recursive calls.', 'max_depth(None) returns 0'],
+        ['skip', 'left_depth = max_depth(root.left)', 'An empty child is None, with no .left. Check the base case before accessing children.', 'AttributeError: None has no attribute left'],
+      ],
+    },
+    {
+      id: 'calls', title: 'Measure both children',
+      question: 'At node 3, which Python code gets the depth of each branch without guessing?',
+      before: 'root.val = 3\nleft branch: 9 → 5 → 2\nright branch: 20', correct: 'both',
+      choices: [
+        ['right-first', 'depth = max_depth(root.right if root.right is not None else root.left)', 'The right child exists, but its branch is shorter. This code never measures the left branch.', 'right_depth = 1\nleft branch skipped'],
+        ['same', 'left_depth = max_depth(root)\nright_depth = max_depth(root)', 'Neither call moves to a smaller subtree, so the same root keeps calling itself instead of reaching None.', 'RecursionError: the root never changes'],
+        ['both', 'left_depth = max_depth(root.left)\nright_depth = max_depth(root.right)', 'Yes. Each call handles one smaller subtree and returns its own depth.', 'left_depth = 3\nright_depth = 1'],
+      ],
+    },
+    {
+      id: 'combine', title: 'Return this node’s depth',
+      question: 'Both calls are back. Which line returns the deepest path including node 3?',
+      before: 'left_depth = 3\nright_depth = 1', correct: 'max-plus-one',
+      choices: [
+        ['max-only', 'return max(left_depth, right_depth)', 'That keeps the deeper branch but does not count node 3 itself.', 'max(3, 1) returns 3'],
+        ['sum', 'return 1 + left_depth + right_depth', 'Adding both sides joins two branches. A root-to-leaf path only follows one of them.', '1 + 3 + 1 returns 5'],
+        ['max-plus-one', 'return 1 + max(left_depth, right_depth)', 'Yes. Use the deeper child path, then add one for node 3.', '1 + max(3, 1) returns 4'],
+      ],
+    },
+  ], true);
+
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
@@ -279,7 +322,7 @@
   };
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -535,5 +578,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, queueOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, queueOps, recursionOps, scratch };
 })();
