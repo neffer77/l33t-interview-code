@@ -572,7 +572,11 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
 
         # Leaving for a different job must not transport an Undo stack.
         undo = board.get_by_role('button', name='Undo', exact=True)
+        mode = board.get_by_role('button', name='Tap to append', exact=True)
         assemble.tap()
+        expect(mode).to_have_attribute('aria-pressed', 'false')
+        mode.tap()
+        expect(mode).to_be_focused()
         board.locator('[data-pp-piece="finish"]').tap()
         board.get_by_role('button', name='Remove', exact=True).tap()
         expect(undo).to_be_enabled()
@@ -582,6 +586,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         expect(editor).to_have_value(re.compile(r'^def two_sum'))
         assemble.tap()
         expect(undo).to_be_disabled()
+        expect(mode).to_have_attribute('aria-pressed', 'false')
         add('remember')  # deliberately incomplete, including over-indentation
         starter_preview = preview.text_content()
         assert starter_preview == 'def two_sum(nums, target):\n        seen[n] = i\n'
@@ -593,6 +598,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         expect(editor).to_have_value(draft)
         assemble.tap()
         expect(board.locator('[data-pp-piece]')).to_have_count(6)
+        expect(mode).to_have_attribute('aria-pressed', 'true')
         expect(undo).to_be_disabled()
         write.tap()
 
@@ -626,10 +632,16 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
 
         won = page.evaluate(stats)
         # Identical problem IDs with different scoring scopes still have
-        # separate boards. A Library visit must not consume the mission undo.
+        # separate boards. A Library visit must not share mode or consume mission undo.
+        mode = board.get_by_role('button', name='Tap to append', exact=True)
         assemble.tap()
         expect(board.get_by_role('heading', name='Contains Duplicate', exact=True)).to_be_visible()
-        add('seen')
+        expect(mode).to_have_attribute('aria-pressed', 'false')
+        mode.press('Space')
+        expect(mode).to_have_attribute('aria-pressed', 'true')
+        expect(mode).to_be_focused()
+        board.locator('[data-pp-tile="seen"]').tap()
+        expect(board.locator('[data-pp-piece="seen"]')).to_be_visible()
         expect(undo).to_be_enabled()
         write.tap()
         set_draft = editor.input_value() + '# keep the separate set draft'
@@ -637,13 +649,19 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         tab.get_by_role('button', name='Practice library', exact=True).tap()
         expect(board.get_by_role('group', name='Practice challenges')).to_be_visible()
         expect(undo).to_be_disabled()
-        add('loop')
+        expect(mode).to_have_attribute('aria-pressed', 'false')
+        mode.tap()
+        board.locator('[data-pp-tile="loop"]').tap()
+        expect(board.locator('[data-pp-piece="loop"]')).to_be_visible()
         expect(undo).to_be_enabled()
         board.get_by_role('button', name='Back to Code', exact=True).tap()
         expect(editor).to_have_value(set_draft)
         assemble.tap()
         expect(board.locator('[data-pp-piece="seen"]')).to_have_count(1)
         expect(board.locator('[data-pp-piece="loop"]')).to_have_count(0)
+        expect(mode).to_have_attribute('aria-pressed', 'true')
+        mode.press('Space')
+        expect(mode).to_have_attribute('aria-pressed', 'false')
         undo.tap()
         expect(board.locator('[data-pp-piece]')).to_have_count(0)
         expect(undo).to_be_disabled()
@@ -651,8 +669,13 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         expect(editor).to_have_value(set_draft)
         tab.get_by_role('button', name='Practice library', exact=True).tap()
         expect(board.locator('[data-pp-piece="loop"]')).to_have_count(1)
+        expect(mode).to_have_attribute('aria-pressed', 'true')
         expect(undo).to_be_disabled()
+        board.get_by_role('button', name='Back to Code', exact=True).tap()
+        assemble.tap()
+        expect(mode).to_have_attribute('aria-pressed', 'false')
         assert page.evaluate(stats) == won
+        print('320x390 Assemble tap preference: separate mission, other board and same-ID Library; keyboard off stays off: OK', flush=True)
         print('320x390 touch: Assemble Undo never crosses another mission or the same-ID non-paying Library; '
               'both drafts and rewards stay separate: OK', flush=True)
 
@@ -811,6 +834,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         expect(status).to_contain_text('only earlier crates can match', timeout=25000)
         expect(get_receipt).not_to_be_visible()
         panel.get_by_role('button', name='Back to Two Sum', exact=True).tap()
+        expect(quick).to_have_attribute('aria-pressed', 'true')
         assert order() == list(sequence)
         expect(choose).to_be_visible()
         expect(status).to_be_empty()
@@ -835,6 +859,14 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         editor.fill(typed)
         assemble.tap()
         assert order() == list(sequence)
+        expect(quick).to_have_attribute('aria-pressed', 'true')
+        quick.press('Space')
+        expect(quick).to_have_attribute('aria-pressed', 'false')
+        expect(quick).to_be_focused()
+        write.tap()
+        expect(editor).to_have_value(typed)
+        assemble.tap()
+        expect(quick).to_have_attribute('aria-pressed', 'false')
         assert_receipt()
         # A genuine Remove immediately before editing Python must still be undoable
         # on the same board. Keep the typed edit and judge feedback separate.
@@ -854,6 +886,8 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         write.tap()
         expect(editor).to_have_value(typed)
         assemble.tap()
+        quick.tap()
+        expect(quick).to_have_attribute('aria-pressed', 'true')
         page.reload(wait_until='domcontentloaded')
         page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
         expect(panel).to_be_visible(timeout=20000)
@@ -869,6 +903,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         check.tap()
         expect(status).to_contain_text('Supply order filled', timeout=25000)
         assert supplies() == after, 'replay must not fund starter supplies again'
+        print('390x500 Assemble tap preference: starter drill and Write Python remember on and off; reload defaults off, real reward unchanged: OK', flush=True)
         write.tap()
         expect(editor).to_have_value(typed)
         print('390x500 touch: same-board Undo survives Write Python, restores the exact removal, protects typed edits, '

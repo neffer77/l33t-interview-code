@@ -43,6 +43,10 @@
   // this session's bounded history, never write it into the saved draft.
   let pendingBoardUndo = null;
   const unsavedScratch = new Map();
+  // Remember this input preference only for this page visit. A Library board
+  // can share an exercise ID with a scored mission without sharing its mode.
+  const quickAppendBoards = new Set();
+  const boardKey = (exercise, scope) => scope + ':' + exercise.id;
 
   function storage(name) {
     try { return window[name]; } catch { return null; }
@@ -190,7 +194,7 @@
       pendingBoardUndo = null;
     }
     view.selected = null;
-    view.quickAppend = false;
+    view.quickAppend = exercise.mode === 'tiles' && quickAppendBoards.has(boardKey(exercise, scope));
     view.saveBlocked = false;
     view.panel.hidden = false;
     view.switcher.hidden = true;
@@ -1123,7 +1127,10 @@
       return;
     }
     if (action === 'quick-mode' && view.exercise?.mode === 'tiles') {
+      const key = boardKey(view.exercise, view.scope);
       view.quickAppend = !view.quickAppend;
+      if (view.quickAppend) quickAppendBoards.add(key);
+      else quickAppendBoards.delete(key);
       view.selected = null;
       return draw(view, 'quick-mode');
     }
@@ -1247,7 +1254,6 @@
       view.draft = previous.draft;
       view.history = previous.history;
       view.selected = previous.selected;
-      view.quickAppend = previous.quickAppend;
       view.passed = previous.passed;
       view.starterWaiting = previous.starterWaiting;
       view.saveBlocked = previous.saveBlocked;
