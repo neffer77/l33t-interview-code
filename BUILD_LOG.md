@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 15, 2026 | 15 | 15 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary and set practice, persistent Python feedback, and steadier road painting. |
+| December 15, 2026 | 16 | 16 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, and queue practice, persistent Python feedback, and steadier road painting. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
 | December 12, 2026 | 26 | 29 | Short-phone Python and recall, first-building feedback, neighborhood upgrades and return, four Level 3 landmarks, Town Center jobs and progress, and the Age II streetscape. |
@@ -16,7 +16,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 15, 2026 · 15 shipped · 15 weighted
+## December 15, 2026 · 16 shipped · 16 weighted
+
+### S · Practice Python FIFO queues in Level Order Traversal · PR #382
+
+**Release:** [PR #382](https://github.com/neffer77/l33t-interview-code/pull/382) went live in [Pages build `a0ae9df`](https://github.com/neffer77/l33t-interview-code/actions/runs/49687016062/job/153072178412), independently checked at 5:44 p.m. Pacific.
+
+**Before:** There was no same-job Think first drill for the Python queue behind level-order traversal.
+
+**After:** Practice starting a deque with the root, adding a child at the back, and removing the oldest node with `popleft()`. The trace shows why `pop()` visits a later node first. Retry preserves both coding drafts; the drill does not pay.
+
+**Verification:** [Public browser and release evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7756131470).
 
 ### S · Keep the City steady while painting roads · PR #381
 

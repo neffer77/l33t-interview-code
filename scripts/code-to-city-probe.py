@@ -1917,7 +1917,7 @@ def check_road_planner(page, plot, out, reduced):
 
     # From a real earned plot, use trusted touch input on the real canvas.
     fab.tap()
-    map_points = """() => {
+    map_points = """(edge=false) => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const canvas=s.game.canvas, r=canvas.getBoundingClientRect(), cam=s.cameras.main, scale=s.scale;
       const map=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
@@ -1925,13 +1925,23 @@ def check_road_planner(page, plot, out, reduced):
       const ax=right.x-a.x,ay=right.y-a.y,bx=down.x-a.x,by=down.y-a.y, det=ax*by-bx*ay;
       if(!Number.isFinite(det) || Math.abs(det)<1e-6)return null;
       const pick=(x,y)=>{
-        if (!w.inside(x,y) || w.tile(x,y)?.buildingId || w.tile(x,y)?.road || w.tile(x,y)?.terrain==='water') return null;
+        if ((!edge && !w.inside(x,y)) || w.tile(x,y)?.buildingId || w.tile(x,y)?.road || w.tile(x,y)?.terrain==='water') return null;
         const p=s.toWorld(x,y), dx=p.x-a.x, dy=p.y-a.y;
         const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),
               py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
         const mapped=map(px,py),t=s.fromWorld(mapped.x,mapped.y);
         return t.x===x && t.y===y && document.elementFromPoint(px,py)===canvas ? {x,y,px,py} : null;
       };
+      if(edge){
+        for(let y=0;y<w.world.height;y++) for(let x=0;x<w.world.width;x++){
+          for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+            if(w.inside(x-dx,y-dy) || !w.inside(x+2*dx,y+2*dy))continue;
+            const row=[-1,0,1,2].map(i=>pick(x+i*dx,y+i*dy));
+            if(row.every(Boolean))return row;
+          }
+        }
+        return null;
+      }
       for(let y=1;y<w.world.height-2;y++) for(let x=1;x<w.world.width-2;x++){
         for(const [dx,dy] of [[1,0],[0,1]]){
           const row=[0,1,2].map(i=>pick(x+i*dx,y+i*dy));
@@ -1960,6 +1970,57 @@ def check_road_planner(page, plot, out, reduced):
       const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
       return [c.scrollX,c.scrollY,c.zoom];
     }"""
+    # Project a real boundary crossing, and ensure the whole gesture reaches
+    # the canvas (not a button drawn over it). Do not seed roads or camera state.
+    edge = page.wait_for_function(map_points, arg=True, timeout=5000).json_value()
+    outside, rim, middle, inner = edge
+    cash = lambda: page.evaluate('() => Codeopolis.game.state.money')
+    def road_gesture(path):
+        for i, pt in enumerate(path):
+            device.send('Input.dispatchTouchEvent', {
+                'type':'touchStart' if i==0 else 'touchMove',
+                'touchPoints':[{'x':pt['px'],'y':pt['py']}],
+            })
+            page.evaluate(frame)
+        device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        page.evaluate(frame)
+    cue = hud.get_by_text('Start your road inside city limits.', exact=True)
+    initial_geometry = page.evaluate(inspect)
+    initial_camera, initial_cash = page.evaluate(camera), cash()
+    road_gesture([outside,rim,middle])
+    assert page.evaluate(road_state)==before_stroke, ('An off-grid start must never paint its in-grid release tile',edge,before_stroke,page.evaluate(road_state))
+    expect(cue).to_be_visible()
+    expect(hud.get_by_role('status')).to_have_text('Start your road inside city limits.')
+    expect(more).to_have_attribute('aria-expanded','false')
+    assert page.evaluate(camera)==initial_camera and cash()==initial_cash
+    after = page.evaluate(inspect)
+    assert after['owns'] and after['clear'] and after['inFrame']
+    assert (after['x'],after['y'],after['height'])==(initial_geometry['x'],initial_geometry['y'],initial_geometry['height']), (initial_geometry,after)
+    if out:
+        page.screenshot(path=str(out.with_name(f'{out.stem}-road-edge-cue.png')))
+    page.touchscreen.tap(outside['px'],outside['py'])
+    expect(cue).to_be_visible()
+    assert page.evaluate(road_state)==before_stroke and cash()==initial_cash
+    road_gesture([inner,middle,rim,outside])
+    expect(cue).not_to_be_visible()
+    assert page.evaluate(camera)==initial_camera and cash()==initial_cash
+    at_edge=page.evaluate(road_state)
+    assert {tuple(t) for t in at_edge['roads']}=={(t['x'],t['y']) for t in edge[1:]},at_edge
+    assert at_edge['edits']==before_stroke['edits']+1
+    expect(undo).to_have_attribute('title','Undo Paint road stroke')
+    undo.tap()
+    assert page.evaluate(road_state)==before_stroke
+    expect(fab).to_have_text('✓ Road mode')
+    road_gesture([outside,middle])
+    expect(cue).to_be_visible()
+    done.tap()
+    expect(cue).not_to_be_visible()
+    fab.tap()
+    expect(cue).not_to_be_visible()
+    assert page.evaluate(road_state)==before_stroke
+    print(f"Road edge {page.viewport_size}: outside start cannot paint, inline status stays clear of Done, valid stroke past grid keeps exact tiles and one Undo: OK",flush=True)
+    points = page.wait_for_function(map_points).json_value()
+    first=points[0]
     anchor = page.evaluate(camera)
     cash_before = page.evaluate('() => Codeopolis.game.state.money')
     samples = []
