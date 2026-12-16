@@ -633,9 +633,8 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         start = page.get_by_role('button', name='Start building', exact=True)
         if start.is_visible():
             start.tap()
-        code_tab = page.get_by_role('tab', name='Code', exact=True)
-        if code_tab.is_visible():
-            code_tab.tap()
+        # Fresh launch already opens Code. Wait for the actual editor control
+        # instead of trying to activate an already-selected Ionic tab.
         tab = page.locator('#challengeTab')
         assemble = tab.get_by_role('button', name='Assemble', exact=True)
         expect(assemble).to_be_visible(timeout=15000)
@@ -719,9 +718,8 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         assert after['cash'] == 143 and after['grants'] > 0 and after['funded'], after
         page.reload(wait_until='domcontentloaded')
         page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
-        if code_tab.is_visible():
-            code_tab.tap()
-        expect(board).to_have_count(6, timeout=20000)
+        expect(panel).to_be_visible(timeout=20000)
+        expect(board).to_have_count(6)
         assert order() == list(sequence)
         expect(quick).to_have_attribute('aria-pressed', 'false')
         expect(check).to_be_enabled(timeout=60000)
