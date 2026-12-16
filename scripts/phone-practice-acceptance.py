@@ -917,6 +917,10 @@ def run_recall_score(browser, url, pyodide_dir=None):
             page.goto(url, wait_until='domcontentloaded')
             open_learn()
             expect(score).to_have_text('Recall accuracy: 0% (0/0)')
+            # The fresh City initializes asynchronously on desktop and sets
+            # happiness to 70. Wait for that one-time write before comparing
+            # the actual Recall reward and penalty against a clean baseline.
+            page.wait_for_function("() => state.r4Construction?.initialized === true", timeout=18000)
             before = page.evaluate(city_effects)
             wrong = drill.get_by_role('button', name='To guarantee recursion', exact=True)
             stale = wrong.element_handle()
@@ -929,15 +933,18 @@ def run_recall_score(browser, url, pyodide_dir=None):
             # event. It cannot grade the next question or change the ledger.
             stale.evaluate('button => button.click()')
             expect(score).to_have_text('Recall accuracy: 0% (0/1)')
-            assert page.evaluate(city_effects) == {**before, 'happiness': max(25, before['happiness'] - 1)}
+            after_wrong = page.evaluate(city_effects)
+            expected_wrong = {**before, 'happiness': max(25, before['happiness'] - 1)}
+            assert after_wrong == expected_wrong, (width, 'wrong or stale answer', expected_wrong, after_wrong)
             activate(next_question)
             expect(score).to_have_text('Recall accuracy: 0% (0/1)')
             correct = drill.get_by_role('button', name='When relationships depend on two positions in ordered or symmetric data', exact=True)
             activate(correct)
             expect(drill.get_by_text('Correct', exact=False)).to_be_visible()
             expect(score).to_have_text('Recall accuracy: 50% (1/2)', timeout=2200)
-            assert page.evaluate(city_effects) == {**before, 'happiness': max(25, before['happiness'] - 1),
-                                                   'research': before['research'] + 4}
+            after_correct = page.evaluate(city_effects)
+            expected_correct = {**expected_wrong, 'research': before['research'] + 4}
+            assert after_correct == expected_correct, (width, 'correct answer', expected_correct, after_correct)
 
             # Reload from feedback without pressing Next. Preserve the tally
             # once, then answer the different question actually presented.
