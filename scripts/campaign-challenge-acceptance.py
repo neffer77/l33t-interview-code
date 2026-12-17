@@ -22,8 +22,9 @@ def check(page, _placed, editor, out):
         shell.locator('ion-tab-button[data-tab="'+view+'"]').tap(timeout=12000)
 
     def open_campaign():
-        page.get_by_role('button', name=CAMPAIGN).filter(visible=True).tap(timeout=12000)
         panel = page.locator('.r13-campaign-panel.show')
+        if not panel.is_visible():
+            page.get_by_role('button', name=CAMPAIGN).filter(visible=True).tap(timeout=12000)
         expect(panel).to_be_visible(timeout=9000)
         return panel
 
