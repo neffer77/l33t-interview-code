@@ -53,7 +53,7 @@
       window.judgeWorkerStatus = 'ready'; window.pyStatus = 'ready';
       const el = document.querySelector('#pythonStatus');
       if (el) { el.className='tag ready'; el.textContent='Python ready · iOS mode'; }
-      if (typeof window.renderChallenge === 'function') window.renderChallenge();
+      if (typeof window.syncPythonActionAvailability === 'function') window.syncPythonActionAvailability();
     }).catch(error => {
       console.error('Phase 43 Python fallback boot error:', error);
       window.judgeWorkerStatus = 'error'; window.pyStatus = 'error';

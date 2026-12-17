@@ -805,13 +805,41 @@ def verify_island_guards(browser, args):
                 current:'num-islands', quality:{onboardingDone:true}
               }));
             }""")
+            # Delay delivery of the real worker's readiness event only. Use
+            # the real execution and grading worker for all submitted code.
+            page.add_init_script("""(() => {
+              const handler = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage');
+              Object.defineProperty(Worker.prototype, 'onmessage', {
+                ...handler,
+                set(callback) {
+                  handler.set.call(this, event => {
+                    if (event.data?.type === 'ready' && !window.releaseIslandPython) {
+                      window.releaseIslandPython = () => callback.call(this, event);
+                    } else {
+                      callback.call(this, event);
+                    }
+                  });
+                }
+              });
+            })()""")
             boot(page, args.url)
             editor = page.locator('#challengeTab #editor')
             panel = page.locator('[data-approach-practice]')
             board = page.locator('[data-phone-practice]')
             typed = 'def num_islands(grid):\n    # My independent draft\n    pass\n'
-            editor.fill(typed)
+            first_part = typed[:-len(' draft\n    pass\n')]
+            page.wait_for_function("typeof window.releaseIslandPython === 'function'", timeout=45000)
+            editor.fill(first_part)
+            expect(editor).to_be_focused()
+            page.evaluate("window.releaseIslandPython()")
+            expect(page.locator('#pythonStatus')).to_have_text('Python worker ready')
+            expect(page.get_by_role('button', name='Run tests', exact=False)).to_be_enabled()
+            expect(editor, 'Python becoming ready must not steal focus while the player types').to_be_focused()
+            expect(editor).to_have_value(first_part)
+            page.keyboard.insert_text(typed[len(first_part):])
+            expect(editor).to_have_value(typed)
             editor.blur()
+            print(f'{width}x{height} touch: real Python readiness kept the active editor and accepted more typing: OK', flush=True)
             page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button', name='Add to end', exact=True).tap()
