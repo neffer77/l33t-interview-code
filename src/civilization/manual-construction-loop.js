@@ -252,6 +252,21 @@ function launchNextNeighborhoodJob(state,world,plot,expectedId){
   if(job.id===SHELF_CHALLENGE&&typeof renderChallenge==='function')renderChallenge();
   return true;
 }
+function focusNeighborhoodReceipt(world,target,{focusReceipt=false,stillValid}={}){
+  const {x,y}=target;
+  function focus(){
+    const selected=world.world?.selected;
+    if(currentView()!=='city'||selected?.x!==x||selected?.y!==y||(stillValid&&!stillValid()))return;
+    C.CityPayoff?.frameNeighborhoodReturn?.(target);
+    if(focusReceipt){
+      const title=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
+      title?.setAttribute('tabindex','-1');
+      title?.focus({preventScroll:true});
+    }
+  }
+  // The map and its new selection can lay out on the next frame.
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(focus));
+}
 function returnToNeighborhood(state,world,expected,{focusReceipt=false}={}){
   const target=expected&&liveJobPlot(state,world,expected);
   if(!target||!go('city'))return null;
@@ -261,20 +276,41 @@ function returnToNeighborhood(state,world,expected,{focusReceipt=false}={}){
   payoff?.neighborhoodReturnCue?.(target);
   delete state.r4Construction.neighborhoodJob;
   if(typeof persist==='function')persist(false);
-  function focus(){
-    const selected=world.world?.selected;
-    if(currentView()!=='city'||selected?.x!==x||selected?.y!==y)return;
-    payoff?.frameNeighborhoodReturn?.(target);
-    if(focusReceipt){
-      const title=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
-      title?.setAttribute('tabindex','-1');
-      title?.focus({preventScroll:true});
-    }
-  }
-  // Ionic reparents the map on tab change. Layout can settle while the
-  // selected plot's native next action is already available.
-  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(focus));
+  focusNeighborhoodReceipt(world,target,{focusReceipt});
   return target;
+}
+function lastNeighborhoodPlot(state,world){
+  const saved=state?.r4Construction?.neighborhoodCompletion;
+  if(!saved)return null;
+  const {buildingId:id,x,y,placedAt}=saved;
+  if(!Number.isInteger(x)||!Number.isInteger(y)||!completedNeighborhoodJob(state,world,{id,x,y}))return null;
+  return {id,x,y,placedAt};
+}
+function inspecting(world){return (world.world?.tool?.mode||'inspect')==='inspect'}
+function findLastNeighborhoodJob(state,world){
+  const target=lastNeighborhoodPlot(state,world);
+  if(!target||!inspecting(world)||currentView()!=='city'||!world.select)return false;
+  world.select(target.x,target.y);
+  focusNeighborhoodReceipt(world,target,{focusReceipt:true,stillValid:()=>{
+    const latest=lastNeighborhoodPlot(state,world);
+    return inspecting(world)&&latest&&['id','x','y','placedAt'].every(key=>latest[key]===target[key]);
+  }});
+  return true;
+}
+function installLastJobUI(state,world){
+  const host=C.phaserCity?.host;
+  if(!host||host.querySelector('.r4-last-job-fab'))return;
+  const button=document.createElement('button');
+  button.type='button';button.className='r4-last-job-fab';button.textContent='Find my last job';
+  button.setAttribute('aria-controls','p1BuildingManager');
+  const render=()=>{button.hidden=!inspecting(world)||!lastNeighborhoodPlot(state,world)};
+  button.addEventListener('click',()=>{findLastNeighborhoodJob(state,world);render()});
+  render();
+  host.appendChild(button);
+  for(const e of ['r4:neighborhood-completed','world:building-unplaced','world:building-demolished',
+    'world:building-placed','world:city-restored','world:relocation-finished','world:relocation-cancelled','world:tool']){
+    C.events?.on?.(e,render);
+  }
 }
 function installUI(state,world){
   const host=C.phaserCity?.host;
@@ -360,4 +396,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world);installLastJobUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);

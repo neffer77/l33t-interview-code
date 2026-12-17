@@ -2263,9 +2263,116 @@ def check_road_planner(page, plot, out, reduced):
     print(f"Road planner Done {page.viewport_size} {'reduced' if reduced else 'normal'}: clear of wrapped dock, touch closes without opening More, steady exact connected road stroke saved and one Undo: OK",flush=True)
 
 
+def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewport, out):
+    shortcut = page.get_by_role('button', name='Find my last job', exact=True)
+    expect(shortcut).not_to_be_visible()
+    placed_card.get_by_role('button', name='Start next coding job', exact=True).tap()
+    expect(editor).to_have_value(re.compile(r'^def is_valid\('))
+    expect(submit).to_be_enabled(timeout=60000)
+    editor.fill(SECOND_SOLUTION)
+    submit.tap()
+    back = page.locator('#rewardOverlay').get_by_role('button', name='Back to your block →', exact=True)
+    expect(back).to_be_visible(timeout=14000)
+    awarded = snapshot(page)
+    growth = growth_ledger(page)
+    assert 'valid-parens' in awarded['solved'], awarded
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    R14.switch_view(page, 'city')
+    R14.wait_city(page)
+    manager = page.locator('#p1BuildingManager')
+    expect(manager).not_to_be_visible()
+    expect(shortcut, 'Cold-reloaded City needs a visible Find my last job action after a real neighborhood solve').to_be_visible(timeout=4500)
+    assert shortcut.evaluate("""el=>{
+      const r=el.getBoundingClientRect(),tabs=document.querySelector('#codeopolisIonicShell ion-tab-bar').getBoundingClientRect();
+      return r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=tabs.top
+        && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }"""), 'Find must own its 44px target above the tab bar'
+    read_dock = """el=>{
+      const d=el.closest('.hud-dock'), controls=[...d.children].map(b=>{
+        const r=b.getBoundingClientRect();
+        return {label:b.textContent.trim(), width:r.width, height:r.height, y:r.top+r.height/2,
+          owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+      }).filter(r=>r.height);
+      const centers=controls.map(r=>r.y).sort((a,b)=>a-b);
+      const rows=centers.filter((y,i)=>!i||y-centers[i-1]>20).length;
+      return {rows,height:d.offsetHeight,controls};
+    }"""
+    dock = shortcut.evaluate(read_dock)
+    assert dock['rows'] <= 2 and dock['height'] <= 115, f'The optional shortcut must not add a third dock row: {dock}'
+    if viewport[0] <= 420:
+        # Wider system/fallback fonts must not reintroduce a third row.
+        wide_metrics = page.add_style_tag(content='.hud-dock:not(.hud-dock-open) > button { font-family: monospace !important; letter-spacing: 1.2px !important; }')
+        try:
+            stressed = shortcut.evaluate(read_dock)
+            assert stressed['rows'] <= 2 and stressed['height'] <= 115 and all(b['owned'] and min(b['width'], b['height']) >= 44 for b in stressed['controls']), f'Wider font metrics must retain two usable rows: {stressed}'
+            print(f"Narrow last-job dock, wider fallback: {stressed['rows']} rows / {stressed['height']}px; {len(stressed['controls'])} intact 44px targets: OK", flush=True)
+        finally:
+            wide_metrics.evaluate('el=>el.remove()')
+    cam = """()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+      return [c.scrollX,c.scrollY,c.zoom,!!c.panEffect.isRunning]}"""
+    page.wait_for_timeout(250)
+    idle = page.evaluate(cam)
+    page.wait_for_timeout(300)
+    assert page.evaluate(cam) == idle and not idle[3], 'Opening City did not request a pan'
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out))
+    if placed['id'] == 'park':
+        shortcut.focus()
+        shortcut.press('Enter')
+    else:
+        shortcut.tap()
+    title = manager.locator('.p1-manager-title')
+    expect(title).to_contain_text('Housing Block' if placed['id'] == 'house' else 'Recovery Park')
+    expect(title).to_be_focused(timeout=8000)
+    receipt = manager.get_by_role('region', name='Neighborhood jobs', exact=True)
+    expect(receipt).to_contain_text('Address records checked' if placed['id'] == 'house' else 'Park route signs checked')
+    next_job = manager.get_by_role('region', name='Next neighborhood job', exact=True).locator('button').first
+    expect(next_job).to_be_in_viewport()
+    if out:
+        page.screenshot(path=str(out.with_name(out.stem+'-receipt.png')))
+    assert next_job.evaluate("""el=>{
+      const r=el.getBoundingClientRect();
+      return r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }"""), 'Reopening the receipt must keep the primary next-job button tappable'
+    selected = page.evaluate("()=>Codeopolis.game.world.world.selected")
+    assert selected == {'x':placed['x'],'y':placed['y']}, (selected,placed)
+    found = snapshot(page)
+    for key in ('solved','resources','xp','placed','structures'):
+        assert awarded[key] == found[key], (key, awarded, found)
+    assert growth_ledger(page) == growth
+    # The job can be earned while the building is still under construction.
+    # Wait for normal completion before attempting this test-only replacement:
+    # the real world API correctly refuses to unplace an active build.
+    manager.get_by_role('button', name='Close', exact=True).tap()
+    expect(manager).not_to_be_visible()
+    expect(shortcut).to_be_visible()
+    page.wait_for_function("""({x,y})=>!Codeopolis.game.world.constructionJobAt(x,y)""",
+                           arg=placed, timeout=35000)
+    # Only after the real positive route: replace the original on the same tile.
+    replaced = page.evaluate("""({x,y,id})=>{
+      const w=Codeopolis.game.world, before=w.tile(x,y)?.placedAt;
+      const removed=w.unplaceBuilding(x,y);
+      if(!removed.ok)throw new Error('fixture: cannot remove old plot: '+removed.reason);
+      const added=w.placeBuilding(id,x,y,{construction:false});
+      if(!added.ok)throw new Error('fixture: cannot build replacement: '+added.reason);
+      const after=w.tile(x,y);
+      return {before, after:after?.placedAt, id:after?.buildingId};
+    }""",placed)
+    assert replaced['id'] == placed['id'] and replaced['after'] > replaced['before'], replaced
+    expect(manager).not_to_be_visible()
+    # Inspect the button's own hidden state so a panel overlay cannot mask a regression.
+    expect(page.locator('.r4-last-job-fab')).to_have_attribute('hidden', '')
+    page.evaluate('({x,y})=>Codeopolis.game.world.select(x,y)', placed)
+    expect(manager).to_be_visible()
+    expect(receipt).not_to_be_attached()
+    print(f"Find my last job {placed['id']} {viewport[0]}x{viewport[1]} touch: real solve, reload, 44px shortcut, original receipt and focus, next job, no new credit, replacement excluded: OK", flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
-        first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False):
+        first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2476,6 +2583,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
+    if find_last_job:
+        find_last_neighborhood_job(page, final['structures'][0], placed_card, editor, submit, viewport, out)
+        context.close()
+        return
     if first_placement:
         check_first_paid_placement(page,final,after,placed_card,reduced_motion=='reduce',out)
         context.close()
@@ -2901,6 +3012,7 @@ if __name__ == '__main__':
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
     cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
     cli.add_argument('--road-planner', action='store_true', help='Check Done, real road painting and Undo after the starter build')
+    cli.add_argument('--find-last-job', action='store_true', help='Find a real completed plot after cold reload')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
@@ -2911,5 +3023,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job)
         browser.close()
