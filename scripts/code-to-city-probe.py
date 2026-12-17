@@ -2372,7 +2372,8 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
 
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
-        first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False):
+        first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
+        after_first_placement=None):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2583,6 +2584,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
+    if after_first_placement:
+        after_first_placement(page, placed_card, editor)
+        context.close()
+        return
     if find_last_job:
         find_last_neighborhood_job(page, final['structures'][0], placed_card, editor, submit, viewport, out)
         context.close()

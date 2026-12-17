@@ -41,8 +41,39 @@
       && !solved.has(challenge.id) && isUnlocked(challenge)
       && !introduced.has(C.ConceptMastery.concept({challenge}).id))||null;
   }
+  function townshipNextGate(status,state,challenges,isUnlocked){
+    const [introduced,practicing,districts]=townshipProgress(status);
+    if(!introduced||introduced.have<introduced.need||status.readiness.ready||!state
+      ||state.r4Construction?.neighborhoodJob||state.worldOriginMissions?.active)return null;
+    const mastery=C.ConceptMastery, target=mastery?.LEVELS?.find(row=>row.id==='practicing');
+    if(practicing.have<practicing.need&&target&&C.AntiGrind?.evaluate&&Array.isArray(challenges)&&typeof isUnlocked==='function'){
+      const rows=new Map(status.readiness.mastery.rows.filter(row=>row.level.level===target.level-1)
+        .map(row=>[row.concept.id,row.concept]));
+      const solved=new Set(state.solved||[]);
+      // Both rule readers normalize their own records; isolate those writes.
+      const preview={...state,ageProgression:{...state.ageProgression},antiGrind:{...state.antiGrind}};
+      const candidates=challenges.flatMap(challenge=>{
+        if(!challenge?.id||!challenge.title||!challenge.fn||!Array.isArray(challenge.public)||!isUnlocked(challenge))return [];
+        const row=rows.get(mastery.concept({challenge}).id);
+        if(!row)return [];
+        // Preview the actual repeat-credit rule without writing to the save.
+        if(C.AntiGrind.evaluate(preview,{challenge}).progressionBlocked)return [];
+        return [{kind:'practicing',challenge,concept:row,target,repeat:solved.has(challenge.id)}];
+      });
+      candidates.sort((a,b)=>Number(a.repeat)-Number(b.repeat)
+        ||b.concept.solves-a.concept.solves||b.concept.xp-a.concept.xp);
+      if(candidates.length)return candidates[0];
+    }
+    if(districts.have<districts.need){
+      const district=status.readiness.districts.rows.filter(d=>d.maturity.level<districts.level)
+        .sort((a,b)=>b.maturity.score-a.maturity.score)[0];
+      const targetLevel=C.CurriculumDistricts?.LEVELS?.find(level=>level.level===districts.level);
+      if(district&&targetLevel)return {kind:'districts',district,points:targetLevel.earned-district.maturity.score,level:districts.level};
+    }
+    return practicing.have<practicing.need?{kind:'review'}:null;
+  }
   function loadScript(src,flag,done){if(typeof document==='undefined')return;const old=document.querySelector(`script[data-${flag}="1"]`);if(old){old.addEventListener('load',done,{once:true});return}const s=document.createElement('script');s.src=src;s.dataset[flag.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]='1';s.onload=done;document.head.appendChild(s)}
   function attachUI(state,world){const host=C.phaserCity?.host;if(!host||C.phaserCity?.ages)return false;if(C.AgeProgressionUI){C.phaserCity.ages=new C.AgeProgressionUI(host,state,world);return true}loadScript(UI_URL,'p2g-age-ui',()=>attachUI(state,world));return false}
   function install(state,world){if(!state)return false;ensure(state);if(!C.ConceptMastery){loadScript(MASTERY_URL,'p2g-mastery',()=>{C.ConceptMastery?.install?.(state);install(state,world)});return true}C.ConceptMastery.install?.(state);if(!install._done){install._done=true;for(const evt of['mastery:updated','learning:resource-earned','world:building-upgraded','world:building-placed'])C.events?.on?.(evt,()=>C.phaserCity?.ages?.render?.());C.events?.on?.('civilization:phaser-ready',()=>attachUI(C.game?.state||window.state||state,C.game?.world||world))}attachUI(state,world);return true}
-  C.AgeProgression={VERSION,AGES,ensure,age,current,next,masteryCounts,districtCounts,readiness,formatMissing,townshipProgress,townshipPractice,advance,snapshot,attachUI,install};
+  C.AgeProgression={VERSION,AGES,ensure,age,current,next,masteryCounts,districtCounts,readiness,formatMissing,townshipProgress,townshipPractice,townshipNextGate,advance,snapshot,attachUI,install};
 })(window.Codeopolis);

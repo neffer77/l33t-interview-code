@@ -1,0 +1,7 @@
+# Town Center: what to do after Introduced is full
+
+**Player problem.** A fresh live phone route reached 3/3 Introduced, 0/2 Practicing, and 1/2 Districts, but the next action disappeared. [Play evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7792849593).
+
+**Decision.** Keep the introductory receipt. Put one optional next action beside the unmet requirement. For Practicing, prefer an unlocked new problem in an introduced concept; otherwise offer a replay only when the existing repeat-credit rules still permit mastery XP. Explain the credited-solves and XP requirements without promising the next solve will finish them. If there is no such job and Districts is incomplete, link to Districts and surface the points needed by the closest district below the threshold. When only Practicing is incomplete and no job qualifies, direct the player to due reviews or to wait for repeat credit. Never replace a city-origin job or add reward/credit rules.
+
+**Verification.** Model tests cover priority, blocked replays, fallback, no state writes, active job and already-ready guards. Fresh 320×390 and 390×500 browser routes earn and place a real House, complete the three introductions with judged Python, follow the visible next action, and verify credited mastery changes and preservation of the previous receipt. Browser emulation is not native iPhone or evidence of human learning transfer.

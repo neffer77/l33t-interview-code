@@ -1,5 +1,5 @@
 import fs from'node:fs';import vm from'node:vm';import path from'node:path';
-const root=process.cwd(),fail=[],ok=(v,m)=>{if(!v)fail.push(m)};const listeners={},events={on(n,f){(listeners[n]||(listeners[n]=[])).push(f)},emit(n,p){for(const f of listeners[n]||[])f(p)}};const C={events};const ctx=vm.createContext({window:{Codeopolis:C},Codeopolis:C,console,Date,Math,Number,Object,Array,Map,Set,JSON,setTimeout:()=>{}});const run=p=>vm.runInContext(fs.readFileSync(path.join(root,p),'utf8'),ctx,{filename:p});run('src/progression/concept-resources.js');run('src/progression/concept-mastery.js');run('src/civilization/curriculum-districts.js');run('src/progression/age-progression.js');
+const root=process.cwd(),fail=[],ok=(v,m)=>{if(!v)fail.push(m)};const listeners={},events={on(n,f){(listeners[n]||(listeners[n]=[])).push(f)},emit(n,p){for(const f of listeners[n]||[])f(p)}};const C={events};const ctx=vm.createContext({window:{Codeopolis:C},Codeopolis:C,console,Date,Math,Number,Object,Array,Map,Set,JSON,setTimeout:()=>{}});const run=p=>vm.runInContext(fs.readFileSync(path.join(root,p),'utf8'),ctx,{filename:p});run('src/progression/concept-resources.js');run('src/progression/concept-mastery.js');run('src/progression/anti-grind.js');run('src/civilization/curriculum-districts.js');run('src/progression/age-progression.js');
 const world={placedBuildings:()=>[],buildingLevel:()=>1};const fresh=()=>({eraLevel:1,learningResources:{balances:{},capacity:{},earned:{},history:[]},conceptMastery:{version:1,concepts:{},history:[]}});function setConcepts(state,levels){state.conceptMastery.concepts={};levels.forEach((lvl,i)=>{const def=C.ConceptMastery.LEVELS[lvl];state.conceptMastery.concepts['c'+i]={id:'c'+i,name:'Concept '+i,district:'materials',xp:def.xp,solves:def.solves,firstSolves:def.solves,bestQuality:1,lastSolvedAt:Date.now()}})}function setDistricts(state,ids,earned){const r=C.ConceptResources.ensure(state);for(const id of Object.keys(C.ConceptResources.RESOURCE_DEFS))r.earned[id]=0;for(const id of ids)r.earned[id]=earned}
 const progressState = fresh();
 const progress = () => C.AgeProgression.townshipProgress(C.AgeProgression.snapshot(progressState,world));
@@ -48,6 +48,45 @@ const immutable=JSON.stringify(practiceState);
 ok(choose()===eligible&&JSON.stringify(practiceState)===immutable,'recommending a problem must not grant progress or change the draft');
 setConcepts(practiceState,[2,2,1]);
 ok(choose()===null,'hide practice once introduced breadth is met even if another criterion is not');
+
+const remaining=fresh();
+const first=problem('two-sum','Hash Map'), second=problem('stack-check','Stack');
+const sameConcept=problem('different-hash-job','Hash Map'), lateHash=problem('locked-hash','Hash Map');
+const unhelpful=problem('new-tree','Tree');
+remaining.solved=[first.id,second.id];
+remaining.conceptMastery.concepts={
+  hash_map:{id:'hash_map',name:'Hash Map',xp:19,solves:1},
+  stack:{id:'stack',name:'Stack',xp:13,solves:1},
+  one_pass:{id:'one_pass',name:'One Pass',xp:11,solves:1}
+};
+setDistricts(remaining,['materials'],40);
+const nextGate=(pool,allow=()=>true)=>C.AgeProgression.townshipNextGate?.(C.AgeProgression.snapshot(remaining,world),remaining,pool,allow);
+const matches=(x,kind,id)=>x?.kind===kind&&(!id||x.challenge?.id===id);
+ok(matches(nextGate([lateHash,unhelpful,first,second,sameConcept],c=>c!==lateHash),'practicing',sameConcept.id),
+  'after 3/3, prefer a fresh unlocked challenge that builds an introduced concept');
+ok(matches(nextGate([unhelpful,second,first]),'practicing',first.id),'use a still-creditable replay closest to Practicing');
+const now=Date.now();
+remaining.antiGrind={recent:Array.from({length:3},()=>({id:'two_sum',concept:'hash_map',at:now}))};
+ok(matches(nextGate([unhelpful,first,second]),'practicing',second.id),'never recommend a progression-blocked replay');
+ok(matches(nextGate([first,unhelpful]),'districts'),'with no eligible concept job, name the real district alternative');
+ok(nextGate([first,unhelpful])?.district?.maturity?.level<2,'district fallback targets one still below Level 2');
+remaining.r4Construction={neighborhoodJob:{challengeId:'park'}};
+ok(nextGate([sameConcept])===null,'do not displace an active city job');
+delete remaining.r4Construction;
+remaining.worldOriginMissions={active:{challengeId:'repair'}};
+ok(nextGate([sameConcept])===null,'do not displace an active origin job');
+remaining.worldOriginMissions.active=null;
+const stateBefore=JSON.stringify(remaining);
+ok(matches(nextGate([second]),'practicing',second.id)&&JSON.stringify(remaining)===stateBefore,'recommendation does not touch a draft, credit or replay history');
+const readOnlyStatus=C.AgeProgression.snapshot(remaining,world);
+const sourceHistory=remaining.ageProgression.history;
+ok(matches(C.AgeProgression.townshipNextGate(readOnlyStatus,remaining,[second],()=>true),'practicing',second.id)
+  &&remaining.ageProgression.history===sourceHistory,'preview must not normalize shared save records');
+setDistricts(remaining,['materials','trade'],40);
+ok(matches(nextGate([first,unhelpful]),'review'),'when only Practicing remains, offer a truthful review fallback');
+remaining.conceptMastery.concepts.hash_map.xp=25;remaining.conceptMastery.concepts.hash_map.solves=2;
+remaining.conceptMastery.concepts.stack.xp=25;remaining.conceptMastery.concepts.stack.solves=2;
+ok(nextGate([sameConcept])===null,'when Age II is ready, show no competing recommendation');
 
 let state=fresh();ok(C.AgeProgression.current(state).level===1,'new saves should begin in Age I');let r=C.AgeProgression.readiness(state,world,2);ok(!r.ready,'Age II should require demonstrated learning');setConcepts(state,[2,2,1]);setDistricts(state,['materials','trade'],40);r=C.AgeProgression.readiness(state,world,2);ok(r.ready,'Age II should unlock with three introduced, two practicing, and two level-2 districts');let a=C.AgeProgression.advance(state,world);ok(a.ok&&state.eraLevel===2&&state.ageProgression.level===2,'advancing should synchronize eraLevel and persistent age state');
 setConcepts(state,[3,3,2,2,2]);setDistricts(state,['materials','trade','research'],40);ok(C.AgeProgression.readiness(state,world,3).ready,'Age III should unlock from algorithm-learning breadth');ok(C.AgeProgression.advance(state,world).ok,'Age III should advance one step');ok(!C.AgeProgression.advance(state,world).ok,'Age IV should not be skippable without its systems requirements');
