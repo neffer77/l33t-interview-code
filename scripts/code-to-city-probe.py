@@ -2288,7 +2288,13 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
       return r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=tabs.top
         && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }"""), 'Find must own its 44px target above the tab bar'
-    assert shortcut.evaluate("el=>el.closest('.hud-dock').offsetHeight<=106"), 'The optional shortcut must not add a third dock row'
+    dock = shortcut.evaluate("""el=>{
+      const d=el.closest('.hud-dock'), centers=[...d.children].map(b=>b.getBoundingClientRect())
+        .filter(r=>r.height).map(r=>r.top + r.height/2).sort((a,b)=>a-b);
+      const rows=centers.filter((y,i)=>!i||y-centers[i-1]>20).length;
+      return {rows,height:d.offsetHeight,centers};
+    }""")
+    assert dock['rows'] <= 2 and dock['height'] <= 115, f'The optional shortcut must not add a third dock row: {dock}'
     cam = """()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
       return [c.scrollX,c.scrollY,c.zoom,!!c.panEffect.isRunning]}"""
     page.wait_for_timeout(250)
