@@ -9,3 +9,9 @@
 .recall-prediction-result:not(:empty){margin-top:8px;color:var(--text)}
 .recall-prediction-options .btn[aria-disabled="true"]{cursor:default}
 .recall-prediction-retry{min-height:44px;margin-top:8px}
+
+/* Separate a playlist's optional named City job from regular practice. */
+.playlist-city-choice{margin:8px 0;padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--card2)}
+.playlist-city-choice p{margin:5px 0 8px}
+.playlist-city-actions{display:flex;flex-wrap:wrap;gap:6px}
+.playlist-city-actions>.btn{min-width:44px;min-height:44px;white-space:normal;touch-action:manipulation}

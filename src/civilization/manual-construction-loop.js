@@ -100,6 +100,23 @@ function launchNeighborhoodJob(state,world,expected){
   rememberNeighborhoodJob(state,job.challengeId,job.buildingId,job.x,job.y,job.placedAt);
   return true;
 }
+// Learn can offer the existing first city job, but never silently attach it
+// to the regular practice button or override a different mission origin.
+function playlistNeighborhoodOffer(state,world,challengeId){
+  if(!world||!inspecting(world)||state?.r4Construction?.neighborhoodJob||state?.worldOriginMissions?.active
+    ||state?.townCenterAdvancement?.practiceId)return null;
+  const job=neighborhoodContract(state,world);
+  if(!job||job.challengeId!==challengeId||!Number.isFinite(job.placedAt)
+    ||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
+  const challenge=CHALLENGES.find(c=>c.id===job.challengeId);
+  return challenge&&unlocked(challenge)?job:null;
+}
+function launchPlaylistNeighborhoodJob(state,world,expected){
+  const current=playlistNeighborhoodOffer(state,world,expected?.challengeId);
+  // Unlike the map's Resume affordance, Learn may attach an ordinary saved
+  // draft without requiring it to have originated on the city plot.
+  return sameJobSite(expected,current)&&launchNeighborhoodJob(state,world);
+}
 function rememberNeighborhoodJob(state,challengeId,buildingId,x,y,placedAt){
   const origin={challengeId,buildingId,x,y};
   if(Number.isFinite(placedAt))origin.placedAt=placedAt;
@@ -396,4 +413,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world);installLastJobUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world);installLastJobUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
