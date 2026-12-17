@@ -808,13 +808,17 @@ def verify_island_guards(browser, args):
             # Delay delivery of the real worker's readiness event only. Use
             # the real execution and grading worker for all submitted code.
             page.add_init_script("""(() => {
+              if (sessionStorage.getItem('island-worker-ready-tested')) return;
               const handler = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage');
               Object.defineProperty(Worker.prototype, 'onmessage', {
                 ...handler,
                 set(callback) {
                   handler.set.call(this, event => {
                     if (event.data?.type === 'ready' && !window.releaseIslandPython) {
-                      window.releaseIslandPython = () => callback.call(this, event);
+                      window.releaseIslandPython = () => {
+                        sessionStorage.setItem('island-worker-ready-tested', '1');
+                        callback.call(this, event);
+                      };
                     } else {
                       callback.call(this, event);
                     }
