@@ -185,13 +185,54 @@ function answerRecall(index,button){
   drill.querySelector('button').focus({preventScroll:true});
 }
 
+function renderPlaylistChoices(){
+  const container=$('#learningPlaylistChoices');
+  if(!container)return;
+  const C=window.Codeopolis, flow=C?.ManualConstructionLoop, world=C?.game?.world;
+  const playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;
+  const choices=playlistChallenges().slice(0,playlist.visibleLimit??10);
+  let offered=null;
+  container.innerHTML=choices.map(c=>{
+    const job=flow?.playlistNeighborhoodOffer?.(state,world,c.id);
+    if(!job)return `<button class="btn mini" onclick="selectChallenge('${c.id}')">${esc(c.title)}</button>`;
+    const building=job.buildingId==='park'?'Recovery Park':'Housing Block';
+    offered={c,job};
+    return `<div class="playlist-city-choice">
+      <b>${esc(c.title)} · ${building} city job</b>
+      <p class="muted" id="learningCityJobNote">${esc(job.brief)} Regular practice does not complete this city job.</p>
+      <div class="playlist-city-actions">
+        <button type="button" class="btn primary" data-playlist-city-job aria-describedby="learningCityJobNote">Start ${building} job</button>
+        <button type="button" class="btn" data-playlist-ordinary aria-describedby="learningCityJobNote">Practice: ${esc(c.title)}</button>
+      </div>
+    </div>`;
+  }).join(' ')||'<span class="muted">Advance your era to unlock this mix.</span>';
+  if(offered){
+    container.querySelector('[data-playlist-ordinary]').onclick=()=>selectChallenge(offered.c.id);
+    container.querySelector('[data-playlist-city-job]').onclick=()=>{
+      if(!flow.launchPlaylistNeighborhoodJob(state,C.game?.world,offered.job)){
+        renderPlaylistChoices();
+        const status=$('#learningPlaylistStatus');
+        if(status)status.textContent='That city job is no longer available.';
+        return;
+      }
+      // SelectChallenge may retain an already-open editor on the same mission.
+      // Refresh the brief after the exact City origin has been attached.
+      renderChallenge();
+    };
+  }
+}
+
 function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue=adaptiveQueue(8),playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;const q=recallQuestion();const playlistOptions=Object.entries(PRACTICE_PLAYLISTS).map(([key,p])=>`<option value="${key}" ${state.learning.playlist===key?'selected':''}>${esc(p.name)}</option>`).join('');tab.innerHTML=`
 <div class="learning-grid">
   <section class="learning-card"><h3>🧭 Adaptive Coach</h3><p class="muted">Scores problems using mastery strength, time decay, failures, district weakness, and whether a problem is new.</p><button class="btn primary" onclick="selectRecommended()">Practice highest priority</button><div class="adaptive-list">${queue.map((c,i)=>{const m=masteryFor(c.id);return `<button class="adaptive-row" onclick="selectChallenge('${c.id}')"><b>${i+1}. ${esc(c.title)}</b><span>${esc(c.pattern)} · strength ${effectiveStrength(c)}% ${dueForAdaptive(c)?'· REVIEW DUE':''}</span></button>`}).join('')}</div></section>
-  <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div>${playlistChallenges().slice(0,playlist.visibleLimit??10).map(c=>`<button class="btn mini" onclick="selectChallenge('${c.id}')">${esc(c.title)}</button>`).join(' ')||'<span class="muted">Advance your era to unlock this mix.</span>'}</div></section>
+  <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div id="learningPlaylistChoices"></div><div id="learningPlaylistStatus" class="muted" role="status"></div></section>
   <section class="learning-card"><h3>⏱️ Interview Mode</h3><div id="interviewTimer"></div><p class="muted">Timer is deliberately client-side and does not auto-fail you. The goal is realistic pacing plus post-session reflection.</p></section>
   <section class="learning-card"><h3>🧠 Recall Drill</h3><div id="recallDrill"><span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${q.options.map((o,i)=>`<button class="recall-option" onclick="answerRecall(${i},this)">${esc(o)}</button>`).join('')}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div></section>
-</div>`;renderTimer()}
+</div>`;renderPlaylistChoices();renderTimer()}
+
+// Refresh on entry, including placement/removal that occurred while Learn was closed.
+const baseLearningSwitchTab=switchTab;
+switchTab=function(name){const result=baseLearningSwitchTab.apply(this,arguments);if(name==='learning')renderPlaylistChoices();return result};
 
 const baseRender=render;
 render=function(){baseRender();renderLearning();showWalkthroughButton();const phase=$('#phaseLabel');if(phase)phase.textContent='Phase 4 · Adaptive Learning'};

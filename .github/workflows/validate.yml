@@ -140,6 +140,10 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building house --viewport 320 390 --reduced-motion --find-last-job --out artifacts/r14-clean-local/find-last-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 500 --reduced-motion --find-last-job --out artifacts/r14-clean-local/find-last-park.png
+      - name: Choose regular or named City practice from Learn on short phones
+        run: |
+          python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/learn-city-job
+          python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --viewport 390 500 --regular-only
       - name: Exercise assisted phone Python editor
         run: |
           python scripts/phone-practice-acceptance.py --url http://127.0.0.1:4173/
