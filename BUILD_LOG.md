@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 16, 2026 | 9 | 9 | Reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
+| December 16, 2026 | 10 | 10 | Clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
 | December 13, 2026 | 22 | 44 | Same-mission Assemble for 3Sum, Daily Temperatures, three former library boards, Merge Intervals, Product of Array Except Self, Meeting Rooms, Number of Islands, Coin Change, Longest Substring, Kth Largest Element, Top K Frequent Elements, Course Schedule, Rotting Oranges, Word Search, House Robber, Decode Ways, Unique Paths, Longest Increasing Subsequence, Partition Equal Subset Sum, Jump Game with a phone approach-menu fix, Group Anagrams, Search in Rotated Sorted Array, and Container With Most Water. |
@@ -17,7 +17,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 16, 2026 · 9 shipped · 9 weighted
+## December 16, 2026 · 10 shipped · 10 weighted
+
+### S · Clue-first Two Pointers retry · PR #399
+
+**Release:** [PR #399](https://github.com/neffer77/l33t-interview-code/pull/399) went live in [Pages build `f1ed47f`](https://github.com/neffer77/l33t-interview-code/actions/runs/49933448752), independently checked at 4:48 p.m. Pacific.
+
+**Before:** A wrong first prediction on the optional fresh pair immediately revealed the correct Python step.
+
+**After:** A first miss gives a reasoning clue and one deliberate retry before the answer. A correct choice or second miss reveals the Python. Players can still skip, and Recall accuracy, mastery, and City rewards are unchanged.
+
+**Verification:** [Public rollout evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7790913253).
 
 ### S · Reopen the stack lesson from City · PR #398
 

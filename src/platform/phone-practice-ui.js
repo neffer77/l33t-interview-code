@@ -632,7 +632,7 @@
     const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question),
       el('p', 'pp-subtle', 'Before'), before, choices];
-    let target = heading;
+    let target = heading, retryResult = null;
     if (picked != null) {
       const status = approachFeedback(step, picked);
       if (step.note) status.append(' ', step.note);
@@ -640,15 +640,36 @@
       trace.dataset[drill.trace] = '';
       trace.append(el('code', null, step.choices.find(choice => choice[0] === picked)[3]));
       const actions = el('div', 'pp-row');
-      actions.append(button(index + 1 < steps.length ? 'Next operation' : 'Done with practice',
-        index + 1 < steps.length ? 'operation-next' : 'prep-job', { style: 'pp-button pp-primary' }));
-      if (drill.model.retry?.(answers, index)) actions.append(button('Try this step again', 'operation-retry'));
-      children.push(status, el('p', 'pp-subtle', 'Result of your choice'), trace, actions);
+      const isLast = index === steps.length - 1;
+      const canRetry = !!drill.model.retry?.(answers, index);
+      const leadRetry = mode === 'dictionary' && isLast && canRetry;
+      const next = button(isLast ? 'Done with practice' : 'Next operation',
+        isLast ? 'prep-job' : 'operation-next', { style: leadRetry ? 'pp-button' : 'pp-button pp-primary' });
+      const resultTitle = el('p', 'pp-subtle', 'Result of your choice');
+      if (leadRetry) {
+        retryResult = el('div', 'pp-dictionary-retry-result');
+        retryResult.dataset.dictionaryRetryResult = '';
+        const retry = button('Try this step again', 'operation-retry', { style: 'pp-button pp-primary' });
+        status.id = 'pp-dictionary-retry-reason';
+        trace.id = 'pp-dictionary-retry-trace';
+        retry.setAttribute('aria-describedby', status.id + ' ' + trace.id);
+        actions.append(retry, next);
+        retryResult.append(status, resultTitle, trace, actions);
+        children.push(retryResult);
+      } else {
+        actions.append(next);
+        if (canRetry) actions.append(button('Try this step again', 'operation-retry'));
+        children.push(status, resultTitle, trace, actions);
+      }
       if (focus === 'feedback') target = status;
     }
     view.approach.replaceChildren(...children);
     if (focus === 'choices') choices.firstElementChild?.focus();
-    else if (focus) target.focus();
+    else if (focus === 'feedback' && retryResult) {
+      // Keep the explanation, result, and both actions in the same short viewport.
+      target.focus({ preventScroll: true });
+      retryResult.scrollIntoView({ block: 'center', behavior: 'instant' });
+    } else if (focus) target.focus();
   }
 
   function restorePrep(view, prep, moreApproachesOpen = false) {

@@ -207,3 +207,9 @@
   margin-block: .45rem .65rem; border: 1px solid var(--pp-border);
   border-inline-start: 3px solid #9bdcfa;
 }
+
+.pp-panel .pp-dictionary-retry-result {
+  display: grid; gap: .35rem; padding: .5rem; border: 1px solid var(--pp-border);
+  border-radius: .6rem; background: var(--pp-bg); scroll-margin-block: .35rem;
+}
+.pp-panel .pp-dictionary-retry-result :is(p, pre) { margin: 0; }

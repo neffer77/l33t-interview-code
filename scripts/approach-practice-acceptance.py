@@ -242,8 +242,13 @@ def verify_think_first(browser, args):
         print('390x500 touch: one Think first entry, direct This job, mixed fallback, skip, feedback, redraw, and return with no game writes: OK', flush=True)
 
 
-def verify_dictionary_operations(browser, args):
-    with PHONE.mobile_context(browser, 390, 500, args.runtime_cache) as ctx:
+def verify_dictionary_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        verify_dictionary_layout(browser,args,width,height)
+
+
+def verify_dictionary_layout(browser,args,width,height):
+    with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
         page = ctx.new_page()
         page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
           localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
@@ -274,7 +279,13 @@ def verify_dictionary_operations(browser, args):
         retry = panel.get_by_role('button', name='Try this step again', exact=True)
         choices = panel.locator('[data-dictionary-choice]')
         expect(choices).to_have_count(3)
-        assert all(h >= 44 for h in choices.evaluate_all("bs => bs.map(b => b.getBoundingClientRect().height)"))
+        def choices_are_ready():
+            page.wait_for_function("""() => {
+              const choices=[...document.querySelectorAll('[data-approach-practice] [data-dictionary-choice]')];
+              return choices.length===3 && choices.every(b => b.getBoundingClientRect().height>=44
+                && b.getBoundingClientRect().width>=44 && !b.disabled);
+            }""")
+        choices_are_ready()
         choice = lambda key: panel.locator(f'[data-dictionary-choice="{key}"]')
         status = panel.get_by_role('status')
         trace = panel.locator('[data-dictionary-trace]')
@@ -300,19 +311,53 @@ def verify_dictionary_operations(browser, args):
         expected_before = panel.locator('.pp-stack-before').inner_text()
         exposure = page.evaluate("() => state.approachPractice['two-sum']")
         done = panel.get_by_role('button', name='Done with practice', exact=True)
-        expect(done).to_be_enabled()
-        expect(retry).to_be_visible()
-        assert retry.bounding_box()['height'] >= 44
+        def check_retry_group(restored=False):
+            group=panel.locator('[data-dictionary-retry-result]')
+            expect(group).to_be_visible(timeout=2200)
+            expect(group.get_by_role('status')).to_contain_text('same item')
+            expect(group.locator('[data-dictionary-trace]')).to_contain_text('[1, 1]')
+            expect(group.get_by_role('button')).to_have_text(['Try this step again','Done with practice'])
+            expect(retry).to_have_class('pp-button pp-primary')
+            expect(done).to_have_class('pp-button')
+            expect(done).to_be_enabled()
+            if restored:
+                # After reopening a saved screen, a player may scroll down to its result.
+                group.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+            hit=group.evaluate("""group => {
+              const trace=group.querySelector('[data-dictionary-trace]').getBoundingClientRect();
+              const status=group.querySelector('[role=status]').getBoundingClientRect();
+              const buttons=[...group.querySelectorAll('button')];
+              const [retry,done]=buttons.map(b=>b.getBoundingClientRect());
+              const floor=document.querySelector('ion-tab-bar')?.getBoundingClientRect().top||innerHeight;
+              const header=document.querySelector('#codeopolisIonicShell ion-header')?.getBoundingClientRect().bottom||0;
+              return {gap:retry.top-trace.bottom, onScreen:status.top>=header&&done.bottom<=floor,
+                size:buttons.every(b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44}),
+                controls:buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})};
+            }""")
+            assert 0<=hit['gap']<=12 and hit['size'] and hit['onScreen'] and hit['controls'],(width,hit)
+        expect(status).to_be_focused()
+        check_retry_group()
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        check_retry_group(restored=True)
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
-            page.screenshot(path=str(args.out / 'two-sum-dictionary-retry-choice-390x500.png'))
-        retry.tap()
+            page.screenshot(path=str(args.out / f'two-sum-dictionary-retry-choice-{width}x{height}.png'))
+        if width==390:
+            status.focus()
+            status.press('Tab')
+            expect(retry).to_be_focused()
+            retry.press('Enter')
+        else:
+            retry.tap()
         expect(panel).to_contain_text('Two Sum · 3 of 3')
         expect(panel.locator('.pp-stack-before')).to_have_text(expected_before)
         expect(choices.first).to_be_focused()
         expect(trace).to_have_count(0)
         expect(retry).to_have_count(0)
         expect(choice('store-first')).to_be_enabled()
+        choices_are_ready()
         assert progress(page) == baseline
         page.reload(wait_until='domcontentloaded')
         page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
@@ -327,7 +372,7 @@ def verify_dictionary_operations(browser, args):
         assert page.evaluate("() => state.approachPractice['two-sum']") == exposure
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
-            page.screenshot(path=str(args.out / 'two-sum-dictionary-390x500.png'))
+            page.screenshot(path=str(args.out / f'two-sum-dictionary-{width}x{height}.png'))
         assert progress(page) == baseline, 'Optional practice cannot spend or award city resources, change the draft, or submit a solve'
         assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
         done.tap()
@@ -340,6 +385,14 @@ def verify_dictionary_operations(browser, args):
         expect(trace).to_have_count(0)
         choice('dict').tap()
         expect(trace).to_contain_text('seen = {}')
+        panel.get_by_role('button', name='Next operation', exact=True).tap()
+        choice('earlier-index').tap()
+        panel.get_by_role('button', name='Next operation', exact=True).tap()
+        choice('store-first').tap()
+        check_retry_group()
+        done.tap()
+        expect(drill).to_be_visible()
+        assert progress(page) == baseline
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
         board.get_by_role('button', name='Write Python', exact=True).tap()
@@ -358,7 +411,7 @@ def verify_dictionary_operations(browser, args):
         assert progress(page)['grants']==1
         assert page.evaluate("() => state.history[0]?.approachAssisted === true")
         expect(page.get_by_role('button', name='Choose your first building →', exact=True)).to_be_visible(timeout=12000)
-        print('390x500 touch: Two Sum dictionary operations keep both drafts, teach key/index and distinct duplicates, retry [1,1] to [0,1] in place after reload, keep Mixed review, and pay only the real judge: OK',flush=True)
+        print(f'{width}x{height} Two Sum dictionary retry: adjacent [1,1] reason and primary retry, secondary Done, 44px owner/keyboard, reload, [0,1] retry, both drafts and real judge-only grant: OK',flush=True)
 
 
 def verify_set_operations(browser, args):
