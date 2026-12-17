@@ -338,3 +338,21 @@ assert.equal(maxPark().earnedGrowth,true);
 assert.deepEqual(Array.from([maxPark().effect.before,maxPark().effect.after]),[8,16]);
 C.BuildingRegistry=originalRegistry;
 console.log('R4 earned neighborhood upgrade quote: exact site, real effects and tier-aware price; maximum recap never buys: ok');
+
+const exactLast={id:'house',x:6,y:3,placedAt:1234};
+assert.deepEqual(JSON.parse(JSON.stringify(flow.lastNeighborhoodPlot(recalled,originalPlot))),exactLast,'find reads the durable original receipt');
+for(const invalid of [ordinaryCity,{...recalled,solved:['two-sum']},{...recalled,r4Construction:{neighborhoodCompletion:{buildingId:'house',x:6,y:3}}}]){
+  assert.equal(flow.lastNeighborhoodPlot(invalid,originalPlot),null,'unearned or unidentifiable work has no shortcut');
+}
+for(const buildings of [[],[replaced],[{...housePlot,x:7}], [{...housePlot,id:'park'}],[parkPlot]]){
+  assert.equal(flow.lastNeighborhoodPlot(recalled,field(buildings)),null,'missing, moved, wrong-type or replaced plots cannot borrow the receipt');
+}
+const reference=JSON.stringify(recalled);
+let found=null;
+const inspectMap={...originalPlot,world:{tool:{mode:'inspect'}},select:(x,y)=>{found=[x,y]}};
+assert.equal(flow.findLastNeighborhoodJob(recalled,{...inspectMap,world:{tool:{mode:'road'}}}),false,'a map edit may not be interrupted');
+assert.equal(found,null);
+assert.equal(flow.findLastNeighborhoodJob(recalled,inspectMap),true);
+assert.deepEqual(found,[6,3]);
+assert.equal(JSON.stringify(recalled),reference,'finding a plot does not mutate the original job or grant anything');
+console.log('R4 Find my last job: exact original identity, no stale/moved/replacement, inspect-only and read-only: OK');

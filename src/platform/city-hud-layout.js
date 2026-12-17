@@ -44,7 +44,7 @@
   // Functional action buttons -> the mobile dock, in this left-to-right order
   // (primary actions first so they stay visible before the dock scrolls).
   const DOCK_ORDER = [
-    'p1-build-fab', 'p1-road-fab', 'phase44-town-fab', 'p2-district-fab', 'r8-zoning-fab',
+    'p1-build-fab', 'p1-road-fab', 'r4-last-job-fab', 'phase44-town-fab', 'p2-district-fab', 'r8-zoning-fab',
     'r13-campaign-fab', 'r9ef', 'p1-services-fab', 'p1-construction-fab',
     'p1f-spec-fab', 'p1-undo-fab', 'r11-crisis-fab',
     'phase44-diagnostics-button',
@@ -58,7 +58,7 @@
     { side: 'right', edge: 'bottom', base: 62, step: 52,
       order: ['p1-build-fab', 'p1-road-fab', 'r8-zoning-fab', 'p1-services-fab', 'r9ef'] },
     { side: 'left', edge: 'bottom', base: 62, step: 52,
-      order: ['p2-district-fab', 'p1-undo-fab', 'r13-campaign-fab'] },
+      order: ['p2-district-fab', 'p1-undo-fab', 'r13-campaign-fab', 'r4-last-job-fab'] },
     { side: 'right', edge: 'top', base: 56, row: true,
       order: ['p1-construction-fab', 'p1f-spec-fab'] },
     { side: 'left', edge: 'top', base: 56, row: true,
@@ -68,11 +68,12 @@
   // Of those, the ones that stay on screen when the dock is collapsed. Thirteen
   // controls wrap to four rows on a 390px phone — 23.5% of the play surface,
   // measured on a seeded city — because the labels are wide ("Campaign 0%" alone
-  // is 167px). These four are the frequent verbs; the rest live behind "More".
+  // is 167px). Keep the frequent actions and the contextual last-job shortcut
+  // in the collapsed bar; the remaining controls live behind More.
   // r13-campaign-fab is also required to be visible without interaction: R14
   // acceptance waits for it with state='visible' and then clicks it.
   const DOCK_PRIMARY = new Set([
-    'p1-build-fab', 'p1-road-fab', 'p1-undo-fab', 'r13-campaign-fab',
+    'p1-build-fab', 'p1-road-fab', 'p1-undo-fab', 'r13-campaign-fab', 'r4-last-job-fab',
   ]);
 
   // Customize (r12-custom-fab) is deliberately left at its native position and
@@ -130,6 +131,13 @@
         right:auto!important;bottom:auto!important;margin:0!important;transform:none!important;
         flex:0 0 auto;white-space:nowrap;display:inline-flex!important;align-items:center;
         box-shadow:none!important;animation:none!important}
+      .r4-last-job-fab{position:absolute;left:8px;bottom:218px;z-index:74;min-height:44px;
+        padding:8px 12px;border:1px solid #577087;border-radius:999px;background:#183042;
+        color:#ecf5fb;font:750 12px system-ui;cursor:pointer;touch-action:manipulation}
+      .r4-last-job-fab:focus-visible{outline:2px solid #fff0bf;outline-offset:2px}
+      .r4-last-job-fab[hidden],.hud-dock>.r4-last-job-fab[hidden],
+      .phaser-city-host:has(>#p1BuildingManager:not(.hidden)) .r4-last-job-fab,
+      .phaser-city-host:has(>#p1BuildingCatalog:not(.hidden)) .r4-last-job-fab{display:none!important}
       .hud-dock:empty{display:none}
       /* When the player explicitly opens More, its extra actions must be
          tappable above the ordinary inspector. Don't lower the compact
