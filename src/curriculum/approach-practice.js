@@ -291,6 +291,57 @@
     },
   ], true);
 
+  const islandOps = operations([
+    {
+      id: 'edge', title: 'Check bounds before indexing',
+      question: 'Which guard keeps visit from reading outside the grid? Try one step left and one step right past its ends.',
+      before: "grid = [['1', '0', '1']]\nrows = 1, cols = 3\nleft: (0, -1); right: (0, 3)", correct: 'bounds',
+      choices: [
+        ['upper-only', 'if r >= rows or c >= cols:\n    return',
+          'One end is protected. What is the smallest allowed index?',
+          'c = -1 slips past the guard and reads the last column.'],
+        ['bounds', 'if not (0 <= r < rows and 0 <= c < cols):\n    return',
+          'Yes. Both indices must be in range. Python lets -1 read the last element, but the grid has no wraparound.',
+          'Both outside calls return; no indexing.'],
+        ['index-first', "if grid[r][c] == '0':\n    return",
+          'The water check assumes there is a cell to read. When can you make that assumption?',
+          'c = 3 raises IndexError; c = -1 reads the last column.'],
+      ],
+    },
+    {
+      id: 'skip', title: 'Skip water or visited land',
+      question: 'Bounds are already checked. Which code stops on water and also stops a second visit to land?',
+      before: "grid = [['1', '0', '1']]\nseen = {(0, 0)}\ncheck (0, 0), (0, 1), (0, 2)", correct: 'water-or-seen',
+      choices: [
+        ['both', "if grid[r][c] == '0' and (r, c) in seen:\n    return",
+          'The checks are asking different questions. Does the same cell need to satisfy both to make you stop?',
+          'This stops neither the revisited land nor the new water.'],
+        ['water-only', "if grid[r][c] == '0':\n    return",
+          'That stops on water. What happens when a neighbor sends you back to land you marked?',
+          'Water stops; the revisited land continues.'],
+        ['water-or-seen', "if grid[r][c] == '0' or (r, c) in seen:\n    return",
+          'Yes. Either reason is enough to return. Only the fresh land at (0, 2) should continue.',
+          '(0, 0) and (0, 1): stop for either reason.\n(0, 2): keep visiting.'],
+      ],
+    },
+    {
+      id: 'mark', title: 'Mark land before visiting neighbors',
+      question: 'You just found fresh land at (0, 0). Which block visits all four directions without bouncing between the two cells?',
+      before: "grid = [['1', '1']]\nseen = set()\nvisit(0, 0)", correct: 'mark-first',
+      choices: [
+        ['mark-last', 'visit(r - 1, c)\nvisit(r + 1, c)\nvisit(r, c - 1)\nvisit(r, c + 1)\nseen.add((r, c))',
+          '(0, 1) calls back left. Has (0, 0) been marked yet?',
+          '(0,0) → (0,1) → (0,0) …\nRecursionError: no marks.'],
+        ['mark-first', 'seen.add((r, c))\nvisit(r - 1, c)\nvisit(r + 1, c)\nvisit(r, c - 1)\nvisit(r, c + 1)',
+          'Yes. Mark the current coordinates first. Neighbor calls can now return when they try to revisit this cell.',
+          'The call back to (0, 0) stops: already in seen.\nBoth land cells are marked.'],
+        ['diagonal', 'seen.add((r, c))\nvisit(r + 1, c + 1)',
+          'Marking is in the right place. Which cell actually shares an edge with (0, 0)?',
+          '(1, 1) is outside the grid. The right-hand land at (0, 1) is never visited.'],
+      ],
+    },
+  ], true);
+
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
@@ -578,5 +629,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, queueOps, recursionOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, scratch };
 })();

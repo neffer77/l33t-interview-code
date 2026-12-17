@@ -770,6 +770,141 @@ def verify_recursion_operations(browser, args):
         print('390x500 touch: Maximum Depth zero base case, both recursive calls, max plus one, retry/reload, both drafts, real one-branch rejection and one judged payout: OK', flush=True)
 
 
+def verify_island_guards(browser, args):
+    solution = """def num_islands(grid):
+    if not grid or not grid[0]:
+        return 0
+    rows, cols = len(grid), len(grid[0])
+    seen = set()
+
+    def visit(r, c):
+        if not (0 <= r < rows and 0 <= c < cols):
+            return
+        if grid[r][c] == '0' or (r, c) in seen:
+            return
+        seen.add((r, c))
+        visit(r - 1, c)
+        visit(r + 1, c)
+        visit(r, c - 1)
+        visit(r, c + 1)
+
+    islands = 0
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] == '1' and (r, c) not in seen:
+                islands += 1
+                visit(r, c)
+    return islands
+"""
+    for width, height in [(320, 390), (390, 500)]:
+        with PHONE.mobile_context(browser, width, height, args.runtime_cache) as ctx:
+            page = ctx.new_page()
+            # Select the existing mission only; no preloaded solve or draft.
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'num-islands', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page, args.url)
+            editor = page.locator('#challengeTab #editor')
+            panel = page.locator('[data-approach-practice]')
+            board = page.locator('[data-phone-practice]')
+            typed = 'def num_islands(grid):\n    # My independent draft\n    pass\n'
+            editor.fill(typed)
+            editor.blur()
+            page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button', name='Add to end', exact=True).tap()
+            piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button', name='Write Python', exact=True).tap()
+            expect(editor).to_have_value(typed)
+
+            def score():
+                return (progress(page), page.evaluate("() => state.codingRewards?.solves || 0"))
+
+            baseline = score()
+            assert baseline[0]['solved'] == [] and baseline[0]['history'] == []
+            page.get_by_role('button', name='Think first', exact=True).tap()
+            start = panel.get_by_role('button', name='Practice Python guards', exact=True)
+            expect(start).to_have_count(0)
+            panel.get_by_role('button', name='Show choices', exact=True).tap()
+            panel.get_by_role('button', name='Outside the grid, on water, or already visited', exact=True).tap()
+            expect(start).to_be_visible(timeout=3500)
+            start.tap()
+            choices = panel.locator('[data-island-choice]')
+            trace = panel.locator('[data-island-trace]')
+            retry = panel.get_by_role('button', name='Try this step again', exact=True)
+            next_step = panel.get_by_role('button', name='Next operation', exact=True)
+
+            def choose(key):
+                expect(choices).to_have_count(3)
+                assert min(choices.evaluate_all("bs => bs.map(b => Math.min(b.clientHeight, b.clientWidth))")) >= 44
+                panel.locator(f'[data-island-choice="{key}"]').tap()
+
+            choose('upper-only')
+            expect(trace).to_contain_text('last column')
+            expect(retry).to_have_class('pp-button pp-primary')
+            expect(next_step).to_have_class('pp-button')
+            assert retry.bounding_box()['height'] >= 44
+            retry.tap()
+            expect(choices.first).to_be_focused()
+            choose('index-first')
+            expect(trace).to_contain_text('IndexError')
+            retry.tap()
+            choose('bounds')
+            expect(trace).to_contain_text('no indexing')
+            next_step.tap()
+            choose('both')
+            expect(trace).to_contain_text('revisited land')
+            retry.tap()
+            choose('water-or-seen')
+            expect(trace).to_contain_text('stop for either')
+            next_step.tap()
+            choose('mark-last')
+            expect(trace).to_contain_text('RecursionError')
+            if args.out:
+                args.out.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(args.out / f'islands-retry-{width}x{height}.png'))
+            retry.tap()
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+            PHONE.show_challenge(page)
+            expect(panel).to_contain_text('Number of Islands · 3 of 3')
+            choose('mark-first')
+            expect(trace).to_contain_text('already in seen')
+            expect(retry).to_have_count(0)
+            assert score() == baseline
+            assert page.evaluate("() => state.approachPractice['num-islands'] === 'stop'")
+            assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
+            panel.get_by_role('button', name='Assemble', exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+            board.get_by_role('button', name='Write Python', exact=True).tap()
+            expect(editor).to_have_value(typed)
+
+            if width == 390:
+                submit = page.get_by_role('button', name='Submit mission', exact=True)
+                feedback = page.locator('#challengeTab #feedback')
+                expect(submit).to_be_enabled(timeout=60000)
+                for bad, message in [
+                    (solution.replace("        if not (0 <= r < rows and 0 <= c < cols):\n            return\n", ''), 'IndexError'),
+                    (solution.replace("        seen.add((r, c))\n", '').replace("        visit(r, c + 1)\n",
+                     "        visit(r, c + 1)\n        seen.add((r, c))\n"), 'RecursionError'),
+                ]:
+                    editor.fill(bad)
+                    submit.tap()
+                    expect(feedback).to_contain_text('Visible tests failed', timeout=20000)
+                    expect(feedback).to_contain_text(message)
+                    assert score()[0]['solved'] == [] and score()[1] == baseline[1]
+                editor.fill(solution)
+                submit.tap()
+                page.wait_for_function("() => state.solved.includes('num-islands') && state.codingRewards?.solves > 0", timeout=30000)
+                assert score()[0]['solved'] == ['num-islands'] and score()[1] == baseline[1] + 1
+                assert page.evaluate("() => state.history[0].approachAssisted && !state.history[0].assemblyAssisted")
+                expect(page.locator('#rewardCard .reward-kicker')).to_have_text('COACHED SOLVE')
+            print(f'{width}x{height} touch: Number of Islands guards, clue-first retry, reload and both drafts'
+                  + (', real edge/cycle rejections and one judged payout' if width == 390 else '') + ': OK', flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -781,12 +916,15 @@ if __name__ == '__main__':
     cli.add_argument('--only-set', action='store_true')
     cli.add_argument('--only-queue', action='store_true')
     cli.add_argument('--only-recursion', action='store_true')
+    cli.add_argument('--only-islands', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
         if args.only_dictionary:
             verify_dictionary_operations(browser, args)
+        elif args.only_islands:
+            verify_island_guards(browser, args)
         elif args.only_recursion:
             verify_recursion_operations(browser, args)
         elif args.only_queue:
@@ -802,3 +940,4 @@ if __name__ == '__main__':
                 verify_set_operations(browser, args)
                 verify_queue_operations(browser, args)
                 verify_recursion_operations(browser, args)
+                verify_island_guards(browser, args)
