@@ -17,7 +17,26 @@
   function syncMilestones(state){const d=ensure(state),newly=[];for(const m of MILESTONES){const s=milestoneStatus(state,m);if(s.complete&&!d.completedMilestones.includes(m.id)){d.completedMilestones.push(m.id);newly.push(m);C.events?.emit?.('campaign:milestone-complete',{milestone:m,status:s})}}if(d.completedMilestones.includes('interview_ready'))d.endless=true;return newly}
   function currentMilestone(state){syncMilestones(state);const d=ensure(state),m=MILESTONES.find(x=>!d.completedMilestones.includes(x.id))||MILESTONES.at(-1);return{...milestoneStatus(state,m),finished:d.endless}}
   function challengeConcepts(c={}){return C.LearningCityLoop?.challengeConcepts?.(c)||[c.pattern,c.family,c.topic,c.category,c.district].filter(Boolean).map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_'))}
-  function chooseChallenge(state,world,concepts=[]){const wanted=new Set(concepts.map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_'))),rows=C.AdaptiveChallengeSelector?.ranked?.(state,world)||[],hit=rows.find(r=>challengeConcepts(r.challenge||r).some(x=>wanted.has(x))),fallback=hit||rows[0];return fallback?.challenge||fallback||null}
+  function editorChallenge(id){
+    if(!id||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
+    const challenge=CHALLENGES.find(c=>c.id===id);
+    return challenge&&unlocked(challenge)?challenge:null;
+  }
+  function chooseChallenge(state,world,concepts=[]){
+    const wanted=new Set(concepts.map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_')));
+    // Adaptive age pools can include a challenge behind an unsolved prerequisite.
+    // Campaign offers only what the current editor can actually select.
+    const ranked=options=>(C.AdaptiveChallengeSelector?.ranked?.(state,world,options)||[])
+      .map(row=>editorChallenge((row.challenge||row).id)).filter(Boolean);
+    const unsolved=challenge=>!state.solved?.includes?.(challenge.id);
+    const preferred=ranked(),fresh=preferred.filter(unsolved);
+    // The Age I adaptive pool excludes the Stack prerequisite that Code has
+    // already unlocked. Fall back to fresh, editor-eligible prerequisites.
+    const all=fresh.length?[]:ranked({ignoreAgePool:true});
+    const fallbackFresh=all.filter(unsolved);
+    const available=fresh.length?fresh:fallbackFresh.length?fallbackFresh:preferred.length?preferred:all;
+    return available.find(challenge=>challengeConcepts(challenge).some(x=>wanted.has(x)))||available[0]||null;
+  }
   function placed(world){return world?.placedBuildings?.()||[]}
   function originFor(world,pref){const rows=placed(world);if(pref){const hit=rows.find(b=>b.id===pref);if(hit)return{x:hit.x,y:hit.y,id:hit.id,name:hit.def?.name||hit.id}}const b=rows[0];return b?{x:b.x,y:b.y,id:b.id,name:b.def?.name||b.id}:null}
   function operationNeeds(state,world){const out=[];for(const b of placed(world)){const op=world?.buildingOperationStatus?.(b.x,b.y);if(op?.needsAttention)out.push({kind:'repair',priority:100+(100-op.health),icon:'🛠️',title:`Repair ${op.name}`,reason:`${op.name} is ${op.status} at ${Math.round(op.health)}% condition.`,origin:{x:b.x,y:b.y,id:b.id,name:op.name},concepts:C.BuildingOperations?.desiredConcepts?.(b.id,b.def)||[]})}return out}
@@ -27,11 +46,81 @@
   function readinessNeed(state,world){const r=readiness(state),weak=r.weakest?.[0],m=currentMilestone(state),concept=weak?.id||'arrays',origin=originFor(world,'academy')||originFor(world);return{kind:'readiness',priority:m.finished?42:60,icon:m.finished?'♾️':'🎯',title:m.finished?'Endless interview training':`Advance ${m.milestone.name}`,reason:m.finished?`Campaign complete at ${r.percent}% readiness. Keep sharpening weak concepts while your city continues to grow.`:`Readiness ${r.percent}/${m.milestone.percent}% · strengthen ${concept.replace(/_/g,' ')} to progress the campaign.`,origin,concepts:[concept],milestoneId:m.milestone.id}}
   function needs(state,world){const crisis=C.CityCrisisSystem?.summary?.(state,world)?.active;if(crisis)return[{kind:'crisis',priority:130,icon:crisis.icon||'🚨',title:crisis.title||'City crisis',reason:crisis.description||'Resolve the active systemic city crisis.',origin:crisis.origin||originFor(world),challengeId:crisis.challengeId},...operationNeeds(state,world).slice(0,1),readinessNeed(state,world)].filter(Boolean);const rows=[...operationNeeds(state,world),...infrastructureNeeds(state,world),...supplyNeeds(state,world)];const learn=learningNeed(state,world);if(learn)rows.push(learn);rows.push(readinessNeed(state,world));const seen=new Set;return rows.sort((a,b)=>b.priority-a.priority).filter(n=>{const k=`${n.kind}:${n.origin?.x},${n.origin?.y}:${n.title}`;if(seen.has(k))return false;seen.add(k);return true}).slice(0,5)}
   function challengeId(payload={}){return payload.normalized?.challenge?.id||payload.challenge?.id||payload.problem?.id||null}
-  function switchView(name){if(typeof document==='undefined')return;document.querySelector(`[data-tab="${name}"],[data-view="${name}"]`)?.click?.()}
-  function start(state,world,need){if(!need)return{ok:false,reason:'No city mission selected.'};if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);if(need.kind==='repair'&&C.BuildingOperations?.startRepairMission)return C.BuildingOperations.startRepairMission(state,world,need.origin.x,need.origin.y);if(need.kind==='learning'&&C.LearningCityLoop?.train)return C.LearningCityLoop.train(state,world,need.buildingId,0);const challenge=need.challenge||chooseChallenge(state,world,need.concepts||[]);if(!challenge?.id)return{ok:false,reason:'No adaptive interview challenge is available for this city need.'};const d=ensure(state),origin=need.origin||originFor(world),camera={...(world?.world?.camera||{})},selected=world?.world?.selected?{...world.world.selected}:null;d.active={need:{...need,challenge:null},challengeId:challenge.id,origin,camera,selected,startedAt:Date.now()};if(origin)world?.select?.(origin.x,origin.y);const model={kind:'building',id:origin?.id||'city',name:origin?.name||'Codeopolis',title:need.title,district:world?.buildingDef?.(origin?.id)?.district||'core',challengeId:challenge.id,requirement:need.reason,body:`${need.reason} Complete the interview problem, then return to this exact city location.`};C.WorldOriginMissions?.begin?.(state,model,origin?.id||'city');C.events?.emit?.('campaign:mission-started',{mission:d.active,challenge});switchView('challenge');const ok=!!C.AdaptiveChallengeSelector?.startChallenge?.(challenge.id);return{ok,mission:d.active,challenge}}
+  function switchView(name){
+    if(typeof document==='undefined')return;
+    if(C.ionicShell?.go&&document.getElementById('codeopolisIonicShell'))C.ionicShell.go(name);
+    else if(typeof switchTab==='function')switchTab(name);
+    else document.querySelector(`[data-tab="${name}"]`)?.click?.();
+  }
+  function needKey(need){
+    const origin=need?.origin;
+    return JSON.stringify([need?.kind,need?.title,need?.buildingId,need?.milestoneId,need?.resource,origin?.id,origin?.x,origin?.y]);
+  }
+  function currentPlot(world,origin){
+    return origin&&placed(world).find(b=>b.id===origin.id&&b.x===origin.x&&b.y===origin.y
+      &&(origin.placedAt==null||b.tile?.placedAt===origin.placedAt));
+  }
+  function openEditor(state,id){
+    if(typeof selectChallenge!=='function'||!editorChallenge(id))return false;
+    selectChallenge(id);
+    return state.current===id;
+  }
+  function saveCampaign(){
+    if(typeof persist==='function')persist(false);
+  }
+  function ownWorldJob(mission,job){
+    if(!mission||job?.challengeId!==mission.challengeId)return false;
+    // Old Campaign saves predate source tagging. Match the original title and
+    // building before repairing their job, never just the challenge ID.
+    return job.source==='campaign'||(!job.source&&job.origin?.placeName===mission.need?.title
+      &&job.buildingId===(mission.origin?.id||'city'));
+  }
+  function recordWorldJob(state,world,need,origin,challenge){
+    const model={kind:'building',id:origin?.id||'city',name:origin?.name||'Codeopolis',title:need.title,
+      district:world?.buildingDef?.(origin?.id)?.district||'core',challengeId:challenge.id,challengeTitle:challenge.title,
+      requirement:need.reason,body:`${need.reason} Complete the interview problem, then return to this exact city location.`,source:'campaign'};
+    C.WorldOriginMissions?.begin?.(state,model,origin?.id||'city');
+  }
+  function start(state,world,need){
+    if(!need)return{ok:false,reason:'That city job changed. Choose it again.'};
+    const d=ensure(state),worldJob=state.worldOriginMissions?.active;
+    const otherJob=state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId
+      ||(worldJob&&!ownWorldJob(d.active,worldJob));
+    if(otherJob)return{ok:false,reason:'Finish your active city job before starting another.'};
+    if(d.active){
+      if(needKey(need)!==needKey(d.active.need))return{ok:false,reason:'Finish your active Campaign job first.'};
+      if(d.active.origin&&!currentPlot(world,d.active.origin))return{ok:false,reason:'The original city plot is no longer available.'};
+      const challenge=editorChallenge(d.active.challengeId)||chooseChallenge(state,world,need.concepts||[]);
+      if(!challenge||!openEditor(state,challenge.id))return{ok:false,reason:'The Campaign challenge is not available in Code yet.'};
+      if(challenge.id!==d.active.challengeId||worldJob?.source!=='campaign'){
+        d.active.challengeId=challenge.id;
+        recordWorldJob(state,world,d.active.need,d.active.origin,challenge);
+        saveCampaign();
+      }
+      return{ok:true,resumed:true,mission:d.active,challenge};
+    }
+    if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);
+    if(need.origin&&!currentPlot(world,need.origin))return{ok:false,reason:'That city plot changed. Choose an available job.'};
+    if(need.kind==='repair'&&C.BuildingOperations?.startRepairMission)return C.BuildingOperations.startRepairMission(state,world,need.origin.x,need.origin.y);
+    if(need.kind==='learning'&&C.LearningCityLoop?.train)return C.LearningCityLoop.train(state,world,need.buildingId,0);
+    const challenge=need.challenge?editorChallenge(need.challenge.id):chooseChallenge(state,world,need.concepts||[]);
+    if(!challenge)return{ok:false,reason:'No unlocked Python challenge is available for this city job.'};
+    const choice=need.origin||originFor(world),plot=currentPlot(world,choice);
+    const origin=choice?{...choice,placedAt:plot?.tile?.placedAt??null}:null;
+    const camera={...(world?.world?.camera||{})},selected=world?.world?.selected?{...world.world.selected}:null;
+    if(!openEditor(state,challenge.id))return{ok:false,reason:'Could not open the matching Python challenge. Try again.'};
+    d.active={need:{...need,challenge:null},challengeId:challenge.id,origin,camera,selected,startedAt:Date.now()};
+    if(origin)world?.select?.(origin.x,origin.y);
+    recordWorldJob(state,world,need,origin,challenge);
+    saveCampaign();
+    C.events?.emit?.('campaign:mission-started',{mission:d.active,challenge});
+    return{ok:true,mission:d.active,challenge};
+  }
   function eligible(payload={}){return payload.normalized?.correct!==false&&payload.progressionEligible!==false&&!payload.antiGrind?.progressionBlocked}
-  function complete(state,world,payload={}){const d=ensure(state),a=d.active;if(!a||challengeId(payload)!==a.challengeId||!eligible(payload))return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;if(a.origin)world?.select?.(a.origin.x,a.origin.y);if(world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1});C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50);return result}
+  function complete(state,world,payload={}){const d=ensure(state),a=d.active,worldJob=state.worldOriginMissions?.active;
+    if(!a||challengeId(payload)!==a.challengeId||!eligible(payload)||(worldJob&&!ownWorldJob(a,worldJob))
+      ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const returned=!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50);return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
   function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,start,eligible,complete,snapshot,install};
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);
