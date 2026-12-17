@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 17, 2026 | 1 | 1 | Town Center points to a job or district requirement after introductions. |
+| December 17, 2026 | 2 | 2 | Learn separates practice from neighborhood jobs; Town Center points to a job or district requirement after introductions. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
@@ -18,7 +18,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 17, 2026 · 1 shipped · 1 weighted
+## December 17, 2026 · 2 shipped · 2 weighted
+
+### S · Learn separates regular practice and neighborhood jobs · PR #404
+
+**Release:** [PR #404](https://github.com/neffer77/l33t-interview-code/pull/404) first went live at 3:02 a.m. Pacific in [Pages build `6e752e4`](https://github.com/neffer77/l33t-interview-code/actions/runs/50025861044/attempts/2).
+
+**Before:** Learn's ordinary practice choice didn't show when the same problem was also an unfinished job for a paid neighborhood plot.
+
+**After:** The matching playlist offers the named neighborhood job separately from regular practice. Both keep the Python draft; only the named job advances the original plot.
+
+**Verification:** [Checked with real Python on short phones, exact saved receipts and public rollout](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7804015991).
 
 ### S · Town Center points to the next requirement · PR #403
 
