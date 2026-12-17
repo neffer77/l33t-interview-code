@@ -281,68 +281,38 @@ def run_next_gate(browser,args,width,height):
 """,
         'max-profit': VALID
     }
-    with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce') as context:
-        # Skip only the Phase 11 welcome overlay, not city state, learning, or rewards.
-        context.add_init_script("""() => {
-          if(!localStorage.getItem('codeopolis-save'))
-            localStorage.setItem('codeopolis-save',JSON.stringify({quality:{onboardingDone:true}}));
-        }""")
-        page=context.new_page()
-        page.goto(args.url+('&' if '?' in args.url else '?')+'r14qa=1',wait_until='domcontentloaded')
+    def check_from_house(page,placed,editor):
         shell=page.locator('#codeopolisIonicShell')
-        expect(shell).to_be_visible(timeout=25000)
-        tabs=shell.locator('ion-tab-bar')
-        city=tabs.locator('ion-tab-button[data-tab="city"]')
-        editor=page.locator('#challengeTab #editor')
         reward=page.locator('#rewardCard')
         submit=page.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
         def go_city():
-            city.tap()
-            expect(shell).to_have_attribute('data-view','city')
             TOWN.CITY.wait_city(page)
+            expect(shell).to_have_attribute('data-view','city')
             page.wait_for_function("() => !!Codeopolis.phaserCity.ages")
             inspector=page.locator('#p1BuildingManager')
             if inspector.is_visible():
-                inspector.get_by_role('button',name='Close',exact=True).tap()
+                close=inspector.get_by_role('button',name='Close',exact=True)
+                close.focus()
+                close.press('Enter')
                 expect(inspector).not_to_be_visible()
         def judge(code):
             editor.fill(code)
             expect(submit).to_be_enabled(timeout=45000)
             submit.tap()
             expect(reward).to_be_visible(timeout=25000)
-        go_city()
-        tabs.locator('ion-tab-button[data-tab="challenge"]').tap()
+        touch(page,placed.get_by_role('button',name='Start next coding job',exact=True))
         expect(shell).to_have_attribute('data-view','challenge')
-        expect(page.locator('#challengeTab')).to_contain_text('Attempts 0 · passes 0')
-        judge(solutions['two-sum'])
-        page.wait_for_function("() => Codeopolis.game.state.r4Construction?.stage==='build'",timeout=15000)
-        page.locator('#rewardOverlay').get_by_role('button',name='Choose your first building →',exact=True).tap()
-        expect(shell).to_have_attribute('data-view','city')
-        TOWN.CITY.wait_city(page)
-        catalog=page.locator('#p1BuildingCatalog')
-        expect(catalog).to_be_visible(timeout=12000)
-        catalog.locator('[data-build-id="house"]').tap()
-        page.wait_for_function("() => Codeopolis.game.world.world.tool?.buildingId==='house'")
-        for target in TOWN.CITY.aimed_map_points(page)[:16]:
-            page.touchscreen.tap(target['px'],target['py'])
-            try:
-                page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1",timeout=1200)
-                break
-            except TimeoutError:
-                continue
-        page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1")
-        go_city()
-        panel=TOWN.open_town(page)
-        touch(page,panel.get_by_role('button',name='Practice: Valid Parentheses',exact=True))
         judge(solutions['valid-parens'])
-        reward.locator('[data-close-reward]').first.tap()
+        page.locator('#rewardOverlay').get_by_role('button',name='Back to your block →',exact=True).tap()
         go_city()
         panel=TOWN.open_town(page)
+        print(f'{width}x{height}: after real House and address job',flush=True)
         touch(page,panel.get_by_role('button',name=TITLE,exact=True))
         judge(solutions['max-profit'])
         reward.locator('[data-close-reward]').first.tap()
         go_city()
         panel=TOWN.open_town(page)
+        print(f'{width}x{height}: reached Town Center after Stock',flush=True)
         TOWN.check_counters(panel,(3,0,1))
         receipt=panel.locator('[data-town-practice-receipt]')
         expect(receipt).to_have_text('One Pass added to Introduced · 3/3')
@@ -386,6 +356,10 @@ def run_next_gate(browser,args,width,height):
         expect(receipt).to_have_text('One Pass added to Introduced · 3/3')
         assert progress(page)['count']==3
         print(f'Town Center next gate {width}×{height} touch: real 3/3 · 0/2 · 1/2, one actionable credited replay, 44px link, original receipt and draft preserved: OK',flush=True)
+
+    starter=load('code-to-city-probe.py')
+    starter.run(browser,args.url,args.runtime_cache,None,'house','code','reduce',(width,height),
+                after_first_placement=check_from_house)
 
 
 if __name__=='__main__':
