@@ -71,9 +71,6 @@ state.learning=Object.assign({playlist:'adaptive',timerMinutes:30,timerActive:fa
 for(const c of CHALLENGES){const m=masteryFor(c.id);if(m.strength==null)m.strength=m.passes?Math.min(100,45+m.passes*12):0;if(m.intervalDays==null)m.intervalDays=1;if(m.nextReviewAt==null&&m.lastSolvedAt)m.nextReviewAt=new Date(new Date(m.lastSolvedAt).getTime()+86400000).toISOString();state.mastery[c.id]=m}
 persist(false);
 
-const baseUnlocked=unlocked;
-unlocked=function(c){if(c.phase4)return state.eraLevel>=3;return baseUnlocked(c)};
-
 const basePythonHarness=pythonHarness;
 pythonHarness=function(c,code,cases){if(!c.normalize||c.normalize==='triplets')return basePythonHarness(c,code,cases);const payload=JSON.stringify(cases);let normalizer='def normalize(v):\n    return v';if(c.normalize==='groups')normalizer='def normalize(v):\n    return sorted([sorted(list(group)) for group in v])';if(c.normalize==='unordered')normalizer='def normalize(v):\n    return sorted(list(v))';if(c.normalize==='intervals')normalizer='def normalize(v):\n    return sorted([list(x) for x in v])';return `import json, traceback, time, copy\n${normalizer}\nns={}\ntry:\n    exec(${JSON.stringify(code)}, ns)\n    fn=ns.get(${JSON.stringify(c.fn)})\n    if not callable(fn):\n        raise NameError('Expected a function named ${c.fn}')\n    cases=json.loads(${JSON.stringify(payload)})\n    results=[]\n    started=time.perf_counter()\n    for idx,pair in enumerate(cases):\n        args=eval(pair[0], {})\n        expected=eval(pair[1], {})\n        try:\n            actual=fn(*copy.deepcopy(args))\n            ok=normalize(actual)==normalize(expected)\n            results.append({'index':idx,'ok':ok,'actual':repr(actual),'expected':repr(expected),'error':None})\n        except Exception as e:\n            results.append({'index':idx,'ok':False,'actual':None,'expected':repr(expected),'error':type(e).__name__+': '+str(e)})\n    elapsed=(time.perf_counter()-started)*1000\n    json.dumps({'fatal':None,'elapsed':elapsed,'results':results})\nexcept Exception as e:\n    json.dumps({'fatal':type(e).__name__+': '+str(e),'trace':traceback.format_exc(limit=2),'elapsed':0,'results':[]})`};
 
@@ -83,6 +80,13 @@ function dueForAdaptive(c){const m=masteryFor(c.id);return !!m.nextReviewAt&&new
 function adaptiveScore(c){if(!unlocked(c))return -9999;const m=masteryFor(c.id);let score=100-effectiveStrength(c);if(!state.solved.includes(c.id))score+=35;if(dueForAdaptive(c))score+=45;const recent=state.history.slice(0,12).find(h=>h.id===c.id);if(recent&&!recent.passed)score+=30;const district=state.districtXP[c.district]||0;score+=Math.max(0,35-district/8);if(state.current===c.id)score-=12;return score}
 function adaptiveQueue(limit=8){return CHALLENGES.filter(unlocked).sort((a,b)=>adaptiveScore(b)-adaptiveScore(a)).slice(0,limit)}
 function playlistChallenges(key=state.learning.playlist){const p=PRACTICE_PLAYLISTS[key]||PRACTICE_PLAYLISTS.adaptive;if(key==='adaptive')return adaptiveQueue(12);return p.ids.map(id=>CHALLENGES.find(c=>c.id===id)).filter(c=>c&&unlocked(c))}
+function playlistUnlockGate(key){
+  if((key!=='graphs'&&key!=='dp')||playlistChallenges(key).length)return null;
+  const first=PRACTICE_PLAYLISTS[key].ids.map(id=>CHALLENGES.find(c=>c.id===id)).filter(Boolean)
+    .map(c=>({problem:c.title,...challengeUnlockRequirements(c)}))
+    .sort((a,b)=>a.age-b.age||Number(!!a.previous)-Number(!!b.previous))[0];
+  return first?{age:first.age,prerequisite:first.previous?.title||null,problem:first.problem}:null;
+}
 function chooseNextAdaptive(){const choices=playlistChallenges();if(!choices.length)return null;const currentIndex=choices.findIndex(c=>c.id===state.current);return choices[(currentIndex+1+choices.length)%choices.length]||choices[0]}
 function selectRecommended(){const c=adaptiveQueue(1)[0];if(c)selectChallenge(c.id)}
 function setPlaylist(key){if(!PRACTICE_PLAYLISTS[key])return;state.learning.playlist=key;persist(false);renderLearning();renderMission()}
@@ -191,6 +195,30 @@ function renderPlaylistChoices(){
   const C=window.Codeopolis, flow=C?.ManualConstructionLoop, world=C?.game?.world;
   const playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;
   const choices=playlistChallenges().slice(0,playlist.visibleLimit??10);
+  if(!choices.length){
+    const gate=playlistUnlockGate(state.learning.playlist);
+    if(!gate){container.innerHTML='<span class="muted">No missions from this mix are open yet.</span>';return}
+    const age='Age '+(['I','II','III','IV','V','VI'][gate.age-1]||gate.age);
+    const lock=gate.prerequisite
+      ?(state.eraLevel>=gate.age?`${age} reached. Solve ${gate.prerequisite} to open ${gate.problem}.`
+        :`First opens at ${age}. Solve ${gate.prerequisite} to open ${gate.problem}.`)
+      :`First opens at ${age}.`;
+    container.innerHTML=`<div class="playlist-city-choice"><p id="learningUnlockNote">${esc(lock)}</p>
+      <div class="playlist-city-actions"><button type="button" class="btn" data-playlist-town aria-describedby="learningUnlockNote">See Town Center requirements</button></div></div>`;
+    container.querySelector('[data-playlist-town]').onclick=()=>{
+      if(!playlistUnlockGate(state.learning.playlist)){renderPlaylistChoices();return}
+      const town=C?.phaserCity?.ages;
+      if(!town?.open){
+        const status=$('#learningPlaylistStatus');
+        if(status)status.textContent='The city is still opening. Try again in a moment.';
+        return;
+      }
+      // Navigate only; Town Center reads the current gate and never advances on open.
+      if(C.ionicShell?.go)C.ionicShell.go('city');else switchTab('city');
+      town.open();
+    };
+    return;
+  }
   let offered=null;
   container.innerHTML=choices.map(c=>{
     const job=flow?.playlistNeighborhoodOffer?.(state,world,c.id);
@@ -205,7 +233,7 @@ function renderPlaylistChoices(){
         <button type="button" class="btn" data-playlist-ordinary aria-describedby="learningCityJobNote">Practice: ${esc(c.title)}</button>
       </div>
     </div>`;
-  }).join(' ')||'<span class="muted">Advance your era to unlock this mix.</span>';
+  }).join(' ');
   if(offered){
     container.querySelector('[data-playlist-ordinary]').onclick=()=>selectChallenge(offered.c.id);
     container.querySelector('[data-playlist-city-job]').onclick=()=>{
