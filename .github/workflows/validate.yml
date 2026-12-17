@@ -143,6 +143,7 @@ jobs:
       - name: Choose regular or named City practice from Learn on short phones
         run: |
           python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/learn-city-job
+          python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --viewport 320 390 --slow-shell-reload
           python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --viewport 390 500 --regular-only
           python scripts/learn-unlock-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/learn-unlock
       - name: Exercise assisted phone Python editor

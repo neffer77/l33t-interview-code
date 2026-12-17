@@ -14,7 +14,7 @@ ACTION = 'Start Recovery Park job'
 DRAFT = 'def is_valid(s):\n    # my stack draft\n    return False\n'
 
 
-def check(page, _placed_card, editor, viewport, out, regular_only):
+def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=False):
     shell = page.locator('#codeopolisIonicShell')
     playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
     card = playlist.locator('.playlist-city-choice')
@@ -77,14 +77,39 @@ def check(page, _placed_card, editor, viewport, out, regular_only):
     expect(back).to_be_visible(timeout=14000)
     expect(reward.get_by_text('Park route signs checked',exact=True)).to_be_visible()
     after=PROBE.snapshot(page)
+    # Delay only the second load of the shell's custom elements. The same
+    # production CSS, paid plot, and judge result must work before hydration.
+    held=[]
+    ionic_module=re.compile(r"/(?:dist/ionic/)?ionic\.esm\.js$")
+    if slow_shell:
+        page.route(ionic_module, lambda route: held.append(route))
     page.reload(wait_until='domcontentloaded')
     expect(editor).to_have_value(PROBE.SECOND_SOLUTION,timeout=23000)
     PROBE.R14.switch_view(page,'city')
     find=page.get_by_role('button',name='Find my last job',exact=True)
     expect(find).to_be_visible(timeout=12000)
+    if slow_shell:
+        # Allow the lazy loader to dispatch its request, but never release it
+        # before the first tap. There is no wait for the viewport to hydrate.
+        for _ in range(60):
+            if held: break
+            page.wait_for_timeout(50)
+        assert held, 'the Ionic module must actually be delayed for the cold-reload check'
+        assert not shell.locator('ion-tab-bar').evaluate("bar=>bar.classList.contains('hydrated')")
+        position=find.evaluate('''el=>{
+          const r=el.getBoundingClientRect(),tabs=document.querySelector('#codeopolisIonicTabs').getBoundingClientRect();
+          return {top:r.top,bottom:r.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,height:innerHeight};
+        }''')
+        assert 0<=position['top']<position['bottom']<=position['tabsTop']<=position['tabsBottom']<=position['height']+1,position
     touch_44(find)
     receipt=page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)
     expect(receipt).to_contain_text('Park route signs checked')
+    if slow_shell:
+        for request in held: request.continue_()
+        page.unroute(ionic_module)
+        expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
+        expect(receipt).to_contain_text('Park route signs checked')
+        print(f'Learn Park cold shell {key}: first tap before Ionic hydration opened receipt; same after hydration: OK',flush=True)
     now=PROBE.snapshot(page)
     for name in ('resources','solved','xp','placed'):
         assert now[name]==after[name],(name,now,after)
@@ -100,11 +125,12 @@ if __name__=='__main__':
     ap.add_argument('--browser')
     ap.add_argument('--viewport',nargs=2,type=int)
     ap.add_argument('--regular-only',action='store_true')
+    ap.add_argument('--slow-shell-reload',action='store_true')
     args=ap.parse_args()
     sizes=[tuple(args.viewport)] if args.viewport else [(320,390),(390,500)]
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         for size in sizes:
             PROBE.run(browser,args.url,None,None,'park',entry='code',reduced_motion='reduce',
-                      viewport=size,after_first_placement=lambda pg,card,editor:check(pg,card,editor,size,args.out,args.regular_only))
+                      viewport=size,after_first_placement=lambda pg,card,editor:check(pg,card,editor,size,args.out,args.regular_only,args.slow_shell_reload))
         browser.close()
