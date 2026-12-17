@@ -2342,15 +2342,31 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
     for key in ('solved','resources','xp','placed','structures'):
         assert awarded[key] == found[key], (key, awarded, found)
     assert growth_ledger(page) == growth
-    # Negative fixture AFTER the real route: erase the original and put the same
-    # building type on that exact tile. It must not reopen the saved receipt.
-    page.evaluate("""({x,y,id})=>{
-      const w=Codeopolis.game.world;
-      if(!w.unplaceBuilding(x,y).ok)throw new Error('fixture: cannot remove old plot');
-      if(!w.placeBuilding(id,x,y,{construction:false}).ok)throw new Error('fixture: cannot build replacement');
+    # The job can be earned while the building is still under construction.
+    # Wait for normal completion before attempting this test-only replacement:
+    # the real world API correctly refuses to unplace an active build.
+    manager.get_by_role('button', name='Close', exact=True).tap()
+    expect(manager).not_to_be_visible()
+    expect(shortcut).to_be_visible()
+    page.wait_for_function("""({x,y})=>!Codeopolis.game.world.constructionJobAt(x,y)""",
+                           arg=placed, timeout=35000)
+    # Only after the real positive route: replace the original on the same tile.
+    replaced = page.evaluate("""({x,y,id})=>{
+      const w=Codeopolis.game.world, before=w.tile(x,y)?.placedAt;
+      const removed=w.unplaceBuilding(x,y);
+      if(!removed.ok)throw new Error('fixture: cannot remove old plot: '+removed.reason);
+      const added=w.placeBuilding(id,x,y,{construction:false});
+      if(!added.ok)throw new Error('fixture: cannot build replacement: '+added.reason);
+      const after=w.tile(x,y);
+      return {before, after:after?.placedAt, id:after?.buildingId};
     }""",placed)
-    expect(shortcut).not_to_be_visible()
-    expect(receipt).not_to_be_visible()
+    assert replaced['id'] == placed['id'] and replaced['after'] > replaced['before'], replaced
+    expect(manager).not_to_be_visible()
+    # Inspect the button's own hidden state so a panel overlay cannot mask a regression.
+    expect(page.locator('.r4-last-job-fab')).to_have_attribute('hidden', '')
+    page.evaluate('({x,y})=>Codeopolis.game.world.select(x,y)', placed)
+    expect(manager).to_be_visible()
+    expect(receipt).not_to_be_attached()
     print(f"Find my last job {placed['id']} {viewport[0]}x{viewport[1]} touch: real solve, reload, 44px shortcut, original receipt and focus, next job, no new credit, replacement excluded: OK", flush=True)
 
 
