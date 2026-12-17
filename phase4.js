@@ -203,10 +203,16 @@ function renderPlaylistChoices(){
       ?(state.eraLevel>=gate.age?`${age} reached. Solve ${gate.prerequisite} to open ${gate.problem}.`
         :`First opens at ${age}. Solve ${gate.prerequisite} to open ${gate.problem}.`)
       :`First opens at ${age}.`;
-    container.innerHTML=`<div class="playlist-city-choice"><p id="learningUnlockNote">${esc(lock)}</p>
-      <div class="playlist-city-actions"><button type="button" class="btn" data-playlist-town aria-describedby="learningUnlockNote">See Town Center requirements</button></div></div>`;
+    const starterCity=()=>Boolean(C?.R14PlayerAcceptance?.firstRun?.());
+    const starter=starterCity();
+    container.innerHTML=`<div class="playlist-city-choice"><p id="learningUnlockNote">${esc(lock)}${starter?' Place your first building to open Town Center.':''}</p>
+      <div class="playlist-city-actions"><button type="button" class="btn" data-playlist-town aria-describedby="learningUnlockNote">${starter?'Go to starter City':'See Town Center requirements'}</button></div></div>`;
     container.querySelector('[data-playlist-town]').onclick=()=>{
       if(!playlistUnlockGate(state.learning.playlist)){renderPlaylistChoices();return}
+      const goToCity=()=>{if(C?.ionicShell?.go)C.ionicShell.go('city');else switchTab('city')};
+      // The first-run City already knows whether to earn, resume, or build.
+      // Town Center is not on that map until the first building is placed.
+      if(starterCity()){goToCity();return}
       const town=C?.phaserCity?.ages;
       if(!town?.open){
         const status=$('#learningPlaylistStatus');
@@ -214,7 +220,7 @@ function renderPlaylistChoices(){
         return;
       }
       // Navigate only; Town Center reads the current gate and never advances on open.
-      if(C.ionicShell?.go)C.ionicShell.go('city');else switchTab('city');
+      goToCity();
       town.open();
     };
     return;

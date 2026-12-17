@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 17, 2026 | 3 | 3 | Learn explains locked playlists and separates regular practice from city jobs; Town Center points to the next requirement. |
+| December 17, 2026 | 4 | 4 | Learn explains locked playlists and separates regular practice from city jobs; Town Center points to the next requirement; the active City job banner stays steady in Code. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
@@ -18,7 +18,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 17, 2026 · 3 shipped · 3 weighted
+## December 17, 2026 · 4 shipped · 4 weighted
+
+### S · Keep the active City job banner steady in Code · PR #406
+
+**Release:** [PR #406](https://github.com/neffer77/l33t-interview-code/pull/406) first went live at 9:33 a.m. Pacific in [Pages build `13b0a8f`](https://github.com/neffer77/l33t-interview-code/actions/runs/50103711111).
+
+**Before:** The active job banner watched its own redraws and unrelated City changes, causing repeated updates while the player was trying to code.
+
+**After:** The banner stays in place while idle, restores itself after a Code redraw, and clears on matching completion. Drafts and rewards are unchanged.
+
+**Verification:** [Exact mobile and live rollout evidence](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7815307182).
 
 ### S · Learn names each locked playlist’s first unlock · PR #405
 
