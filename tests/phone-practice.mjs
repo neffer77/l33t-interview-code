@@ -269,6 +269,37 @@ assert.deepEqual([...recursionOps.retry(recursionOps.record(['zero', 'both'], 2,
 assert.equal(recursionOps.retry(['zero', 'both', 'max-plus-one'], 2), null);
 
 
+const islandOps = approach.islandOps;
+assert.equal(approach.getForChallenge('num-islands', false)?.correct, 'stop');
+assert.ok(islandOps, 'Number of Islands offers executable Python guard and visited practice');
+assert.deepEqual([...islandOps.steps.map(step => step.correct)], ['bounds', 'water-or-seen', 'mark-first']);
+const islandPick = (step, key) => islandOps.steps[step].choices.find(choice => choice[0] === key);
+assert.match(islandPick(0, 'upper-only')[3], /-1.*last column/s);
+assert.match(islandPick(0, 'index-first')[3], /IndexError/);
+assert.match(islandPick(1, 'both')[3], /revisited land/);
+assert.match(islandPick(2, 'mark-last')[3], /RecursionError/);
+assert.deepEqual([...islandOps.retry(islandOps.record(['bounds'], 1, 'both'), 1)], ['bounds']);
+assert.equal(islandOps.retry(['bounds', 'water-or-seen', 'mark-first'], 2), null);
+
+const runIslandFragments = spawnSync('python3', ['-c', String.raw`
+import json, sys
+bounds, skip, mark = json.loads(sys.argv[1])
+def make(lines, tail):
+    return '\n'.join('    ' + line for line in (lines + '\n' + tail).splitlines())
+ns = dict(grid=[['1', '0', '1']], rows=1, cols=3, seen={(0, 0)})
+exec('def edge(r, c):\n' + make(bounds, 'return grid[r][c]'), ns)
+assert [ns['edge'](*p) for p in [(0,-1),(-1,0),(0,3),(1,0),(0,2)]] == [None, None, None, None, '1']
+exec('def eligible(r, c):\n' + make(skip, 'return True'), ns)
+assert [ns['eligible'](0,c) for c in range(3)] == [None, None, True]
+ns['grid'] = [['1', '1']]
+ns['cols'] = 2
+ns['seen'].clear()
+exec('def visit(r, c):\n' + make('\n'.join([bounds, skip, mark]), 'return'), ns)
+ns['visit'](0, 0)
+assert ns['seen'] == {(0, 0), (0, 1)}
+`, JSON.stringify([islandPick(0, 'bounds')[1], islandPick(1, 'water-or-seen')[1], islandPick(2, 'mark-first')[1]])], { encoding: 'utf8' });
+assert.equal(runIslandFragments.status, 0, runIslandFragments.stderr);
+
 const setOps = approach.setOps;
 assert.ok(setOps, 'Contains Duplicate offers Python set practice');
 assert.deepEqual([...setOps.steps.map(s => s.correct)], ['set', 'membership', 'check-first']);

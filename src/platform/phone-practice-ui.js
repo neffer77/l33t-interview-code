@@ -11,6 +11,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    island: { id: 'num-islands', label: 'Python guards', practiceLabel: 'Practice Python guards', choices: 'islandChoice', trace: 'islandTrace', model: A?.islandOps, codingNav: true, leadRetry: true },
   };
   if (!M) return;
 
@@ -585,7 +586,7 @@
       if (M.get(id)?.mode === 'tiles') nextMode.append(button('Assemble', 'approach-assemble'));
       const drillMode = Object.keys(drills).find(mode => drills[mode].id === id);
       const drill = drills[drillMode];
-      if (drill?.model && answer != null) nextMode.append(button('Practice ' + drill.label.toLowerCase(),
+      if (drill?.model && answer != null) nextMode.append(button(drill.practiceLabel ?? 'Practice ' + drill.label.toLowerCase(),
         'operation-open', { id: drillMode, style: 'pp-button pp-primary' }));
     }
     // Name the actual City work, but never give an ordinary Code visit a plot.
@@ -642,16 +643,16 @@
       const actions = el('div', 'pp-row');
       const isLast = index === steps.length - 1;
       const canRetry = !!drill.model.retry?.(answers, index);
-      const leadRetry = mode === 'dictionary' && isLast && canRetry;
+      const leadRetry = canRetry && (drill.leadRetry || (mode === 'dictionary' && isLast));
       const next = button(isLast ? 'Done with practice' : 'Next operation',
         isLast ? 'prep-job' : 'operation-next', { style: leadRetry ? 'pp-button' : 'pp-button pp-primary' });
       const resultTitle = el('p', 'pp-subtle', 'Result of your choice');
       if (leadRetry) {
-        retryResult = el('div', 'pp-dictionary-retry-result');
-        retryResult.dataset.dictionaryRetryResult = '';
+        retryResult = el('div', 'pp-' + mode + '-retry-result');
+        retryResult.dataset[mode + 'RetryResult'] = '';
         const retry = button('Try this step again', 'operation-retry', { style: 'pp-button pp-primary' });
-        status.id = 'pp-dictionary-retry-reason';
-        trace.id = 'pp-dictionary-retry-trace';
+        status.id = 'pp-' + mode + '-retry-reason';
+        trace.id = 'pp-' + mode + '-retry-trace';
         retry.setAttribute('aria-describedby', status.id + ' ' + trace.id);
         actions.append(retry, next);
         retryResult.append(status, resultTitle, trace, actions);
