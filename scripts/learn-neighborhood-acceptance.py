@@ -85,7 +85,12 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
         page.route(ionic_module, lambda route: held.append(route))
     page.reload(wait_until='domcontentloaded')
     expect(editor).to_have_value(PROBE.SECOND_SOLUTION,timeout=23000)
+    # The old desktop markup and editor can render before the mobile shell.
+    # Take physical touch coordinates only once City owns the mounted shell;
+    # the slow-shell case below still blocks custom element hydration.
+    expect(shell).to_be_attached(timeout=20000)
     PROBE.R14.switch_view(page,'city')
+    expect(shell).to_have_attribute('data-view','city',timeout=12000)
     find=page.get_by_role('button',name='Find my last job',exact=True)
     expect(find).to_be_visible(timeout=12000)
     if slow_shell:
