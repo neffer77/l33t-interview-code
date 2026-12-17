@@ -2288,13 +2288,27 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
       return r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=tabs.top
         && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }"""), 'Find must own its 44px target above the tab bar'
-    dock = shortcut.evaluate("""el=>{
-      const d=el.closest('.hud-dock'), centers=[...d.children].map(b=>b.getBoundingClientRect())
-        .filter(r=>r.height).map(r=>r.top + r.height/2).sort((a,b)=>a-b);
+    read_dock = """el=>{
+      const d=el.closest('.hud-dock'), controls=[...d.children].map(b=>{
+        const r=b.getBoundingClientRect();
+        return {label:b.textContent.trim(), width:r.width, height:r.height, y:r.top+r.height/2,
+          owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+      }).filter(r=>r.height);
+      const centers=controls.map(r=>r.y).sort((a,b)=>a-b);
       const rows=centers.filter((y,i)=>!i||y-centers[i-1]>20).length;
-      return {rows,height:d.offsetHeight,centers};
-    }""")
+      return {rows,height:d.offsetHeight,controls};
+    }"""
+    dock = shortcut.evaluate(read_dock)
     assert dock['rows'] <= 2 and dock['height'] <= 115, f'The optional shortcut must not add a third dock row: {dock}'
+    if viewport[0] <= 420:
+        # Wider system/fallback fonts must not reintroduce a third row.
+        wide_metrics = page.add_style_tag(content='.hud-dock:not(.hud-dock-open) > button { font-family: monospace !important; letter-spacing: 1.2px !important; }')
+        try:
+            stressed = shortcut.evaluate(read_dock)
+            assert stressed['rows'] <= 2 and stressed['height'] <= 115 and all(b['owned'] and min(b['width'], b['height']) >= 44 for b in stressed['controls']), f'Wider font metrics must retain two usable rows: {stressed}'
+            print(f"Narrow last-job dock, wider fallback: {stressed['rows']} rows / {stressed['height']}px; {len(stressed['controls'])} intact 44px targets: OK", flush=True)
+        finally:
+            wide_metrics.evaluate('el=>el.remove()')
     cam = """()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
       return [c.scrollX,c.scrollY,c.zoom,!!c.panEffect.isRunning]}"""
     page.wait_for_timeout(250)

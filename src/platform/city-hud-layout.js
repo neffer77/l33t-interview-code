@@ -167,6 +167,19 @@
         .hud-dock{gap:4px;padding:5px}
         .hud-dock>*{padding-left:9px!important;padding-right:9px!important}
       }
+      @media (max-width:420px){
+        /* Once Find joins the collapsed dock, six ordinary controls must fit
+           without relying on browser/OS glyph widths. Use the existing DOM
+           order in two rows, let labels wrap, and preserve full touch targets.
+           Keep the expanded tray and the exceptional crisis layout unchanged. */
+        .hud-dock:not(.hud-dock-open):has(>.r4-last-job-fab:not([hidden])):not(:has(>.r11-crisis-fab.show)){
+          display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch
+        }
+        .hud-dock:not(.hud-dock-open):has(>.r4-last-job-fab:not([hidden])):not(:has(>.r11-crisis-fab.show))>button{
+          min-width:0;min-height:44px;padding:4px!important;white-space:normal;
+          justify-content:center;text-align:center;font-size:12px;line-height:1.15
+        }
+      }
       /* Collapse toggle: a dock item on mobile, a floating pill on desktop where
          there is no dock. Desktop parks it in the top chrome band, to the left of
          the camera controls, so it occupies no new part of the map. */
