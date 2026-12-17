@@ -118,6 +118,140 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     print(f'Learn Park city job {key}: 44px choices, same draft, real wrong/correct judge, exact receipt after reload and no extra reward: OK',flush=True)
 
 
+def check_depot(page, placed_card, editor, viewport, out, building, regular_only):
+    title = 'Best Time to Buy and Sell Stock'
+    building_name = 'Recovery Park' if building == 'park' else 'Housing Block'
+    first_receipt = 'Park route signs checked' if building == 'park' else 'Address records checked'
+    depot_receipt = 'Depot supply prices checked'
+    brief = page.locator('#challengeTab').get_by_text(
+        'City job: Help the depot plan when to buy and sell supplies.', exact=True)
+    origin = "() => Codeopolis.game.state.r4Construction.neighborhoodJob || null"
+    completion = "() => Codeopolis.game.state.r4Construction.neighborhoodCompletion"
+    grants = "() => Codeopolis.game.state.codingRewards?.solves || 0"
+    selection = "() => Codeopolis.game.world.world.selected"
+    reward = page.locator('#rewardOverlay')
+    back = reward.get_by_role('button', name='Back to your block →', exact=True)
+    submit = page.locator('#challengeTab').get_by_role('button', name=re.compile('^(Submit mission|Re-submit)$'))
+    playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+    card = playlist.locator('.playlist-city-choice').filter(has_text=title)
+    named = card.get_by_role('button', name='Start supply depot job', exact=True)
+    regular = card.get_by_role('button', name=f'Practice: {title}', exact=True)
+    key = '-'.join(map(str, viewport))
+    draft = 'def max_profit(prices):\n    return 0  # my ordinary Stock draft\n'
+    solution = ('def max_profit(prices):\n    low, best = float("inf"), 0\n    for p in prices:\n'
+                '        best = max(best, p - low)\n        low = min(low, p)\n    return best\n')
+
+    def open_learn():
+        PROBE.R14.switch_view(page, 'learning')
+        playlist.get_by_role('combobox').select_option(label='Foundations Mix')
+
+    def tap_44(button):
+        button.scroll_into_view_if_needed()
+        box = button.evaluate("""el=>{
+          const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          return {x,y,w:r.width,h:r.height,owned:el.contains(document.elementFromPoint(x,y))};
+        }""")
+        assert box['owned'] and min(box['w'], box['h']) >= 44, box
+        page.touchscreen.tap(box['x'], box['y'])
+
+    # Finish the first job from the genuine paid starter using the real judge.
+    placed_card.get_by_role('button', name='Start next coding job', exact=True).tap()
+    expect(editor).to_have_value(re.compile(r'^def is_valid\('))
+    editor.fill(PROBE.SECOND_SOLUTION)
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    expect(back).to_be_visible(timeout=22000)
+    back.tap()
+    original = page.evaluate(completion)
+    assert original['buildingId'] == building and 'depotChecked' not in original
+    receipt = page.locator('#p1BuildingManager').get_by_role('region', name='Neighborhood jobs', exact=True)
+    expect(receipt).to_contain_text(first_receipt)
+    assert page.evaluate(origin) is None
+    PROBE.R14.switch_view(page, 'learning')
+    playlist.get_by_role('combobox').select_option(label='Adaptive Coach')
+    expect(named).to_be_visible(timeout=4500)
+    expect(playlist.locator('#learningPlaylistChoices > :first-child')).to_have_class('playlist-city-choice')
+    open_learn()
+    expect(named).to_be_visible(timeout=4500)
+    expect(card).to_contain_text(building_name)
+    expect(card).to_contain_text('Regular practice does not complete this city job')
+    if out:
+        out.mkdir(parents=True, exist_ok=True)
+        card.scroll_into_view_if_needed()
+        page.screenshot(path=str(out / f'learn-depot-{building}-{key}.png'))
+    tap_44(regular)
+    expect(editor).to_have_value(re.compile(r'^def max_profit\('))
+    expect(brief).not_to_be_visible()
+    assert page.evaluate(origin) is None
+    baseline_grants = page.evaluate(grants)
+    if regular_only:
+        editor.fill(solution)
+        expect(submit).to_be_enabled(timeout=60000)
+        submit.tap()
+        expect(reward.get_by_text(title, exact=True)).to_be_visible(timeout=22000)
+        expect(back).not_to_be_visible()
+        assert page.evaluate(completion) == original
+        assert page.evaluate(grants) == baseline_grants + 1
+        open_learn()
+        expect(named).not_to_be_attached()
+        expect(playlist.get_by_role('button', name=title, exact=True)).to_be_visible()
+        print(f'Learn depot regular {building} {key}: real accepted Stock, ordinary payout, no local receipt; completed offer gone: OK', flush=True)
+        return
+
+    editor.fill(draft)
+    editor.blur()
+    board = page.locator('[data-phone-practice]')
+    page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+    board.locator('[data-pp-tile]').first.tap()
+    board.get_by_role('button', name='Add to end', exact=True).tap()
+    piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+    board.get_by_role('button', name='Write Python', exact=True).tap()
+    expect(editor).to_have_value(draft)
+    before = PROBE.snapshot(page)
+    selected = page.evaluate(selection)
+    open_learn()
+    tap_44(named)
+    expect(brief).to_be_visible()
+    expect(editor).to_have_value(draft)
+    assert page.evaluate(origin) == {**original, 'challengeId': 'max-profit'}
+    assert page.evaluate(completion) == original
+    assert page.evaluate(selection) == selected
+    assert page.evaluate(grants) == baseline_grants
+    after = PROBE.snapshot(page)
+    for k in ('resources', 'xp', 'solved', 'structures'):
+        assert after[k] == before[k], (k, after, before)
+    page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+    expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+    board.get_by_role('button', name='Write Python', exact=True).tap()
+    expect(editor).to_have_value(draft)
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=22000)
+    assert page.evaluate(completion) == original and page.evaluate(grants) == baseline_grants
+    expect(back).not_to_be_visible()
+    editor.fill(solution)
+    submit.tap()
+    expect(back).to_be_visible(timeout=22000)
+    assert page.evaluate(completion) == {**original, 'depotChecked': True}
+    assert page.evaluate(grants) == baseline_grants + 1
+    back.tap()
+    expect(receipt).to_contain_text(first_receipt)
+    expect(receipt).to_contain_text(depot_receipt)
+    after_win = PROBE.snapshot(page)
+    page.reload(wait_until='domcontentloaded')
+    PROBE.R14.wait_city(page)
+    PROBE.R14.switch_view(page, 'city')
+    page.get_by_role('button', name='Find my last job', exact=True).tap()
+    expect(receipt).to_contain_text(depot_receipt)
+    assert page.evaluate(completion) == {**original, 'depotChecked': True}
+    assert page.evaluate(grants) == baseline_grants + 1
+    assert PROBE.snapshot(page)['resources'] == after_win['resources']
+    open_learn()
+    expect(named).not_to_be_attached()
+    expect(playlist.get_by_role('button', name=title, exact=True)).to_be_visible()
+    print(f'Learn depot city job {building} {key}: separate 44px choices, both drafts, real wrong/correct judge, original receipt and one payout after reload: OK', flush=True)
+
+
 if __name__=='__main__':
     ap=argparse.ArgumentParser()
     ap.add_argument('--url',required=True)
@@ -125,12 +259,19 @@ if __name__=='__main__':
     ap.add_argument('--browser')
     ap.add_argument('--viewport',nargs=2,type=int)
     ap.add_argument('--regular-only',action='store_true')
+    ap.add_argument('--depot',action='store_true')
     ap.add_argument('--slow-shell-reload',action='store_true')
     args=ap.parse_args()
     sizes=[tuple(args.viewport)] if args.viewport else [(320,390),(390,500)]
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         for size in sizes:
-            PROBE.run(browser,args.url,None,None,'park',entry='code',reduced_motion='reduce',
-                      viewport=size,after_first_placement=lambda pg,card,editor:check(pg,card,editor,size,args.out,args.regular_only,args.slow_shell_reload))
+            building = 'house' if args.depot and not args.regular_only and size[0] == 390 else 'park'
+            def after_placement(page, card, editor):
+                if args.depot:
+                    check_depot(page,card,editor,size,args.out,building,args.regular_only)
+                else:
+                    check(page,card,editor,size,args.out,args.regular_only,args.slow_shell_reload)
+            PROBE.run(browser,args.url,None,None,building,entry='code',reduced_motion='reduce',
+                      viewport=size,after_first_placement=after_placement)
         browser.close()

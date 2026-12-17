@@ -61,6 +61,7 @@ function onResource(state,payload={},world){
   go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);return true;
 }
 function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
+const DEPOT_CHALLENGE='max-profit';
 const DEPOT_CONFIRMATION='Depot supply prices checked';
 const SHELF_CHALLENGE='binary-search';
 const SHELF_CONFIRMATION='Supply shelf locations verified';
@@ -100,11 +101,20 @@ function launchNeighborhoodJob(state,world,expected){
   rememberNeighborhoodJob(state,job.challengeId,job.buildingId,job.x,job.y,job.placedAt);
   return true;
 }
-// Learn can offer the existing first city job, but never silently attach it
-// to the regular practice button or override a different mission origin.
+// Learn uses the same paid plot and eligibility as the map; ordinary
+// practice stays separate and a different active job keeps its origin.
 function playlistNeighborhoodOffer(state,world,challengeId){
-  if(!world||!inspecting(world)||state?.r4Construction?.neighborhoodJob||state?.worldOriginMissions?.active
+  const r=state?.r4Construction;
+  if(!world||!inspecting(world)||r?.neighborhoodJob||state?.worldOriginMissions?.active
     ||state?.townCenterAdvancement?.practiceId)return null;
+  if(challengeId===DEPOT_CHALLENGE){
+    if(!r?.manualStart||!r.starterSuppliesIssued||r.neighborhoodCompletion?.depotChecked===true
+      ||state.interviewCityCampaign?.active)return null;
+    const plot=lastNeighborhoodPlot(state,world);
+    const job=plot&&nextNeighborhoodJob(state,world,plot);
+    if(job?.id!==DEPOT_CHALLENGE)return null;
+    return {buildingId:plot.id,x:plot.x,y:plot.y,placedAt:plot.placedAt,challengeId,brief:job.brief,depot:true};
+  }
   const job=neighborhoodContract(state,world);
   if(!job||job.challengeId!==challengeId||!Number.isFinite(job.placedAt)
     ||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
@@ -113,9 +123,12 @@ function playlistNeighborhoodOffer(state,world,challengeId){
 }
 function launchPlaylistNeighborhoodJob(state,world,expected){
   const current=playlistNeighborhoodOffer(state,world,expected?.challengeId);
-  // Unlike the map's Resume affordance, Learn may attach an ordinary saved
-  // draft without requiring it to have originated on the city plot.
-  return sameJobSite(expected,current)&&launchNeighborhoodJob(state,world);
+  // Recheck the rendered identity, then use the normal exact-plot launch.
+  // An ordinary saved draft can be used without being tagged in advance.
+  if(!sameJobSite(expected,current))return false;
+  return current.depot
+    ?launchNextNeighborhoodJob(state,world,{id:current.buildingId,x:current.x,y:current.y},current.challengeId)
+    :launchNeighborhoodJob(state,world);
 }
 function rememberNeighborhoodJob(state,challengeId,buildingId,x,y,placedAt){
   const origin={challengeId,buildingId,x,y};
@@ -133,7 +146,7 @@ function liveJobPlot(state,world,expected){
     ||challengeId!==expected.challengeId||origin.placedAt!==expected.placedAt))return null;
   const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===origin.buildingId&&b.x===origin.x&&b.y===origin.y);
   if(!existing||(Number.isFinite(origin.placedAt)&&existing.tile?.placedAt!==origin.placedAt))return null;
-  const confirmation=firstJob?copy.confirmation:challengeId==='max-profit'?DEPOT_CONFIRMATION
+  const confirmation=firstJob?copy.confirmation:challengeId===DEPOT_CHALLENGE?DEPOT_CONFIRMATION
     :challengeId===SHELF_CHALLENGE?SHELF_CONFIRMATION:'Neighborhood coding job complete';
   return {...origin,challengeId,confirmation};
 }
@@ -192,7 +205,7 @@ function neighborhoodWin(state,world,event){
   if(id===NEIGHBORHOOD_CHALLENGE&&Number.isFinite(placedAt)&&!receipt){
     r.neighborhoodCompletion={buildingId,x,y,placedAt,...(event.fromAssemble===true?{stackLesson:true}:{})};
     changed=true;
-  }else if(id==='max-profit'&&receipt?.depotChecked!==true
+  }else if(id===DEPOT_CHALLENGE&&receipt?.depotChecked!==true
     &&sameJobSite({...receipt,challengeId:id},target)
     &&completedNeighborhoodJob(state,world,{id:buildingId,x,y})){
     receipt.depotChecked=true;
@@ -222,7 +235,7 @@ function completedStackLesson(state,world,plot){
     &&!!completedNeighborhoodJob(state,world,plot);
 }
 function hasDepotReceipt(state){
-  return state?.r4Construction?.neighborhoodCompletion?.depotChecked===true&&state.solved?.includes('max-profit');
+  return state?.r4Construction?.neighborhoodCompletion?.depotChecked===true&&state.solved?.includes(DEPOT_CHALLENGE);
 }
 function hasShelfReceipt(state){
   return hasDepotReceipt(state)&&state.r4Construction.neighborhoodCompletion.shelvesChecked===true
@@ -253,7 +266,7 @@ function neighborhoodJobMarker(state,world){
 function nextNeighborhoodJob(state,world,plot){
   if(!completedNeighborhoodJob(state,world,plot)||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
   const depotDone=hasDepotReceipt(state);
-  const next=CHALLENGES.find(c=>c.id===(depotDone?SHELF_CHALLENGE:'max-profit'));
+  const next=CHALLENGES.find(c=>c.id===(depotDone?SHELF_CHALLENGE:DEPOT_CHALLENGE));
   if(!next||state.solved?.includes(next.id)||!unlocked(next))return null;
   const site={...state.r4Construction.neighborhoodCompletion,challengeId:next.id};
   return {id:next.id,title:depotDone?'Supply shelf lookup':next.title,hasDraft:hasNeighborhoodDraft(state,site),brief:depotDone
