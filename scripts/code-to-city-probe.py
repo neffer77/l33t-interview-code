@@ -2373,7 +2373,7 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
-        after_first_placement=None):
+        after_first_placement=None, before_first_solve=None):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2410,6 +2410,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     editor = page.locator('#challengeTab #editor')
     expect(editor).to_be_visible(timeout=25000)
     expect(editor).to_have_value(re.compile(r'^def two_sum\('))
+    if before_first_solve:
+        before_first_solve(page, editor)
     submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
     expect(submit).to_be_enabled(timeout=60000)
 
@@ -2420,7 +2422,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         submit.tap()
         expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=20000)
         failed = snapshot(page)
-        assert failed['stage'] == ('solve' if entry == 'map' else 'earn') and failed['solved'] == before['solved'], failed
+        assert failed['stage'] == ('solve' if entry == 'map' or before_first_solve else 'earn') and failed['solved'] == before['solved'], failed
         assert failed['resources'] == before['resources'] and failed['placed'] == 0, failed
         assert failed['cash'] == before['cash'] and failed['xp'] == before['xp'], failed
 
