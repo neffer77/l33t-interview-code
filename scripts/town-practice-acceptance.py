@@ -262,6 +262,131 @@ def run_desktop(browser,args):
         expect(panel.get_by_role('button',name=TITLE,exact=True)).to_be_enabled()
         print('Town Center progress receipt 1280×800 desktop: real ordinary Two Sum has no Town Center receipt; chosen Valid Parentheses adds Stack, next Stock and exact receipt survive reload: OK',flush=True)
 
+def run_next_gate(browser,args,width,height):
+    solutions={
+        'two-sum': """def two_sum(nums, target):
+    seen = {}
+    for i,n in enumerate(nums):
+        if target-n in seen: return [seen[target-n], i]
+        seen[n] = i
+    return []
+""",
+        'valid-parens': """def is_valid(s):
+    stack = []
+    pairs = {')':'(', ']':'[', '}':'{'}
+    for ch in s:
+        if ch in '([{': stack.append(ch)
+        elif not stack or stack.pop()!=pairs[ch]: return False
+    return not stack
+""",
+        'max-profit': VALID
+    }
+    with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce') as context:
+        # Skip only the Phase 11 welcome overlay, not city state, learning, or rewards.
+        context.add_init_script("""() => {
+          if(!localStorage.getItem('codeopolis-save'))
+            localStorage.setItem('codeopolis-save',JSON.stringify({quality:{onboardingDone:true}}));
+        }""")
+        page=context.new_page()
+        page.goto(args.url+('&' if '?' in args.url else '?')+'r14qa=1',wait_until='domcontentloaded')
+        shell=page.locator('#codeopolisIonicShell')
+        expect(shell).to_be_visible(timeout=25000)
+        tabs=shell.locator('ion-tab-bar')
+        city=tabs.locator('ion-tab-button[data-tab="city"]')
+        editor=page.locator('#challengeTab #editor')
+        reward=page.locator('#rewardCard')
+        submit=page.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+        def go_city():
+            city.tap()
+            expect(shell).to_have_attribute('data-view','city')
+            TOWN.CITY.wait_city(page)
+            page.wait_for_function("() => !!Codeopolis.phaserCity.ages")
+            inspector=page.locator('#p1BuildingManager')
+            if inspector.is_visible():
+                inspector.get_by_role('button',name='Close',exact=True).tap()
+                expect(inspector).not_to_be_visible()
+        def judge(code):
+            editor.fill(code)
+            expect(submit).to_be_enabled(timeout=45000)
+            submit.tap()
+            expect(reward).to_be_visible(timeout=25000)
+        go_city()
+        tabs.locator('ion-tab-button[data-tab="challenge"]').tap()
+        expect(shell).to_have_attribute('data-view','challenge')
+        expect(page.locator('#challengeTab')).to_contain_text('Attempts 0 · passes 0')
+        judge(solutions['two-sum'])
+        page.wait_for_function("() => Codeopolis.game.state.r4Construction?.stage==='build'",timeout=15000)
+        page.locator('#rewardOverlay').get_by_role('button',name='Choose your first building →',exact=True).tap()
+        expect(shell).to_have_attribute('data-view','city')
+        TOWN.CITY.wait_city(page)
+        catalog=page.locator('#p1BuildingCatalog')
+        expect(catalog).to_be_visible(timeout=12000)
+        catalog.locator('[data-build-id="house"]').tap()
+        page.wait_for_function("() => Codeopolis.game.world.world.tool?.buildingId==='house'")
+        for target in TOWN.CITY.aimed_map_points(page)[:16]:
+            page.touchscreen.tap(target['px'],target['py'])
+            try:
+                page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1",timeout=1200)
+                break
+            except TimeoutError:
+                continue
+        page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1")
+        go_city()
+        panel=TOWN.open_town(page)
+        touch(page,panel.get_by_role('button',name='Practice: Valid Parentheses',exact=True))
+        judge(solutions['valid-parens'])
+        reward.locator('[data-close-reward]').first.tap()
+        go_city()
+        panel=TOWN.open_town(page)
+        touch(page,panel.get_by_role('button',name=TITLE,exact=True))
+        judge(solutions['max-profit'])
+        reward.locator('[data-close-reward]').first.tap()
+        go_city()
+        panel=TOWN.open_town(page)
+        TOWN.check_counters(panel,(3,0,1))
+        receipt=panel.locator('[data-town-practice-receipt]')
+        expect(receipt).to_have_text('One Pass added to Introduced · 3/3')
+        action=panel.locator('[data-town-next]')
+        expect(action).to_have_count(1)
+        expect(action).to_have_attribute('data-town-next','practicing')
+        expect(panel.locator('[data-town-next-note]')).to_contain_text('Work toward Practicing')
+        target=action.get_attribute('data-town-target')
+        assert target in solutions,target
+        before=progress(page)
+        def mastery():
+            return page.evaluate("""() => Object.values(Codeopolis.game.state.conceptMastery.concepts)
+                .map(({id,xp,solves})=>({id,xp,solves})).sort((a,b)=>a.id.localeCompare(b.id))""")
+        baseline=mastery()
+        if args.out:
+            action.scroll_into_view_if_needed()
+            panel.screenshot(path=str(args.out/f'town-next-gate-{width}x{height}.png'))
+        touch(page,action)
+        expect(panel).not_to_be_visible()
+        expect(shell).to_have_attribute('data-view','challenge')
+        assert page.evaluate('() => Codeopolis.game.state.current')==target
+        expect(editor).to_have_value(solutions[target])
+        assert progress(page)==before and mastery()==baseline
+        bad={
+            'two-sum':'def two_sum(nums, target): return [-1, -1]',
+            'valid-parens':'def is_valid(s): return None',
+            'max-profit':BAD
+        }[target]
+        editor.fill(bad)
+        submit.tap()
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed',timeout=22000)
+        assert mastery()==baseline,'A failed replay cannot add mastery credit'
+        judge(solutions[target])
+        expect(reward).to_contain_text('MASTERY REINFORCED')
+        after=mastery()
+        changed=[(a,b) for a,b in zip(after,baseline,strict=True) if a!=b]
+        assert len(changed)==1 and changed[0][0]['xp']>changed[0][1]['xp'] and changed[0][0]['solves']==changed[0][1]['solves']+1,(baseline,after)
+        reward.locator('[data-close-reward]').first.tap()
+        go_city()
+        panel=TOWN.open_town(page)
+        expect(receipt).to_have_text('One Pass added to Introduced · 3/3')
+        assert progress(page)['count']==3
+        print(f'Town Center next gate {width}×{height} touch: real 3/3 · 0/2 · 1/2, one actionable credited replay, 44px link, original receipt and draft preserved: OK',flush=True)
+
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
@@ -270,11 +395,15 @@ if __name__=='__main__':
     parser.add_argument('--out',type=Path)
     parser.add_argument('--chromium-path')
     parser.add_argument('--desktop-only',action='store_true')
+    parser.add_argument('--next-gate-only',action='store_true')
     args=parser.parse_args()
     if args.out: args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=args.chromium_path,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        if not args.desktop_only:
-            for w,h in ((320,390),(390,500)): run(browser,args,w,h)
-        run_desktop(browser,args)
+        if args.next_gate_only:
+            for w,h in ((320,390),(390,500)): run_next_gate(browser,args,w,h)
+        else:
+            if not args.desktop_only:
+                for w,h in ((320,390),(390,500)): run(browser,args,w,h)
+            run_desktop(browser,args)
         browser.close()

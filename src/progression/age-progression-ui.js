@@ -21,7 +21,8 @@
           <div class="township-count"><strong>${label}</strong><span>${have}/${need}</span></div>
           <progress aria-label="${label}" aria-valuetext="${have} of ${need} required" max="${need}" value="${Math.min(have,need)}"></progress>
           <small>${detail}</small>
-          ${id==='introduced'?'<div data-town-practice-slot></div><div data-town-receipt-slot></div>':''}
+          ${id==='introduced'?'<div data-town-practice-slot></div><div data-town-receipt-slot></div>':
+            `<div data-town-next-slot="${id}"></div>`}
         </li>`;
       }).join('')}</ul>
     </section>`;
@@ -77,11 +78,12 @@
         .township-preview img{image-rendering:pixelated;width:66px;height:auto;flex:none;border-radius:5px;border:1px solid #547469}
         .township-preview strong{color:#f7e4b6;font-size:13px}
         .algorithms-preview svg{width:50px;height:56px;flex:none;background:#21383a;border:1px solid #547469;border-radius:5px}
-        .phase44-town-panel [data-town-practice]{display:block;width:100%;margin-top:6px;text-align:left;
+        .phase44-town-panel :is([data-town-practice],[data-town-next]){display:block;width:100%;margin-top:6px;text-align:left;
           background:#285044;border:1px solid #578070;color:#e9f6e7;overflow-wrap:anywhere}
+        .phase44-town-panel [data-town-next-note]{margin:6px 0 0;color:#dbe8d3}
         .phase44-town-panel [data-town-practice-receipt]{margin:6px 0 0;font-size:12px;line-height:1.35;color:#cedad6}
         .phase44-town-panel [data-town-practice-receipt][data-credit="introduced"]{color:#b8e9af}
-        .phase44-town-panel [data-town-practice]:focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
+        .phase44-town-panel :is([data-town-practice],[data-town-next]):focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
       `;
       document.head.appendChild(style);
       this.host.append(fab,panel);
@@ -98,6 +100,24 @@
           panel.close();
           selectChallenge(candidate.id,'town-center');
           C.ionicShell?.sync?.();
+          return;
+        }
+        const nextGate=event.target.closest('[data-town-next]');
+        if(nextGate){
+          const offer=this.nextGateOffer(this.status());
+          if(!offer||offer.kind!==nextGate.dataset.townNext
+            ||(offer.challenge?.id||offer.district?.id||'')!==nextGate.dataset.townTarget){this.render();return}
+          if(offer.kind==='districts'&&!C.phaserCity?.districts?.open)return;
+          panel.close();
+          if(offer.kind==='practicing'){
+            selectChallenge(offer.challenge.id,'town-center-next');
+            C.ionicShell?.sync?.();
+          }else if(offer.kind==='districts'){
+            const districts=C.phaserCity.districts;
+            districts.open();
+            districts.panel?.querySelector('button')?.focus({preventScroll:true});
+          }else if(C.ionicShell?.go)C.ionicShell.go('learning');
+          else if(typeof switchTab==='function')switchTab('learning');
           return;
         }
         if(!event.target.closest('[data-advance-age]'))return;
@@ -133,6 +153,38 @@
       button.textContent=`Practice: ${candidate.title}`;
       slot.replaceChildren(button);
     }
+    nextGateOffer(status){
+      if(typeof CHALLENGES==='undefined'||typeof unlocked!=='function'||typeof selectChallenge!=='function')return null;
+      return C.AgeProgression.townshipNextGate?.(status,this.state,CHALLENGES,unlocked)||null;
+    }
+    renderNextGate(status){
+      const offer=this.nextGateOffer(status),slotKey=offer?.kind==='districts'?'districts':'practicing';
+      for(const slot of this.details.querySelectorAll('[data-town-next-slot]')){
+        if(!offer||slot.dataset.townNextSlot!==slotKey){
+          if(slot.firstChild)slot.replaceChildren();
+          continue;
+        }
+        const id=offer.challenge?.id||offer.district?.id||'';
+        const note=offer.kind==='practicing'
+          ? `Work toward Practicing in ${offer.concept.name}: ${offer.concept.xp}/${offer.target.xp} mastery XP and ${offer.concept.solves}/${offer.target.solves} credited solves.`
+          : offer.kind==='districts'
+            ? `${offer.district.name} needs ${offer.points} more district points for Level ${offer.level}. Earn its resources or build and upgrade there.`
+            : 'None of your open jobs currently earns credit toward these Practicing concepts. Check Learn for a due review, or return when repeat credit is available.';
+        const label=offer.kind==='practicing'?`${offer.repeat?'Replay':'Practice'}: ${offer.challenge.title}`
+          :offer.kind==='districts'?'Open Districts':'Open Learn';
+        const showButton=offer.kind!=='districts'||!!C.phaserCity?.districts?.open;
+        const key=JSON.stringify([offer.kind,id,note,label,showButton]);
+        if(slot.dataset.townNextKey===key&&slot.firstChild)continue;
+        slot.dataset.townNextKey=key;
+        const text=document.createElement('small');
+        text.dataset.townNextNote='';text.textContent=note;
+        slot.replaceChildren(text);
+        if(!showButton)continue;
+        const button=document.createElement('button');
+        button.type='button';button.dataset.townNext=offer.kind;button.dataset.townTarget=id;
+        button.textContent=label;slot.append(button);
+      }
+    }
     renderPracticeReceipt(status){
       const slot=this.details.querySelector('[data-town-receipt-slot]');
       const receipt=C.TownCenterAdvancement?.practiceReceipt?.(this.state,status);
@@ -166,6 +218,7 @@
       if(html!==this.lastPanel){this.lastPanel=html;this.details.innerHTML=html}
       this.renderPractice(status);
       this.renderPracticeReceipt(status);
+      this.renderNextGate(status);
     }
 
   }
