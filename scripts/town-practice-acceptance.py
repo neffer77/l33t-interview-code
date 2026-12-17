@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 
 def load(filename):
@@ -122,6 +122,7 @@ def run(browser,args,width,height):
         choice=panel.get_by_role('button',name=TITLE,exact=True)
         expect(panel.locator('[data-town-practice]')).to_have_count(1)
         expect(panel.locator('[data-township-row="introduced"]')).to_contain_text('2/3')
+        expect(panel.locator('[data-town-practice-receipt]')).to_have_count(0)
         expect(choice).to_have_attribute('data-town-practice','max-profit')
         assert progress(page)==baseline
         # Starting an exact plot job makes this painted option stale.
@@ -158,6 +159,7 @@ def run(browser,args,width,height):
         expect(shell).to_have_attribute('data-view','city')
         panel=TOWN.open_town(page)
         expect(panel.locator('[data-township-row="introduced"]')).to_contain_text('2/3')
+        expect(panel.locator('[data-town-practice-receipt]')).to_have_count(0)
         touch(page,choice)
         expect(editor).to_have_value(BAD)
         editor.fill(VALID)
@@ -169,6 +171,7 @@ def run(browser,args,width,height):
         expect(shell).to_have_attribute('data-view','city')
         panel=town_over_regular_inspector(page,args.out) if width==320 else TOWN.open_town(page)
         expect(panel.locator('[data-township-row="introduced"]')).to_contain_text('3/3')
+        expect(panel.locator('[data-town-practice-receipt]')).to_have_text('One Pass added to Introduced · 3/3',timeout=2200)
         expect(panel.locator('[data-town-practice]')).to_have_count(0)
         after=progress(page)
         assert after['count']==3 and after['xp']==baseline['xp']+100 and after['age']==1 and after['draft']==OLD,after
@@ -183,8 +186,81 @@ def run(browser,args,width,height):
         panel=TOWN.open_town(page)
         expect(panel.locator('[data-township-row="introduced"]')).to_contain_text('3/3')
         expect(panel.locator('[data-town-practice]')).to_have_count(0)
+        expect(panel.locator('[data-town-practice-receipt]')).to_have_text('One Pass is already introduced. No new concept added.')
         assert progress(page)['count']==3 and progress(page)['draft']==OLD
-        print(f"Town Center practice {width}×{height} touch: optional unlocked job, active origin protected, both drafts preserved, failed and repeated Python don't add a concept; real first pass adds one: OK",flush=True)
+        print(f"Town Center practice {width}×{height} touch: optional unlocked job, active origin protected, both drafts preserved, failed Python has no receipt; judged first pass displays exact count; replay says no new concept: OK",flush=True)
+
+
+def run_desktop(browser,args):
+    with browser.new_context(viewport={'width':1280,'height':800}, service_workers='block') as context:
+        page=context.new_page()
+        page.goto(args.url,wait_until='domcontentloaded')
+        start=page.get_by_role('button',name='Start building',exact=True)
+        if start.is_visible(): start.click()
+        page.wait_for_function("() => !!Codeopolis.TownCenterAdvancement && !!Codeopolis.ConceptMastery && !!Codeopolis.phaserCity.ages")
+        editor=page.locator('#challengeTab #editor')
+        submit=page.locator('#challengeTab').get_by_role('button',name='Submit mission',exact=True)
+        reward=page.locator('#rewardCard')
+        def judge(code):
+            editor.fill(code)
+            expect(submit).to_be_enabled(timeout=45000)
+            submit.click()
+            expect(reward).to_be_visible(timeout=30000)
+            reward.locator('[data-close-reward]').first.click()
+        assert progress(page)['count']==0
+        judge("""def two_sum(nums, target):
+    seen = {}
+    for i, n in enumerate(nums):
+        if target-n in seen: return [seen[target-n], i]
+        seen[n]=i
+    return []
+""")
+        TOWN.CITY.wait_city(page)
+        # A fresh desktop save can use manual construction. Place its starter
+        # with real controls before asking Town Center for the next practice.
+        open_build=page.get_by_role('button',name=re.compile(r'Open Build$'))
+        if open_build.is_visible():
+            open_build.click()
+            catalog=page.locator('#p1BuildingCatalog')
+            catalog.locator('[data-build-id="house"]').click()
+            page.wait_for_function("() => Codeopolis.game.world.world.tool?.buildingId==='house'")
+            for target in TOWN.CITY.aimed_map_points(page)[:16]:
+                page.mouse.click(target['px'],target['py'])
+                try:
+                    page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1",timeout=1200)
+                    break
+                except TimeoutError:
+                    continue
+            page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1",timeout=5000)
+        panel=TOWN.open_town(page,touch=False)
+        receipt=panel.locator('[data-town-practice-receipt]')
+        initial=progress(page)['count']
+        assert initial in (0,1),initial
+        expect(panel.locator('[data-township-row="introduced"]')).to_contain_text(f'{initial}/3')
+        expect(receipt).to_have_count(0)
+        panel.get_by_role('button',name='Practice: Valid Parentheses',exact=True).click()
+        judge("""def is_valid(s):
+    stack = []
+    pairs = {')':'(', ']':'[', '}':'{'}
+    for ch in s:
+        if ch in '([{': stack.append(ch)
+        elif not stack or stack.pop()!=pairs[ch]: return False
+    return not stack
+""")
+        TOWN.CITY.wait_city(page)
+        panel=TOWN.open_town(page,touch=False)
+        expect(receipt).to_have_text(f'Stack added to Introduced · {initial+1}/3',timeout=2200)
+        expect(panel.get_by_role('button',name=TITLE,exact=True)).to_be_enabled()
+        if args.out: panel.screenshot(path=str(args.out/'town-receipt-desktop.png'))
+        page.reload(wait_until='domcontentloaded')
+        TOWN.CITY.wait_city(page)
+        page.wait_for_function("() => !!Codeopolis.phaserCity.ages")
+        panel=TOWN.open_town(page,touch=False)
+        expect(receipt).to_have_text(f'Stack added to Introduced · {initial+1}/3')
+        expect(panel.locator('[data-township-row="introduced"]')).to_contain_text(f'{initial+1}/3')
+        assert progress(page)['count']==initial+1
+        expect(panel.get_by_role('button',name=TITLE,exact=True)).to_be_enabled()
+        print('Town Center progress receipt 1280×800 desktop: real ordinary Two Sum has no Town Center receipt; chosen Valid Parentheses adds Stack, next Stock and exact receipt survive reload: OK',flush=True)
 
 
 if __name__=='__main__':
@@ -192,9 +268,13 @@ if __name__=='__main__':
     parser.add_argument('--url',required=True)
     parser.add_argument('--runtime-cache',type=Path)
     parser.add_argument('--out',type=Path)
+    parser.add_argument('--chromium-path')
+    parser.add_argument('--desktop-only',action='store_true')
     args=parser.parse_args()
     if args.out: args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as p:
-        browser=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        for w,h in ((320,390),(390,500)): run(browser,args,w,h)
+        browser=p.chromium.launch(executable_path=args.chromium_path,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        if not args.desktop_only:
+            for w,h in ((320,390),(390,500)): run(browser,args,w,h)
+        run_desktop(browser,args)
         browser.close()

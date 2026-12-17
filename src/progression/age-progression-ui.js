@@ -5,7 +5,7 @@
     if(!rows.length)return '';
     const practicing=C.ConceptMastery?.LEVELS?.find(l=>l.id==='practicing');
     const copy={
-      introduced:['Introduced concepts','Get mastery credit on a problem in a new concept.'],
+      introduced:['Introduced concepts','Get mastery credit on a problem in a new concept. Repeating one you’ve already introduced doesn’t add another.'],
       practicing:['Practicing concepts',practicing?`${practicing.solves} credited solves and ${practicing.xp} mastery XP per concept.`:'Earn more mastery credit in the same concept.'],
       districts:[`Districts at Level ${rows[2].level}+`,'Earn district resources or build and upgrade there.']
     };
@@ -21,7 +21,7 @@
           <div class="township-count"><strong>${label}</strong><span>${have}/${need}</span></div>
           <progress aria-label="${label}" aria-valuetext="${have} of ${need} required" max="${need}" value="${Math.min(have,need)}"></progress>
           <small>${detail}</small>
-          ${id==='introduced'?'<div data-town-practice-slot></div>':''}
+          ${id==='introduced'?'<div data-town-practice-slot></div><div data-town-receipt-slot></div>':''}
         </li>`;
       }).join('')}</ul>
     </section>`;
@@ -79,6 +79,8 @@
         .algorithms-preview svg{width:50px;height:56px;flex:none;background:#21383a;border:1px solid #547469;border-radius:5px}
         .phase44-town-panel [data-town-practice]{display:block;width:100%;margin-top:6px;text-align:left;
           background:#285044;border:1px solid #578070;color:#e9f6e7;overflow-wrap:anywhere}
+        .phase44-town-panel [data-town-practice-receipt]{margin:6px 0 0;font-size:12px;line-height:1.35;color:#cedad6}
+        .phase44-town-panel [data-town-practice-receipt][data-credit="introduced"]{color:#b8e9af}
         .phase44-town-panel [data-town-practice]:focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
       `;
       document.head.appendChild(style);
@@ -94,7 +96,7 @@
           // while the dialog was open, or the previously offered Code job locked.
           if(!candidate||candidate.id!==practice.dataset.townPractice){this.render();return}
           panel.close();
-          selectChallenge(candidate.id);
+          selectChallenge(candidate.id,'town-center');
           C.ionicShell?.sync?.();
           return;
         }
@@ -131,6 +133,23 @@
       button.textContent=`Practice: ${candidate.title}`;
       slot.replaceChildren(button);
     }
+    renderPracticeReceipt(status){
+      const slot=this.details.querySelector('[data-town-receipt-slot]');
+      const receipt=C.TownCenterAdvancement?.practiceReceipt?.(this.state,status);
+      if(!slot)return;
+      if(!receipt){slot.replaceChildren();return}
+      const {kind,concept,have,need}=receipt;
+      const text=kind==='introduced'?`${concept} added to Introduced · ${have}/${need}`
+        :kind==='already'?`${concept} is already introduced. No new concept added.`
+        :kind==='requirement-met'?'The Introduced requirement was already met.'
+        :'This pass did not earn mastery credit toward Introduced.';
+      if(slot.firstElementChild?.textContent===text)return;
+      const line=document.createElement('p');
+      line.dataset.townPracticeReceipt='';
+      line.dataset.credit=kind;
+      line.textContent=text;
+      slot.replaceChildren(line);
+    }
     render(){
       const status=this.status();
       if(!status||!this.panel.open)return;
@@ -146,6 +165,7 @@
         : '<p>Frontier Engineer age reached.</p>'}`;
       if(html!==this.lastPanel){this.lastPanel=html;this.details.innerHTML=html}
       this.renderPractice(status);
+      this.renderPracticeReceipt(status);
     }
 
   }
