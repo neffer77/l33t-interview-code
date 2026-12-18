@@ -8,6 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 18, 2026 | 1 | 1 | A slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
@@ -17,6 +18,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 18, 2026 · 1 shipped · 1 weighted
+
+### S · Keep the first building choice when the map loads slowly · PR #417
+
+**Release:** [PR #417](https://github.com/neffer77/l33t-interview-code/pull/417) was live by 12:07 a.m. Pacific in [Pages build 01975f2](https://github.com/neffer77/l33t-interview-code/actions/runs/50244002201).
+
+**Before:** Finishing Two Sum before the map was ready could skip the promised choice or start a Housing Block automatically.
+
+**After:** The game keeps your pass, draft and one grant of supplies. Choose the Housing Block or Recovery Park when the map is ready; if it fails to load, Reload City keeps your pass. Nothing builds until you place it.
+
+**Evidence:** [Exact rollout and browser coverage](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7834665230) and [independent slow-map playtest](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7834920530).
 
 ## December 17, 2026 · 12 shipped · 12 weighted
 

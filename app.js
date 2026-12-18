@@ -264,8 +264,79 @@ function buildingLockedReason(b){if(b.requiresTech&&!state.tech.includes(b.requi
 function renderBuild(){buildTab.innerHTML='<div class="shop">'+BUILDINGS.map(b=>{const reason=buildingLockedReason(b);return `<div class="shop-item"><h4>${b.icon} ${b.name}</h4><div class="tag">${DISTRICTS[b.district].name}</div><div class="muted">${b.desc}</div><p>💰 ${b.cost}</p><button class="btn" ${reason?'disabled':''} onclick="buyBuilding('${b.id}')">${reason||'Build'}</button></div>`}).join('')+'</div>'}
 function buyBuilding(id){const b=BUILDINGS.find(x=>x.id===id);if(!b||buildingLockedReason(b))return;state.money-=b.cost;state.buildings.push(id);state.districtXP[b.district]=(state.districtXP[b.district]||0)+1;persist()}
 function techLockedReason(t){const missing=t.prereq.filter(id=>!state.tech.includes(id));if(state.tech.includes(t.id))return 'Researched';if(missing.length)return 'Requires '+missing.map(id=>TECH.find(x=>x.id===id)?.name||id).join(', ');if(state.research<t.cost)return 'Not enough research';return ''}
-function renderResearch(){researchTab.innerHTML='<div class="tech-tree">'+TECH.map(t=>{const reason=techLockedReason(t);return `<div class="shop-item"><h4>${state.tech.includes(t.id)?'✅':'🔬'} ${t.name}</h4><div class="muted">${t.desc}</div><div class="prereq">${t.prereq.length?'Prereq: '+t.prereq.map(id=>TECH.find(x=>x.id===id)?.name).join(' → '):'Foundation technology'}</div><p>🔬 ${t.cost}</p><button class="btn" ${reason?'disabled':''} onclick="buyTech('${t.id}')">${reason||'Research'}</button></div>`}).join('')+'</div>'}
-function buyTech(id){const t=TECH.find(x=>x.id===id);if(!t||techLockedReason(t))return;state.research-=t.cost;state.tech.push(id);persist()}
+// This is the original City Research balance and TECH catalog, not the
+// advanced tree backed by concept resources.
+let windFarmResearchOpen=false;
+function windFarmResearch(){
+  const target=TECH.find(t=>t.id==='energy');
+  if(state.tech.includes(target.id))return null;
+  let step=target;
+  while(true){
+    const id=step.prereq.find(id=>!state.tech.includes(id));
+    if(!id)break;
+    const prerequisite=TECH.find(t=>t.id===id);
+    if(!prerequisite)break;
+    step=prerequisite;
+  }
+  return {target,step,shortage:Math.max(0,Math.ceil(step.cost-state.research))};
+}
+function openResearchWorkspace(tab){
+  const shell=window.Codeopolis?.ionicShell;
+  if(shell?.go&&document.getElementById('codeopolisIonicShell'))shell.go(tab);
+  else switchTab(tab);
+  window.Codeopolis?.TabSurfaceOwnership?.sync?.();
+}
+function focusWindFarmResearch(){
+  const next=windFarmResearch();
+  const target=next
+    ?researchTab.querySelector('[data-legacy-tech="'+next.step.id+'"] h4')
+    :researchTab.querySelector('[data-back-wind-farm]');
+  if(!target||!target.getClientRects().length)return false;
+  target.scrollIntoView({block:'nearest',behavior:'instant'});
+  target.focus({preventScroll:true});
+  return document.activeElement===target;
+}
+function showWindFarmResearch(){
+  if(!windFarmResearch())return;
+  windFarmResearchOpen=true;
+  renderResearch();
+  openResearchWorkspace('research');
+  if(!focusWindFarmResearch())requestAnimationFrame(()=>requestAnimationFrame(focusWindFarmResearch));
+}
+function backToWindFarmBuild(){
+  windFarmResearchOpen=false;
+  renderResearch();
+  openResearchWorkspace('city');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(window.Codeopolis?.TabSurfaceOwnership?.activeView?.()==='city')
+      window.Codeopolis?.phaserCity?.catalog?.open?.(null,{reviewId:'solar'});
+  }));
+}
+function renderResearch(){
+  const keepFocus=windFarmResearchOpen&&researchTab.contains(document.activeElement)
+    &&document.activeElement.matches('[data-legacy-tech] h4,[data-back-wind-farm]');
+  const review=windFarmResearchOpen?windFarmResearch():null;
+  const step=review?.step.id;
+  const rows=step?[review.step,...TECH.filter(t=>t.id!==step)]:TECH;
+  const balance=Math.floor(state.research);
+  const context=windFarmResearchOpen
+    ?'<section class="wind-research-context"><h3>Research for Wind Farm</h3><p>Research available: '+balance+'. Building supplies and Coins are separate.</p><button class="btn" type="button" data-back-wind-farm onclick="backToWindFarmBuild()">Back to Wind Farm</button></section>':'';
+  researchTab.innerHTML=context+'<div class="tech-tree">'+rows.map(t=>{
+    const reason=techLockedReason(t);
+    const label=windFarmResearchOpen&&reason==='Not enough research'?(Math.ceil(t.cost-state.research)+' more Research needed'):reason||'Research';
+    return `<div class="shop-item" data-legacy-tech="${t.id}"><h4 ${step===t.id?'tabindex="-1"':''}>${state.tech.includes(t.id)?'✅':'🔬'} ${t.name}</h4><div class="muted">${t.desc}</div><div class="prereq">${t.prereq.length?'Prereq: '+t.prereq.map(id=>TECH.find(x=>x.id===id)?.name||id).join(' → '):'Foundation technology'}</div><p>🔬 ${t.cost}</p><button class="btn" ${reason?'disabled':''} onclick="buyTech('${t.id}')">${label}</button></div>`;
+  }).join('')+'</div>';
+  if(keepFocus)focusWindFarmResearch();
+}
+function buyTech(id){
+  const t=TECH.find(x=>x.id===id);
+  if(!t||techLockedReason(t))return;
+  const next=windFarmResearchOpen&&windFarmResearch()?.step.id===id;
+  state.research-=t.cost;
+  state.tech.push(id);
+  persist();
+  if(next&&!focusWindFarmResearch())requestAnimationFrame(focusWindFarmResearch);
+}
 
 function renderEvents(){const active=EVENTS.find(e=>e.id===state.activeEvent);eventsTab.innerHTML=`<h3>City Events</h3>${active?`<div class="event-card"><h3>🎲 ${active.title}</h3><p>${active.text}</p><div class="actions">${active.choices.map((c,i)=>`<button class="btn primary" ${c.can&&!c.can(state)?'disabled':''} onclick="chooseEvent(${i})">${c.label}</button>`).join('')}</div></div>`:'<div class="muted">No active city event. Events can appear as the civilization grows.</div>'}<h3>Event log</h3><div class="history">${state.eventLog.slice(0,8).map(x=>`<div class="history-item">${esc(x.title)} <span class="muted">· ${esc(x.result)}</span></div>`).join('')||'<div class="muted">Nothing has happened yet.</div>'}</div>`}
 function chooseEvent(i){const e=EVENTS.find(x=>x.id===state.activeEvent),c=e?.choices[i];if(!e||!c||(c.can&&!c.can(state)))return;c.apply(state);state.eventLog.unshift({title:e.title,result:c.result,at:new Date().toISOString()});state.activeEvent=null;persist()}

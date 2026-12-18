@@ -25,6 +25,7 @@
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-head{flex:none}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{min-height:0;grid-auto-rows:max-content;align-content:start;overscroll-behavior:contain}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close{min-width:44px;min-height:44px;flex:none}
+        .p1-wind-research{min-height:44px}
         .p1-build-fab:focus-visible,
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
         @media(prefers-reduced-motion:no-preference){
@@ -86,6 +87,12 @@
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
     isOrdinaryOpen(){return !!this.panel&&!this.panel.classList.contains('hidden')&&!this.panel.classList.contains('p1-catalog--starter')}
+    focusReview(){
+      const title=this.grid?.querySelector('[data-review-card] .p1-building-title');
+      if(!title?.getClientRects().length)return false;
+      title.focus({preventScroll:true});
+      return document.activeElement===title;
+    }
     open(tile=null,{focusClose=false,reviewId=null}={}){
       if(!this.panel)return;
       if(tile||reviewId)this.selected=tile;
@@ -99,7 +106,10 @@
       if(opening)this.panel.classList.add('p1-catalog--enter');
       if(reviewId){
         this.grid.scrollTop=0;
-        (this.grid.querySelector('[data-review-card] .p1-building-title')||this.closeButton).focus({preventScroll:true});
+        if(!this.focusReview())requestAnimationFrame(()=>{
+          if(this.reviewId===reviewId&&this.isOrdinaryOpen()&&!this.focusReview())
+            this.closeButton.focus({preventScroll:true});
+        });
       }else if(focusClose)this.closeButton.focus({preventScroll:true});
     }
     close({returnFocus=false}={}){
@@ -147,7 +157,9 @@
       }
     }
     render(){
-      if(!this.grid)return;const tile=this.selected,pending=this.state?.learningCity?.pending;this.tileLabel.textContent=tile?`Selected tile ${tile.x}, ${tile.y} · choose what to place`:'Choose a structure to build or place';
+      if(!this.grid)return;
+      const keepReviewFocus=this.reviewId&&this.grid.querySelector('[data-review-card] .p1-building-title')===document.activeElement;
+      const tile=this.selected,pending=this.state?.learningCity?.pending;this.tileLabel.textContent=tile?`Selected tile ${tile.x}, ${tile.y} · choose what to place`:'Choose a structure to build or place';
       const list=C.BuildingRegistry.catalog(this.world,this.state);
       const pair=C.ManualConstructionLoop?.starterOffer?.(this.state,this.world)
         ?list.filter(s=>s.def.id==='house'||s.def.id==='park'):[];
@@ -163,17 +175,21 @@
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
         shortAction=starter&&!disabled?`${verb} ${d.id==='house'?'house':'park'}`:action,
         preview=starter&&previews.get(d.id),
+        research=!comparing&&d.id==='solar'&&typeof windFarmResearch==='function'&&windFarmResearch(),
         name=`${d.name}${highlight?' ✨':''}`,
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${pair.map(s=>renderCard(s,true)).join('')}</section>`:'';
       this.grid.innerHTML=(starterHTML+rest.map(s=>renderCard(s)).join(''))||'<div>No buildings available yet.</div>';
       if(comparing)this.drawStarterPreviews();
       else if(!this.panel.classList.contains('hidden'))this.drawCatalogPreviews();
+      if(keepReviewFocus)this.focusReview();
+      const researchButton=this.grid.querySelector('.p1-wind-research');
+      if(researchButton)researchButton.onclick=()=>{if(!windFarmResearch())return;this.close();showWindFarmResearch()};
       this.grid.querySelectorAll('[data-build-id]').forEach(b=>b.onclick=()=>this.acquire(b.dataset.buildId));this.grid.querySelectorAll('[data-train-build-id]').forEach(b=>b.onclick=()=>this.train(b.dataset.trainBuildId));
     }
   }
