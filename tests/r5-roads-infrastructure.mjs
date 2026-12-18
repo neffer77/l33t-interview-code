@@ -37,3 +37,27 @@ assert.equal(cues.length,1,'uncommitted stroke must not announce');
 planner.finishPointer({id:1},true);
 assert.deepEqual(cues,[[[2,2]],[[2,2]]],'commit announces the building once across the stroke');
 console.log('Road connection feedback: committed tap and stroke only, exact multi-tile anchor, no redundant or cancelled cue: ok');
+
+// Use the real catalog definition and services module, not a mocked supplier.
+const app=fs.readFileSync('app.js','utf8');
+const buildings=vm.runInNewContext(app.slice(app.indexOf('const BUILDINGS='),app.indexOf('const TECH='))+';BUILDINGS');
+class RealServicesWorld extends World{
+  tile(x,y){const b=this.buildings.find(v=>v.x===x&&v.y===y);return b?{buildingId:b.id}:this.tiles[x+','+y]}
+  buildingDef(id){return buildings.find(b=>b.id===id)}
+}
+RealServicesWorld.prototype.__r5Infrastructure=false;
+const liveC={get:n=>n==='WorldSystem'?RealServicesWorld:null,register(_n,m){this.services=m},events:{emit(){}}};
+const liveVm=vm.createContext({window:{Codeopolis:liveC}});
+for(const name of ['city-services','infrastructure-network'])vm.runInContext(fs.readFileSync('src/civilization/'+name+'.js','utf8'),liveVm);
+assert.equal(liveC.services.install(),true);
+assert.equal(liveC.InfrastructureNetwork.install(),true);
+const real=new RealServicesWorld();
+delete real.tiles['2,1'];
+assert.equal(real.buildingServiceStatus(3,0).roadConnected,true);
+assert.equal(real.buildingServiceStatus(3,0).powerConnected,false,'a Wind Farm on another network does not power this House');
+real.tiles['2,1']={road:true};
+assert.equal(real.infrastructureNetwork().powerSupply,18,'the actual Wind Farm supplies the real connected road network');
+assert.equal(real.buildingServiceStatus(3,0).powerConnected,true);
+delete real.tiles['1,1'];
+assert.equal(real.buildingServiceStatus(3,0).powerConnected,false,'removing the Wind Farm’s road removes the connection');
+console.log('Wind Farm supply follows the actual connected road component: ok');

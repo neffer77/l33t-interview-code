@@ -198,6 +198,25 @@ def check(page, _placed, editor, out, bonus_route=False):
     open_campaign()
     expect(utility_receipt).to_contain_text('No powered road connection yet.')
     expect(utility_receipt).not_to_contain_text('Connected to powered roads.')
+    expect(utility_receipt).to_contain_text('Wind Farm is locked')
+    review = utility_receipt.get_by_role('button',name='Review Wind Farm',exact=True)
+    review.scroll_into_view_if_needed()
+    assert review.evaluate('b=>Math.min(b.clientWidth,b.clientHeight)')>=44
+    assert review.evaluate("""b=>{const r=b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    }"""), 'the Campaign next step must own its physical tap'
+    before_review = page.evaluate("()=>({money:state.money, inventory:[...state.buildings], camera:[Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollX,Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollY]})")
+    review.tap()
+    catalog=page.locator('#p1BuildingCatalog:not(.hidden)')
+    wind=catalog.locator('[data-review-card="solar"]')
+    expect(wind).to_contain_text('Wind Farm')
+    expect(wind.locator('[data-build-id="solar"]')).to_be_disabled()
+    expect(wind.locator('.p1-building-title')).to_be_focused()
+    assert page.evaluate("()=>({money:state.money, inventory:[...state.buildings], camera:[Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollX,Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollY]})")==before_review
+    assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
+    assert score()['grants']==final['grants'] and score()['history']==final['history']
+    catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
+    print('Campaign power guidance 390x500: real locked Wind Farm, focused catalog, no purchase, road or camera change: OK',flush=True)
     print('Campaign utility 390x500: Python credit stays separate, exact original plot after reload, one real road tap connects road but not power: OK',flush=True)
     tab('challenge')
     expect(editor).to_have_value(VALID)
