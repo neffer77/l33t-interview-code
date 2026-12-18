@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 17, 2026 | 7 | 7 | Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
+| December 17, 2026 | 8 | 8 | Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
@@ -18,7 +18,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 17, 2026 · 7 shipped · 7 weighted
+## December 17, 2026 · 8 shipped · 8 weighted
+
+### S · Start the named depot job directly from Learn · PR #412
+
+**Release:** [PR #412](https://github.com/neffer77/l33t-interview-code/pull/412) first went live at 4:52 p.m. Pacific in [Pages build d4ee17e](https://github.com/neffer77/l33t-interview-code/actions/runs/50189141460).
+
+**Before:** Learn offered regular Stock but didn’t identify the eligible supply depot job for the original paid plot. Python becoming ready could also interrupt typing on a phone.
+
+**After:** Learn offers the depot job separately from regular Stock. Only a judged named solve records the original plot’s depot receipt. Python readiness updates the buttons without replacing the focused editor.
+
+**Verification:** [Exact public rollout, named and ordinary judge paths, and phone draft checks](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7826393885).
 
 ### S · Practice Python guards in Number of Islands · PR #411
 

@@ -2263,11 +2263,13 @@ def check_road_planner(page, plot, out, reduced):
     print(f"Road planner Done {page.viewport_size} {'reduced' if reduced else 'normal'}: clear of wrapped dock, touch closes without opening More, steady exact connected road stroke saved and one Undo: OK",flush=True)
 
 
-def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewport, out):
+def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewport, out, job_brief=None):
     shortcut = page.get_by_role('button', name='Find my last job', exact=True)
     expect(shortcut).not_to_be_visible()
     placed_card.get_by_role('button', name='Start next coding job', exact=True).tap()
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
+    if job_brief:
+        expect(page.locator('#challengeTab')).to_contain_text(job_brief)
     expect(submit).to_be_enabled(timeout=60000)
     editor.fill(SECOND_SOLUTION)
     submit.tap()
@@ -2462,6 +2464,19 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(choices).to_contain_text('+25 population')
     expect(choices).to_contain_text('-1 energy')
     expect(choices).to_contain_text('+8 happiness')
+    expect(catalog.locator('#p1CatalogTile')).to_contain_text('Both lead to Valid Parentheses.')
+    targets = {'house':'address records', 'park':'park route signs'}
+    for option, target in targets.items():
+        card = choices.locator('article').filter(has=page.locator(f'[data-build-id="{option}"]'))
+        preview = card.locator('.p1-starter-job-preview')
+        expect(preview).to_have_text(f'City job: check {target}')
+        expect(preview).to_be_in_viewport(ratio=1)
+        assert preview.evaluate('''node=>{
+          const r=node.getBoundingClientRect(),clip=node.closest('.p1-catalog-grid').getBoundingClientRect();
+          return r.top>=clip.top-1&&r.bottom<=clip.bottom+1&&node.scrollWidth<=node.clientWidth+1;
+        }'''), f'{option} job preview must be readable before paying'
+    expect(catalog.locator('article').filter(has=page.locator('[data-build-id="market"]')).locator('.p1-starter-job-preview')).to_have_count(0)
+    assert snapshot(page)==after, 'reading the previews cannot spend resources, earn credit, or change the map'
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(out.with_name(f'{out.stem}-choices{out.suffix}')))
@@ -2470,7 +2485,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     visible = choices.locator('[data-build-id]').evaluate_all("""buttons => buttons.map(b => {
         const r = b.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        return {id: b.dataset.buildId, x, y, touchable: b.contains(document.elementFromPoint(x, y))};
+        return {id: b.dataset.buildId, x, y, touchable: r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(x, y))};
     })""")
     assert [x['id'] for x in visible] == ['house', 'park'], visible
     assert visible[0]['x'] < visible[1]['x'] and all(x['touchable'] for x in visible), visible
@@ -2591,7 +2606,14 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         context.close()
         return
     if find_last_job:
-        find_last_neighborhood_job(page, final['structures'][0], placed_card, editor, submit, viewport, out)
+        job_brief = ('Check the bracket pairs in the new address records.' if building == 'house'
+                     else 'Check the bracket pairs in the park route signs.')
+        find_last_neighborhood_job(page, final['structures'][0], placed_card, editor, submit, viewport, out, job_brief)
+        page.locator('#p1BuildingManager').get_by_role('button', name='Close', exact=True).tap()
+        page.locator('#p1BuildFab').tap()
+        expect(catalog).to_be_visible()
+        expect(catalog.locator('.p1-starter-job-preview')).to_have_count(0)
+        print(f'Starter job preview {building} {viewport[0]}x{viewport[1]}: both choices before payment, one paid plot, matched real Python job and saved exact receipt, no ordinary catalog teaser: OK',flush=True)
         context.close()
         return
     if first_placement:
@@ -2629,6 +2651,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     page.locator('#p1BuildFab').tap()
     expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
     expect(choices).to_have_count(0)
+    expect(catalog.locator('.p1-starter-job-preview')).to_have_count(0)
     expect(catalog).not_to_contain_text('Starter supplies cover either build')
     ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
       const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
