@@ -221,6 +221,7 @@ def earned_plot_upgrade(page, placed, old_items, out):
     compare_name='Compare Level 3' if house else 'See upgrades'
     compare=panel.get_by_role('button',name=compare_name,exact=True) if house else completion
     compare_control={'selector':'button.p1-earned-compare','name':compare_name}
+    expect(receipt.locator('.p1-starter-outcome')).to_have_count(0)
     buy = region.get_by_role('button', name='Buy Level 3', exact=True)
     if house:
         assert before['credits']>=before['cost']['money'] and all(

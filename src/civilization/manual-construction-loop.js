@@ -265,7 +265,9 @@ function completedNeighborhoodJob(state,world,plot){
 }
 // Credit the construction itself, not the coding receipt or a new payout.
 function starterNeighborhoodOutcome(state,world,plot){
-  if(!completedNeighborhoodJob(state,world,plot))return null;
+  // Once the shelf job earns the full upgrade comparison, stop adding
+  // the early contribution row to its receipt. Details still shows the stats.
+  if(hasShelfReceipt(state)||!completedNeighborhoodJob(state,world,plot))return null;
   const {id,x,y}=plot,tile=world.tile?.(x,y);
   if(!tile||!(world.constructionProgress?.(tile)>=1))return null;
   if(id==='house'){
@@ -280,7 +282,7 @@ function starterNeighborhoodOutcome(state,world,plot){
   }
   const fx=world.buildingEffects?.(x,y),after=fx?.happiness;
   if(!Number.isFinite(after)||after<=0)return null;
-  const canPreview=!hasShelfReceipt(state)&&fx.level<fx.maxLevel&&world.multiResourceUpgradeCost?.(x,y);
+  const canPreview=fx.level<fx.maxLevel&&world.multiResourceUpgradeCost?.(x,y);
   return {kind:id,label:'Happiness',before:0,after,action:canPreview?'park-upgrade':null};
 }
 function completedStackLesson(state,world,plot){

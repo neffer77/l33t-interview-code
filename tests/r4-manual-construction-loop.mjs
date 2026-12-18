@@ -529,4 +529,13 @@ assert.equal(flow.starterNeighborhoodOutcome(parkComplete,{...parkOutcomeWorld,
   buildingEffects:()=>({happiness:8,level:3,maxLevel:3})},parkPlot).action,null);
 assert.equal(flow.starterNeighborhoodOutcome(parkComplete,{...parkOutcomeWorld,constructionProgress:()=>.9},parkPlot),null);
 assert.equal(flow.starterNeighborhoodOutcome(JSON.parse(JSON.stringify(parkComplete)),parkOutcomeWorld,parkPlot).after,6);
+const parkShelves = JSON.parse(JSON.stringify(parkComplete));
+parkShelves.solved.push('max-profit','binary-search');
+parkShelves.r4Construction.neighborhoodCompletion.depotChecked=true;
+parkShelves.r4Construction.neighborhoodCompletion.shelvesChecked=true;
+for(const [done,map,plot] of [[restoredShelf,houseOutcomeWorld,housePlot],[parkShelves,parkOutcomeWorld,parkPlot]]){
+  assert.equal(flow.completedShelfJob(done,map,plot),true);
+  assert.equal(flow.starterNeighborhoodOutcome(done,map,plot),null,
+    'the starter contribution row must give way to the earned upgrade for the exact completed plot');
+}
 console.log('Original starter plot shows real capacity or happiness and only an eligible next action: ok');
