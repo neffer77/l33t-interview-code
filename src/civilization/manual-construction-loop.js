@@ -15,6 +15,21 @@ function openStarterBuild(state,world){
   if(!starterOffer(state,world)||!catalog?.open||!go('city'))return false;
   catalog.open();return true;
 }
+function paidStarterInventory(state,world){
+  return starterOffer(state,world)
+    ?(world.inventory?.()||[]).filter(row=>(row.id==='house'||row.id==='park')&&row.count>0):[];
+}
+function paidStarterOffer(state,world,challengeId){
+  if(challengeId!==STARTER_CHALLENGE||(!state?.solved?.includes(STARTER_CHALLENGE)
+    &&!state?.r4Construction?.starterAssisted))return null;
+  const owned=paidStarterInventory(state,world);
+  return owned.length===1?owned[0]:null;
+}
+function resumePaidStarter(state,world,challengeId,expectedId,{focusPlacement=false}={}){
+  const owned=paidStarterOffer(state,world,challengeId);
+  if(!owned||owned.id!==expectedId)return false;
+  return !!C.phaserCity?.catalog?.placeOwnedStarter?.(owned.id,{focusPlacement});
+}
 function fundStarterChoice(state,world,r){
   const resources=C.ConceptResources,economy=C.MultiResourceEconomy;
   if(r.starterSuppliesIssued||!world||!resources?.balances||!resources?.award||!economy?.buildCost)return false;
@@ -410,8 +425,7 @@ function installUI(state,world){
     const tile=job&&world.tile?.(job.x,job.y);
     const ready=tile&&(tile.constructionStatus==='complete'||(!tile.constructionStatus&&!tile.constructionMs));
     const effect=ready?starterPlacementEffect(world,job.buildingId):null;
-    const paid=starterOffer(state,world)
-      ?world.inventory().filter(({id})=>id==='house'||id==='park'):[];
+    const paid=paidStarterInventory(state,world);
     const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(','):r.stage==='build'?'build:'+paid.map(({id})=>id).join(','):r.pendingMission?'solve':'earn';
     if(last===key)return;
     last=key;
@@ -470,4 +484,4 @@ function install(state,world){
   }
   return true;
 }
-function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,installModel,install,audit};})(window.Codeopolis);
+function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,paidStarterOffer,resumePaidStarter,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,installModel,install,audit};})(window.Codeopolis);

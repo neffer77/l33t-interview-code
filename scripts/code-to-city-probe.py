@@ -2413,6 +2413,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     editor = page.locator('#challengeTab #editor')
     expect(editor).to_be_visible(timeout=25000)
     expect(editor).to_have_value(re.compile(r'^def two_sum\('))
+    if starter_resume: expect(page.locator('[data-pp-paid-starter]')).not_to_be_visible()
     if before_first_solve:
         before_first_solve(page, editor)
     submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
@@ -2562,14 +2563,58 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             expect(alternate).to_have_text('Need 🪵 3 Materials')
             if not reloading:
                 catalog.get_by_role('button', name='Close building catalog').tap()
+        catalog.get_by_role('button', name='Close building catalog').tap()
+        R14.switch_view(page, 'challenge')
+        overlay=page.locator('#rewardOverlay.show .reward-close')
+        if overlay.is_visible(): overlay.tap()
+        source = SOLUTION + '# Keep this separate typed draft\n'
+        editor.fill(source)
+        editor.blur()
+        panel = page.locator('[data-phone-practice]')
+        switcher = page.locator('#challengeTab .pp-switch')
+        switcher.get_by_role('button', name='Assemble', exact=True).tap()
+        panel.locator('[data-pp-tile="no"]').tap()
+        panel.get_by_role('button', name='Add to end', exact=True).tap()
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(source)
+        editor.blur()
+        page.reload(wait_until='domcontentloaded')
+        shell=page.locator('#codeopolisIonicShell')
+        shell.wait_for(state='visible', timeout=20000)
+        expect(shell).to_have_attribute('data-view','challenge')
+        shortcut=page.get_by_role('button',name=f'Place your paid {building_name}',exact=True)
+        expect(shortcut).to_be_visible(timeout=25000)
+        expect(editor).to_have_value(source)
+        switcher.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(source)
+        editor.blur()
+        shortcut.scroll_into_view_if_needed()
+        assert shortcut.evaluate("""b=>{const r=b.getBoundingClientRect();
+          return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+        }"""), 'the named Code shortcut must own a 44px touch target'
         page.evaluate("""() => {
           window.__resumeSpends=[];
           Codeopolis.events.on('economy:spent',e=>{
             if(e.source.startsWith('building:'))window.__resumeSpends.push(e);
           });
         }""")
-        owned.tap()
+        if building == 'house':
+            shortcut.focus()
+            shortcut.press('Enter')
+        else:
+            shortcut.tap()
+        expect(shell).to_have_attribute('data-view','city')
+        expect(catalog).not_to_be_visible()
         expect(instruction).to_be_visible()
+        cancel=placement_prompt.get_by_role('button', name='Cancel', exact=True)
+        if building == 'house':
+            expect(cancel).to_be_focused()
+        else:
+            assert cancel.evaluate("""b=>{const r=b.getBoundingClientRect();
+              return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+            }"""), 'Cancel remains a reachable touch target'
         assert snapshot(page) == paid, (paid,snapshot(page))
     if first_placement and building == 'park':
         R14.switch_view(page, 'challenge')
@@ -2642,6 +2687,12 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         for key in ('cash','resources','solved','xp','starterGrants'):
             assert final[key] == paid[key], (key,paid,final)
         print(f'Starter paid placement resume {building} {viewport[0]}x{viewport[1]}: real Python, original choices, Cancel, actual alternative shortfall, cold reload, one exact plot and no second debit: OK',flush=True)
+        R14.switch_view(page,'challenge')
+        expect(shortcut).not_to_be_visible()
+        expect(editor).to_have_value(source)
+        switcher.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
+        print(f'Paid starter Code shortcut {building} {viewport[0]}x{viewport[1]}: cold Code, both drafts, named 44px direct placement, reachable Cancel, one exact lot and no second debit or stale shortcut: OK',flush=True)
         context.close()
         return
     if after_first_placement:

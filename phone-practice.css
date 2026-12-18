@@ -1,5 +1,5 @@
 /* Phone Practice lives only in the existing Challenge card. */
-.challenge.pp-active > :not([data-phone-practice]),
+.challenge.pp-active > :not([data-phone-practice], [data-pp-paid-starter]),
 .challenge.pp-approach-active > :not([data-approach-practice]) { display: none !important; }
 .pp-panel[hidden], .pp-switch[hidden], .pp-panel [hidden] { display: none !important; }
 .pp-switch, .pp-panel {
@@ -60,6 +60,13 @@
   cursor: pointer;
   text-align: center;
 }
+.pp-paid-starter {
+  margin: 0 0 .55rem;
+  --pp-panel: #22354a;
+  --pp-border: #54748b;
+  --pp-text: #f3f8fd;
+}
+.pp-paid-starter[hidden] { display: none !important; }
 .pp-button:focus-visible, .pp-panel input:focus-visible, .pp-panel summary:focus-visible {
   outline: 2px solid #b4e8ff;
   outline-offset: 2px;

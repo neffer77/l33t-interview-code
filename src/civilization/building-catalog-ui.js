@@ -125,10 +125,35 @@
     notify(text){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('show'),2100)}
     showLearningFeedback(result){if(!this.feedback||!result)return;const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
     acquire(id){
-      const s=C.BuildingRegistry.status(this.world,this.state,id);if(s.locked){this.notify(`🔒 ${s.locked}`);return false}if(!s.owned){const r=C.MultiResourceEconomy?.purchaseBuilding?.(this.world,this.state,id);if(!r?.ok){this.notify(`⚠️ ${r?.reason||'Cannot afford this building'}`);return false}try{typeof persist==='function'&&persist(false)}catch{}C.phaserCity?.resources?.render?.()}
-      this.world.setTool('building',id);try{if(typeof switchTab==='function')switchTab('city')}catch{}
-      const tile=this.selected;if(tile&&C.phaserCity?.placement){C.phaserCity.placement.lastTile={x:tile.x,y:tile.y};C.phaserCity.placement.drawPreview(tile.x,tile.y,id)}
-      this.close();return true;
+      const s=C.BuildingRegistry.status(this.world,this.state,id);
+      if(s.locked){this.notify(`🔒 ${s.locked}`);return false}
+      if(!s.owned){
+        const r=C.MultiResourceEconomy?.purchaseBuilding?.(this.world,this.state,id);
+        if(!r?.ok){this.notify(`⚠️ ${r?.reason||'Cannot afford this building'}`);return false}
+        try{typeof persist==='function'&&persist(false)}catch{}
+        C.phaserCity?.resources?.render?.();
+      }
+      return this.beginPlacement(id);
+    }
+    placeOwnedStarter(id,{focusPlacement=false}={}){
+      // The normal acquire path can be wrapped by the learning-blueprint
+      // flow. Starting this exact owned placement must never call it.
+      const current=C.ManualConstructionLoop?.paidStarterOffer?.(this.state,this.world,'two-sum');
+      if(current?.id!==id)return false;
+      const row=C.BuildingRegistry.status(this.world,this.state,id);
+      if(!row.owned||row.locked)return false;
+      return this.beginPlacement(id,{fromCode:true,focusPlacement});
+    }
+    beginPlacement(id,{fromCode=false,focusPlacement=false}={}){
+      this.world.setTool('building',id);
+      if(fromCode)C.ManualConstructionLoop.go('city');
+      else try{if(typeof switchTab==='function')switchTab('city')}catch{}
+      const tile=fromCode?null:this.selected;
+      const placement=C.phaserCity?.placement;
+      if(tile&&placement){placement.lastTile={x:tile.x,y:tile.y};placement.drawPreview(tile.x,tile.y,id)}
+      this.close();
+      if(focusPlacement)placement?.focusPaidStarterPrompt?.();
+      return true;
     }
     train(id,index=0){const r=C.LearningCityLoop?.train?.(this.state,this.world,id,index);if(!r?.ok){this.notify(`⚠️ ${r?.reason||'No training mission available'}`);return false}this.notify(`🎯 Training for ${r.contract?.building?.name||id}`);return true}
     drawStarterPreviews(){
