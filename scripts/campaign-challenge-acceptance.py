@@ -179,8 +179,19 @@ def check(page, _placed, editor, out, bonus_route=False):
       }
       return null;
     }""",arg=house,timeout=12000).json_value()
+    camera = page.evaluate("()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;return [c.scrollX,c.scrollY,c.zoom]}")
+    road_cue = """p=>{
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const labels=s.children.list.filter(o=>o.name==='road-access-cue');
+      if(labels.length!==1)return false;
+      const label=labels[0],v=s.toWorld(p.x,p.y);
+      return label.text==='Road connected'&&label.x===v.x&&label.y<v.y&&label.alpha===1&&!s.tweens.isTweening(label);
+    }"""
     page.touchscreen.tap(road['px'],road['py'])
     page.wait_for_function('p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected',arg=house)
+    page.wait_for_function(road_cue,arg=house,timeout=1100)
+    assert page.evaluate("()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;return [c.scrollX,c.scrollY,c.zoom]}")==camera
+    print('Road connection feedback 390x500: exact House, static reduced motion, no camera shift: OK',flush=True)
     hud.get_by_role('button',name='Done',exact=True).tap()
     assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
     assert score()['grants']==final['grants'] and score()['history']==final['history']
@@ -212,6 +223,15 @@ def check(page, _placed, editor, out, bonus_route=False):
     stock_job=score()
     assert stock_job['active']==stock_job['world']=='max-profit' and stock_job['grants']==campaign_before['grants'],stock_job
     print('Campaign then opens unlocked Stock with its own draft and no launch reward: OK',flush=True)
+    page.reload(wait_until='domcontentloaded')
+    expect(shell).to_be_visible(timeout=25000)
+    if shell.get_attribute('data-view')!='city':
+        tab('city')
+    page.wait_for_function("()=>!!Codeopolis.phaserCity?.game?.scene.getScene('CodeopolisCity')?.iso",timeout=16000)
+    assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
+    assert not page.evaluate("()=>Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').children.list.some(o=>o.name==='road-access-cue')")
+    assert score()['grants']==final['grants'] and score()['history']==final['history']
+    print('Road connection reload: exact saved road, no replay or extra Python reward: OK',flush=True)
 
 
 def main():
