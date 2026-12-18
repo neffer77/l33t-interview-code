@@ -87,6 +87,12 @@
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
     isOrdinaryOpen(){return !!this.panel&&!this.panel.classList.contains('hidden')&&!this.panel.classList.contains('p1-catalog--starter')}
+    focusReview(){
+      const title=this.grid?.querySelector('[data-review-card] .p1-building-title');
+      if(!title?.getClientRects().length)return false;
+      title.focus({preventScroll:true});
+      return document.activeElement===title;
+    }
     open(tile=null,{focusClose=false,reviewId=null}={}){
       if(!this.panel)return;
       if(tile||reviewId)this.selected=tile;
@@ -100,7 +106,10 @@
       if(opening)this.panel.classList.add('p1-catalog--enter');
       if(reviewId){
         this.grid.scrollTop=0;
-        (this.grid.querySelector('[data-review-card] .p1-building-title')||this.closeButton).focus({preventScroll:true});
+        if(!this.focusReview())requestAnimationFrame(()=>{
+          if(this.reviewId===reviewId&&this.isOrdinaryOpen()&&!this.focusReview())
+            this.closeButton.focus({preventScroll:true});
+        });
       }else if(focusClose)this.closeButton.focus({preventScroll:true});
     }
     close({returnFocus=false}={}){
@@ -148,7 +157,9 @@
       }
     }
     render(){
-      if(!this.grid)return;const tile=this.selected,pending=this.state?.learningCity?.pending;this.tileLabel.textContent=tile?`Selected tile ${tile.x}, ${tile.y} · choose what to place`:'Choose a structure to build or place';
+      if(!this.grid)return;
+      const keepReviewFocus=this.reviewId&&this.grid.querySelector('[data-review-card] .p1-building-title')===document.activeElement;
+      const tile=this.selected,pending=this.state?.learningCity?.pending;this.tileLabel.textContent=tile?`Selected tile ${tile.x}, ${tile.y} · choose what to place`:'Choose a structure to build or place';
       const list=C.BuildingRegistry.catalog(this.world,this.state);
       const pair=C.ManualConstructionLoop?.starterOffer?.(this.state,this.world)
         ?list.filter(s=>s.def.id==='house'||s.def.id==='park'):[];
@@ -176,6 +187,7 @@
       this.grid.innerHTML=(starterHTML+rest.map(s=>renderCard(s)).join(''))||'<div>No buildings available yet.</div>';
       if(comparing)this.drawStarterPreviews();
       else if(!this.panel.classList.contains('hidden'))this.drawCatalogPreviews();
+      if(keepReviewFocus)this.focusReview();
       const researchButton=this.grid.querySelector('.p1-wind-research');
       if(researchButton)researchButton.onclick=()=>{if(!windFarmResearch())return;this.close();showWindFarmResearch()};
       this.grid.querySelectorAll('[data-build-id]').forEach(b=>b.onclick=()=>this.acquire(b.dataset.buildId));this.grid.querySelectorAll('[data-train-build-id]').forEach(b=>b.onclick=()=>this.train(b.dataset.trainBuildId));

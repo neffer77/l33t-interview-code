@@ -307,7 +307,10 @@ function backToWindFarmBuild(){
   windFarmResearchOpen=false;
   renderResearch();
   openResearchWorkspace('city');
-  requestAnimationFrame(()=>window.Codeopolis?.phaserCity?.catalog?.open?.(null,{reviewId:'solar'}));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(window.Codeopolis?.TabSurfaceOwnership?.activeView?.()==='city')
+      window.Codeopolis?.phaserCity?.catalog?.open?.(null,{reviewId:'solar'});
+  }));
 }
 function renderResearch(){
   const keepFocus=windFarmResearchOpen&&researchTab.contains(document.activeElement)
