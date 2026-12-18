@@ -207,6 +207,10 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --building house --viewport 390 844 --out artifacts/r14-clean-local/first-placement-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/first-placement-park.png
+      - name: Resume both paid starter choices after Cancel and reload
+        run: |
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --starter-resume --entry code --building house --viewport 390 500 --reduced-motion
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --starter-resume --entry code --building park --viewport 320 390 --reduced-motion
       - name: Finish both real Valid Parentheses city jobs with same-mission Assemble
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --second-assemble --building house --viewport 390 844 --out artifacts/r14-clean-local/local-assemble-house.png

@@ -45,6 +45,7 @@
         .p1-starter-choices .p1-building-cost{display:flex;flex-wrap:wrap;column-gap:6px}
         .p1-starter-choices .p1-building-cost span{white-space:nowrap}
         .p1-starter-choices .p1-building-action{min-height:44px}
+        .p1-starter-choices .p1-building-card[data-starter-paid] .p1-building-action:not([disabled]){background:#f0c95a;color:#17222a}
         .p1-starter-choices .p1-building-action:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
         .p1-starter-heading{display:grid;gap:6px;min-width:0}
         .p1-starter-art{height:80px;display:flex;justify-content:center;align-items:flex-end;padding:4px;
@@ -164,26 +165,33 @@
       const pair=C.ManualConstructionLoop?.starterOffer?.(this.state,this.world)
         ?list.filter(s=>s.def.id==='house'||s.def.id==='park'):[];
       const comparing=pair.length===2;
+      const paid=comparing?pair.filter(s=>s.owned):[];
+      const ordered=paid.length?[...paid,...pair.filter(s=>!s.owned)]:pair;
       this.panel.classList.toggle('p1-catalog--starter',comparing);
       if(comparing)this.panel.classList.remove('p1-catalog--enter');
-      this.heading.textContent=comparing?'Choose your first building':'🏗️ Build in Codeopolis';
+      this.heading.textContent=comparing?(paid.length?'Place your first building':'Choose your first building'):'🏗️ Build in Codeopolis';
       const previews=new Map(comparing?pair.map(s=>[s.def.id,C.ManualConstructionLoop?.starterNeighborhoodPreview?.(this.state,this.world,s.def.id)]):[]);
       const commonPreview=previews.get('house');
-      if(comparing)this.tileLabel.textContent=commonPreview
-        ?`Starter supplies cover either build. Both lead to ${commonPreview.challengeTitle}.`
-        :'Starter supplies cover either build.';
+      if(comparing){
+        if(paid.length)this.tileLabel.textContent='Already paid. No second payment to place.';
+        else if(pair.every(s=>s.canAcquire))this.tileLabel.textContent=commonPreview
+          ?'Starter supplies cover either build. Both lead to '+commonPreview.challengeTitle+'.'
+          :'Starter supplies cover either build.';
+        else this.tileLabel.textContent='Check the supplies needed for each building.';
+      }
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${mission?`<br>🎯 ${mission.title||mission.name||mission.id} · ${mission.diff||mission.difficulty||''}`:''}</div>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
-        shortAction=starter&&!disabled?`${verb} ${d.id==='house'?'house':'park'}`:action,
+        resume=starter&&s.owned&&!disabled?'Place your paid '+d.name:null,
+        shortAction=resume||((starter&&!disabled)?`${verb} ${d.id==='house'?'house':'park'}`:action),
         preview=starter&&previews.get(d.id),
         research=!comparing&&d.id==='solar'&&typeof windFarmResearch==='function'&&windFarmResearch(),
         name=`${d.name}${highlight?' ✨':''}`,
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${disabled?action:verb} ${d.name}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
-      const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${pair.map(s=>renderCard(s,true)).join('')}</section>`:'';
+      const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${ordered.map(s=>renderCard(s,true)).join('')}</section>`:'';
       this.grid.innerHTML=(starterHTML+rest.map(s=>renderCard(s)).join(''))||'<div>No buildings available yet.</div>';
       if(comparing)this.drawStarterPreviews();
       else if(!this.panel.classList.contains('hidden'))this.drawCatalogPreviews();

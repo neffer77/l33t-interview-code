@@ -410,7 +410,9 @@ function installUI(state,world){
     const tile=job&&world.tile?.(job.x,job.y);
     const ready=tile&&(tile.constructionStatus==='complete'||(!tile.constructionStatus&&!tile.constructionMs));
     const effect=ready?starterPlacementEffect(world,job.buildingId):null;
-    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(','):r.stage==='build'?'build':r.pendingMission?'solve':'earn';
+    const paid=starterOffer(state,world)
+      ?world.inventory().filter(({id})=>id==='house'||id==='park'):[];
+    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(','):r.stage==='build'?'build:'+paid.map(({id})=>id).join(','):r.pendingMission?'solve':'earn';
     if(last===key)return;
     last=key;
     heading.textContent=job?`${job.title} placed`:'🌱 Empty land. Build Codeopolis yourself.';
@@ -423,8 +425,10 @@ function installUI(state,world){
       b.onclick=()=>launchNeighborhoodJob(state,world,job.hasDraft?job:null);
     }else{
       delete panel.dataset.starterBuilding;
-      if(key==='build'){
-        copy.textContent=r.starterSuppliesIssued?'First job complete. Choose a Housing Block or Recovery Park, then pick its spot.':'Resources earned. Open Build, choose your first structure, then place it on the map.';
+      if(r.stage==='build'){
+        copy.textContent=paid.length===1?paid[0].def.name+' is already paid for. Open Build to pick its spot.'
+          :paid.length?'Your starter buildings are already paid for. Open Build to place one.'
+          :r.starterSuppliesIssued?'First job complete. Choose a Housing Block or Recovery Park, then pick its spot.':'Resources earned. Open Build, choose your first structure, then place it on the map.';
         b.textContent='🏗️ Open Build';
         b.onclick=()=>C.phaserCity?.catalog?.open?.();
       }else if(key==='solve'){
