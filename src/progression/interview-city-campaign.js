@@ -82,6 +82,22 @@
       &&row.x===origin.x&&row.y===origin.y&&Number.isFinite(row.at)&&row.at>=origin.placedAt);
     return bonus?null:plot;
   }
+  function pendingPowerConnection(state,world){
+    const receipt=state?.interviewCityCampaign?.lastCompleted;
+    if(serviceKind(receipt?.need)!=='power'||receipt.powerConnectionShown)return null;
+    const plot=exactServicePlot(state,world,receipt.origin);
+    return plot&&world.infrastructureStatus?.(plot.x,plot.y)?.powerConnected===false?receipt:null;
+  }
+  function confirmPowerConnection(state,world,receipt,scene){
+    if(!receipt||receipt!==state?.interviewCityCampaign?.lastCompleted||receipt.powerConnectionShown
+      ||typeof scene?.showPowerConnection!=='function')return false;
+    const plot=exactServicePlot(state,world,receipt.origin);
+    if(!plot||world.infrastructureStatus?.(plot.x,plot.y)?.powerConnected!==true)return false;
+    receipt.powerConnectionShown=true;
+    const {id,x,y,placedAt}=receipt.origin;
+    scene.showPowerConnection({id,x,y,placedAt});
+    return true;
+  }
   function inspecting(world){return (world?.world?.tool?.mode||'inspect')==='inspect'}
   function powerGuidance(state,world,current){
     if(current?.roadConnected===false)return {next:'Add a road next to the building first.',action:'roads',actionLabel:'Open Roads'};
@@ -221,5 +237,5 @@
       ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=a.need?.kind==='infrastructure';const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
   function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,serviceReceipt,actOnServicePlot,returnToServicePlot,start,eligible,complete,snapshot,install};
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);

@@ -61,3 +61,58 @@ assert.equal(real.buildingServiceStatus(3,0).powerConnected,true);
 delete real.tiles['1,1'];
 assert.equal(real.buildingServiceStatus(3,0).powerConnected,false,'removing the Wind Farm’s road removes the connection');
 console.log('Wind Farm supply follows the actual connected road component: ok');
+
+/* Exact Campaign receipt + real network + actual planner transactions. The
+   joining cell is not next to the House, so adjacency alone won't find it. */
+vm.runInContext(fs.readFileSync('src/progression/interview-city-campaign.js','utf8'),liveVm);
+vm.runInContext(fs.readFileSync('src/civilization/road-planner-ui.js','utf8'),liveVm);
+real.buildings[1].tile={placedAt:12};
+real.tiles={'1,1':{road:true},'3,1':{road:true}};
+real.world={tool:{mode:'road'}};
+real.state={interviewCityCampaign:{lastCompleted:{need:{kind:'infrastructure',service:'power'},
+  origin:{x:3,y:0,id:'house',placedAt:12}}}};
+real.setRoad=(x,y,on)=>{
+  const k=key(x,y),changed=!!real.tiles[k]?.road!==on;
+  if(on)real.tiles[k]={road:true};else delete real.tiles[k];
+  return {ok:true,changed};
+};
+real.select=()=>{};
+real.adjacencyStatus=(x,y)=>({roadConnected:real.infrastructureStatus(x,y)?.roadConnected});
+real.commitCityEdit=()=>true;
+real.cancelCityEdit=()=>{delete real.tiles['2,1'];return true};
+const powerPlanner=Object.create(liveC.RoadPlannerUI.prototype),powerCues=[];
+Object.assign(powerPlanner,{world:real,state:real.state,pointerTile:p=>p,haptic(){},
+  scene:{showPowerConnection(p){powerCues.push([p.id,p.x,p.y,p.placedAt])}}});
+powerPlanner.applyAt({x:3,y:2});
+assert.deepEqual(powerCues,[],'new road without live supply does not announce power');
+powerPlanner.down={id:9};powerPlanner.stroke={value:true,changed:0};
+powerPlanner.paint(2,1);
+assert.equal(real.infrastructureStatus(3,0).powerConnected,true);
+assert.deepEqual(powerCues,[],'uncommitted live network must not announce power');
+powerPlanner.cancelStroke();
+assert.equal(real.infrastructureStatus(3,0).powerConnected,false);
+powerPlanner.down={id:9};powerPlanner.stroke={value:true,changed:0};
+powerPlanner.paint(2,1);
+powerPlanner.finishPointer({id:9},true);
+assert.deepEqual(powerCues,[['house',3,0,12]],'a committed remote join must announce power at the exact paid House');
+powerPlanner.applyAt({x:2,y:1});
+powerPlanner.applyAt({x:2,y:1});
+assert.equal(powerCues.length,1,'first connection is not farmable by disconnecting and reconnecting');
+const receipt=real.state.interviewCityCampaign.lastCompleted;
+for(const origin of [{...receipt.origin,placedAt:13},{...receipt.origin,placedAt:null},receipt.origin]){
+  real.state.interviewCityCampaign.lastCompleted={need:receipt.need,origin};
+  if(origin===receipt.origin)real.state.simCityGrowth={history:[{kind:'build',id:'house',x:3,y:0,at:12}]};
+  powerPlanner.applyAt({x:2,y:1});powerPlanner.applyAt({x:2,y:1});
+  assert.equal(powerCues.length,1,'a replacement, old receipt without identity, or bonus cannot announce power');
+}
+delete real.state.simCityGrowth;
+real.state.interviewCityCampaign.lastCompleted={need:receipt.need,origin:receipt.origin};
+powerPlanner.applyAt({x:2,y:1});
+powerPlanner.applyAt({x:2,y:1});
+assert.deepEqual(powerCues,[['house',3,0,12],['house',3,0,12]],'another unmet eligible receipt can use a real commit by tap');
+real.state=JSON.parse(JSON.stringify(real.state));
+powerPlanner.state=real.state;
+powerPlanner.applyAt({x:2,y:1});
+powerPlanner.applyAt({x:2,y:1});
+assert.equal(powerCues.length,2,'save and load preserve the receipt’s already-shown flag');
+console.log('Campaign power connection: actual committed network, exact original, no preview, bonus, replacement or repeat: ok');

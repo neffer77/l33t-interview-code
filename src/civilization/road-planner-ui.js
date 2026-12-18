@@ -36,7 +36,10 @@
       if(this.stroke){
         if(!outside){const tile=this.pointerTile(p);if(tile)this.paintTo(tile)}
         if(this.stroke.changed){
-          if(this.world.commitCityEdit?.())this.showNewRoadAccess(this.stroke.candidates);
+          if(this.world.commitCityEdit?.()){
+            this.showNewRoadAccess(this.stroke.candidates);
+            this.showNewPower(this.stroke.powerBefore);
+          }
         }else this.world.cancelCityEdit?.();
         this.haptic();
         try{typeof persist==='function'&&persist(false)}catch{}
@@ -90,8 +93,15 @@
       });
       if(lots.length)this.scene.showRoadConnections?.(lots);
     }
+    powerBefore(){
+      return C.InterviewCityCampaign?.pendingPowerConnection?.(this.state||this.world.state,this.world);
+    }
+    showNewPower(receipt){
+      C.InterviewCityCampaign?.confirmPowerConnection?.(this.state||this.world.state,this.world,receipt,this.scene);
+    }
     paint(x,y){
       this.lastPaint={x,y};
+      if(this.stroke.value&&this.stroke.powerBefore===undefined) this.stroke.powerBefore=this.powerBefore()||null;
       const possible=this.stroke.value&&!this.world.tile(x,y)?.road?this.pendingRoadAccess(x,y):null;
       const r=this.world.setRoad(x,y,this.stroke.value);
       if(r.ok&&r.changed){
@@ -106,11 +116,13 @@
     applyAt(pointer){
       const tile=this.pointerTile(pointer);if(!tile)return;
       const {x,y}=tile,next=!this.world.tile(x,y)?.road;
-      const possible=next?this.pendingRoadAccess(x,y):null,r=this.world.setRoad(x,y,next);
+      const possible=next?this.pendingRoadAccess(x,y):null,powerBefore=next?this.powerBefore():null;
+      const r=this.world.setRoad(x,y,next);
       if(!r.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason}`);return}
-      this.haptic();try{typeof persist==='function'&&persist(false)}catch{}
+      this.haptic();
       this.world.select(x,y);
-      if(r.changed)this.showNewRoadAccess(possible);
+      if(r.changed){this.showNewRoadAccess(possible);this.showNewPower(powerBefore)}
+      try{typeof persist==='function'&&persist(false)}catch{}
       C.events.emit('road:planned',{x,y,value:next});
     }
     render(){const active=this.active();if(!active)this.setBoundaryHint(false);this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}

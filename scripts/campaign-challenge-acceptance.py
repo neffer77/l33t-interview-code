@@ -290,6 +290,95 @@ def check(page, _placed, editor, out, bonus_route=False):
     assert score()['grants']==final['grants'] and score()['history']==final['history']
     print('Road connection reload: exact saved road, no replay or extra Python reward: OK',flush=True)
 
+    if not bonus_route:
+        # Engineering fixture meets only the Wind Farm resource requirements. Research was bought
+        # above, and the Wind Farm and both road actions use the normal UI.
+        page.evaluate('''()=>{
+          const w=Codeopolis.game.world, C=Codeopolis;
+          const {def,economyCost}=C.BuildingRegistry.status(w,state,'solar');
+          state.money=Math.max(state.money,economyCost.money+30);
+          const {balances,earned}=C.ConceptResources.ensure(state);
+          for(const m of C.ResourceGatedBuildings.status(state,w,def).missing){
+            if(m.type==='earned')earned[m.id]=m.target;
+          }
+          for(const [id,n] of Object.entries(economyCost.resources))balances[id]=Math.max(balances[id]||0,n);
+        }''')
+        open_campaign()
+        review=utility_receipt.get_by_role('button',name='Review Wind Farm',exact=True)
+        review.tap(timeout=12000)
+        farm_buy=wind.locator('[data-build-id="solar"]')
+        expect(farm_buy).to_be_enabled()
+        farm_buy.tap()
+        # In the normal catalog acquire arms placement; inspect the candidate
+        # positions, then use trusted screen taps for placement and road edits.
+        place=page.wait_for_function('''r=>{
+          const w=Codeopolis.game.world,s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          if(w.world.tool?.buildingId!=='solar')return null;
+          const canvas=s.game.canvas,b=canvas.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
+          const point=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+          const a=point(b.left,b.top),d=point(b.right,b.top),e=point(b.left,b.bottom);
+          const ax=d.x-a.x,ay=d.y-a.y,bx=e.x-a.x,by=e.y-a.y,det=ax*by-bx*ay;
+          function hit(t){
+            const v=s.toWorld(t.x,t.y),dx=v.x-a.x,dy=v.y-a.y;
+            const px=Math.round(b.left+(dx*by-dy*bx)/det*b.width),
+              py=Math.round(b.top+(ax*dy-ay*dx)/det*b.height),q=point(px,py);
+            const m=s.fromWorld(q.x,q.y);
+            return m.x===t.x&&m.y===t.y&&document.elementFromPoint(px,py)===canvas?{x:t.x,y:t.y,px,py}:null;
+          }
+          function land(t){const v=w.tile(t.x,t.y);return w.inside(t.x,t.y)&&!v?.road&&!v?.buildingId&&!v?.occupiedBy&&v?.terrain!=='water'}
+          for(const bridge of w.neighbors(r.x,r.y).filter(land)){
+            if(!hit(bridge))continue;
+            for(const farm of w.neighbors(bridge.x,bridge.y).filter(land)){
+              if(Math.abs(farm.x-r.x)+Math.abs(farm.y-r.y)!==2||!w.canPlaceBuilding('solar',farm.x,farm.y).ok)continue;
+              const f=hit(farm);if(f)return {farm:f,bridge};
+            }
+          }return null;
+        }''',arg=road,timeout=12000).json_value()
+        page.touchscreen.tap(place['farm']['px'],place['farm']['py'])
+        page.wait_for_function("p=>Codeopolis.game.world.tile(p.x,p.y)?.buildingId==='solar'",arg=place['farm'])
+        page.wait_for_function("()=>!Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.panEffect?.isRunning")
+        assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
+        no_cue="()=>!Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').children.list.some(o=>o.name==='power-access-cue')"
+        assert page.evaluate(no_cue), 'a placed but unconnected farm must not claim power'
+        if close_plot.is_visible(): close_plot.tap()
+        page.locator('#p1RoadFab').tap()
+        expect(hud).to_be_visible()
+        bridge_point=page.wait_for_function('''t=>{
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),canvas=s.game.canvas,
+            r=canvas.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
+          const point=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+          const a=point(r.left,r.top),b=point(r.right,r.top),c=point(r.left,r.bottom),v=s.toWorld(t.x,t.y);
+          const ax=b.x-a.x,ay=b.y-a.y,bx=c.x-a.x,by=c.y-a.y,det=ax*by-bx*ay,dx=v.x-a.x,dy=v.y-a.y;
+          const x=Math.round(r.left+(dx*by-dy*bx)/det*r.width),y=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
+          const q=point(x,y),m=s.fromWorld(q.x,q.y);
+          return m.x===t.x&&m.y===t.y&&document.elementFromPoint(x,y)===canvas?{x,y}:null;
+        }''',arg=place['bridge'],timeout=12000).json_value()
+        camera_fn="()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;return [c.scrollX,c.scrollY,c.zoom]}"
+        camera=page.evaluate(camera_fn)
+        page.touchscreen.tap(bridge_point['x'],bridge_point['y'])
+        page.wait_for_function('''p=>{
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          const labels=s.children.list.filter(o=>o.name==='power-access-cue'),v=s.toWorld(p.x,p.y);
+          return labels.length===1&&labels[0].text==='Power connected'&&labels[0].x===v.x&&labels[0].y<v.y
+            &&labels[0].alpha===1&&!s.tweens.isTweening(labels[0]);
+        }''',arg=house,timeout=2400)
+        assert utilities(house)['power'] is True
+        assert page.evaluate(camera_fn)==camera
+        assert score()['grants']==final['grants'] and score()['history']==final['history']
+        page.touchscreen.tap(bridge_point['x'],bridge_point['y'])
+        assert not utilities(house)['power'] and page.evaluate(no_cue)
+        page.touchscreen.tap(bridge_point['x'],bridge_point['y'])
+        assert utilities(house)['power'] and page.evaluate(no_cue)
+        hud.get_by_role('button',name='Done',exact=True).tap()
+        page.reload(wait_until='domcontentloaded')
+        expect(shell).to_be_visible(timeout=25000)
+        if shell.get_attribute('data-view')!='city': tab('city')
+        page.wait_for_function("()=>!!Codeopolis.phaserCity?.game?.scene.getScene('CodeopolisCity')?.iso",timeout=16000)
+        assert utilities(house)['power'] and page.evaluate(no_cue)
+        assert score()['grants']==final['grants'] and score()['history']==final['history']
+        assert all(score()['returned'][k]==house[k] for k in ('id','x','y'))
+        print('Campaign power connection 390x500: bought and placed real Wind Farm, exact House cue on manual join, no camera, credit or reload replay: OK',flush=True)
+
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
