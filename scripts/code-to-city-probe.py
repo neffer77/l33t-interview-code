@@ -1985,6 +1985,86 @@ def check_placed_building_count(page, expected, step):
     print(f'Placed building count ({step}): Progress and City both show {expected} {label}: OK', flush=True)
 
 
+def starter_next_move(page, placed, viewport, out):
+    manager=page.locator('#p1BuildingManager')
+    before=snapshot(page)
+    house=placed['id']=='house'
+    label='Housing capacity' if house else 'Happiness'
+    name='Plan a road' if house else 'See park upgrade'
+    row=manager.locator('.p1-starter-outcome')
+    action=row.get_by_role('button',name=name,exact=True)
+
+    def check_receipt():
+        expect(action).to_be_visible(timeout=35000)
+        actual=page.evaluate("""({id,x,y})=>{
+            const world=Codeopolis.game.world;
+            return id==='house' ? world.buildingServiceStatus(x,y).housingCapacity :
+              world.buildingEffects(x,y).happiness;
+        }""", placed)
+        expect(row).to_contain_text(f'This plot · {label}: 0 → {actual}')
+        expect(action).to_be_in_viewport()
+        assert action.evaluate("""el=>{
+          const r=el.getBoundingClientRect();
+          return r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }"""), 'The optional action must be a real short-screen touch target'
+        expect(manager.get_by_role('region',name='Next neighborhood job',exact=True).locator('button')).to_be_in_viewport()
+
+    check_receipt()
+    if out:
+        page.screenshot(path=str(out.with_name(out.stem+'-outcome.png')))
+    if house:
+        action.press('Enter')
+        hud=page.locator('.p1-road-hud')
+        done=hud.get_by_role('button',name='Done',exact=True)
+        expect(done).to_be_focused()
+        assert page.evaluate('()=>Codeopolis.game.world.roadTiles().length')==0, 'Opening planner never paints'
+        # Paint an actual adjacent lot through a trusted canvas tap.
+        road=page.wait_for_function("""({x,y})=>{
+          const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+          const cv=s.game.canvas,r=cv.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
+          const toWorld=(px,py)=>cam.getWorldPoint(scale.transformX(px+scrollX),scale.transformY(py+scrollY));
+          const a=toWorld(r.left,r.top),rt=toWorld(r.right,r.top),dn=toWorld(r.left,r.bottom);
+          const ax=rt.x-a.x,ay=rt.y-a.y,bx=dn.x-a.x,by=dn.y-a.y,det=ax*by-bx*ay;
+          if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
+          for(const t of w.neighbors(x,y)){
+            if(w.tile(t.x,t.y)?.buildingId || w.tile(t.x,t.y)?.road)continue;
+            const p=s.toWorld(t.x,t.y),dx=p.x-a.x,dy=p.y-a.y;
+            const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
+            const q=toWorld(px,py),actual=s.fromWorld(q.x,q.y);
+            if(actual.x===t.x&&actual.y===t.y&&document.elementFromPoint(px,py)===cv)
+              return {...t,px,py};
+          }
+          return null;
+        }""",arg=placed,timeout=6500).json_value()
+        page.touchscreen.tap(road['px'],road['py'])
+        page.wait_for_function("p=>Codeopolis.game.world.tile(p.x,p.y)?.road",arg=road)
+        done.tap()
+        expect(hud).not_to_be_visible()
+    else:
+        action.tap()
+        expect(manager.get_by_role('button',name='Less',exact=True)).to_have_attribute('aria-expanded','true')
+        expect(manager.locator('#p1PlotDetails .p2-upgrade-cost')).to_contain_text('Cost:')
+        expect(manager.locator('#p1PlotDetails .p1-upgrade')).to_be_attached()
+        assert page.evaluate("p=>Codeopolis.game.world.buildingLevel(p.x,p.y)",placed)==1
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
+    page.reload(wait_until='domcontentloaded')
+    R14.wait_city(page)
+    page.get_by_role('button',name='Find my last job',exact=True).tap()
+    expect(manager.locator('.p1-manager-title')).to_contain_text('Housing Block' if house else 'Recovery Park')
+    if house:
+        expect(row).to_contain_text(label)
+        expect(action).to_have_count(0)
+        assert page.evaluate("p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected",placed)
+    else:
+        check_receipt()
+        expect(manager.get_by_role('button',name='Details',exact=True)).to_have_attribute('aria-expanded','false')
+    assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
+    after=snapshot(page)
+    for key in ('solved','xp','resources','starterGrants','structures'):
+        assert after[key]==before[key], (key,before,after)
+    print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
+
+
 def check_road_planner(page, plot, out, reduced):
     fab = page.locator('#p1RoadFab')
     hud = page.locator('.p1-road-hud')
@@ -2376,7 +2456,7 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
-        after_first_placement=None, before_first_solve=None, starter_resume=False):
+        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2895,6 +2975,11 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(page.locator('#p1BuildingManager').get_by_role('button',name='Why it worked',exact=True)).to_have_count(0)
     print(f"City stack lesson {building} typed: first plot receipt is present without the direct Assemble lesson: OK",flush=True)
 
+    if check_next_move:
+        starter_next_move(page,placed,viewport,out)
+        context.close()
+        return
+
     if viewport[1] <= 550:
         markers = ['neighborhoodJobMarker']
         inspect_visible_plot(page, placed, markers, out, 'neighborhood')
@@ -3135,6 +3220,7 @@ if __name__ == '__main__':
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
     cli.add_argument('--starter-resume', action='store_true', help='Cancel a real paid first choice and resume it after reload')
+    cli.add_argument('--starter-next-move', action='store_true', help='Check each starter plot’s real outcome and optional follow-up')
     cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
     cli.add_argument('--road-planner', action='store_true', help='Check Done, real road painting and Undo after the starter build')
     cli.add_argument('--find-last-job', action='store_true', help='Find a real completed plot after cold reload')
@@ -3148,5 +3234,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move)
         browser.close()
