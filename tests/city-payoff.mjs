@@ -64,6 +64,22 @@ assert.deepEqual(visible,[{type:'solve',challenge:'max-profit',growth:'build',re
 assert.equal(P.play(depotMoment),false,'an already scheduled cinematic cannot fire');
 P.neighborhoodReturnCue(plot);
 assert.equal(visible.length,1,'a retry cannot double-count the visible payoff');
+const bonusTile={buildingId:'park',placedAt:777},picks=[];
+const bonusWorld={tile:(x,y)=>x===8&&y===2?bonusTile:null,select:(x,y)=>picks.push([x,y])};
+C.game.world=bonusWorld;
+emit('learning:mastered',{challenge:{id:'utility',title:'Valid Parentheses'},first:true});
+emit('city-growth:applied',{ok:true,kind:'build',id:'park',name:'Recovery Park',x:8,y:2});
+const campaign={challengeId:'utility',origin:{id:'house',x:6,y:3,placedAt:555}};
+assert.equal(P.campaignBonusPlot(bonusWorld,{...campaign,challengeId:'older'}),null);
+assert.equal(P.campaignBonusPlot(bonusWorld,{...campaign,origin:{x:8,y:2}}),null);
+const destination=P.campaignBonusPlot(bonusWorld,campaign);
+assert.equal(destination.placedAt,777);
+assert.equal(P.showCampaignBonus(bonusWorld,destination),true);
+assert.deepEqual(picks,[[8,2]]);
+bonusTile.placedAt++;
+assert.equal(P.showCampaignBonus(bonusWorld,destination),false,'same kind at same coordinates is not the same bonus building');
+assert.equal(P.campaignBonusPlot(bonusWorld,campaign),null);
+assert.deepEqual(picks,[[8,2]],'a stale secondary action never changes the selected plot');
 console.log('City payoff bookkeeping: ok');
 
 // The first paid starter confirmation gets one visible cue on the same lot,

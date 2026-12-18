@@ -55,3 +55,7 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 .reward-stack-explanation p{margin:0;padding:0 12px 12px;font:400 14px/1.5 system-ui,sans-serif}
 .reward-stack-explanation code{color:#f8d897}
 @media(max-width:760px){.reward-card:has(.reward-stack-explanation){max-height:calc(100dvh - 24px)}}
+
+.reward-campaign-return [data-reward-campaign],.reward-campaign-return [data-reward-campaign-bonus]{min-height:44px}
+.reward-campaign-return .reward-block-action [data-reward-campaign]{width:100%;margin:0}
+.reward-campaign-return button:focus-visible{outline:2px solid #fff1c8;outline-offset:3px}

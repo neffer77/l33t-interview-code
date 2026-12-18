@@ -9,7 +9,7 @@
       (roads?.getClientRects().length?roads:this.fab).focus({preventScroll:true});
     };this.panel.querySelector('[data-close]').onclick=()=>{this.open=false;this.render();this.fab.focus({preventScroll:true})};this.host.appendChild(this.panel)}
     bind(){C.events?.on?.('campaign:mission-complete',result=>{
-      if(result?.need?.kind==='infrastructure')this.open=true;
+      if(result?.need?.kind==='infrastructure')this.open=false;
       this.render();
     });for(const e of['campaign:ready','campaign:mission-started','campaign:milestone-complete','readiness:updated','population:updated','building:operations-updated','economy:updated','city-crisis:triggered','city-crisis:resolved','world:road-changed','world:building-placed','world:building-unplaced','world:building-demolished','world:city-restored','world:relocation-finished','world:tool'])C.events?.on?.(e,()=>this.render())}
     start(key){const K=C.InterviewCityCampaign,s=K.snapshot(this.state,this.world),need=s.needs.find(n=>K.needKey(n)===key)||(s.active&&K.needKey(s.active.need)===key?s.active.need:null),r=K.start(this.state,this.world,need);if(r?.ok===false)C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason||'Mission unavailable'}`);else this.open=false;this.render()}
