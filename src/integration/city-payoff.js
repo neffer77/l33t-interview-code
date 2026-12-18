@@ -163,8 +163,23 @@
   function frameNeighborhoodReturn(plot){
     const s=scene(),p=s?.toWorld?.(plot.x,plot.y),cam=s?.cameras?.main;
     if(!p||!cam)return false;
-    if(reducedMotion())cam.centerOn?.(p.x,p.y);
-    else cam.pan?.(p.x,p.y,RETURN_FOCUS_MS,'Sine.easeOut',true);
+    const manager=C.phaserCity?.manager;
+    let focalY=p.y;
+    if(manager?.hasOpenPeek?.()&&manager.el.querySelector('.p1-starter-outcome')){
+      // The starter progress strip can push the sheet over the map center.
+      // Aim this same return above its measured edge, without a second trip
+      // or a zoom. Convert the CSS gap to unzoomed world units.
+      const canvas=s.game?.canvas?.getBoundingClientRect?.();
+      const scaleHeight=s.scale?.height,zoom=cam.zoomY??cam.zoom;
+      if(canvas?.height>0&&scaleHeight>0&&zoom>0){
+        const cssPerGameUnit=canvas.height/scaleHeight;
+        const middle=canvas.top+(cam.y+cam.height/2)*cssPerGameUnit;
+        const edge=manager.el.getBoundingClientRect().top-24;
+        if(edge>=canvas.top+24&&edge<middle)focalY+=(middle-edge)/(cssPerGameUnit*zoom);
+      }
+    }
+    if(reducedMotion())cam.centerOn?.(p.x,focalY);
+    else cam.pan?.(p.x,focalY,RETURN_FOCUS_MS,'Sine.easeOut',true);
     return true;
   }
   function scene(){return C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')||null}

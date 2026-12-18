@@ -153,3 +153,37 @@ for(const condition of ['changed tile','not first','moved','without confirm','no
   assert.equal(f.heard.length,0,'replacing the lot before the next frame must cancel the cue');
 }
 console.log('First paid placement gives one exact, accessible City cue: ok');
+
+// The early starter receipt can make a short phone's bottom inspector taller
+// than half its canvas. Keep the plot below the map's top, above the sheet,
+// without changing the ordinary focal point or motion preference.
+for(const reduce of [true,false]){
+  const {C,scene,where}=firstPlacementFixture('park',{reduce});
+  const calls=[],camera={y:0,height:794,zoomY:1.25,
+    centerOn:(x,y)=>calls.push(['center',x,y]),
+    pan:(x,y,time,ease,overwrite)=>calls.push(['pan',x,y,time,ease,overwrite])};
+  scene.cameras={main:camera};
+  scene.scale={height:794};
+  scene.game={canvas:{getBoundingClientRect:()=>({top:48,height:397})}};
+  let top=205.8125,row=true;
+  C.phaserCity.manager={
+    hasOpenPeek:()=>true,
+    el:{getBoundingClientRect:()=>({top}),querySelector:()=>row?{}:null}
+  };
+  // Each fixture's window keeps reduced motion independent from this module's main fixture.
+  assert.equal(C.CityPayoff.frameNeighborhoodReturn(where),true);
+  assert.equal(calls.length,1,'a return uses one center or pan, not a second camera move');
+  const [method,x,y]=calls[0], p=scene.toWorld(where.x,where.y);
+  assert.equal(method,reduce?'center':'pan');
+  assert.equal(x,p.x);
+  const projected=246.5-(y-p.y)*1.25*397/794;
+  assert.ok(projected<=top-24&&projected>=48+24,
+    `Exact plot must clear the enlarged inspector, projected ${projected}, sheet ${top}`);
+  row=false;
+  C.CityPayoff.frameNeighborhoodReturn(where);
+  assert.equal(calls[1][2],p.y,'ordinary receipts keep the same center');
+  row=true;top=290;
+  C.CityPayoff.frameNeighborhoodReturn(where);
+  assert.equal(calls[2][2],p.y,'a sheet that already clears the map does not move its focal point');
+}
+console.log('Short starter return keeps the exact plot above its extra receipt row: ok');

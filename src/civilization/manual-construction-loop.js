@@ -263,6 +263,28 @@ function completedNeighborhoodJob(state,world,plot){
   const existing=(world?.placedBuildings?.()||[]).find(b=>b.id===saved.buildingId&&b.x===saved.x&&b.y===saved.y);
   return existing?.tile?.placedAt===saved.placedAt?neighborhoodTypes[saved.buildingId]?.confirmation||null:null;
 }
+// Credit the construction itself, not the coding receipt or a new payout.
+function starterNeighborhoodOutcome(state,world,plot){
+  // Once the shelf job earns the full upgrade comparison, stop adding
+  // the early contribution row to its receipt. Details still shows the stats.
+  if(hasShelfReceipt(state)||!completedNeighborhoodJob(state,world,plot))return null;
+  const {id,x,y}=plot,tile=world.tile?.(x,y);
+  if(!tile||!(world.constructionProgress?.(tile)>=1))return null;
+  if(id==='house'){
+    const service=world.buildingServiceStatus?.(x,y);
+    const after=service?.housingCapacity;
+    if(!Number.isFinite(after)||after<=0)return null;
+    const room=service.roadConnected===false&&world.neighbors?.(x,y).some(({x,y})=>{
+      const neighbor=world.tile(x,y);
+      return !neighbor?.buildingId&&!neighbor?.road;
+    });
+    return {kind:id,label:'Housing capacity',before:0,after,action:room?'road':null};
+  }
+  const fx=world.buildingEffects?.(x,y),after=fx?.happiness;
+  if(!Number.isFinite(after)||after<=0)return null;
+  const canPreview=fx.level<fx.maxLevel&&world.multiResourceUpgradeCost?.(x,y);
+  return {kind:id,label:'Happiness',before:0,after,action:canPreview?'park-upgrade':null};
+}
 function completedStackLesson(state,world,plot){
   return state?.r4Construction?.neighborhoodCompletion?.stackLesson===true
     &&!!completedNeighborhoodJob(state,world,plot);
@@ -484,4 +506,4 @@ function install(state,world){
   }
   return true;
 }
-function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,paidStarterOffer,resumePaidStarter,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,installModel,install,audit};})(window.Codeopolis);
+function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,paidStarterOffer,resumePaidStarter,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,starterNeighborhoodOutcome,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,installModel,install,audit};})(window.Codeopolis);

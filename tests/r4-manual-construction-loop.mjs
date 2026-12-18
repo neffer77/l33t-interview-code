@@ -491,3 +491,51 @@ placedRows=[{id:'park'}];
 assert.equal(flow.paidStarterOffer(paidState,paidWorld,'two-sum'),null,'never offer an already placed starter building');
 assert.equal(launches.length,1);
 console.log('Paid starter Code offer: actual ownership, exact challenge and guarded owned-only placement: OK');
+
+// These are live contributions of the exact plot, not another coding reward.
+const houseOutcomeWorld = {
+  ...originalPlot,
+  world:{tool:{mode:'inspect'}},
+  tile:(x,y)=>x===6&&y===3?housePlot.tile:null,
+  constructionProgress:()=>1,
+  buildingServiceStatus:()=>({housingCapacity:25,roadConnected:false}),
+  neighbors:()=>[{x:7,y:3}],
+};
+const parkComplete = {...parkBriefState,solved:['two-sum','valid-parens'],
+  r4Construction:{neighborhoodCompletion:{buildingId:'park',x:1,y:8,placedAt:3456}}};
+const parkOutcomeWorld = {
+  ...field([parkPlot]),
+  world:{tool:{mode:'inspect'}},
+  tile:(x,y)=>x===1&&y===8?parkPlot.tile:null,
+  constructionProgress:()=>1,
+  buildingEffects:()=>({happiness:6,level:1,maxLevel:3}),
+  multiResourceUpgradeCost:()=>({money:130,resources:{materials:2}})
+};
+const unchanged = JSON.stringify(recalled);
+assert.equal(typeof flow.starterNeighborhoodOutcome,"function","the completed starter plot needs a live outcome model");
+assert.deepEqual(JSON.parse(JSON.stringify(flow.starterNeighborhoodOutcome(recalled,houseOutcomeWorld,housePlot))),
+  {kind:'house',label:'Housing capacity',before:0,after:25,action:'road'});
+assert.equal(JSON.stringify(recalled),unchanged);
+assert.equal(flow.starterNeighborhoodOutcome(recalled,{...houseOutcomeWorld,neighbors:()=>[]},housePlot).action,null);
+assert.equal(flow.starterNeighborhoodOutcome(recalled,{...houseOutcomeWorld,tile:()=>({buildingId:'camp'})},housePlot).action,null);
+assert.equal(flow.starterNeighborhoodOutcome(recalled,{...houseOutcomeWorld,
+  buildingServiceStatus:()=>({housingCapacity:25,roadConnected:true})},housePlot).action,null);
+assert.equal(flow.starterNeighborhoodOutcome(recalled,{...houseOutcomeWorld,
+  placedBuildings:()=>[{...housePlot,tile:{...housePlot.tile,placedAt:9999}}]},housePlot),null);
+assert.equal(flow.starterNeighborhoodOutcome(ordinaryCity,houseOutcomeWorld,housePlot),null);
+assert.deepEqual(JSON.parse(JSON.stringify(flow.starterNeighborhoodOutcome(parkComplete,parkOutcomeWorld,parkPlot))),
+  {kind:'park',label:'Happiness',before:0,after:6,action:'park-upgrade'});
+assert.equal(flow.starterNeighborhoodOutcome(parkComplete,{...parkOutcomeWorld,
+  buildingEffects:()=>({happiness:8,level:3,maxLevel:3})},parkPlot).action,null);
+assert.equal(flow.starterNeighborhoodOutcome(parkComplete,{...parkOutcomeWorld,constructionProgress:()=>.9},parkPlot),null);
+assert.equal(flow.starterNeighborhoodOutcome(JSON.parse(JSON.stringify(parkComplete)),parkOutcomeWorld,parkPlot).after,6);
+const parkShelves = JSON.parse(JSON.stringify(parkComplete));
+parkShelves.solved.push('max-profit','binary-search');
+parkShelves.r4Construction.neighborhoodCompletion.depotChecked=true;
+parkShelves.r4Construction.neighborhoodCompletion.shelvesChecked=true;
+for(const [done,map,plot] of [[restoredShelf,houseOutcomeWorld,housePlot],[parkShelves,parkOutcomeWorld,parkPlot]]){
+  assert.equal(flow.completedShelfJob(done,map,plot),true);
+  assert.equal(flow.starterNeighborhoodOutcome(done,map,plot),null,
+    'the starter contribution row must give way to the earned upgrade for the exact completed plot');
+}
+console.log('Original starter plot shows real capacity or happiness and only an eligible next action: ok');

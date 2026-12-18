@@ -6,6 +6,13 @@
       .p1-manager-job-history{margin:4px 0 0;color:#c7f6dc;font-size:12px;line-height:1.3;flex:none}
       .p1-manager-job-history ul{margin:2px 0 0;padding-left:17px}
       .p1-manager-job-history b{color:#f3d492}
+      .p1-starter-outcome{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;
+        margin-top:4px;padding:3px 6px;border-inline-start:2px solid #edc571;background:#243027}
+      .p1-starter-outcome[data-kind="park"]{border-color:#91da9b;background:#1a342c}
+      .p1-starter-outcome button{flex:none;min-height:44px;border:1px solid #688c7e;border-radius:7px;
+        padding:3px 7px;background:#263d38;color:#effbf1;font:700 12px system-ui;touch-action:manipulation}
+      .p1-starter-outcome button:focus-visible{outline:2px solid #fff0bf;outline-offset:2px}
+
       .p1-manager-job-history .p1-job-with-lesson{display:flex;align-items:center;
         justify-content:space-between;gap:4px 8px;flex-wrap:wrap;list-style:none;margin-left:-17px}
       .p1-stack-lesson-link,.p1-stack-lesson-close{min-height:44px;padding:4px 9px;border:1px solid #5a786e;
@@ -76,13 +83,25 @@
           overscroll-behavior:contain}
       }
       @media(max-height:550px) and (max-width:899px){
+        /* Keep the optional briefing and action side by side while the
+           starter progress row is present. This also leaves room for a plot
+           near the map edge, where the camera cannot pan any farther. */
+        .p1-plot-peek:has(.p1-starter-outcome) .p1-manager-next-job:not([data-job="binary-search"]){
+          grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center
+        }
+        .p1-plot-peek:has(.p1-starter-outcome) .p1-manager-next-job button{
+          white-space:normal;overflow-wrap:anywhere
+        }
         /* A second receipt plus this offer must not cover the crate or tile. */
         .p1-plot-peek .p1-manager-next-job[data-job="binary-search"]{gap:0}
         .p1-plot-peek .p1-manager-next-job[data-job="binary-search"]>div{
           position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
         }
       }`;document.head.appendChild(style);const el=document.createElement('section');el.id='p1BuildingManager';el.className='p1-manager hidden';this.host.appendChild(el);this.el=el}
-    bind(){C.events.on('world:selected',()=>this.onSelection());C.events.on('world:building-upgraded',e=>{this.render();this.notify(`⬆️ ${this.nameAt(e.x,e.y)} reached level ${e.level}`)});C.events.on('world:road-changed',()=>this.render());C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('challenge:solved',()=>this.render());C.events.on('world:building-unplaced',()=>this.close());C.events.on('world:building-demolished',()=>this.close());C.events.on('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect')this.close()});
+    bind(){C.events.on('world:selected',()=>this.onSelection());C.events.on('world:building-upgraded',e=>{this.render();this.notify(`⬆️ ${this.nameAt(e.x,e.y)} reached level ${e.level}`)});C.events.on('world:road-changed',()=>this.render());C.events.on('world:construction-complete',e=>{
+      const b=this.selected();
+      if(this.isOpen()&&b?.x===e.x&&b?.y===e.y)this.render();
+    });C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('challenge:solved',()=>this.render());C.events.on('world:building-unplaced',()=>this.close());C.events.on('world:building-demolished',()=>this.close());C.events.on('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect')this.close()});
       const fit=()=>this.fitPeek();window.addEventListener('resize',fit,{passive:true});
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
       if(window.ResizeObserver)new ResizeObserver(fit).observe(this.host);
@@ -153,6 +172,39 @@
       }
       if(!this.stackLessonDialog.open)this.stackLessonDialog.showModal();
     }
+    describeStarterOutcome(receipt,plot){
+      const flow=C.ManualConstructionLoop;
+      const model=flow?.starterNeighborhoodOutcome?.(this.state,this.world,plot);
+      if(!model)return;
+      const row=document.createElement('div');
+      row.className='p1-starter-outcome';row.dataset.kind=model.kind;
+      const text=document.createElement('span');
+      text.id='p1StarterContribution';
+      text.textContent=`This plot · ${model.label}: ${model.before} → ${model.after}`;
+      row.append(text);
+      const roads=C.phaserCity?.roads;
+      if(model.action==='park-upgrade'||(model.action==='road'&&typeof roads?.start==='function')){
+        const button=document.createElement('button');
+        button.type='button';button.setAttribute('aria-describedby',text.id);
+        button.textContent=model.action==='road'?'Plan a road':'See park upgrade';
+        if(model.action==='park-upgrade')button.setAttribute('aria-controls','p1PlotDetails');
+        button.onclick=(event)=>{
+          const b=this.selected();
+          if(!this.isOpen()||this.world.world.tool?.mode!=='inspect'
+            ||b?.x!==plot.x||b?.y!==plot.y||b.tile.buildingId!==plot.id
+            ||flow.starterNeighborhoodOutcome(this.state,this.world,plot)?.action!==model.action)return;
+          if(model.action==='road'){
+            roads.start();
+            if(event.detail===0)roads.hud?.querySelector('button')?.focus({preventScroll:true});
+          }else if(!this.el.classList.contains('p1-plot-expanded')){
+            this.togglePlotDetails();
+            if(event.detail===0)this.el.querySelector('.p1-plot-details-toggle')?.focus({preventScroll:true});
+          }
+        };
+        row.append(button);
+      }
+      receipt.append(row);
+    }
     describeCompletedJobs(jobs,offer,plot){
       if(!jobs.length)return;
       const receipt=document.createElement('section');
@@ -195,6 +247,7 @@
         heading.append(title,compare);receipt.append(heading);
       }else receipt.append(title);
       receipt.append(items);
+      this.describeStarterOutcome(receipt,plot);
       const anchor=(hasLesson&&this.el.querySelector('.p1-manager-next-job'))||this.el.querySelector('.p1-manager-head');
       anchor.after(receipt);
     }
