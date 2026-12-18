@@ -241,7 +241,8 @@ def check(page, _placed, editor, out, bonus_route=False):
     expect(grid.get_by_role('button',name='Researched',exact=True)).to_be_disabled()
     assert page.evaluate('()=>({research:state.research,tech:[...state.tech]})')=={'research':0,'tech':opening_research['tech']+['arrays','energy']}
     back=tech_panel.get_by_role('button',name='Back to Wind Farm',exact=True)
-    assert back.evaluate('b=>Math.min(b.clientWidth,b.clientHeight)')>=44
+    back.scroll_into_view_if_needed()
+    assert back.evaluate('b=>{const r=b.getBoundingClientRect(); return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}'), 'Back to Wind Farm must own a visible 44px tap'
     back.tap()
     expect(shell).to_have_attribute('data-view','city')
     expect(wind.locator('.p1-building-title')).to_be_focused()
