@@ -215,7 +215,7 @@ def check(page, _placed, editor, out, bonus_route=False):
     assert page.evaluate("()=>({money:state.money, inventory:[...state.buildings], camera:[Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollX,Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollY]})")==before_review
     assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
     assert score()['grants']==final['grants'] and score()['history']==final['history']
-    catalog.get_by_role('button',name='Close',exact=True).tap()
+    catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
     print('Campaign power guidance 390x500: real locked Wind Farm, focused catalog, no purchase, road or camera change: OK',flush=True)
     print('Campaign utility 390x500: Python credit stays separate, exact original plot after reload, one real road tap connects road but not power: OK',flush=True)
     tab('challenge')
