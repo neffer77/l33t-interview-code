@@ -26,6 +26,9 @@
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-head{flex:none}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{min-height:0;grid-auto-rows:max-content;align-content:start;overscroll-behavior:contain}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close{min-width:44px;min-height:44px;flex:none}
+        .p1-wind-materials{min-width:0;display:grid;gap:3px;padding:6px;border:1px solid #54796c;border-radius:7px;
+          background:#1d372f;color:#e3f5e8;font:11px/1.3 system-ui}
+        .p1-wind-materials progress{width:100%;height:6px;accent-color:#91dda8}
         .p1-wind-research,.p1-wind-training{min-height:44px;white-space:normal;overflow-wrap:anywhere}
         .p1-build-fab:focus-visible,
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
@@ -97,13 +100,19 @@
     }
     open(tile=null,{focusClose=false,reviewId=null}={}){
       if(!this.panel)return;
+      const pending=this.state?.learningCity?.pending;
+      // Restore one saved return on the first ordinary Build open after reload.
+      // Explicit destinations and empty-tile placement still take priority.
+      if(!tile&&!reviewId&&focusClose&&!this.windReviewSeen
+        &&pending?.buildingId==='solar'&&pending.windMaterials)reviewId='solar';
+      if(reviewId==='solar'&&pending?.windMaterials)this.windReviewSeen=true;
       if(tile||reviewId)this.selected=tile;
       this.reviewId=reviewId;
       const opening=this.panel.classList.contains('hidden');
       this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');
       this.render();
       if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;
-      const pending=this.state?.learningCity?.pending;if(pending)this.showLearningFeedback(pending);
+      if(pending)this.showLearningFeedback(pending);
       if(!this.isOrdinaryOpen())return;
       if(opening)this.panel.classList.add('p1-catalog--enter');
       if(reviewId){
@@ -123,7 +132,7 @@
       if(restore)this.fab.focus({preventScroll:true});
     }
     notify(text){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('show'),2100)}
-    showLearningFeedback(result){if(!this.feedback||!result)return;const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
+    showLearningFeedback(result){if(!this.feedback||!result)return;if(result.buildingId==='solar'&&result.windMaterials){this.feedback.replaceChildren();this.feedback.classList.remove('show');this.render();return}const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
     acquire(id){
       const s=C.BuildingRegistry.status(this.world,this.state,id);
       if(s.locked){this.notify(`🔒 ${s.locked}`);return false}
@@ -214,12 +223,19 @@
         resume=starter&&s.owned&&!disabled?'Place your paid '+d.name:null,
         shortAction=resume||((starter&&!disabled)?`${verb} ${d.id==='house'?'house':'park'}`:action),
         preview=starter&&previews.get(d.id),
+        meter=!comparing&&d.id==='solar'&&C.LearningCityLoop?.windMaterialsProgress?.(this.state,s),
+        progress=meter?`<section class="p1-wind-materials" aria-label="Wind Farm Materials progress">
+          <b>Materials earned toward unlock: ${meter.earned} / ${meter.target}</b>
+          <progress aria-label="Materials earned toward Wind Farm" value="${Math.min(meter.earned,meter.target)}" max="${meter.target}"></progress>
+          <span>Last farm job: ${meter.granted?'+'+meter.granted+' Materials':'no new Materials'}</span>
+          <span>Materials to spend: ${meter.balance} · Build cost: ${meter.cost} Materials</span>
+          </section>`:'',
         research=!comparing&&d.id==='solar'&&typeof windFarmResearch==='function'&&windFarmResearch(),
         name=`${d.name}${highlight?' ✨':''}`,
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${progress}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${ordered.map(s=>renderCard(s,true)).join('')}</section>`:'';
