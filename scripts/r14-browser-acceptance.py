@@ -44,10 +44,10 @@ def audit(page): return page.evaluate('() => window.Codeopolis.R14PlayerAcceptan
 def coding_audit(page): return page.evaluate('() => window.Codeopolis.R14PlayerAcceptance.codingAudit()')
 def visible_map_points(page):
     return page.evaluate("""()=>{const C=Codeopolis,canvas=C.phaserCity?.game?.canvas,host=C.phaserCity?.host;if(!canvas||!host)return[];const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,points=[];for(let row=1;row<=11;row++)for(let col=1;col<=13;col++){const px=r.left+r.width*col/14,py=r.top+r.height*row/12;if(px<8||px>innerWidth-8||py<8||py>innerHeight-8)continue;const top=document.elementFromPoint(px,py),blocked=top?.closest?.('.r4-start-panel,.p1-catalog,.p1-placement-hud,button,ion-header,ion-tab-bar');if(blocked)continue;if(top!==canvas&&top!==host&&!host.contains(top))continue;points.push({px,py,d:(px-cx)*(px-cx)+(py-cy)*(py-cy),top:top?.tagName||null})}points.sort((a,b)=>a.d-b.d);return points.slice(0,40)}""")
-def aimed_map_points(page):
+def aimed_map_points(page, rejected=False):
     # Invert the actual Phaser DOM → input scale → camera mapping. In particular
     # worldView is a rendered box, not the input transform after a City resize.
-    return page.evaluate("""()=>{
+    return page.evaluate("""rejected=>{
       const C=Codeopolis,w=C.game?.world,p=C.phaserCity,s=p?.game?.scene?.getScene('CodeopolisCity');
       const c=p?.game?.canvas,cam=s?.cameras?.main,scale=s?.scale,r=c?.getBoundingClientRect();
       const id=w?.world.tool?.buildingId;
@@ -57,8 +57,8 @@ def aimed_map_points(page):
       const ax=right.x-origin.x,ay=right.y-origin.y,bx=down.x-origin.x,by=down.y-origin.y;
       const det=ax*by-bx*ay,pts=[];
       if(!Number.isFinite(det)||Math.abs(det)<1e-6)return pts;
-      for(let y=0;y<w.world.height;y++)for(let x=0;x<w.world.width;x++){
-        if(!w.canPlaceBuilding(id,x,y)?.ok)continue;
+      for(let y=-1;y<=w.world.height;y++)for(let x=-1;x<=w.world.width;x++){
+        if(Boolean(w.canPlaceBuilding(id,x,y)?.ok)===rejected)continue;
         const wp=s.toWorld(x,y),dx=wp.x-origin.x,dy=wp.y-origin.y;
         const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width);
         const py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
@@ -70,7 +70,7 @@ def aimed_map_points(page):
         pts.push({px,py,x,y,d:(px-r.left-r.width/2)**2+(py-r.top-r.height/2)**2});
       }
       return pts.sort((a,b)=>a.d-b.d).slice(0,40);
-    }""")
+    }""", rejected)
 
 
 def observe_placement(page):

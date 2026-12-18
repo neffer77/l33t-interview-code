@@ -363,8 +363,19 @@ function selectChallenge(id,origin){
   persist();
   switchTab('challenge');
 }
-function switchTab(name){document.querySelectorAll('[id$="Tab"]').forEach(x=>x.classList.add('hidden'));const target=document.getElementById(name+'Tab');if(target)target.classList.remove('hidden');document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name))}
+// These tabs already exist at startup. Do not restore a dynamic or stale route.
+const resumeTabs=new Set([...document.querySelectorAll('.tabs button[data-tab]')].map(b=>b.dataset.tab));
+function switchTab(name){
+  document.querySelectorAll('[id$="Tab"]').forEach(x=>x.classList.add('hidden'));
+  const target=document.getElementById(name+'Tab');
+  if(target)target.classList.remove('hidden');
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
+  const session=state.r4Construction,next=resumeTabs.has(name)?name:'challenge';
+  // Only saves with a genuine first placement have a remembered tab.
+  if(target&&session?.resumeTab&&session.resumeTab!==next){session.resumeTab=next;persist(false)}
+}
 function exportSave(){prompt('Copy your Codeopolis save JSON:',JSON.stringify(state))}
 function resetGame(){if(confirm('Reset the entire civilization and coding history?')){state=fresh();persist()}}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+if(resumeTabs.has(state.r4Construction?.resumeTab))switchTab(state.r4Construction.resumeTab);
 render();initPython();setInterval(()=>{applyOfflineProduction();maybeEvent();render()},30000);

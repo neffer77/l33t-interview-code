@@ -539,3 +539,33 @@ for(const [done,map,plot] of [[restoredShelf,houseOutcomeWorld,housePlot],[parkS
     'the starter contribution row must give way to the earned upgrade for the exact completed plot');
 }
 console.log('Original starter plot shows real capacity or happiness and only an eligible next action: ok');
+
+// Simulate the renderer adapter with a paid lot and verify the real confirm
+// branch writes the tab in the same durable snapshot as the placed building.
+vm.runInContext(fs.readFileSync('src/civilization/phaser/placement-controller.js','utf8'), context);
+function confirmStarter({id='house', accept=true, moving=false, first=true, funded=true, removed=false}={}){
+  const player={r4Construction:{manualStart:true,stage:'build',starterSuppliesIssued:funded},solved:['two-sum']};
+  let placed=first?[]:[{id:'park',x:0,y:0}], saved, previewed=false;
+  const world={state:player,world:{stats:{buildingsPlaced:removed?1:placed.length}},
+    inventory:()=>[{id,count:1}],placedBuildings:()=>placed,
+    ensureEditState:()=>({relocation:moving}),finishRelocation(){},setTool(){},select(){},
+    placeBuilding(id,x,y){
+      if(!accept)return{ok:false,reason:'Outside city limits'};
+      placed.push({id,x,y,tile:{placedAt:1234}});
+      this.world.stats.buildingsPlaced++;
+      return{ok:true,footprint:{w:1,h:1}};
+    }};
+  const ops=Object.assign(Object.create(C.PlacementController.prototype),{
+    world,tool:()=>({mode:'building',buildingId:id}),pointerTile:()=>({x:2,y:3}),
+    drawPreview:()=>{previewed=true},haptic(){},clearPreview(){},
+    iso:{footprintCenter:()=>({x:2,y:3})},scene:{cameras:{main:{pan(){}}}}});
+  context.persist=()=>{saved={tab:player.r4Construction.resumeTab,placed:placed.length}};
+  ops.confirm({});
+  return {saved,previewed};
+}
+for(const id of ['house','park'])
+  assert.deepEqual(confirmStarter({id}).saved,{tab:'city',placed:1},'genuine first starter confirmation saves City and the lot together');
+for(const invalid of [{id:'market'},{moving:true},{first:false},{funded:false},{removed:true}])
+  assert.equal(confirmStarter(invalid).saved.tab,undefined,'other placement must not start remembering a view');
+assert.deepEqual(confirmStarter({accept:false}),{saved:undefined,previewed:true},'a rejected tile cannot save a resume tab');
+console.log('R4 view resume: only confirmed first paid House/Park saves City with the plot: ok');
