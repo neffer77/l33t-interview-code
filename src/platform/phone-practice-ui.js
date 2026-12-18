@@ -133,8 +133,19 @@
     }
   }
 
+  function syncPaidStarter(view) {
+    const owned = construction()?.paidStarterOffer?.(city()?.state, city()?.world, view.parent.id);
+    const control = view.paidStarter;
+    const available = !!(owned?.def?.name && city() && window.Codeopolis?.phaserCity?.catalog);
+    if (control.hidden === available) control.hidden = !available;
+    if (!available) return;
+    control.dataset.ppId = owned.id;
+    text(control, 'Place your paid ' + owned.def.name);
+  }
+
   function updateButtons(view) {
     syncNeighborhoodBrief(view);
+    syncPaidStarter(view);
     if (!view.exercise) return;
     const starterOfferOpen = buildReady(view);
     if (view.build) view.build.hidden = !starterOfferOpen;
@@ -1039,6 +1050,10 @@
     if (!control || control.disabled) return;
     const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
     if (view !== active) return;
+    if (action === 'paid-starter') {
+      construction()?.resumePaidStarter?.(city()?.state, city()?.world, view.parent.id, id, { focusPlacement: event.detail === 0 });
+      return syncPaidStarter(view);
+    }
     if (action === 'think-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
     if (action === 'scratch-open') return openScratchProblem(view);
@@ -1239,6 +1254,7 @@
       active.panel.remove();
       active.approach.remove();
       active.switcher.remove();
+      active.paidStarter.remove();
       card.classList.remove('pp-active', 'pp-approach-active');
     }
     const panel = el('section', 'pp-panel');
@@ -1261,13 +1277,18 @@
           : 'Practice with code pieces instead of typing every line.')
         : 'Try code pieces on separate practice problems. This does not switch your current mission.'));
     if (hasTiles && board.library) switcher.append(button('Practice library', 'library-open', { style: 'pp-button pp-quiet' }));
-    const view = { parent, editor, card, panel, approach, switcher, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
+    const paidStarter = button('', 'paid-starter', { style: 'pp-button pp-paid-starter' });
+    paidStarter.dataset.ppPaidStarter = '';
+    paidStarter.hidden = true;
+    const view = { parent, editor, card, panel, approach, switcher, paidStarter, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;
     panel.addEventListener('click', event => handleClick(view, event));
     switcher.addEventListener('click', event => handleClick(view, event));
     approach.addEventListener('click', event => handleClick(view, event));
-    card.prepend(switcher, panel, approach);
+    paidStarter.addEventListener('click', event => handleClick(view, event));
+    card.prepend(paidStarter, switcher, panel, approach);
     syncNeighborhoodBrief(view);
+    syncPaidStarter(view);
     addScratchEntry(view);
     const route = readRoute();
     if (previous?.scratchRound) showScratch(view, previous.scratchRound, false);
@@ -1341,7 +1362,7 @@
       schedule();
       queueMicrotask(resolveWaitingStarter);
     });
-    for (const event of ['world:building-placed',
+    for (const event of ['world:tool', 'economy:spent', 'world:building-placed',
       'world:building-unplaced', 'world:building-demolished', 'world:city-restored',
       'r4:neighborhood-completed']) window.Codeopolis?.events?.on?.(event, schedule);
     document.addEventListener('visibilitychange', schedule);
