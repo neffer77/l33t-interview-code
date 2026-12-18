@@ -59,3 +59,10 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 .reward-campaign-return [data-reward-campaign],.reward-campaign-return [data-reward-campaign-bonus]{min-height:44px}
 .reward-campaign-return .reward-block-action [data-reward-campaign]{width:100%;margin:0}
 .reward-campaign-return button:focus-visible{outline:2px solid #fff1c8;outline-offset:3px}
+
+/* Keep the saved first-build recovery in the Code view, above the editor. */
+#coldStarterHandoff{padding:10px 12px;margin-bottom:10px;border:1px solid #a17d44;border-radius:10px;background:#1b2d29;color:#f5e5c9}
+#coldStarterHandoff[hidden]{display:none}
+#coldStarterHandoff p,.cold-starter-modal p{margin:0 0 6px}
+#coldStarterHandoff button,.cold-starter-modal button{min-height:44px;margin:0}
+.reward-cold-starter .reward-card{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}

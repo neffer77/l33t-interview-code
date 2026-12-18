@@ -56,9 +56,14 @@ function onResource(state,payload={},world){
   if(!r?.pendingMission&&!codeEntry)return false;
   readyToBuild(r);
   if(judged&&r.manualStart)fundStarterChoice(state,world,r);
+  const waiting=judged&&r.starterSuppliesIssued&&!C.phaserCity?.catalog?.open;
+  if(waiting)r.coldChoice=true;
   if(typeof persist==='function')persist(false);
   C.events?.emit?.('r4:first-resource-earned',{starterChoice:!!r.starterSuppliesIssued});
-  go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);return true;
+  if(!waiting){
+    go('city');if(!r.starterSuppliesIssued)setTimeout(()=>C.phaserCity?.catalog?.open?.(),180);
+  }
+  return true;
 }
 function supersedeLegacyOnboarding(state){if(state?.quality)state.quality.onboardingDone=true;const phase11=C.game?.phase11?.onboarding;if(phase11?.data)phase11.data.onboardingDone=true;if(typeof document!=='undefined')document.getElementById('qualityOnboarding')?.remove?.()}const NEIGHBORHOOD_CHALLENGE='valid-parens';
 const DEPOT_CHALLENGE='max-profit';
@@ -439,4 +444,26 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world);installLastJobUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+const modelWorlds=new WeakSet();
+function installModel(state,world){
+  if(!state||!world)return false;
+  clearStarter(state,world);
+  if(state.r4Construction?.manualStart&&!modelWorlds.has(world)){
+    state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};
+    modelWorlds.add(world);
+    C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));
+    C.events?.on?.('world:building-placed',()=>{
+      if(state.r4Construction?.coldChoice&&world.placedBuildings?.().length)delete state.r4Construction.coldChoice;
+    });
+  }
+  return true;
+}
+function install(state,world){
+  if(!installModel(state,world))return false;
+  if(state.r4Construction?.manualStart){
+    supersedeLegacyOnboarding(state);
+    installUI(state,world);installLastJobUI(state,world);
+  }
+  return true;
+}
+function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,installModel,install,audit};})(window.Codeopolis);
