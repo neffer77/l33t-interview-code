@@ -66,9 +66,21 @@ const DEPOT_CONFIRMATION='Depot supply prices checked';
 const SHELF_CHALLENGE='binary-search';
 const SHELF_CONFIRMATION='Supply shelf locations verified';
 const neighborhoodTypes=Object.freeze({
-  house:{title:'🏠 Housing Block',effect:'Room for neighbors',confirmation:'Address records checked',brief:'Check the bracket pairs in the new address records.',accent:'#f0c95a',color:0xf0c95a},
-  park:{title:'🌳 Recovery Park',effect:'A green place to gather',confirmation:'Park route signs checked',brief:'Check the bracket pairs in the park route signs.',accent:'#91da9b',color:0x91da9b}
+  house:{title:'🏠 Housing Block',effect:'Room for neighbors',confirmation:'Address records checked',jobTarget:'address records',accent:'#f0c95a',color:0xf0c95a},
+  park:{title:'🌳 Recovery Park',effect:'A green place to gather',confirmation:'Park route signs checked',jobTarget:'park route signs',accent:'#91da9b',color:0x91da9b}
 });
+function canOfferNeighborhoodJob(state){
+  const r=state?.r4Construction,solved=state?.solved;
+  return !!(r?.manualStart&&r.starterSuppliesIssued
+    &&(r.starterAssisted||solved?.includes(STARTER_CHALLENGE))
+    &&!solved?.includes(NEIGHBORHOOD_CHALLENGE));
+}
+function starterNeighborhoodPreview(state,world,id){
+  if((id!=='house'&&id!=='park')||!starterOffer(state,world)||!canOfferNeighborhoodJob(state))return null;
+  const challenge=typeof CHALLENGES==='undefined'?null:CHALLENGES.find(c=>c.id===NEIGHBORHOOD_CHALLENGE);
+  return {target:neighborhoodTypes[id].jobTarget,challengeId:NEIGHBORHOOD_CHALLENGE,
+    challengeTitle:challenge?.title||'Valid Parentheses'};
+}
 function starterPlacementEffect(world,id){
   if(id!=='house'&&id!=='park')return null;
   const house=id==='house',key=house?'capacity':'happiness';
@@ -85,12 +97,13 @@ function firstPaidPlacement(state,world,event){
   return effect?{id:job.buildingId,x:job.x,y:job.y,placedAt:job.placedAt,effect}:null;
 }
 function neighborhoodContract(state,world){
-  const r=state?.r4Construction,solved=state?.solved;
-  if(!r?.manualStart||!r.starterSuppliesIssued||(!r.starterAssisted&&!solved?.includes(STARTER_CHALLENGE))||solved?.includes(NEIGHBORHOOD_CHALLENGE))return null;
+  if(!canOfferNeighborhoodJob(state))return null;
   const b=(world?.placedBuildings?.()||[]).find(tile=>(tile.id==='house'||tile.id==='park')&&Number.isInteger(tile.x)&&Number.isInteger(tile.y));
   if(!b)return null;
   const site={buildingId:b.id,x:b.x,y:b.y,placedAt:b.tile?.placedAt,challengeId:NEIGHBORHOOD_CHALLENGE};
-  return {...neighborhoodTypes[b.id],...site,hasDraft:hasNeighborhoodDraft(state,site)};
+  const copy=neighborhoodTypes[b.id];
+  const brief=`Check the bracket pairs in the ${b.id==='house'?'new ':''}${copy.jobTarget}.`;
+  return {...copy,...site,brief,hasDraft:hasNeighborhoodDraft(state,site)};
 }
 function launchNeighborhoodJob(state,world,expected){
   const job=neighborhoodContract(state,world);
@@ -426,4 +439,4 @@ function installUI(state,world){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }
-function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world);installLastJobUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
+function install(state,world){if(!state||!world)return false;clearStarter(state,world);if(state.r4Construction?.manualStart){supersedeLegacyOnboarding(state);state.playableSettlement={version:VERSION,manualStart:true,bootstrapped:false};C.events?.on?.('learning:resource-earned',payload=>onResource(state,payload,world));installUI(state,world);installLastJobUI(state,world)}return true}function audit(state,world){return{version:VERSION,manualStart:!!state?.r4Construction?.manualStart,stage:state?.r4Construction?.stage||null,placed:world?.placedBuildings?.().length||0,roads:world?.roadTiles?.().length||0,firstBuildReady:firstBuildReady(state)}}C.ManualConstructionLoop={VERSION,virgin,clearStarter,currentView,go,launchResourceMission,onResource,completeAssistedStarter,starterOffer,openStarterBuild,starterNeighborhoodPreview,firstPaidPlacement,neighborhoodContract,launchNeighborhoodJob,playlistNeighborhoodOffer,launchPlaylistNeighborhoodJob,recordNeighborhoodDraft,shelfJobBrief,activeJobBrief,neighborhoodWin,completedNeighborhoodJob,completedNeighborhoodJobs,completedStackLesson,completedShelfJob,neighborhoodJobMarker,nextNeighborhoodJob,launchNextNeighborhoodJob,returnToNeighborhood,lastNeighborhoodPlot,findLastNeighborhoodJob,supersedeLegacyOnboarding,install,audit};})(window.Codeopolis);
