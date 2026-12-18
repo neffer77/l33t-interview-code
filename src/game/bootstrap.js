@@ -14,6 +14,11 @@
       if(!window.state)try{window.state=gameState}catch{}
       const world=new M.World(gameState),camera=new M.Camera(canvas,world.world.camera),simulation=new M.Simulation(world,gameState),audio=new M.Audio(world),renderer=new M.Renderer(canvas,world,camera,simulation,gameState),rewards=new M.Rewards(gameState,world,audio),ui=new M.UI(world,camera,renderer,audio,rewards);
       C.game={state:gameState,world,camera,simulation,audio,renderer,rewards,ui,startedAt:Date.now(),requestDraw:()=>renderer.requestDraw()};
+      // Code can grade before the graphics arrive. Establish the manual start
+      // and subscribe the economy before a first judge event can be emitted.
+      C.ManualConstructionLoop?.installModel?.(gameState,world);
+      C.CodingRewardPipeline?.install?.(gameState);
+      C.ConceptResources?.install?.(gameState);
       if(typeof renderCityCanvas==='function')renderCityCanvas=function(){renderer.requestDraw()};
       if(typeof render==='function'&&!render.__phase6Wrapped){const legacyRender=render;render=function(){legacyRender();ui.refresh();renderer.requestDraw();const phase=document.getElementById('phaseLabel');if(phase)phase.textContent='Phase 6 · Living Codeopolis'};render.__phase6Wrapped=true}
       if(typeof submitCode==='function'&&!submitCode.__phase6Wrapped){

@@ -44,19 +44,27 @@
           const heading=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
           if(heading?.getClientRects().length){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
           return;
-        }if(e.target.closest('[data-reward-first-build]')){this.hideReward();if(C.ionicShell?.go)C.ionicShell.go('city');else if(typeof switchTab==='function')switchTab('city');C.phaserCity?.catalog?.open?.();return}if(e.target.closest('[data-reward-city]')){this.hideReward();C.CityPayoff?.show?.();return}if(e.target.closest('[data-reward-next]')){this.hideReward();if(typeof nextChallenge==='function')nextChallenge();return}if(e.target===overlay||e.target.closest('[data-close-reward]'))this.hideReward()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('show'))this.hideReward()});
+        }if(e.target.closest('[data-starter-handoff-button]')){this.useStarterHandoff();return}if(e.target.closest('[data-reward-first-build]')){this.hideReward();if(C.ionicShell?.go)C.ionicShell.go('city');else if(typeof switchTab==='function')switchTab('city');C.phaserCity?.catalog?.open?.();return}if(e.target.closest('[data-reward-city]')){this.hideReward();C.CityPayoff?.show?.();return}if(e.target.closest('[data-reward-next]')){this.hideReward();if(typeof nextChallenge==='function')nextChallenge();return}if(e.target===overlay||e.target.closest('[data-close-reward]'))this.hideReward()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('show'))this.hideReward()});
       }
       const stats=document.querySelector('.top .stats');if(stats&&!document.getElementById('momentumPill')){const pill=document.createElement('div');pill.id='momentumPill';pill.className='pill momentum-pill';stats.appendChild(pill)}
       this.camera.onTap=(tile)=>this.handleTileTap(tile);this.camera.onHover=(tile)=>this.handleHover(tile);this.refresh();
     }
     bindEvents(){
+      C.events.on('r4:first-resource-earned',()=>this.refreshStarterHandoff());
+      C.events.on('civilization:phaser-ready',()=>{
+        this.cityStartFailed=false;this.refreshStarterHandoff();
+      });
+      C.events.on('civilization:phaser-fallback',()=>{
+        this.cityStartFailed=true;this.refreshStarterHandoff();
+      });
+      C.events.on('world:building-placed',()=>this.refreshStarterHandoff());
       C.events.on('reward:celebration',e=>this.showReward(e));C.events.on('reward:micro',e=>this.toast(`🧠 ${e.label} · Momentum ${e.momentum}`));
       C.events.on('world:selected',()=>this.refreshInspector());C.events.on('world:tool',()=>this.refresh());C.events.on('audio:muted',()=>this.refreshToolbar());
       C.events.on('world:building-placed',e=>{this.audio?.build();this.toast(`${e.def?.icon||'🏗️'} Construction started: ${e.def?.name||e.id}`)});
     }
     tool(){return this.world.world.tool||{mode:'inspect',buildingId:null}}
     setTool(mode,buildingId=null){this.world.setTool(mode,buildingId);this.audio?.click();this.refresh()}
-    refresh(){this.refreshToolbar();this.refreshMomentum();this.decorateBuildTab();this.decorateCityTab()}
+    refresh(){this.refreshToolbar();this.refreshMomentum();this.decorateBuildTab();this.decorateCityTab();this.refreshStarterHandoff()}
     refreshMomentum(){const el=document.getElementById('momentumPill');if(el)el.innerHTML=`⚡ Momentum <b>${Math.round(this.rewards.meta.momentum)}</b>`}
     refreshToolbar(){
       const el=document.getElementById('cityToolbar');if(!el)return;const t=this.tool(),label=t.mode==='building'?`Place ${this.world.buildingDef(t.buildingId)?.name||'building'}`:t.mode==='road'?'Build road':t.mode==='bulldoze'?'Remove road':'Inspect';
@@ -92,6 +100,50 @@
         const r=this.world.placeBuilding(tool.buildingId,tile.x,tile.y);if(!r.ok){this.toast(r.reason);return}persist(false);this.world.setTool('inspect');render();this.renderer.focus({x:tile.x,y:tile.y},550);return;
       }
     }
+    starterHandoffActive(){
+      const state=this.rewards?.state;
+      return !!(state?.r4Construction?.coldChoice&&C.ManualConstructionLoop?.starterOffer(state,this.world));
+    }
+    useStarterHandoff(){
+      if(!this.starterHandoffActive())return;
+      if(this.cityStartFailed&&!C.phaserCity?.catalog?.open){
+        if(typeof persist==='function')persist(false);
+        location.reload();
+      }else if(C.ManualConstructionLoop?.openStarterBuild(this.rewards.state,this.world)){
+        this.hideReward();
+      }
+    }
+    starterHandoffMarkup(id){
+      return `<p id="${id}" role="status" data-starter-handoff-status></p><button type="button" class="btn primary reward-continue" data-starter-handoff-button aria-describedby="${id}">Choose your first building</button>`;
+    }
+    refreshStarterHandoff(){
+      const active=this.starterHandoffActive(),overlay=document.getElementById('rewardOverlay');
+      let inline=document.getElementById('coldStarterHandoff');
+      if(active&&!inline){
+        const tab=document.getElementById('challengeTab');
+        if(tab){
+          inline=document.createElement('section');inline.id='coldStarterHandoff';
+          inline.setAttribute('aria-label','Your first building');
+          inline.innerHTML=this.starterHandoffMarkup('coldStarterStatus');
+          inline.querySelector('button').addEventListener('click',()=>this.useStarterHandoff());
+          tab.prepend(inline);
+        }
+      }
+      if(inline)inline.hidden=!active||overlay?.classList.contains('show')===true;
+      if(!active)return;
+      const ready=!!C.phaserCity?.catalog?.open,failed=!ready&&this.cityStartFailed;
+      const message=ready?'Starter supplies saved. Choose a Housing Block or Recovery Park.'
+        :failed?'City couldn’t open. Reload to choose your building. Your Python pass is saved.'
+        :'Python passed. City is still loading. Your starter supplies are saved.';
+      for(const root of [inline,overlay]){
+        const status=root?.querySelector('[data-starter-handoff-status]'),button=root?.querySelector('[data-starter-handoff-button]');
+        if(!status||!button)continue;
+        if(status.textContent!==message)status.textContent=message;
+        const label=failed?'Reload City':'Choose your first building';
+        if(button.textContent!==label)button.textContent=label;
+        if(button.disabled!==(!ready&&!failed))button.disabled=!ready&&!failed;
+      }
+    }
     showReward(e){
       const overlay=document.getElementById('rewardOverlay'),card=document.getElementById('rewardCard');if(!overlay||!card)return;clearTimeout(this.rewardTimer);
       const title=e.assisted||e.approachCoached?'MISSION CLEARED':e.first?(e.difficulty>=3?'LEGENDARY SOLVE':'MISSION MASTERED'):'MASTERY REINFORCED',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -100,6 +152,7 @@
       const n=v=>Math.max(0,Math.round(Number(v)||0)).toLocaleString(),I=(name,fallback,size)=>C.UIIcons?.img?.(name,{size})||fallback,stat=(icon,value,label)=>`<div><span aria-hidden="true">${icon}</span><b>${value}</b><small>${label}</small></div>`;
       const state=C.game?.state||this.rewards?.state,starter=state?.r4Construction;
       this.neighborhoodReturn=C.ManualConstructionLoop?.neighborhoodWin?.(state,this.world,e)||null;
+      const cold=this.starterHandoffActive();
       const chooseFirst=!!(starter?.manualStart&&starter.stage==='build'&&starter.starterSuppliesIssued&&this.world.placedBuildings?.().length===0);
       const block=this.neighborhoodReturn,place=block&&this.world.buildingDef(block.buildingId);
       this.campaignReturn=block?null:e.campaignCompletion||null;
@@ -119,15 +172,19 @@
         STACK_GUARD_LESSON.body,
         '</details>'
       ].join(''):'';
-      overlay.classList.toggle('reward-local-return',!!(block||service));
+      overlay.classList.toggle('reward-local-return',!!(block||service||cold));
+      overlay.classList.toggle('reward-cold-starter',cold);
       overlay.classList.toggle('reward-campaign-return',!!service);
-      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'research')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
+      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'research')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
       /* No auto-dismiss. The card closed itself after seven seconds, often before the
          player had read it, and there is a choice to make here. */
       overlay.inert=false;
       overlay.removeAttribute('aria-hidden');
       overlay.classList.add('show',`intensity-${Math.min(4,e.intensity)}`);if(!service&&Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
-      requestAnimationFrame(()=>{if(!overlay.inert)card.querySelector('[data-reward-city],.reward-continue')?.focus?.({preventScroll:true})});
+      this.refreshStarterHandoff();
+      requestAnimationFrame(()=>{
+        if(!overlay.inert)(card.querySelector('[data-reward-city],.reward-continue:not([disabled])')||card.querySelector('.reward-close'))?.focus?.({preventScroll:true});
+      });
     }
     hideReward(){
       this.neighborhoodReturn=null;this.campaignReturn=null;this.campaignBonus=null;
@@ -140,6 +197,7 @@
         overlay.className='reward-overlay';
       }
       clearTimeout(this.rewardTimer);
+      this.refreshStarterHandoff();
     }
     toast(message,tone=''){let t=document.getElementById('gameToast');if(!t){t=document.createElement('div');t.id='gameToast';t.className='game-toast';t.setAttribute('role','status');document.body.appendChild(t)}t.classList.toggle('game-toast-neighborhood',tone==='neighborhood');t.textContent=message;t.classList.remove('show');requestAnimationFrame(()=>t.classList.add('show'));clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
   }

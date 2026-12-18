@@ -451,3 +451,22 @@ for(const original of [housePlot,parkWinSite]){
   assert.equal(flow.playlistNeighborhoodOffer(city,map,'max-profit'),null);
 }
 console.log('Learn depot: exact paid House/Park, drafts, no map move or stale/competing origin, and one matching completion: OK');
+
+// Code can judge before Phaser or a catalog exists. Register the model once
+// before the solve, then preserve the funded choice without navigating away.
+const cold = {xp:0,solved:[],history:[],buildings:[],learningResources:{balances:{}},world:{tiles:{},stats:{}}};
+const coldWorld = {world:cold.world,placedBuildings:()=>[]};
+let coldListener,coldRegistration=0;
+C.events.on=(name,fn)=>{if(name==='learning:resource-earned'){coldListener=fn;coldRegistration++;}};
+C.phaserCity=null;
+assert.equal(flow.installModel(cold,coldWorld),true,'manual model must initialize before renderer');
+assert.equal(flow.installModel(cold,coldWorld),true);
+assert.equal(coldRegistration,1,'later Phaser install cannot add a second reward listener');
+cold.solved.push('two-sum');cold.xp=100;
+assert.equal(coldListener({source:'judge',amount:9,challengeId:'two-sum'}),true);
+assert.equal(cold.r4Construction.coldChoice,true);
+assert.equal(flow.starterOffer(cold,coldWorld),true);
+assert.equal(cold.buildings.length,0);
+assert.equal(coldListener({source:'judge',amount:9,challengeId:'two-sum'}),false);
+assert.equal(flow.starterOffer(JSON.parse(JSON.stringify(cold)),coldWorld),true,'reload keeps the real offer');
+console.log('Cold typed starter model: initial empty land, one reward listener and funded offer before graphics: ok');
