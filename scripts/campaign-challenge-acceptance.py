@@ -215,6 +215,43 @@ def check(page, _placed, editor, out, bonus_route=False):
     assert page.evaluate("()=>({money:state.money, inventory:[...state.buildings], camera:[Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollX,Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.scrollY]})")==before_review
     assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
     assert score()['grants']==final['grants'] and score()['history']==final['history']
+    tech_button=wind.get_by_role('button',name='Review Wind Farm research',exact=True)
+    expect(tech_button).to_be_visible()
+    expect(wind.locator('.p1-building-reason')).to_contain_text('Materials')
+    tech_button.scroll_into_view_if_needed()
+    assert tech_button.evaluate('b=>Math.min(b.clientWidth,b.clientHeight)')>=44
+    opening_research=page.evaluate('()=>({research:state.research,tech:[...state.tech]})')
+    tech_button.tap()
+    expect(shell).to_have_attribute('data-view','research')
+    tech_panel=page.locator('#researchTab')
+    array=tech_panel.locator('[data-legacy-tech="arrays"]')
+    grid=tech_panel.locator('[data-legacy-tech="energy"]')
+    expect(array.get_by_role('heading')).to_be_focused()
+    expect(grid).to_contain_text('Requires Array Engineering')
+    assert page.evaluate('()=>({research:state.research,tech:[...state.tech]})')==opening_research
+    # Set only Research balance in this engineering fixture. Tech purchases,
+    # selection, coding rewards, and map actions must use the real UI.
+    page.evaluate('()=>{state.research=41; renderResearch()}')
+    array.get_by_role('button',name='Research',exact=True).tap()
+    expect(grid.get_by_role('heading')).to_be_focused()
+    expect(grid.get_by_role('button',name='119 more Research needed',exact=True)).to_be_disabled()
+    assert page.evaluate('()=>({research:state.research,tech:[...state.tech]})')=={'research':1,'tech':opening_research['tech']+['arrays']}
+    page.evaluate('()=>{state.research=120;renderResearch()}')
+    grid.get_by_role('button',name='Research',exact=True).tap()
+    expect(grid.get_by_role('button',name='Researched',exact=True)).to_be_disabled()
+    assert page.evaluate('()=>({research:state.research,tech:[...state.tech]})')=={'research':0,'tech':opening_research['tech']+['arrays','energy']}
+    back=tech_panel.get_by_role('button',name='Back to Wind Farm',exact=True)
+    assert back.evaluate('b=>Math.min(b.clientWidth,b.clientHeight)')>=44
+    back.tap()
+    expect(shell).to_have_attribute('data-view','city')
+    expect(wind.locator('.p1-building-title')).to_be_focused()
+    expect(wind.locator('.p1-building-reason')).to_contain_text('Materials')
+    expect(wind.locator('[data-build-id="solar"]')).to_be_disabled()
+    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_have_count(0)
+    assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
+    assert score()['grants']==final['grants'] and score()['history']==final['history']
+    assert all(score()['returned'][k]==house[k] for k in ('id','x','y'))
+    print('Wind Farm research 390x500: actual Array then Grid, explicit research only, remaining Materials and original plot preserved: OK',flush=True)
     catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
     print('Campaign power guidance 390x500: real locked Wind Farm, focused catalog, no purchase, road or camera change: OK',flush=True)
     print('Campaign utility 390x500: Python credit stays separate, exact original plot after reload, one real road tap connects road but not power: OK',flush=True)

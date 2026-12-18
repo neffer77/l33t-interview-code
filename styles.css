@@ -15,3 +15,9 @@
 .playlist-city-choice p{margin:5px 0 8px}
 .playlist-city-actions{display:flex;flex-wrap:wrap;gap:6px}
 .playlist-city-actions>.btn{min-width:44px;min-height:44px;white-space:normal;touch-action:manipulation}
+
+/* Original Research workspace, opened from the Wind Farm Build card. */
+#researchTab .wind-research-context{padding:.8rem;margin-bottom:.75rem;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+#researchTab .wind-research-context h3{margin:0}
+#researchTab .wind-research-context .btn,#researchTab .wind-research-context~.tech-tree .btn{min-height:44px}
+#researchTab [data-legacy-tech] h4:focus-visible{outline:2px solid var(--gold);outline-offset:3px}

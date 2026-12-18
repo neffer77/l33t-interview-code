@@ -12,3 +12,22 @@ T.install(s);let bs=C.BuildingRegistry.status({},s,'graph-lab');ok(bs.locked&&bs
 let owned=fresh();owned.buildings=['systems-grid'];T.install(owned);let os=C.BuildingRegistry.status({},owned,'systems-grid');ok(os.owned>0&&!os.locked,'already-owned buildings must remain migration-safe');
 const snap=T.snapshot(s);ok(snap.unlocked.includes('graph_traversal')&&snap.nodes.length===T.TECHS.length,'snapshot should expose unlocked technologies and all nodes');
 if(fail.length){console.error('TECHNOLOGY TREE FAILED');for(const f of fail)console.error(' - '+f);process.exit(1)}console.log('Technology tree passed: graph integrity, prerequisites, ages, mastery/resources, research costs, building gates, migration, and snapshot verified.');
+// The original Research catalog and its purchase path fund the actual Wind Farm,
+// independently of the advanced concept-resource technology tree above.
+const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+const legacy=vm.createContext({state:{tech:[],research:10,money:450,buildings:['house']},window:{},persist(){}});
+vm.runInContext(app.slice(app.indexOf('const TECH='),app.indexOf('const EVENTS='))+
+  app.slice(app.indexOf('function techLockedReason'),app.indexOf('function renderEvents')),legacy);
+const l=legacy.state;
+const run=s=>vm.runInContext(s,legacy);
+const read=()=>run('windFarmResearch()');
+if(read().step.id!=='arrays'||read().shortage!==30)throw Error('Wind Farm should first name 30 more Research for Array Engineering');
+run("buyTech('energy')");
+if(l.research!==10||l.tech.length)throw Error('The actual purchase must refuse skipping Array Engineering');
+l.research=41;
+run("buyTech('arrays')");
+if(l.research!==1||l.tech.join()!=='arrays'||read().step.id!=='energy'||read().shortage!==119)throw Error('Only explicit Array research may advance the review to Grid Engineering');
+l.research=120;
+run("buyTech('energy'); buyTech('energy')");
+if(l.research!==0||l.tech.join()!=='arrays,energy'||read()!==null||l.money!==450||l.buildings.join()!=='house')throw Error('Grid Engineering should spend exactly once without buying a Wind Farm');
+console.log('Wind Farm legacy research guidance: exact prerequisite, deficit, and explicit one-time purchases: ok');
