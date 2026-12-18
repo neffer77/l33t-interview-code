@@ -83,6 +83,15 @@
           overscroll-behavior:contain}
       }
       @media(max-height:550px) and (max-width:899px){
+        /* Keep the optional briefing and action side by side while the
+           starter progress row is present. This also leaves room for a plot
+           near the map edge, where the camera cannot pan any farther. */
+        .p1-plot-peek:has(.p1-starter-outcome) .p1-manager-next-job:not([data-job="binary-search"]){
+          grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center
+        }
+        .p1-plot-peek:has(.p1-starter-outcome) .p1-manager-next-job button{
+          white-space:normal;overflow-wrap:anywhere
+        }
         /* A second receipt plus this offer must not cover the crate or tile. */
         .p1-plot-peek .p1-manager-next-job[data-job="binary-search"]{gap:0}
         .p1-plot-peek .p1-manager-next-job[data-job="binary-search"]>div{

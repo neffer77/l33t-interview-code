@@ -2016,6 +2016,7 @@ def starter_next_move(page, placed, viewport, out):
         expect(manager.get_by_role('region',name='Next neighborhood job',exact=True).locator('button')).to_be_in_viewport()
 
     check_receipt()
+    inspect_visible_plot(page, placed, ['neighborhoodJobMarker'], None, 'starter-outcome', wait_for_arrival=True)
     if out:
         page.screenshot(path=str(out.with_name(out.stem+'-outcome.png')))
     if house:
