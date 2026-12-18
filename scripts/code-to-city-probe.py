@@ -2558,7 +2558,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             assert choices.locator('[data-build-id]').first.get_attribute('data-build-id') == building
             alternate = choices.locator(f'[data-build-id="{other}"]')
             expect(alternate).to_be_disabled()
-            expect(alternate).to_have_text('Need 3 Materials')
+            expect(alternate).to_have_text('Need 🪵 3 Materials')
             if not reloading:
                 catalog.get_by_role('button', name='Close building catalog').tap()
         page.evaluate("""() => {
