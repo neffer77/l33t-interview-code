@@ -25,7 +25,7 @@
     current={type:'solve',at:now(),challenge:{id:e.challenge?.id,title:e.challenge?.title||'Challenge',pattern:e.challenge?.pattern||'',district:e.challenge?.district||''},first:!!e.first,focus:Number.isFinite(e.x)?{x:e.x,y:e.y}:null,resource:null,growth:null,boostMs:0,unlock:null};
     enqueue(current);return current}
   function onRewarded(r={}){if(!current||!(r.granted>0))return;const d=resourceDef(r.resourceId);current.resource={id:r.resourceId,amount:r.granted,name:d.name,icon:d.icon}}
-  function onGrowth(row={}){if(!current||!row.ok)return;current.growth={kind:row.kind,id:row.id,name:buildingName(row),x:row.x,y:row.y,level:row.level||1};current.focus={x:row.x,y:row.y}}
+  function onGrowth(row={}){if(!current||!row.ok)return;current.growth={kind:row.kind,id:row.id,name:buildingName(row),x:row.x,y:row.y,level:row.level||1,placedAt:C.game?.world?.tile?.(row.x,row.y)?.placedAt};current.focus={x:row.x,y:row.y}}
   function onBoost(e={}){if(current&&now()-current.at<5000)current.boostMs+=Math.max(0,Number(e.ms)||0)}
   function onUnlock(e={}){if(current)current.unlock={id:e.buildingId,name:e.building?.name||e.buildingId}}
   /* The mentor's reaction to this solve. It used to open its own full-screen popup right
@@ -196,6 +196,26 @@
   function show(){const ion=C.ionicShell;if(ion?.go&&typeof document!=='undefined'&&document.querySelector('#codeopolisIonicShell'))ion.go('city');else if(typeof window.switchTab==='function')window.switchTab('city');else document.querySelector('.tabs button[data-tab="city"]')?.click?.();
     raf(()=>C.phaserCity?.resize?.());watch();return true}
 
+  function exactBonusPlot(world,bonus){
+    if(!Number.isFinite(bonus?.placedAt))return false;
+    const tile=world?.tile?.(bonus.x,bonus.y);
+    return tile?.buildingId===bonus.id&&tile.placedAt===bonus.placedAt;
+  }
+  function campaignBonusPlot(world,receipt,m=current){
+    const g=m?.growth,o=receipt?.origin;
+    if(g?.kind!=='build'||m.challenge?.id!==receipt?.challengeId||!o
+      ||(o.x===g.x&&o.y===g.y)||!exactBonusPlot(world,g))return null;
+    return {...g,challengeId:receipt.challengeId};
+  }
+  function showCampaignBonus(world,bonus){
+    if(!world?.select||!exactBonusPlot(world,bonus))return false;
+    beginNeighborhoodReturn(bonus);
+    show();
+    world.select(bonus.x,bonus.y);
+    C.get?.('Phase44MobileCamera')?.focusSelection?.();
+    return true;
+  }
+
   // ---- rendering -------------------------------------------------------------
   /* The scene rebuilds itself from scratch on resizes and on world events (a finished
      building fires several), and a rebuild destroys every object on it. Effects are
@@ -314,6 +334,6 @@
     });
     on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
     return true}
-  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
+  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();
 })(window.Codeopolis);

@@ -20,6 +20,30 @@
           const target=C.ManualConstructionLoop?.returnToNeighborhood?.(C.game?.state||this.rewards?.state,this.world,job,{focusReceipt:e.detail===0});
           if(target)this.toast(`✓ ${target.confirmation}`,'neighborhood');
           return;
+        }if(e.target.closest('[data-reward-campaign]')){
+          const state=C.game?.state||this.rewards?.state,receipt=this.campaignReturn;
+          if(!receipt||!C.InterviewCityCampaign?.returnToServicePlot?.(state,this.world,{expected:receipt,navigate:true})){
+            const status=overlay.querySelector('[data-campaign-reward-status]');
+            if(status)status.textContent='The original plot is no longer available. No other building was selected.';
+            const action=overlay.querySelector('[data-reward-campaign]');
+            if(action){action.hidden=true;overlay.querySelector('[data-close-reward]')?.focus?.({preventScroll:true})}
+            return;
+          }
+          this.hideReward();
+          const roads=C.phaserCity?.roads?.fab, fallback=C.phaserCity?.campaign?.fab;
+          (roads?.getClientRects().length?roads:fallback)?.focus?.({preventScroll:true});
+          return;
+        }if(e.target.closest('[data-reward-campaign-bonus]')){
+          const chosen=this.campaignBonus;
+          if(!C.CityPayoff?.showCampaignBonus?.(this.world,chosen)){
+            const action=overlay.querySelector('[data-reward-campaign-bonus]');
+            if(action){action.disabled=true;action.textContent='Bonus building is no longer available'}
+            return;
+          }
+          this.hideReward();
+          const heading=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
+          if(heading?.getClientRects().length){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
+          return;
         }if(e.target.closest('[data-reward-first-build]')){this.hideReward();if(C.ionicShell?.go)C.ionicShell.go('city');else if(typeof switchTab==='function')switchTab('city');C.phaserCity?.catalog?.open?.();return}if(e.target.closest('[data-reward-city]')){this.hideReward();C.CityPayoff?.show?.();return}if(e.target.closest('[data-reward-next]')){this.hideReward();if(typeof nextChallenge==='function')nextChallenge();return}if(e.target===overlay||e.target.closest('[data-close-reward]'))this.hideReward()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('show'))this.hideReward()});
       }
       const stats=document.querySelector('.top .stats');if(stats&&!document.getElementById('momentumPill')){const pill=document.createElement('div');pill.id='momentumPill';pill.className='pill momentum-pill';stats.appendChild(pill)}
@@ -78,29 +102,35 @@
       this.neighborhoodReturn=C.ManualConstructionLoop?.neighborhoodWin?.(state,this.world,e)||null;
       const chooseFirst=!!(starter?.manualStart&&starter.stage==='build'&&starter.starterSuppliesIssued&&this.world.placedBuildings?.().length===0);
       const block=this.neighborhoodReturn,place=block&&this.world.buildingDef(block.buildingId);
-      const city=C.CityPayoff?.summary?.(undefined,{returnPlot:block})||[],coach=C.CityPayoff?.mentor?.(),canShow=!!C.phaserCity?.host&&!!C.CityPayoff?.worthShowing?.();
+      this.campaignReturn=block?null:e.campaignCompletion||null;
+      const campaign=this.campaignReturn,service=campaign&&C.InterviewCityCampaign?.serviceReceipt?.(state,this.world,campaign);
+      this.campaignBonus=service&&C.CityPayoff?.campaignBonusPlot?.(this.world,campaign);
+      const city=C.CityPayoff?.summary?.(undefined,{returnPlot:block||campaign?.origin})||[],coach=C.CityPayoff?.mentor?.(),canShow=!!C.phaserCity?.host&&!!C.CityPayoff?.worthShowing?.();
       const quote=coach?`<figure class="reward-mentor"><span aria-hidden="true">${esc(coach.icon)}</span><blockquote>${esc(coach.text)}</blockquote><figcaption>${esc(coach.name)}${coach.role?` · ${esc(coach.role)}`:''}</figcaption></figure>`:'';
       const cityRows=city.length?`<div class="reward-city"><div class="reward-city-head">Your city</div>${city.map(r=>`<div class="reward-city-row reward-city-${r.key}"><span aria-hidden="true">${r.ico?I(r.ico,r.icon,22):r.icon}</span><b>${esc(r.text)}</b><small>${esc(r.detail)}</small></div>`).join('')}</div>`:'';
       const placeName=place?.name||block?.buildingId;
       const receiptName=city.some(r=>r.separateBonus)?`Your original ${placeName}`:placeName;
       const back=block?`<section class="reward-neighborhood" data-block-return-receipt aria-label="Completed neighborhood job"><div class="reward-neighborhood-label">NEIGHBORHOOD JOB COMPLETE</div><b>${esc(receiptName)}</b><span>${esc(block.confirmation)}</span></section><div class="reward-actions reward-block-action"><button class="btn primary reward-continue" data-reward-neighborhood>Back to your block →</button></div>`:'';
+      const campaignBack=service?`<section class="reward-neighborhood" aria-label="Completed Campaign job"><div class="reward-neighborhood-label">CAMPAIGN · PYTHON PASSED</div><b>${esc(campaign.need?.title)}</b><span id="campaignRewardStatus" role="status" data-campaign-reward-status>${esc([service.status,service.next].filter(Boolean).join(' '))}</span></section><div class="reward-actions reward-block-action">${service.canReturn?'<button type="button" class="btn primary reward-continue" data-reward-campaign aria-describedby="campaignRewardStatus">Show original plot</button>':'<button type="button" class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`:'';
+      const bonusAction=this.campaignBonus?`<div class="reward-actions"><button type="button" class="btn reward-next" data-reward-campaign-bonus>Inspect bonus ${esc(this.campaignBonus.name)}</button></div>`:'';
       const stackExplanation=e.first&&e.fromAssemble&&e.challenge.id==='valid-parens'?[
         '<details class="reward-stack-explanation" data-stack-guard-explanation>',
         `<summary>${STACK_GUARD_LESSON.title}</summary>`,
         STACK_GUARD_LESSON.body,
         '</details>'
       ].join(''):'';
-      overlay.classList.toggle('reward-local-return',!!block);
-      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${block?stackExplanation:""}${quote}${cityRows}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'research')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
+      overlay.classList.toggle('reward-local-return',!!(block||service));
+      overlay.classList.toggle('reward-campaign-return',!!service);
+      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'research')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
       /* No auto-dismiss. The card closed itself after seven seconds, often before the
          player had read it, and there is a choice to make here. */
       overlay.inert=false;
       overlay.removeAttribute('aria-hidden');
-      overlay.classList.add('show',`intensity-${Math.min(4,e.intensity)}`);if(Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
+      overlay.classList.add('show',`intensity-${Math.min(4,e.intensity)}`);if(!service&&Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
       requestAnimationFrame(()=>{if(!overlay.inert)card.querySelector('[data-reward-city],.reward-continue')?.focus?.({preventScroll:true})});
     }
     hideReward(){
-      this.neighborhoodReturn=null;
+      this.neighborhoodReturn=null;this.campaignReturn=null;this.campaignBonus=null;
       const overlay=document.getElementById('rewardOverlay');
       if(overlay){
         if(overlay.contains(document.activeElement))document.activeElement?.blur?.();

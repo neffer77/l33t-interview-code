@@ -16,7 +16,7 @@ CAMPAIGN = re.compile(r'Campaign \d+%')
 CHALLENGE = re.compile(r'^(Submit mission|Re-submit)$')
 
 
-def check(page, _placed, editor, out):
+def check(page, _placed, editor, out, bonus_route=False):
     shell = page.locator('#codeopolisIonicShell')
     def tab(view):
         shell.locator('ion-tab-button[data-tab="'+view+'"]').tap(timeout=12000)
@@ -96,18 +96,51 @@ def check(page, _placed, editor, out):
     editor.fill(VALID)
     submit.tap()
     page.wait_for_function("()=>state.solved.includes('valid-parens') && !!state.interviewCityCampaign?.lastCompleted", timeout=25000)
-    expect(shell).to_have_attribute('data-view', 'city', timeout=18000)
-    print('Campaign correct Python returned to City',flush=True)
-    utility_receipt = page.locator('.r13-campaign-panel.show [data-campaign-receipt]')
-    expect(utility_receipt).to_contain_text('Python passed · Power Housing Block')
-    expect(utility_receipt).to_contain_text('No powered road connection yet.')
+    expect(shell).to_have_attribute('data-view', 'challenge', timeout=12000)
+    print('Campaign correct Python left the destination choice to the player',flush=True)
+    reward = page.locator('#rewardOverlay.show')
+    primary = reward.get_by_role('button',name='Show original plot',exact=True)
+    expect(reward).to_contain_text('Power Housing Block')
+    expect(reward).to_contain_text('No powered road connection yet.')
+    expect(primary).to_be_focused(timeout=8000)
+    expect(page.locator('.r13-campaign-panel')).not_to_be_visible()
+    assert primary.evaluate("""b=>{
+      const r=b.getBoundingClientRect();
+      return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }"""), 'The foreground Campaign action must own a reachable 44px target'
+    expect(reward.get_by_role('button',name=re.compile('See it in your city'))).to_have_count(0)
+    expect(reward.get_by_role('button',name='Next mission',exact=True)).to_have_count(0)
     assert utilities(house) == disconnected, 'a judged Python pass must not change roads or power'
     final = score()
     assert final['grants'] == baseline['grants'] + 1 and final['history'] == baseline['history'] + 1, final
     assert not final['active'] and not final['world'] and final['draft'] == ORIGINAL, final
     for k in ('id','x','y'):
         assert final['returned'][k] == house[k], (final,house)
-    assert final['picked']['x'] == house['x'] and final['picked']['y'] == house['y'], final
+    grows = [b for b in CITY.snapshot(page)['structures'] if b['id']=='park']
+    if grows:
+        expect(reward).to_contain_text('Bonus Recovery Park')
+        expect(reward.get_by_role('button',name='Inspect bonus Recovery Park',exact=True)).to_be_visible()
+    if bonus_route:
+        assert len(grows)==1, 'fresh Campaign route must really award the separate park'
+        bonus=grows[0]
+        reward.get_by_role('button',name='Inspect bonus Recovery Park',exact=True).tap()
+        expect(reward).not_to_be_visible()
+        expect(shell).to_have_attribute('data-view','city')
+        expect(page.locator('#p1BuildingManager .p1-manager-title')).to_contain_text('Recovery Park')
+        assert all(score()['picked'][k]==bonus[k] for k in ('x','y'))
+        assert score()['grants']==final['grants'] and score()['history']==final['history']
+        assert utilities(house)==disconnected and score()['returned']==final['returned']
+        print('Campaign bonus 390x500: explicit secondary action opens the different real Park, no extra reward or change to original House: OK',flush=True)
+        return
+    primary.tap()
+    expect(reward).not_to_be_visible()
+    expect(shell).to_have_attribute('data-view','city',timeout=18000)
+    expect(page.locator('#p1BuildingManager .p1-manager-title')).to_contain_text('Housing Block')
+    assert all(score()['picked'][k]==house[k] for k in ('x','y')), score()
+    assert score()['grants']==final['grants'] and score()['history']==final['history']
+    assert not navigations, navigations
+    print('Campaign foreground 390x500: one focused original-plot action, no close workaround, no extra reward or connection: OK',flush=True)
+    utility_receipt = page.locator('.r13-campaign-panel.show [data-campaign-receipt]')
     page.reload(wait_until='domcontentloaded')
     expect(shell).to_be_visible(timeout=25000)
     tab('city')
@@ -186,10 +219,11 @@ def main():
     ap.add_argument('--url',required=True)
     ap.add_argument('--browser')
     ap.add_argument('--out',type=Path)
+    ap.add_argument('--bonus-route',action='store_true')
     args=ap.parse_args()
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,500),after_first_placement=lambda page,card,editor:check(page,card,editor,args.out))
+        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,500),after_first_placement=lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
         browser.close()
 
 
