@@ -937,6 +937,118 @@ def verify_island_guards(browser, args):
                   + (', real edge/cycle rejections and one judged payout' if width == 390 else '') + ': OK', flush=True)
 
 
+def verify_final_stack(browser, args):
+    solution = """def is_valid(s):
+    pairs = {')': '(', ']': '[', '}': '{'}
+    stack = []
+    for ch in s:
+        if ch in '([{':
+            stack.append(ch)
+        elif not stack or stack.pop() != pairs[ch]:
+            return False
+    return not stack
+"""
+    typed = 'def is_valid(s):\n    # Keep my typed draft\n    pass\n'
+    with PHONE.mobile_context(browser, 320, 390, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({
+            current:'valid-parens', quality:{onboardingDone:true}
+          }));
+        }""")
+        boot(page, args.url)
+        tab = page.locator('#challengeTab')
+        panel = tab.locator('[data-approach-practice]')
+        board = tab.locator('[data-phone-practice]')
+        editor = tab.locator('#editor')
+        editor.fill(typed)
+        editor.blur()
+        tab.locator('.pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
+        board.locator('[data-pp-tile="pairs"]').tap()
+        board.get_by_role('button', name='Add to end', exact=True).tap()
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+        editor.blur()
+
+        def score():
+            return (progress(page), page.evaluate("() => ({ money: state.money, solves: state.codingRewards?.solves || 0, balances: Codeopolis.ConceptResources.balances(state) })"))
+
+        baseline = score()
+        booted = tab.get_by_role('button', name='Think first', exact=True)
+        booted.tap()
+        start = panel.get_by_role('button', name='Predict the final stack check', exact=True)
+        expect(start).to_have_count(0)
+        panel.get_by_role('button', name='Show choices', exact=True).tap()
+        panel.locator('[data-approach-choice="stack"]').tap()
+        old = panel.get_by_role('button', name='Practice stack operations', exact=True)
+        expect(old).to_be_visible()
+        old.tap()
+        expect(panel).to_contain_text('Valid Parentheses · 1 of 3')
+        panel.get_by_role('button', name='This job', exact=True).tap()
+        start.tap()
+        expect(panel.locator('.pp-stack-before')).to_contain_text("stack = ['(']")
+        expect(panel.locator('.pp-stack-before')).to_contain_text('return not stack')
+        answer = lambda key: panel.locator(f'[data-final-stack-choice="{key}"]')
+        answer('true').tap()
+        trace = panel.locator('[data-final-stack-trace]')
+        status = panel.get_by_role('status')
+        expect(trace).to_have_text('returns False')
+        expect(status).to_be_focused()
+        expect(status).to_contain_text('before stack.pop()')
+        retry = panel.get_by_role('button', name='Try this step again', exact=True)
+        done = panel.get_by_role('button', name='Done with practice', exact=True)
+        assert retry.evaluate("""b => {
+          const r=b.getBoundingClientRect();
+          return Math.min(r.width,r.height)>=44 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }"""), 'Retry must be tappable immediately on the short viewport'
+        assert score() == baseline
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=25000)
+        PHONE.show_challenge(page)
+        expect(trace).to_have_text('returns False')
+        retry.tap()
+        expect(answer('true')).to_be_focused()
+        expect(trace).to_have_count(0)
+        answer('false').tap()
+        expect(status).to_contain_text('unmatched opener')
+        expect(trace).to_have_text('returns False')
+        expect(retry).to_have_count(0)
+        assert score() == baseline
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'final-stack-320x390.png'), timeout=15000)
+        done.tap()
+        start.tap()
+        expect(trace).to_have_count(0)
+        panel.get_by_role('button', name='Assemble', exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', 'pairs')
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(typed)
+        editor.blur()
+        booted.tap()
+        start.tap()
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_be_focused()
+        expect(editor).to_have_value(typed)
+        assert score() == baseline
+
+        submit = tab.get_by_role('button', name='Submit mission', exact=True)
+        expect(submit).to_be_enabled(timeout=60000)
+        editor.fill(solution.replace('return not stack', 'return True'))
+        tab.get_by_role('button', name='Run tests', exact=False).tap()
+        expect(tab.locator('#feedback')).to_contain_text('Visible tests passed', timeout=20000)
+        submit.tap()
+        page.wait_for_function("() => state.history[0]?.id==='valid-parens' && state.history[0]?.passed===false", timeout=20000)
+        expect(tab.locator('#feedback')).to_contain_text('1 hidden test(s) failed')
+        assert page.evaluate("() => state.history[0]?.stage") == 'hidden'
+        assert progress(page)['solved'] == baseline[0]['solved']
+        assert score()[1] == baseline[1]
+        editor.fill(solution)
+        submit.tap()
+        page.wait_for_function("() => state.solved.includes('valid-parens') && state.codingRewards?.solves > 0", timeout=30000)
+        assert score()[1]['solves'] == baseline[1]['solves'] + 1
+        print('320x390 final-stack prediction: optional, old stack drill intact, retry after reload, both drafts and no quiz rewards; real hidden judge rejects return True and accepts return not stack: OK', flush=True)
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -949,11 +1061,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-queue', action='store_true')
     cli.add_argument('--only-recursion', action='store_true')
     cli.add_argument('--only-islands', action='store_true')
+    cli.add_argument('--only-final-stack', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_dictionary:
+        if args.only_final_stack:
+            verify_final_stack(browser, args)
+        elif args.only_dictionary:
             verify_dictionary_operations(browser, args)
         elif args.only_islands:
             verify_island_guards(browser, args)
@@ -973,3 +1088,4 @@ if __name__ == '__main__':
                 verify_queue_operations(browser, args)
                 verify_recursion_operations(browser, args)
                 verify_island_guards(browser, args)
+                verify_final_stack(browser, args)

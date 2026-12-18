@@ -226,6 +226,18 @@ assert.match(ops.steps[1].choices.find(c => c[0] === 'push')[2], /AttributeError
 assert.match(ops.steps[2].choices.find(c => c[0] === 'pop')[3], /'\['.*\['\('\]/);
 assert.match(ops.steps[2].choices.find(c => c[0] === 'oldest')[3], /'\('.*\['\['\]/);
 assert.equal(ops.record(['list', 'append', 'pop'], 3, 'pop'), null);
+const finalStackOps = approach.finalStackOps;
+assert.ok(finalStackOps, 'Valid Parentheses offers a separate final-stack prediction without extending the old stack steps');
+assert.equal(finalStackOps.steps.length, 1);
+const finalStack = finalStackOps.steps[0];
+assert.match(finalStack.before, /s = '\(\[\]'/);
+assert.ok(finalStack.before.includes("stack = ['(']") && finalStack.before.includes('return not stack'));
+assert.deepEqual([...finalStack.choices.map(choice => choice[1])], ['True', 'False', 'None']);
+assert.equal(finalStack.correct, 'false');
+assert.match(finalStack.choices[1][2], /unmatched opener/);
+assert.match(finalStack.note, /before .*pop/);
+assert.deepEqual([...finalStackOps.retry(finalStackOps.record([], 0, 'true'), 0)], []);
+assert.equal(finalStackOps.retry(['false'], 0), null);
 const dictionaryOps = approach.dictionaryOps;
 assert.ok(dictionaryOps, 'Two Sum offers a Python dictionary drill');
 assert.deepEqual([...dictionaryOps.steps.map(step => step.correct)], ['dict', 'earlier-index', 'check-first']);

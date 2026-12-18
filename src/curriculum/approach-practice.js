@@ -139,6 +139,21 @@
   }
   const stackOps = operations(stackSteps);
 
+  const finalStackOps = operations([
+    {
+      id: 'finish', title: 'After the last character',
+      question: 'All closing brackets matched. What will this Python line return?',
+      before: "s = '([]'\nstack = ['(']\nreturn not stack",
+      correct: 'false',
+      note: 'This checks for leftover openers after the loop. The guard before stack.pop() checks for a closer with no opener.',
+      choices: [
+        ['true', 'True', 'Matching every closer is not enough. The unmatched opener makes the stack non-empty.', 'returns False'],
+        ['false', 'False', 'Yes. The unmatched opener makes the list truthy, so not stack is False.', 'returns False'],
+        ['none', 'None', 'The function reached an explicit return. not produces a bool; this non-empty list makes it False.', 'returns False'],
+      ],
+    },
+  ], true);
+
   const dictionaryOps = operations([
     {
       id: 'make', title: 'Make a dictionary',
@@ -629,5 +644,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, scratch };
 })();

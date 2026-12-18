@@ -7,6 +7,8 @@
   const H = A?.scratch;
   const drills = {
     stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps },
+    finalStack: { id: 'valid-parens', label: 'Final stack check', practiceLabel: 'Predict the final stack check',
+      choices: 'finalStackChoice', trace: 'finalStackTrace', model: A?.finalStackOps, codingNav: true, leadRetry: true },
     dictionary: { id: 'two-sum', label: 'Dictionary operations', choices: 'dictionaryChoice', trace: 'dictionaryTrace', model: A?.dictionaryOps, codingNav: true },
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
@@ -584,10 +586,13 @@
     if (!revealed) nextMode.append(button('Show choices', 'approach-reveal', { style: 'pp-button pp-primary' }));
     if (isJob && (answer != null || M.get(id)?.mission)) {
       if (M.get(id)?.mode === 'tiles') nextMode.append(button('Assemble', 'approach-assemble'));
-      const drillMode = Object.keys(drills).find(mode => drills[mode].id === id);
-      const drill = drills[drillMode];
-      if (drill?.model && answer != null) nextMode.append(button(drill.practiceLabel ?? 'Practice ' + drill.label.toLowerCase(),
-        'operation-open', { id: drillMode, style: 'pp-button pp-primary' }));
+      if (answer != null) {
+        const available = Object.entries(drills).filter(([, drill]) => drill.id === id && drill.model);
+        for (const [index, [mode, drill]] of available.entries()) {
+          nextMode.append(button(drill.practiceLabel ?? 'Practice ' + drill.label.toLowerCase(),
+            'operation-open', { id: mode, style: index === 0 ? 'pp-button pp-primary' : 'pp-button' }));
+        }
+      }
     }
     // Name the actual City work, but never give an ordinary Code visit a plot.
     const job = prompt.jobBrief ? construction()?.neighborhoodContract(state, city()?.world) : null;
@@ -648,7 +653,7 @@
         isLast ? 'prep-job' : 'operation-next', { style: leadRetry ? 'pp-button' : 'pp-button pp-primary' });
       const resultTitle = el('p', 'pp-subtle', 'Result of your choice');
       if (leadRetry) {
-        retryResult = el('div', 'pp-' + mode + '-retry-result');
+        retryResult = el('div', 'pp-retry-result');
         retryResult.dataset[mode + 'RetryResult'] = '';
         const retry = button('Try this step again', 'operation-retry', { style: 'pp-button pp-primary' });
         status.id = 'pp-' + mode + '-retry-reason';

@@ -208,8 +208,8 @@
   border-inline-start: 3px solid #9bdcfa;
 }
 
-.pp-panel :is(.pp-dictionary-retry-result, .pp-island-retry-result) {
+.pp-panel .pp-retry-result {
   display: grid; gap: .35rem; padding: .5rem; border: 1px solid var(--pp-border);
   border-radius: .6rem; background: var(--pp-bg); scroll-margin-block: .35rem;
 }
-.pp-panel :is(.pp-dictionary-retry-result, .pp-island-retry-result) :is(p, pre) { margin: 0; }
+.pp-panel .pp-retry-result :is(p, pre) { margin: 0; }
