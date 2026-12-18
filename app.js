@@ -284,22 +284,24 @@ function openResearchWorkspace(tab){
   const shell=window.Codeopolis?.ionicShell;
   if(shell?.go&&document.getElementById('codeopolisIonicShell'))shell.go(tab);
   else switchTab(tab);
+  window.Codeopolis?.TabSurfaceOwnership?.sync?.();
 }
 function focusWindFarmResearch(){
   const next=windFarmResearch();
   const target=next
     ?researchTab.querySelector('[data-legacy-tech="'+next.step.id+'"] h4')
     :researchTab.querySelector('[data-back-wind-farm]');
-  if(!target)return;
+  if(!target||!target.getClientRects().length)return false;
   target.scrollIntoView({block:'nearest',behavior:'instant'});
   target.focus({preventScroll:true});
+  return document.activeElement===target;
 }
 function showWindFarmResearch(){
   if(!windFarmResearch())return;
   windFarmResearchOpen=true;
   renderResearch();
   openResearchWorkspace('research');
-  requestAnimationFrame(focusWindFarmResearch);
+  if(!focusWindFarmResearch())requestAnimationFrame(()=>requestAnimationFrame(focusWindFarmResearch));
 }
 function backToWindFarmBuild(){
   windFarmResearchOpen=false;
@@ -308,6 +310,8 @@ function backToWindFarmBuild(){
   requestAnimationFrame(()=>window.Codeopolis?.phaserCity?.catalog?.open?.(null,{reviewId:'solar'}));
 }
 function renderResearch(){
+  const keepFocus=windFarmResearchOpen&&researchTab.contains(document.activeElement)
+    &&document.activeElement.matches('[data-legacy-tech] h4,[data-back-wind-farm]');
   const review=windFarmResearchOpen?windFarmResearch():null;
   const step=review?.step.id;
   const rows=step?[review.step,...TECH.filter(t=>t.id!==step)]:TECH;
@@ -319,6 +323,7 @@ function renderResearch(){
     const label=windFarmResearchOpen&&reason==='Not enough research'?(Math.ceil(t.cost-state.research)+' more Research needed'):reason||'Research';
     return `<div class="shop-item" data-legacy-tech="${t.id}"><h4 ${step===t.id?'tabindex="-1"':''}>${state.tech.includes(t.id)?'✅':'🔬'} ${t.name}</h4><div class="muted">${t.desc}</div><div class="prereq">${t.prereq.length?'Prereq: '+t.prereq.map(id=>TECH.find(x=>x.id===id)?.name||id).join(' → '):'Foundation technology'}</div><p>🔬 ${t.cost}</p><button class="btn" ${reason?'disabled':''} onclick="buyTech('${t.id}')">${label}</button></div>`;
   }).join('')+'</div>';
+  if(keepFocus)focusWindFarmResearch();
 }
 function buyTech(id){
   const t=TECH.find(x=>x.id===id);
@@ -327,7 +332,7 @@ function buyTech(id){
   state.research-=t.cost;
   state.tech.push(id);
   persist();
-  if(next)requestAnimationFrame(focusWindFarmResearch);
+  if(next&&!focusWindFarmResearch())requestAnimationFrame(focusWindFarmResearch);
 }
 
 function renderEvents(){const active=EVENTS.find(e=>e.id===state.activeEvent);eventsTab.innerHTML=`<h3>City Events</h3>${active?`<div class="event-card"><h3>🎲 ${active.title}</h3><p>${active.text}</p><div class="actions">${active.choices.map((c,i)=>`<button class="btn primary" ${c.can&&!c.can(state)?'disabled':''} onclick="chooseEvent(${i})">${c.label}</button>`).join('')}</div></div>`:'<div class="muted">No active city event. Events can appear as the civilization grows.</div>'}<h3>Event log</h3><div class="history">${state.eventLog.slice(0,8).map(x=>`<div class="history-item">${esc(x.title)} <span class="muted">· ${esc(x.result)}</span></div>`).join('')||'<div class="muted">Nothing has happened yet.</div>'}</div>`}
