@@ -1,1 +1,39 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';class World{constructor(){this.tiles={'1,1':{road:true},'2,1':{road:true},'3,1':{road:true}};this.buildings=[{x:1,y:0,id:'solar'},{x:3,y:0,id:'house'},{x:7,y:0,id:'lab'}]}roadTiles(){return Object.entries(this.tiles).filter(([,t])=>t.road).map(([q])=>{const[x,y]=q.split(',').map(Number);return{x,y}})}placedBuildings(){return this.buildings}neighbors(x,y){return[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:x+dx,y:y+dy})).filter(p=>p.x>=0&&p.y>=0&&p.x<10&&p.y<5)}serviceProfile(x,y){const b=this.buildings.find(v=>v.x===x&&v.y===y);return b.id==='solar'?{powerSupply:20,powerDemand:1,roadRequired:true}:{powerSupply:0,powerDemand:5,roadRequired:true}}footprintCellsAt(x,y){return{cells:[{x,y}],anchor:{x,y},tile:{buildingId:'x'}}}anchorFor(x,y){return{x,y}}buildingServiceStatus(x,y){const p=this.serviceProfile(x,y);return{...p,roadConnected:true,efficiency:1,issues:[],city:{workerRatio:1,housingRatio:1}}}}const C={get:n=>n==='WorldSystem'?World:null,events:{emit(){}}};const ctx={window:{Codeopolis:C}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/civilization/infrastructure-network.js','utf8'),ctx);assert.equal(C.InfrastructureNetwork.install(),true);const w=new World(),net=w.infrastructureNetwork();assert.equal(net.components.length,1);assert.equal(net.connectedBuildings,2);assert.equal(net.poweredBuildings,2);assert.equal(net.powerSupply,20);assert.equal(net.powerDemand,6);assert.equal(w.infrastructureStatus(3,0).powerConnected,true);assert.equal(w.infrastructureStatus(7,0).roadConnected,false);assert.ok(w.buildingServiceStatus(7,0).efficiency<.5);const visuals=fs.readFileSync('src/civilization/phaser/service-visuals.js','utf8');assert.match(visuals,/InfrastructureNetwork/);assert.match(visuals,/poweredComponents/);assert.match(visuals,/footprintCenter/);console.log('R5 roads and infrastructure: ok');
+
+// Exercise the actual planner's input transactions, including an occupied tail
+// of a 2×2 footprint. No model-wide road event can announce a preview or undo.
+const plannerBus={emit(){}};
+const plannerC={events:plannerBus};
+const plannerVM=vm.createContext({window:{Codeopolis:plannerC}});
+vm.runInContext(fs.readFileSync('src/civilization/road-planner-ui.js','utf8'),plannerVM);
+const planner=Object.create(plannerC.RoadPlannerUI.prototype);
+let roads=new Set(), before, selected, cues=[];
+const plots={'2,2':{buildingId:'house',placedAt:12},'3,2':{occupiedBy:'2,2'},'2,3':{occupiedBy:'2,2'},'3,3':{occupiedBy:'2,2'}};
+const key=(x,y)=>`${x},${y}`;
+planner.scene={showRoadConnections:lots=>cues.push(Array.from(lots,({x,y})=>[x,y]))};
+planner.world={
+  neighbors:w.neighbors, tile(x,y){return plots[key(x,y)]||{road:roads.has(key(x,y))}},
+  anchorFor(x,y){return plots[key(x,y)]?.occupiedBy?{x:2,y:2}:{x,y}},
+  adjacencyStatus(){return {roadConnected:[...roads].some(k=>['4,2','4,3','3,4'].includes(k))}},
+  setRoad(x,y,on){const k=key(x,y),changed=roads.has(k)!==on;if(plots[k])return {ok:false};
+    if(on)roads.add(k); else roads.delete(k); return {ok:true,changed}},
+  select(x,y){selected=[x,y]},
+  commitCityEdit(){return true},
+  cancelCityEdit(){roads=new Set(before);return true}
+};
+planner.pointerTile=p=>p;planner.haptic=()=>{};planner.active=()=>true;
+planner.applyAt({x:4,y:2});
+assert.deepEqual(cues,[[[2,2]]], 'manual first road announces the footprint anchor, not the road tile');
+assert.deepEqual(selected,[4,2]);
+planner.applyAt({x:4,y:3});
+planner.applyAt({x:4,y:2});
+assert.equal(cues.length,1,'adding another road and erasing must not announce');
+roads.clear();before=new Set(roads);
+planner.stroke={value:true,changed:0};planner.paint(4,2);planner.cancelStroke();
+assert.equal(roads.size,0);assert.equal(cues.length,1,'cancelled stroke must not announce');
+planner.down={id:1};planner.stroke={value:true,changed:0};
+planner.paint(4,2);planner.paint(4,3);
+assert.equal(cues.length,1,'uncommitted stroke must not announce');
+planner.finishPointer({id:1},true);
+assert.deepEqual(cues,[[[2,2]],[[2,2]]],'commit announces the building once across the stroke');
+console.log('Road connection feedback: committed tap and stroke only, exact multi-tile anchor, no redundant or cancelled cue: ok');

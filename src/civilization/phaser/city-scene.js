@@ -10,7 +10,7 @@
   const ATLAS_REV='20261212-resilience-center-3';
   class PhaserCityScene extends Phaser.Scene{
     constructor(){super({key:'CodeopolisCity'});this.tile=64;this.drag=null;this.pinch=null;this.ambient=[];this.propTiles=new Set();this.buildingRefs=new Map();this.lastConstructionTick=0}
-    init(data){this.adapter=data.adapter;this.world=data.world;this.snapshot=this.adapter.snapshot()}
+    init(data){this.adapter=data.adapter;this.world=data.world;this.snapshot=this.adapter.snapshot();this.roadCues=new Map()}
     preload(){
       this.load.atlas(ATLAS,`assets/city.png?v=${ATLAS_REV}`,`assets/city.json?v=${ATLAS_REV}`);
       this.load.image('job-address-plaque','assets/job-markers/address-plaque.png');
@@ -162,7 +162,7 @@
        fallback above still runs when it does not, so the game renders with no
        assets/ folder at all. */
     decor(p,d,key){if(!this.hasArt(key))return null;const s=this.sprite(p.x,p.y+9,key).setOrigin(.5,.92).setDepth(d+3);this.ambient.push(s);return s}
-    refresh(){this.snapshot=this.adapter.snapshot();this.layout=this.iso.layout(this.snapshot.width,this.snapshot.height);this.tweens.killTweensOf(this.ambient);this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor()}
+    refresh(){this.snapshot=this.adapter.snapshot();this.layout=this.iso.layout(this.snapshot.width,this.snapshot.height);this.tweens.killTweensOf(this.ambient);for(const cue of this.roadCues.values())if(cue.label)this.tweens.killTweensOf(cue.label);this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor()}
     /* The playable grid is a wide, short diamond and no viewport shares that
        shape, so framing it always leaves empty space around it. Fill that with
        the same grass lattice, behind everything, so the city sits in a
@@ -211,6 +211,44 @@
       if(!this.badgeSlots)this.badgeSlots=new Map();
       const used=this.badgeSlots.get(key)||0;this.badgeSlots.set(key,used+height);
       return top-6-used}
+    showRoadConnections(lots){
+      const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      for(const lot of lots){
+        const key=`${lot.x},${lot.y}`,old=this.roadCues.get(key);
+        if(old)this.clearRoadCue(key,old);
+        const cue={lot,label:null,animate:!reduced};
+        this.roadCues.set(key,cue);
+        cue.timer=this.time.delayedCall(2400,()=>this.clearRoadCue(key,cue));
+      }
+      // Reserve the same status column as other world overlays; rebuild the
+      // short-lived label on ordinary map redraws without replaying its motion.
+      this.drawRoadConnections();
+    }
+    clearRoadCue(key,cue){
+      if(this.roadCues.get(key)!==cue)return;
+      if(cue.label?.active){this.tweens.killTweensOf(cue.label);cue.label.destroy()}
+      cue.timer?.remove();this.roadCues.delete(key);
+    }
+    drawRoadConnections(){
+      for(const [key,cue] of this.roadCues){
+        const b=cue.lot,tile=this.world.tile(b.x,b.y);
+        if(tile?.buildingId!==b.id||tile.placedAt!==b.placedAt||!this.world.adjacencyStatus?.(b.x,b.y)?.roadConnected){
+          this.clearRoadCue(key,cue);continue;
+        }
+        if(cue.label?.active&&this.children.exists(cue.label))continue;
+        const p=this.toWorld(b.x,b.y),font=Math.round(13/Math.min(1,this.cameras.main.zoom||1));
+        const label=this.add.text(p.x,this.badgeY(b,font+10),'Road connected',{
+          fontFamily:'system-ui',fontSize:`${font}px`,fontStyle:'bold',
+          color:'#e1ffea',backgroundColor:'#153b30',padding:{x:5,y:3}
+        }).setOrigin(.5,1).setDepth(10030).setName('road-access-cue');
+        cue.label=label;
+        if(cue.animate){
+          cue.animate=false;
+          label.setAlpha(.25);
+          this.tweens.add({targets:label,alpha:1,duration:160,ease:'Cubic.easeOut'});
+        }
+      }
+    }
     syncJobProp(previous,job,texture,offsetX){
       const key=job&&texture?[texture,job.x,job.y,job.placedAt].join(':'):null;
       // Refresh clears the display list; a detached Image can still be active.
@@ -237,6 +275,7 @@
       for(const b of s.buildings){const p=this.toWorld(b.x,b.y),key=b.known&&this.assets.buildings[b.district]?`building-${b.district}`:b.known?'building-core':'building-unknown',img=this.sprite(p.x,p.y+9,key).setOrigin(.5,.86).setDepth(this.iso.depth(b.x,b.y,30));img.setAlpha(.45+.55*b.progress);let dust=null;if(b.progress<1){dust=this.add.rectangle(p.x,p.y-2,24,6,0xd9b26e,.4).setDepth(this.iso.depth(b.x,b.y,40));this.tweens.add({targets:dust,y:dust.y-11,alpha:0,duration:850,repeat:-1})}this.buildingRefs.set(`${b.x},${b.y}`,{image:img,dust,progress:b.progress,id:b.id})}
       this.syncNeighborhoodJobMarker();
       if(s.selected){const p=this.toWorld(s.selected.x,s.selected.y),g=this.add.graphics().setDepth(9999);g.lineStyle(3,0xffdf72,1);g.strokePoints([{x:p.x,y:p.y-16},{x:p.x+32,y:p.y},{x:p.x,y:p.y+16},{x:p.x-32,y:p.y}],true);const b=s.buildings.find(v=>v.x===s.selected.x&&v.y===s.selected.y);if(b)this.add.text(p.x,this.badgeY(b,13),b.name,{fontFamily:'monospace',fontSize:'10px',color:'#fff3b0',backgroundColor:'#24332bdd',padding:{x:5,y:3}}).setOrigin(.5,1).setDepth(10000)}
+      this.drawRoadConnections();
       const d=s.diagnostics;if(d&&(d.outOfBounds||d.roadBuildingConflicts||d.unknownBuildings))console.warn('Codeopolis world compatibility diagnostics',d)
     }
   }

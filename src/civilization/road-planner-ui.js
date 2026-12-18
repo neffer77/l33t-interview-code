@@ -35,7 +35,9 @@
       if(p.event?.type==='touchcancel'){this.cancelStroke();return}
       if(this.stroke){
         if(!outside){const tile=this.pointerTile(p);if(tile)this.paintTo(tile)}
-        if(this.stroke.changed)this.world.commitCityEdit?.();else this.world.cancelCityEdit?.();
+        if(this.stroke.changed){
+          if(this.world.commitCityEdit?.())this.showNewRoadAccess(this.stroke.candidates);
+        }else this.world.cancelCityEdit?.();
         this.haptic();
         try{typeof persist==='function'&&persist(false)}catch{}
         C.events.emit('road:stroke',{changed:this.stroke.changed,value:this.stroke.value});
@@ -71,13 +73,46 @@
         this.paint(start.x+ix*Math.sign(dx),start.y+iy*Math.sign(dy));
       }
     }
+    pendingRoadAccess(x,y){
+      const lots=new Map();
+      for(const n of this.world.neighbors(x,y)){
+        const a=this.world.anchorFor?.(n.x,n.y)||n,tile=this.world.tile(a.x,a.y);
+        if(tile?.buildingId&&this.world.adjacencyStatus?.(a.x,a.y)?.roadConnected===false)
+          lots.set(`${a.x},${a.y}`,{...a,id:tile.buildingId,placedAt:tile.placedAt});
+      }
+      return lots;
+    }
+    showNewRoadAccess(candidates){
+      if(!candidates?.size)return;
+      const lots=[...candidates.values()].filter(({x,y,id,placedAt})=>{
+        const tile=this.world.tile(x,y);
+        return tile?.buildingId===id&&tile.placedAt===placedAt&&this.world.adjacencyStatus?.(x,y)?.roadConnected;
+      });
+      if(lots.length)this.scene.showRoadConnections?.(lots);
+    }
     paint(x,y){
       this.lastPaint={x,y};
+      const possible=this.stroke.value&&!this.world.tile(x,y)?.road?this.pendingRoadAccess(x,y):null;
       const r=this.world.setRoad(x,y,this.stroke.value);
-      if(r.ok&&r.changed){this.stroke.changed++;this.world.select(x,y)}
-      else if(!r.ok)C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason}`);
+      if(r.ok&&r.changed){
+        this.stroke.changed++;
+        if(possible?.size){
+          this.stroke.candidates??=new Map();
+          for(const [key,lot] of possible)this.stroke.candidates.set(key,lot);
+        }
+        this.world.select(x,y);
+      }else if(!r.ok)C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason}`);
     }
-    applyAt(pointer){const tile=this.pointerTile(pointer);if(!tile)return;const t=this.world.tile(tile.x,tile.y),next=!t?.road,r=this.world.setRoad(tile.x,tile.y,next);if(!r.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}this.world.select(tile.x,tile.y);C.events.emit('road:planned',{x:tile.x,y:tile.y,value:next})}
+    applyAt(pointer){
+      const tile=this.pointerTile(pointer);if(!tile)return;
+      const {x,y}=tile,next=!this.world.tile(x,y)?.road;
+      const possible=next?this.pendingRoadAccess(x,y):null,r=this.world.setRoad(x,y,next);
+      if(!r.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason}`);return}
+      this.haptic();try{typeof persist==='function'&&persist(false)}catch{}
+      this.world.select(x,y);
+      if(r.changed)this.showNewRoadAccess(possible);
+      C.events.emit('road:planned',{x,y,value:next});
+    }
     render(){const active=this.active();if(!active)this.setBoundaryHint(false);this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
   }
   C.RoadPlannerUI=RoadPlannerUI;

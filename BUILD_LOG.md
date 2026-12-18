@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 17, 2026 | 9 | 9 | Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
+| December 17, 2026 | 10 | 10 | Starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
@@ -18,7 +18,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 17, 2026 · 9 shipped · 9 weighted
+## December 17, 2026 · 10 shipped · 10 weighted
+
+### S · Preview neighborhood jobs before buying the first building · PR #414
+
+**Release:** [PR #414](https://github.com/neffer77/l33t-interview-code/pull/414) first went live at 7:50 p.m. Pacific in [Pages build 150676a](https://github.com/neffer77/l33t-interview-code/actions/runs/50213971975).
+
+**Before:** You chose between a Housing Block and Recovery Park without knowing what coding job each would open.
+
+**After:** Before paying, the Housing Block previews checking address records; Recovery Park previews checking route signs. Both lead to the same Valid Parentheses challenge with a brief tied to the actual plot.
+
+**Evidence:** [Deployment and phone-browser verification](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7829715417) covers both prices, real Python judging, exact receipt after reload, and ordinary Build remaining unchanged.
 
 ### S · Distinguish Campaign Python credit from road and power connections · PR #413
 
