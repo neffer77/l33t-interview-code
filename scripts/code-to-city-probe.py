@@ -1988,6 +1988,11 @@ def check_placed_building_count(page, expected, step):
 def starter_next_move(page, placed, viewport, out):
     manager=page.locator('#p1BuildingManager')
     before=snapshot(page)
+    before_growth=growth_ledger(page)
+    tier=lambda: page.evaluate("p=>Codeopolis.game.world.buildingLevel(p.x,p.y)",placed)
+    # The judged neighborhood job can already have awarded a real Park
+    # upgrade. The preview must preserve the actual tier, not assume tier I.
+    before_tier=tier()
     house=placed['id']=='house'
     label='Housing capacity' if house else 'Happiness'
     name='Plan a road' if house else 'See park upgrade'
@@ -2045,7 +2050,7 @@ def starter_next_move(page, placed, viewport, out):
         expect(manager.get_by_role('button',name='Less',exact=True)).to_have_attribute('aria-expanded','true')
         expect(manager.locator('#p1PlotDetails .p2-upgrade-cost')).to_contain_text('Cost:')
         expect(manager.locator('#p1PlotDetails .p1-upgrade')).to_be_attached()
-        assert page.evaluate("p=>Codeopolis.game.world.buildingLevel(p.x,p.y)",placed)==1
+        assert tier()==before_tier, "Previewing costs must not upgrade the Park"
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
     page.reload(wait_until='domcontentloaded')
     R14.wait_city(page)
@@ -2060,6 +2065,7 @@ def starter_next_move(page, placed, viewport, out):
         expect(manager.get_by_role('button',name='Details',exact=True)).to_have_attribute('aria-expanded','false')
     assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
     after=snapshot(page)
+    assert tier()==before_tier and growth_ledger(page)==before_growth
     for key in ('solved','xp','resources','starterGrants','structures'):
         assert after[key]==before[key], (key,before,after)
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
