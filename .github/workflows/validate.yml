@@ -159,6 +159,7 @@ jobs:
         run: |
           python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/campaign
           python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --bonus-route
+          python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --wind-training --out artifacts/r14-clean-local/campaign
       - name: Exercise assisted phone Python editor
         run: |
           python scripts/phone-practice-acceptance.py --url http://127.0.0.1:4173/

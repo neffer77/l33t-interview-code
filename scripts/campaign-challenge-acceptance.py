@@ -380,16 +380,99 @@ def check(page, _placed, editor, out, bonus_route=False):
         print('Campaign power connection 390x500: bought and placed real Wind Farm, exact House cue on manual join, no camera, credit or reload replay: OK',flush=True)
 
 
+def check_wind_training(page, _card, editor, out):
+    shell = page.locator('#codeopolisIonicShell')
+    def tab(label):
+        page.evaluate('window.scrollTo(0, 0)')
+        shell.locator(f'ion-tab-button[data-tab="{label}"]').tap(timeout=12000)
+    catalog = page.locator('#p1BuildingCatalog:not(.hidden)')
+    wind = catalog.locator('article:has([data-build-id="solar"])')
+    challenge = page.locator('#challengeTab')
+    tab_city = lambda: page.evaluate("() => Codeopolis.ionicShell.go('city')")  # Fixture navigation; the farm action itself uses a real tap.
+    farm_name = 'Best Time to Buy and Sell Stock'
+
+    def view_farm():
+        page.locator('#p1BuildFab').tap()
+        expect(wind).to_contain_text('Materials', timeout=12000)
+        expect(wind.locator('[data-build-id="solar"]')).to_be_disabled()
+
+    view_farm()
+    expect(wind).to_contain_text('Finish Valid Parentheses to open '+farm_name)
+    expect(wind.locator('[data-train-build-id="solar"]')).to_have_count(0)
+    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    catalog.get_by_role('button',name='Close building catalog').tap()
+    tab('learning')
+    playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+    playlist.get_by_role('combobox').select_option(label='Foundations Mix')
+    playlist.get_by_role('button',name='Practice: Valid Parentheses',exact=True).tap()
+    editor.fill(VALID)
+    editor.blur()
+    challenge.get_by_role('button',name=CHALLENGE).tap()
+    page.wait_for_function("()=>state.solved.includes('valid-parens')",timeout=25000)
+    close = page.locator('#rewardOverlay.show .reward-close')
+    expect(close).to_be_visible(timeout=8000)
+    close.tap()
+    challenge.get_by_role('button',name='Next Mission',exact=True).tap()
+    expect(editor).to_have_value(re.compile(r'^def max_profit\('))
+    draft='def max_profit(prices):\n    pass  # Saved Wind Farm draft\n'
+    editor.fill(draft)
+    editor.blur()
+    before = lambda: page.evaluate("""()=>({solved:[...state.solved], ledger:state.codingRewards?.solves||0,
+      balances:Codeopolis.ConceptResources.balances(state), earned:Codeopolis.ConceptResources.ensure(state).earned,
+      tech:[...state.tech], houses:state.buildings.filter(id=>id==='house').length,
+      farms:state.buildings.filter(id=>id==='solar').length,
+      drafts:{...state.attempts}, history:state.history.length})""")
+    original = before()
+    tab_city()
+    view_farm()
+    action = wind.get_by_role('button',name='Practice for Materials: '+farm_name,exact=True)
+    expect(action).to_be_visible()
+    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    action.scroll_into_view_if_needed()
+    assert action.evaluate("""b=>{const r=b.getBoundingClientRect();
+      return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    }"""), 'named job must have an unobstructed 44px target'
+    nav=[]
+    page.on('framenavigated',lambda f:nav.append(f.url) if f==page.main_frame else None)
+    action.tap()
+    expect(shell).to_have_attribute('data-view','challenge')
+    expect(editor).to_have_value(draft)
+    expect(catalog).to_have_count(0)
+    assert not nav and before()==original, (nav,before(),original)
+    assert page.evaluate("()=>state.learningCity.active.challengeId==='max-profit' && state.learningCity.active.buildingId==='solar'")
+    if out:
+        out.mkdir(parents=True,exist_ok=True)
+        page.screenshot(path=str(out/'wind-farm-training-390x500.png'))
+    editor.fill("""def max_profit(prices):
+    low = float('inf')
+    best = 0
+    for price in prices:
+        low = min(low, price)
+        best = max(best, price - low)
+    return best
+""")
+    challenge.get_by_role('button',name=CHALLENGE).tap()
+    page.wait_for_function("()=>state.solved.includes('max-profit') && state.learningCity.pending?.buildingId==='solar'",timeout=25000)
+    expect(shell).to_have_attribute('data-view','city')
+    if close.is_visible(): close.tap()
+    expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
+    result = before()
+    assert result['ledger']==original['ledger']+1 and result['farms']==0 and result['tech']==original['tech'],result
+    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    print('Wind Farm named Materials job 390x550: truthful locked prerequisite, exact draft and no launch reward, one real Stock pass, return to Wind Farm without buying Research or a farm: OK',flush=True)
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--url',required=True)
     ap.add_argument('--browser')
     ap.add_argument('--out',type=Path)
     ap.add_argument('--bonus-route',action='store_true')
+    ap.add_argument('--wind-training',action='store_true')
     args=ap.parse_args()
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,500),after_first_placement=lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
+        callback = (lambda page,card,editor:check_wind_training(page,card,editor,args.out)) if args.wind_training else (lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
+        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,550) if args.wind_training else (390,500),after_first_placement=callback)
         browser.close()
 
 
