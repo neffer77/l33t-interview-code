@@ -388,3 +388,49 @@ assert.equal(learnCity.attempts['valid-parens'],'# my stack draft');
 assert.equal(flow.activeJobBrief(learnCity,learnWorld,'valid-parens'),'Check the bracket pairs in the park route signs.');
 assert.equal(flow.launchPlaylistNeighborhoodJob(learnCity,learnWorld,offered),false,'a second invocation cannot retag the active job');
 console.log('Learn playlist offers only a real available contract, rechecks exact identity, and preserves the existing draft: OK');
+
+for(const original of [housePlot,parkWinSite]){
+  const receipt={buildingId:original.id,x:original.x,y:original.y,placedAt:original.tile.placedAt};
+  const city={current:'valid-parens',solved:['two-sum','valid-parens'],attempts:{'max-profit':'my stock draft'},
+    r4Construction:{manualStart:true,starterSuppliesIssued:true,neighborhoodCompletion:receipt}};
+  const bonus={...original,x:original.x+1,tile:{placedAt:9999}};
+  const map={...field([bonus,original]),world:{tool:{mode:'inspect'},selected:{x:bonus.x,y:bonus.y}}};
+  const before=JSON.stringify(city);
+  context.selectChallenge=id=>{city.current=id};
+  const offer=flow.playlistNeighborhoodOffer(city,map,'max-profit');
+  assert.ok(offer,'Learn offers the next depot Stock job from a real first receipt');
+  assert.deepEqual(Array.from([offer.buildingId,offer.x,offer.y,offer.placedAt,offer.challengeId]),
+    [original.id,original.x,original.y,original.tile.placedAt,'max-profit']);
+  assert.equal(JSON.stringify(city),before);
+  assert.equal(flow.playlistNeighborhoodOffer(city,map,'binary-search'),null,'no shelf offering in this change');
+  for(const invalid of [
+    {...city,r4Construction:{...city.r4Construction,neighborhoodCompletion:null}},
+    {...city,r4Construction:{...city.r4Construction,neighborhoodCompletion:{...receipt,depotChecked:true}}},
+    {...city,r4Construction:{...city.r4Construction,neighborhoodJob:{challengeId:'binary-search'}}},
+    {...city,worldOriginMissions:{active:{id:'repair'}}},
+    {...city,interviewCityCampaign:{active:{challengeId:'valid-parens'}}},
+    {...city,townCenterAdvancement:{practiceId:'valid-parens'}},
+    {...city,solved:[...city.solved,'max-profit']},
+  ])assert.equal(flow.playlistNeighborhoodOffer(invalid,map,'max-profit'),null);
+  context.unlocked=()=>false;
+  assert.equal(flow.playlistNeighborhoodOffer(city,map,'max-profit'),null);
+  context.unlocked=()=>true;
+  for(const plots of [[bonus],[],[{...original,x:original.x+2}],[{...original,tile:{placedAt:7777}}]]){
+    assert.equal(flow.launchPlaylistNeighborhoodJob(city,{...map,...field(plots),world:map.world},offer),false);
+    assert.equal(JSON.stringify(city),before,'stale button must not mutate save');
+  }
+  assert.equal(flow.launchPlaylistNeighborhoodJob(city,map,{...offer,challengeId:'binary-search'}),false);
+  assert.equal(flow.launchPlaylistNeighborhoodJob(city,map,offer),true);
+  assert.equal(city.current,'max-profit');
+  assert.equal(city.attempts['max-profit'],'my stock draft');
+  assert.equal(city.r4Construction.neighborhoodCompletion,receipt);
+  assert.deepEqual(map.world.selected,{x:bonus.x,y:bonus.y},'Learn does not move the City selection');
+  assert.match(flow.activeJobBrief(city,map,'max-profit'),/Help the depot/);
+  assert.equal(flow.launchPlaylistNeighborhoodJob(city,map,offer),false,'not once a job is active');
+  city.solved.push('max-profit');
+  assert.ok(flow.neighborhoodWin(city,map,{first:true,challenge:{id:'max-profit'}}));
+  assert.equal(receipt.depotChecked,true);
+  assert.equal(flow.neighborhoodWin(city,map,{first:false,challenge:{id:'max-profit'}}),null);
+  assert.equal(flow.playlistNeighborhoodOffer(city,map,'max-profit'),null);
+}
+console.log('Learn depot: exact paid House/Park, drafts, no map move or stale/competing origin, and one matching completion: OK');

@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 17, 2026 | 5 | 5 | Learn explains locked playlists and separates regular practice from city jobs; Town Center points to the next requirement; the active City job banner stays steady in Code; Campaign opens the matching challenge. |
+| December 17, 2026 | 7 | 7 | Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
 | December 14, 2026 | 21 | 30 | Same-mission Assemble coverage, clearer rewards, carrying Assemble drafts into Python, and Build catalog focus and motion. |
@@ -18,7 +18,27 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 17, 2026 · 5 shipped · 5 weighted
+## December 17, 2026 · 7 shipped · 7 weighted
+
+### S · Practice Python guards in Number of Islands · PR #411
+
+**Release:** [PR #411](https://github.com/neffer77/l33t-interview-code/pull/411) first went live at 2:22 p.m. Pacific in [Pages build 99070e6](https://github.com/neffer77/l33t-interview-code/actions/runs/50163687014).
+
+**Before:** The same-job prompt asked about stopping conditions without testing how to write the checks in Python.
+
+**After:** The optional drill lets players practice bounds before indexing, skipping water or visited cells, and marking land before recursion. It pays no reward; a judged solve still earns the ordinary city payout.
+
+**Verification:** [Exact release, two touch viewports, real judge edge and cycle tests, and public launcher checks](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7823709659).
+
+### S · Keep starter City tappable from locked Learn playlists · PR #410
+
+**Release:** [PR #410](https://github.com/neffer77/l33t-interview-code/pull/410) first went live at 12:58 p.m. Pacific in [Pages build de03d73](https://github.com/neffer77/l33t-interview-code/actions/runs/50145771840).
+
+**Before:** From a locked Learn playlist, opening Town Center before placing a building could leave the visible City and its tabs untappable.
+
+**After:** Graphs and Dynamic Programming guide a starter player to the existing City controls. Town Center requirements can still open from Learn after a paid first building.
+
+**Verification:** [Exact rollout, genuine touches, paid placement and public browser checks](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7821475198).
 
 ### S · Open the matching Campaign challenge · PR #409
 

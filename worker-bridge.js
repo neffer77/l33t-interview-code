@@ -17,9 +17,18 @@ try{
   });
 }catch{}
 
+function syncPythonActionAvailability(){
+  // Readiness changes must not replace the open editor or Approaches panel.
+  // Replacing the editor drops mobile keyboard focus during cold startup.
+  for(const button of document.querySelectorAll('#challengeTab .code-action-row button')){
+    button.disabled=judgeWorkerStatus!=='ready';
+  }
+}
+
 const baseWorkerRenderChallenge=renderChallenge;
 renderPythonStatus=function(){
   pyStatus=judgeWorkerStatus;
+  syncPythonActionAvailability();
   const el=$('#pythonStatus');
   if(!el)return;
   el.className='tag '+(judgeWorkerStatus==='ready'?'ready':judgeWorkerStatus==='error'?'error':'loading');
@@ -36,7 +45,6 @@ function markWorkerFailure(error,label='Python worker error'){
   judgeWorkerStatus='error';
   pyStatus='error';
   renderPythonStatus();
-  renderChallenge();
 }
 
 function startJudgeWorker(){
@@ -61,7 +69,6 @@ function startJudgeWorker(){
       judgeWorkerStatus='ready';
       pyStatus='ready';
       renderPythonStatus();
-      renderChallenge();
       return;
     }
     if(msg.type==='boot-error'){

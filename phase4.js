@@ -195,6 +195,14 @@ function renderPlaylistChoices(){
   const C=window.Codeopolis, flow=C?.ManualConstructionLoop, world=C?.game?.world;
   const playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;
   const choices=playlistChallenges().slice(0,playlist.visibleLimit??10);
+  // Keep the real city handoff visible in the default mix, without changing
+  // the order of the other recommendations or any themed mix.
+  const depot=flow?.playlistNeighborhoodOffer?.(state,world,'max-profit');
+  if(depot&&state.learning.playlist==='adaptive'){
+    const index=choices.findIndex(c=>c.id===depot.challengeId);
+    const stock=index>=0?choices.splice(index,1)[0]:CHALLENGES.find(c=>c.id===depot.challengeId);
+    if(stock)choices.unshift(stock);
+  }
   if(!choices.length){
     const gate=playlistUnlockGate(state.learning.playlist);
     if(!gate){container.innerHTML='<span class="muted">No missions from this mix are open yet.</span>';return}
@@ -227,15 +235,16 @@ function renderPlaylistChoices(){
   }
   let offered=null;
   container.innerHTML=choices.map(c=>{
-    const job=flow?.playlistNeighborhoodOffer?.(state,world,c.id);
+    const job=c.id==='max-profit'?depot:flow?.playlistNeighborhoodOffer?.(state,world,c.id);
     if(!job)return `<button class="btn mini" onclick="selectChallenge('${c.id}')">${esc(c.title)}</button>`;
     const building=job.buildingId==='park'?'Recovery Park':'Housing Block';
+    const jobLabel=job.depot?'Start supply depot job':'Start '+building+' job';
     offered={c,job};
     return `<div class="playlist-city-choice">
-      <b>${esc(c.title)} · ${building} city job</b>
+      <b>${esc(c.title)} · ${building} ${job.depot?'depot job':'city job'}</b>
       <p class="muted" id="learningCityJobNote">${esc(job.brief)} Regular practice does not complete this city job.</p>
       <div class="playlist-city-actions">
-        <button type="button" class="btn primary" data-playlist-city-job aria-describedby="learningCityJobNote">Start ${building} job</button>
+        <button type="button" class="btn primary" data-playlist-city-job aria-describedby="learningCityJobNote">${jobLabel}</button>
         <button type="button" class="btn" data-playlist-ordinary aria-describedby="learningCityJobNote">Practice: ${esc(c.title)}</button>
       </div>
     </div>`;
