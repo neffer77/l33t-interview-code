@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 18, 2026 | 4 | 4 | Newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
+| December 18, 2026 | 5 | 5 | Paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
@@ -19,7 +19,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 18, 2026 · 4 shipped · 4 weighted
+## December 18, 2026 · 5 shipped · 5 weighted
+
+### S · Resume placing your paid starter building · PR #421
+
+**Release:** [PR #421](https://github.com/neffer77/l33t-interview-code/pull/421) was live by 6:29 a.m. Pacific in [Pages build 104d91c](https://github.com/neffer77/l33t-interview-code/actions/runs/50307235660).
+
+**Before:** Cancelling placement kept the purchase but Build still suggested that the same starter supplies covered both options.
+
+**After:** Cancel says the paid building is saved for later. Build puts the owned House or Park first, names the placement action, and shows the alternative’s actual current cost or shortfall. Reload preserves the purchase, and placing it does not charge it again.
+
+**Verification:** [Exact rollout and both paid-placement paths](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7843577351).
 
 ### S · See when your Campaign building gets power · PR #420
 

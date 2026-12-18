@@ -926,6 +926,7 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
         const id=card.querySelector('[data-build-id]').dataset.buildId;
         const status=Codeopolis.BuildingRegistry.status(world,state,id);
         const train=card.querySelector('[data-train-build-id]');
+        const loop=Codeopolis.LearningCityLoop, contract=loop.contract(state,world,id), named=loop.catalogTraining(state,world,id,contract);
         const key='bld-'+id+'-1', art=card.querySelector('[data-catalog-frame]');
         const frame=scene.hasArt(key)?scene.textures.getFrame('city',key):null;
         const title=card.querySelector('.p1-building-title'), icon=title.querySelector('.p1-catalog-emoji');
@@ -950,8 +951,8 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
           width:rect?.width,height:rect?.height,
           decorative:!!art&&art.getAttribute('aria-hidden')==='true'&&getComputedStyle(art).pointerEvents==='none',
           visible,title:text,cost:card.querySelector('.p1-building-cost').innerText.trim(),
-          expectedTraining:!!(status.locked&&Codeopolis.LearningCityLoop.contract(state,world,id)?.next?.recommendation?.challenge),
-          training:!!train&&!train.disabled&&train.textContent.includes('Train to unlock')};
+          expectedTraining:!!(status.locked&&(named?named.challenge:contract?.next?.recommendation?.challenge)),
+          training:!!train&&!train.disabled&&(named?.challenge?train.textContent.includes(named.challenge.title):train.textContent.includes('Train to unlock'))};
       });
     }""")
     native = [row for row in rows if row['known']]
