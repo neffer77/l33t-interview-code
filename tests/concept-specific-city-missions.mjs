@@ -47,3 +47,45 @@ if (!open.ok || stockState.current!=='stock' || stockState.learningCity.active?.
 choices = [];
 if (L.catalogTraining(stockState,world,'solar')?.challenge) throw Error('no recommendation means no active named action');
 console.log('Wind Farm training: actual editor eligibility, dynamic alternate, stale guard and exact named launch passed.');
+
+// Keep a real award separate from unrelated requirements and available cash.
+const liveGate={gate:{resourceId:'materials',minEarned:20},earned:14,
+  missing:[{type:'earned',id:'materials',need:6,target:20},{type:'support',id:'research',need:3,target:8}]};
+const priced=()=>({def:solar,locked:'Learning required',resourceGate:liveGate,economyCost:{resources:{materials:5}}});
+C.BuildingRegistry.status=priced;
+stockState.learningResources={balances:{materials:9}};
+const rewarded=(id='stock',resourceId='materials',granted=4)=>({
+  normalized:{challenge:{id},correct:true},entry:{resourceId,granted},granted
+});
+assert.equal(L.completeTraining(stockState,world,rewarded('other')),null,'another solve does not consume the named farm job');
+assert.equal(L.completeTraining(stockState,world,{...rewarded(),normalized:{challenge:stock,correct:false}}),null,
+  'a failed submission must not create a receipt');
+liveGate.earned=18; liveGate.missing[0].need=2;
+liveGate.missing[1].need=1; // Not Materials from this solve.
+const finished=L.completeTraining(stockState,world,rewarded());
+assert.equal(finished.windMaterials?.granted,4,'track the credited Materials, not summed requirement points');
+assert.equal(L.completeTraining(stockState,world,rewarded()),null,'a duplicate completion has no active job');
+assert.equal(stockState.learningCity.history.length,1);
+const cold=JSON.parse(JSON.stringify(stockState));
+let meter=L.windMaterialsProgress(cold,priced());
+assert.equal(meter.granted,4);assert.equal(meter.earned,18);assert.equal(meter.target,20);
+assert.equal(meter.balance,9);assert.equal(meter.cost,5);
+cold.learningResources.balances.materials=3;
+liveGate.earned=23;
+meter=L.windMaterialsProgress(cold,priced());
+assert.equal(meter.earned,23,'reopen recomputes the earned threshold from current game state');
+assert.equal(meter.balance,3,'spent Materials change the wallet, not the earned threshold');
+assert.equal(meter.granted,4,'the receipt is the original earned amount, not a new award');
+assert.equal(L.windMaterialsProgress(cold,{...priced(),def:{id:'market'}}),null);
+assert.equal(L.windMaterialsProgress({...cold,learningCity:{pending:{buildingId:'solar'}}},priced()),null,
+  'legacy pending state cannot fabricate a Materials receipt');
+
+liveGate.earned=14;liveGate.missing[0].need=6;choices=[stock];
+for (const [resource,amount] of [['research',8],['materials',0]]){
+  assert.equal(L.trainCatalog(stockState,world,'solar','stock').ok,true);
+  const r=L.completeTraining(stockState,world,rewarded('stock',resource,amount));
+  assert.equal(r.windMaterials.granted,0,'no new Materials credited');
+}
+assert.equal(L.train(stockState,world,'solar').ok,true);
+assert.equal(L.completeTraining(stockState,world,rewarded()).windMaterials,undefined,'regular training stays generic');
+console.log('Wind Farm Materials receipt: exact award, live earned threshold, separate wallet, zero/replay and reload: OK');

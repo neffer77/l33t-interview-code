@@ -190,11 +190,18 @@
       this.neighborhoodReturn=null;this.campaignReturn=null;this.campaignBonus=null;
       const overlay=document.getElementById('rewardOverlay');
       if(overlay){
+        const wasShown=overlay.classList.contains('show');
         if(overlay.contains(document.activeElement))document.activeElement?.blur?.();
         // Keep the exit fade without leaving an invisible, focusable old receipt.
         overlay.inert=true;
         overlay.setAttribute('aria-hidden','true');
         overlay.className='reward-overlay';
+        const catalog=C.phaserCity?.catalog,pending=(C.game?.state||this.rewards?.state)?.learningCity?.pending;
+        // This named return already opened its exact card under the reward.
+        // Leaving the reward must not leave keyboard focus on the page body.
+        const view=document.getElementById('codeopolisIonicShell')?.dataset.view;
+        if(wasShown&&(!view||view==='city')&&catalog?.reviewId==='solar'&&catalog.isOrdinaryOpen?.()
+          &&pending?.buildingId==='solar'&&pending.windMaterials)catalog.focusReview?.();
       }
       clearTimeout(this.rewardTimer);
       this.refreshStarterHandoff();

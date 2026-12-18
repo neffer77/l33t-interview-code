@@ -388,6 +388,7 @@ def check_wind_training(page, _card, editor, out):
     catalog = page.locator('#p1BuildingCatalog:not(.hidden)')
     wind = catalog.locator('article:has([data-build-id="solar"])')
     challenge = page.locator('#challengeTab')
+    meter = wind.get_by_role('region', name='Wind Farm Materials progress', exact=True)
     tab_city = lambda: page.evaluate("() => Codeopolis.ionicShell.go('city')")  # Fixture navigation; the farm action itself uses a real tap.
     farm_name = 'Best Time to Buy and Sell Stock'
 
@@ -397,6 +398,7 @@ def check_wind_training(page, _card, editor, out):
         expect(wind.locator('[data-build-id="solar"]')).to_be_disabled()
 
     view_farm()
+    expect(meter).to_have_count(0)
     expect(wind).to_contain_text('Finish Valid Parentheses to open '+farm_name)
     expect(wind.locator('[data-train-build-id="solar"]')).to_have_count(0)
     expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
@@ -422,7 +424,9 @@ def check_wind_training(page, _card, editor, out):
       tech:[...state.tech], houses:state.buildings.filter(id=>id==='house').length,
       farms:state.buildings.filter(id=>id==='solar').length,
       drafts:{...state.attempts}, history:state.history.length})""")
+    awards=lambda:page.evaluate("()=>[...state.learningResources.history]")
     original = before()
+    original_awards=awards()
     tab_city()
     view_farm()
     action = wind.get_by_role('button',name='Practice for Materials: '+farm_name,exact=True)
@@ -443,15 +447,22 @@ def check_wind_training(page, _card, editor, out):
     if out:
         out.mkdir(parents=True,exist_ok=True)
         page.screenshot(path=str(out/'wind-farm-training-390x500.png'))
-    editor.fill("""def max_profit(prices):
+    submit=challenge.get_by_role('button',name=CHALLENGE)
+    editor.fill("def max_profit(prices):\n    return -1\n")
+    submit.tap()
+    expect(challenge.locator('#feedback')).to_contain_text('Visible tests failed',timeout=20000)
+    assert page.evaluate("()=>state.learningCity.active?.buildingId==='solar'&&!state.learningCity.pending")
+    assert before()['ledger']==original['ledger'], 'a failed judge cannot earn Materials'
+    correct="""def max_profit(prices):
     low = float('inf')
     best = 0
     for price in prices:
         low = min(low, price)
         best = max(best, price - low)
     return best
-""")
-    challenge.get_by_role('button',name=CHALLENGE).tap()
+"""
+    editor.fill(correct)
+    submit.tap()
     page.wait_for_function("()=>state.solved.includes('max-profit') && state.learningCity.pending?.buildingId==='solar'",timeout=25000)
     expect(shell).to_have_attribute('data-view','city')
     if close.is_visible(): close.tap()
@@ -459,6 +470,70 @@ def check_wind_training(page, _card, editor, out):
     result = before()
     assert result['ledger']==original['ledger']+1 and result['farms']==0 and result['tech']==original['tech'],result
     expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    reward = page.evaluate("()=>state.codingRewards.history.at(-1)")
+    awarded=awards()[len(original_awards):]
+    earned_delta=result['earned']['materials']-original['earned'].get('materials',0)
+    # The solve can also complete a separate milestone. Attribute only the
+    # coding entry to the farm job, not every Material earned in this turn.
+    assert reward['resourceId']=='materials' and reward['granted']>0, reward
+    coding_awards=[entry for entry in awarded if entry['id']=='materials' and entry['concept']=='One Pass']
+    assert [entry['amount'] for entry in coding_awards]==[reward['granted']], (reward,awarded)
+    print(f"Wind Farm ledger: specific job {reward['granted']} Materials, total Materials earned changed by {earned_delta}",flush=True)
+
+    def assert_meter(last_grant):
+        current=before()
+        price=page.evaluate('''()=>{
+          const {resourceGate,economyCost}=Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'solar');
+          return {target:resourceGate.gate.minEarned, cost:economyCost.resources.materials};
+        }''')
+        earned=current['earned']['materials']
+        expect(meter).to_contain_text(f"Materials earned toward unlock: {earned} / {price['target']}")
+        expect(meter).to_contain_text(f'Last farm job: +{last_grant} Materials')
+        expect(meter).to_contain_text(f"Materials to spend: {current['balances']['materials']} · Build cost: {price['cost']} Materials")
+        track=meter.get_by_role('progressbar',name='Materials earned toward Wind Farm',exact=True)
+        expect(track).to_have_attribute('max',str(price['target']))
+        expect(track).to_have_attribute('value',str(min(earned,price['target'])))
+        expect(wind.locator('.p1-building-title')).to_be_focused()
+        expect(meter).to_be_in_viewport()
+        expect(catalog.locator('#p3LearningFeedback.show')).to_have_count(0)
+        assert current['farms']==0 and current['tech']==original['tech']
+        research=wind.get_by_role('button',name='Review Wind Farm research',exact=True)
+        research.scroll_into_view_if_needed()
+        assert research.evaluate('''b=>{const r=b.getBoundingClientRect();
+            return r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }'''), 'short-phone Research remains an honest, reachable next step'
+
+    assert_meter(reward['granted'])
+    saved_receipt=page.evaluate("()=>JSON.stringify(state.learningCity.pending.windMaterials)")
+    training_count=page.evaluate("()=>state.learningCity.history.length")
+    page.reload(wait_until='domcontentloaded')
+    expect(shell).to_be_visible(timeout=20000)
+    if shell.get_attribute('data-view')!='city': tab('city')
+    expect(page.locator('#p1BuildFab')).to_be_visible(timeout=20000)
+    view_farm()
+    expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
+    assert before()==result, (before(),result)
+    assert_meter(reward['granted'])
+    catalog.get_by_role('button',name='Close building catalog').tap()
+    tab('challenge')
+    expect(editor).to_have_value(correct)
+    pre_replay_awards=awards()
+    expect(submit).to_be_enabled(timeout=25000)
+    submit.tap()
+    page.wait_for_function("prior=>state.codingRewards.solves===prior+1",arg=result['ledger'],timeout=25000)
+    page.wait_for_function("()=>!state.learningCity.active")
+    assert page.evaluate("()=>JSON.stringify(state.learningCity.pending.windMaterials)")==saved_receipt
+    assert page.evaluate("()=>state.learningCity.history.length")==training_count
+    replay = before()
+    replay_awards=awards()[len(pre_replay_awards):]
+    replay_entry=page.evaluate("()=>state.codingRewards.history.at(-1)")
+    credited=[entry['amount'] for entry in replay_awards if entry['id']=='materials' and entry['concept']=='One Pass']
+    assert credited==([replay_entry['granted']] if replay_entry['granted'] else []), (replay_entry,replay_awards)
+    if close.is_visible(): close.tap()
+    tab('city')
+    view_farm()
+    expect(meter).to_contain_text(f"Last farm job: +{reward['granted']} Materials")
+    print('Wind Farm Materials meter 390x550: actual award and separate threshold/wallet/research, real judge, focused exact card after reload, no duplicate training receipt on replay: OK',flush=True)
     print('Wind Farm named Materials job 390x550: truthful locked prerequisite, exact draft and no launch reward, one real Stock pass, return to Wind Farm without buying Research or a farm: OK',flush=True)
 
 def main():

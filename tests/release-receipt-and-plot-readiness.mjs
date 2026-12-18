@@ -10,7 +10,7 @@ const overlay = {
   setAttribute(name,value){this.attributes.set(name,value)},
   removeAttribute(name){this.attributes.delete(name)},
   contains:element=>element===oldAction,
-  classList:{add(){},toggle(){}}
+  classList:{add(){},toggle(){},contains:name=>overlay.className.split(" ").includes(name)}
 };
 const canvas = {getBoundingClientRect:()=>({left:0,right:390,top:48,bottom:445,width:390,height:397})};
 const sheet = {top:295};
@@ -28,6 +28,7 @@ const scene = {cameras:{main:camera},game:{canvas},toWorld:()=>({x:195,y:199}),
 const game = {scene:{getScene:()=>scene}};
 const controls=[];
 const frames=[];
+let activeView='city';
 const doc = {
   createElement:tag=>{
     const node={setAttribute(){},append(){}};
@@ -35,7 +36,7 @@ const doc = {
     return node;
   },
   activeElement:oldAction,
-  getElementById:id=>({rewardOverlay:overlay,rewardCard:card})[id]||null,
+  getElementById:id=>({rewardOverlay:overlay,rewardCard:card,codeopolisIonicShell:{dataset:{view:activeView}}})[id]||null,
   querySelector:selector=>selector==='#codeopolisIonicShell'?{dataset:{view:'city'}}:null,
   documentElement:{clientWidth:390,clientHeight:500}
 };
@@ -63,6 +64,24 @@ if (process.argv[2] !== 'camera') {
   assert.equal(overlay.inert,false,'the next real reward can be used');
   assert.equal(overlay.attributes.has('aria-hidden'),false);
   assert.match(card.innerHTML,/ASSISTED SOLVE.*Stock Prices/);
+
+  let focused=0;
+  C.phaserCity.catalog={reviewId:'solar',isOrdinaryOpen:()=>true,focusReview:()=>focused++};
+  C.game={state:{learningCity:{pending:{buildingId:'solar',windMaterials:{granted:10}}}}};
+  overlay.className='reward-overlay show';
+  ui.hideReward();
+  assert.equal(focused,1,'a named Wind Farm return restores focus after dismissing its reward');
+  ui.hideReward();
+  assert.equal(focused,1,'a dismissed reward must not steal focus later');
+  overlay.className='reward-overlay show';activeView='challenge';
+  ui.hideReward();
+  assert.equal(focused,1,'the receipt must not pull focus away from Code');
+  overlay.className='reward-overlay show';activeView='city';
+  C.phaserCity.catalog.reviewId='market';
+  ui.hideReward();
+  assert.equal(focused,1,'another reviewed card must not get farm focus');
+  delete C.phaserCity.catalog;
+  delete C.game;
 }
 
 if (process.argv[2] !== 'reward') {
