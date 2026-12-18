@@ -2375,7 +2375,7 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
-        after_first_placement=None, before_first_solve=None):
+        after_first_placement=None, before_first_solve=None, starter_resume=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2536,6 +2536,40 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         && hud.querySelector('button').contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2))
         && document.elementFromPoint(t.x + t.width/2, t.y + t.height/2)?.tagName === 'CANVAS';
     }"""), 'Starter instruction must stay in view and allow map taps through the label'
+    if starter_resume:
+        other = 'park' if building == 'house' else 'house'
+        paid = snapshot(page)
+        starter_price_matches_purchase(page, building, starter_prices, viewport)
+        expect(placement_prompt.locator('[data-placement-status]')).to_have_text('Cancel saves this building for later.')
+        placement_prompt.get_by_role('button', name='Cancel', exact=True).tap()
+        expect(placement_prompt).not_to_be_visible()
+        for reloading in (False, True):
+            if reloading:
+                page.reload(wait_until='domcontentloaded')
+                page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+                R14.wait_city(page)
+            expect(page.locator('.r4-start-panel')).to_contain_text(f'{building_name} is already paid for')
+            assert snapshot(page) == paid, (paid, snapshot(page))
+            page.locator('[data-r4-earn]').tap()
+            expect(catalog).not_to_contain_text('Starter supplies cover either build')
+            owned = choices.locator(f'[data-build-id="{building}"]')
+            expect(owned).to_have_accessible_name(f'Place your paid {building_name}')
+            expect(owned).to_have_text(f'Place your paid {building_name}')
+            assert choices.locator('[data-build-id]').first.get_attribute('data-build-id') == building
+            alternate = choices.locator(f'[data-build-id="{other}"]')
+            expect(alternate).to_be_disabled()
+            expect(alternate).to_have_text('Need 3 Materials')
+            if not reloading:
+                catalog.get_by_role('button', name='Close building catalog').tap()
+        page.evaluate("""() => {
+          window.__resumeSpends=[];
+          Codeopolis.events.on('economy:spent',e=>{
+            if(e.source.startsWith('building:'))window.__resumeSpends.push(e);
+          });
+        }""")
+        owned.tap()
+        expect(instruction).to_be_visible()
+        assert snapshot(page) == paid, (paid,snapshot(page))
     if first_placement and building == 'park':
         R14.switch_view(page, 'challenge')
         expect(placement_prompt).not_to_be_visible()
@@ -2547,7 +2581,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         for key in ('cash', 'resources', 'placed'):
             assert snapshot(page)[key] == before_cancel[key]
         page.locator('[data-r4-earn]').tap()
-        expect(choices.locator('[data-build-id="park"]')).to_have_accessible_name('Place Recovery Park')
+        expect(choices.locator('[data-build-id="park"]')).to_have_accessible_name('Place your paid Recovery Park')
         choices.locator('[data-build-id="park"]').tap()
         expect(instruction).to_be_visible()
         print('Starter placement prompt park: hidden off City, cancel retains paid park, resume without another purchase: OK', flush=True)
@@ -2591,7 +2625,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             break
         expect(instruction).to_be_visible()
         expect(placement_prompt.locator('[data-placement-status]')).to_contain_text(receipt['reason'])
-    starter_price_matches_purchase(page, building, starter_prices, viewport)
+    if not starter_resume:
+        starter_price_matches_purchase(page, building, starter_prices, viewport)
     expect(placement_prompt).not_to_be_visible()
     print(f'Starter placement prompt {building} {viewport}: visible step, map pass-through, 44px Cancel, dismissed on successful placement: OK', flush=True)
     final = snapshot(page)
@@ -2601,6 +2636,13 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
+    if starter_resume:
+        assert page.evaluate('() => window.__resumeSpends') == []
+        for key in ('cash','resources','solved','xp','starterGrants'):
+            assert final[key] == paid[key], (key,paid,final)
+        print(f'Starter paid placement resume {building} {viewport[0]}x{viewport[1]}: real Python, original choices, Cancel, actual alternative shortfall, cold reload, one exact plot and no second debit: OK',flush=True)
+        context.close()
+        return
     if after_first_placement:
         after_first_placement(page, placed_card, editor)
         context.close()
@@ -3040,6 +3082,7 @@ if __name__ == '__main__':
     cli.add_argument('--copied-stack-lesson',action='store_true',help='Verify copied code submitted in Write Python does not earn the City lesson')
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
+    cli.add_argument('--starter-resume', action='store_true', help='Cancel a real paid first choice and resume it after reload')
     cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
     cli.add_argument('--road-planner', action='store_true', help='Check Done, real road painting and Undo after the starter build')
     cli.add_argument('--find-last-job', action='store_true', help='Find a real completed plot after cold reload')
@@ -3053,5 +3096,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume)
         browser.close()
