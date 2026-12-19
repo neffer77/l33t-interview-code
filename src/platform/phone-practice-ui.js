@@ -5,6 +5,7 @@
   const M = window.CodeopolisPhonePractice;
   const A = window.CodeopolisApproachPractice;
   const H = A?.scratch;
+  const T = A?.dispatchTransfer;
   const drills = {
     stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps },
     finalStack: { id: 'valid-parens', label: 'Final stack check', practiceLabel: 'Predict the final stack check',
@@ -508,6 +509,9 @@
     nav.setAttribute('role', 'group');
     nav.setAttribute('aria-label', 'Practice options');
     if ((mode === 'job' || drills[mode]?.codingNav) && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
+    if (mode === 'mixed' && T?.ready(storage('localStorage'))) {
+      nav.append(button('Review stack and queue', 'dispatch-open'));
+    }
     if (mode !== 'job' && approachFor(view.parent.id)) nav.append(button('This job', 'prep-job'));
     nav.append(button('Write Python', 'approach-write'));
     if (drills[mode]?.codingNav) nav.append(button('Assemble', 'approach-assemble'));
@@ -547,6 +551,9 @@
         : 'Answer at least one scenario to start the two-day wait for Try it from scratch.';
       view.approach.replaceChildren(top, nav, el('p', 'pp-prompt', 'You’ve reached the end of this practice round. It doesn’t change your coding job or city rewards.'),
         el('p', 'pp-think', timing), button('Practice again', 'mixed-again'));
+      if (T?.opensAt(storage('localStorage')) && !T.ready(storage('localStorage'))) {
+        view.approach.append(el('p', 'pp-think', 'A new stack and queue check opens 24 hours after your first dispatch answer.'));
+      }
       if (focus) heading.focus();
       return;
     }
@@ -587,6 +594,43 @@
       }
     }
     view.approach.replaceChildren(...children, actions);
+    if (focus) target.focus();
+  }
+
+  function showDispatchTransfer(view, revealed = false, focus = 'heading') {
+    const store = storage('localStorage');
+    if (!T?.ready(store)) return showThinkFirst(view, view.prep?.round, focus);
+    const prompt = T.scenario, answer = T.load(store).answer;
+    revealed = revealed === true || answer != null;
+    paintPrep(view, { mode: 'dispatch-transfer', revealed });
+    const { top, heading } = approachHeader(view, 'Stack and queue review', prompt.title);
+    const nav = prepNav(view, 'dispatch-transfer');
+    nav.prepend(button('Back to Mixed review', 'dispatch-back'));
+    const question = el('p', 'pp-prompt', prompt.prompt);
+    question.dataset.dispatchPrompt = '';
+    const children = [top, nav, question];
+    let target = heading;
+    if (!revealed) {
+      children.push(el('p', 'pp-think', 'Predict both outputs before showing the choices.'),
+        button('Show choices', 'dispatch-reveal', { style: 'pp-button pp-primary' }));
+    } else {
+      const choices = optionButtons(prompt, answer, 'dispatch-answer', 'dispatchChoice');
+      const status = approachFeedback(prompt, answer);
+      children.push(choices, status);
+      if (focus === 'choices') target = choices.firstElementChild;
+      if (answer != null) {
+        const trace = el('pre', null, prompt.trace);
+        trace.dataset.dispatchTrace = '';
+        const python = el('details');
+        python.dataset.dispatchPython = '';
+        const code = el('pre');
+        code.append(el('code', null, prompt.python));
+        python.append(el('summary', null, 'Show the Python'), code);
+        children.push(trace, python, el('p', 'pp-think', 'Optional recall. No city rewards or mastery credit.'));
+        if (focus === 'feedback') target = status;
+      }
+    }
+    view.approach.replaceChildren(...children);
     if (focus) target.focus();
   }
 
@@ -708,6 +752,7 @@
   function restorePrep(view, prep, moreApproachesOpen = false) {
     view.prep = prep;
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
+    if (prep.mode === 'dispatch-transfer') return showDispatchTransfer(view, prep.revealed, false);
     if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false);
     if (prep.mode === 'job') {
       const id = prep.id === view.parent.id || A.prompts.some(prompt => prompt.id === prep.id) ? prep.id : view.parent.id;
@@ -1089,6 +1134,14 @@
     if (action === 'prep-job') return showApproach(view, view.parent.id);
     if (action === 'mixed-open') return showThinkFirst(view, prep?.round);
     if (action === 'mixed-again') return showThinkFirst(view);
+    if (action === 'dispatch-open' && round) return showDispatchTransfer(view);
+    if (prep?.mode === 'dispatch-transfer') {
+      if (action === 'dispatch-back') return showThinkFirst(view, prep.round);
+      if (action === 'dispatch-reveal') return showDispatchTransfer(view, true, 'choices');
+      if (action === 'dispatch-answer' && prep.revealed && T.choose(storage('localStorage'), id)) {
+        return showDispatchTransfer(view, true, 'feedback');
+      }
+    }
     if (action === 'think-next' && round) return showThinkFirst(view, { index: round.index + 1 });
     if (action === 'think-reveal' && round) return showThinkFirst(view, { ...round, revealed: true }, 'choices');
     if (action === 'think-retry' && round?.answer != null) {
@@ -1100,6 +1153,7 @@
     if (action === 'think-answer' && round?.revealed && round.answer == null
         && A.variants[round.index]?.choices.some(choice => choice[0] === id)) {
       H?.begin(storage('localStorage'));
+      T?.begin(storage('localStorage'), A.variants[round.index].id);
       return showThinkFirst(view, { ...round, answer: id }, 'feedback');
     }
     if (action === 'approach-prompt' && atJob && A.prompts.some(prompt => prompt.id === id)) return showApproach(view, id);
