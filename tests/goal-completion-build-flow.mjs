@@ -7,3 +7,36 @@ const F=C.GoalCompletionBuildFlow;F.install(state,world);const result={buildingI
 const ready=F.ready(state,'graph_lab');assert.equal(ready.buildingId,'graph_lab');assert.equal(ready.site.x,4);assert.equal(ready.site.y,5);assert.equal(result.feedback.buildReady,true);assert.equal(result.feedback.percent,100);assert.equal(result.unlocked,true);
 const built=F.buildNow(state,world,'graph_lab');assert.equal(built.ok,true);assert.equal(purchased,1);assert.equal(placed.id,'graph_lab');assert.equal(placed.x,4);assert.equal(placed.y,5);assert.equal(F.ready(state),null);
 console.log('P3-I goal completion build flow: ok');
+// Completing a learning goal is not the same as being able to buy a farm.
+let farmStatus={locked:'Requires Grid Engineering',canAcquire:false,owned:0};
+let research={target:{name:'Grid Engineering'},step:{name:'Array Engineering'}};
+ctx.windFarmResearch=()=>research;
+C.BuildingRegistry.status=()=>farmStatus;
+C.game={world,state};
+vm.runInContext(fs.readFileSync('src/integration/city-payoff.js','utf8'),ctx);
+const stock={id:'max-profit',title:'Best Time to Buy and Sell Stock'};
+function finishFarm(){
+  const result={buildingId:'solar',building:{id:'solar',name:'Wind Farm'},contract:{requirements:[]},feedback:{},windMaterials:{granted:12}};
+  events.emit('learning:mastered',{challenge:stock,first:true});
+  events.emit('coding:rewarded',{resourceId:'materials',granted:12});
+  events.emit('learning-city:visible-consequence',result);
+  return result;
+}
+const stillLocked=finishFarm();
+assert.equal(F.ready(state,'solar'),null,'a Materials reward must not create a build-ready entry while Research is locked');
+assert.equal(stillLocked.unlocked,false);
+assert.equal(stillLocked.feedback.title,'Wind Farm Materials goal met');
+assert.match(stillLocked.feedback.detail,/Grid Engineering.*Array Engineering/);
+const materials=C.CityPayoff.summary().find(r=>r.key==='goal-met');
+assert.equal(materials.text,stillLocked.feedback.title);
+assert.equal(materials.detail,stillLocked.feedback.detail);
+assert.equal(C.CityPayoff.summary().find(r=>r.key==='unlock'),undefined);
+research=null;
+farmStatus={locked:null,canAcquire:false,owned:0};
+assert.match(finishFarm().feedback.detail,/construction resources/i,'empty spendable wallet is not ready either');
+assert.equal(F.ready(state,'solar'),null);
+farmStatus={locked:null,canAcquire:true,owned:0};
+assert.equal(finishFarm().unlocked,true);
+assert.equal(F.ready(state,'solar').buildingId,'solar');
+assert.equal(C.CityPayoff.summary().find(r=>r.key==='unlock').detail,'ready to place');
+assert.equal(purchased,1,'neither completion state auto-buys');

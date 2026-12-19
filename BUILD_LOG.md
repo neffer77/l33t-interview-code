@@ -8,7 +8,8 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 18, 2026 | 12 | 12 | Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
+| December 19, 2026 | 1 | 1 | Phones open the real Code tab without flashing the old dashboard. |
+| December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
 | December 15, 2026 | 21 | 21 | Starter and neighborhood improvements, clearer solve receipts, reachable Road planner controls, dictionary, set, queue, and recursion practice, persistent Python feedback, steadier road painting with clearer city limits, optional one-tap code pieces, a persistent starter supplies receipt, and Undo across coding modes. |
@@ -19,7 +20,30 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 18, 2026 · 12 shipped · 12 weighted
+## December 19, 2026 · 1 shipped · 1 weighted
+
+### S · Open the real mobile game without the old dashboard flash · PR #430
+
+**Release:** [PR #430](https://github.com/neffer77/l33t-interview-code/pull/430) was verified live at 12:22 a.m. Pacific in [Pages build 1660841](https://github.com/neffer77/l33t-interview-code/actions/runs/50459385353).
+
+**Before:** Phones could briefly paint the old city dashboard before the tabbed mobile layout arrived.
+
+**After:** A slow phone load shows a short loading screen until the real Code tab is ready. A failed shell offers Reload, and desktop still opens normally.
+
+**Verification:** [Exact public rollout](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7863805030) and [fresh emulated rotation, reload and real solve](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7863836471).
+
+## December 18, 2026 · 13 shipped · 13 weighted
+
+### S · Predict what a stack and a queue remove · PR #429
+
+**Release:** [PR #429](https://github.com/neffer77/l33t-interview-code/pull/429) was verified live at 10:25 p.m. Pacific in [Pages build e9437ed](https://github.com/neffer77/l33t-interview-code/actions/runs/50444940751/attempts/2).
+
+**Before:** Mixed review did not ask players to predict the different outputs of Python's list stack and deque queue.
+
+**After:** Predict the output of `list.pop()` and `deque.popleft()`, then see the actual trace or retry. It preserves the coding drafts and gives no city rewards.
+
+**Verification:** [Exact public rollout](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7862327891) and [fresh phone-sized practice and real Two Sum solve](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7862332004).
+
 
 ### S · See the Park upgrade price on the first tap · PR #428
 
