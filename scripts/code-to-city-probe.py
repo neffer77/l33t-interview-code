@@ -2768,11 +2768,19 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(page.locator('#rewardCard .reward-city-growth')).to_have_count(0)
     catalog = page.locator('#p1BuildingCatalog')
     expect(catalog).not_to_be_visible()
+    if entry != 'assemble':
+        step.scroll_into_view_if_needed()
+        assert step.evaluate("""b=>{
+          const r=b.getBoundingClientRect();
+          return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }"""), 'First-build reward must own its real touch center before City comes to the foreground'
     step.tap()
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
     R14.wait_city(page)
     expect(catalog).to_be_visible(timeout=12000)
     expect(catalog.get_by_role('heading', name='Choose your first building', exact=True)).to_be_visible()
+    if entry != 'assemble':
+        print(f'Starter reward foreground {viewport[0]}x{viewport[1]}: touch owns the reward action and opens Build: OK', flush=True)
     choices = catalog.get_by_role('region', name='First building options', exact=True)
     expect(catalog.locator('#p1CatalogTile')).to_contain_text('Starter supplies cover either build')
     expect(choices.locator('[data-build-id]')).to_have_count(2)
