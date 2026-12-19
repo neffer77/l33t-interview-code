@@ -187,6 +187,8 @@ jobs:
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 390 500 --out artifacts/r14-clean-local/road-planner-portrait.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 740 390 --reduced-motion --out artifacts/r14-clean-local/road-planner-landscape.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 820 650 --out artifacts/r14-clean-local/road-planner-wide.png
+      - name: Keep legacy layout out of mobile startup
+        run: python scripts/mobile-startup-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/startup
       - name: Exercise five canonical player viewports
         run: python scripts/r14-browser-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
       - name: Advance the real Town Center and test the Age II map on short phones

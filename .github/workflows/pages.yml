@@ -127,6 +127,10 @@ jobs:
           fi
           # Small settle so first-run camera framing/assets are fully warm.
           sleep 6
+      - name: Verify mobile startup through the public site
+        env:
+          CODEOPOLIS_URL: ${{ needs.deploy.outputs.page_url }}
+        run: python scripts/mobile-startup-acceptance.py --url "$CODEOPOLIS_URL" --out artifacts/r14-clean-deployed/startup
       - name: Exercise deployed five-viewport player flow
         env:
           CODEOPOLIS_URL: ${{ needs.deploy.outputs.page_url }}
