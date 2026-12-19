@@ -2156,6 +2156,15 @@ def starter_next_move(page, placed, viewport, out):
               for(const [id,n] of Object.entries(resources)) balances[id]+=n;
             }""",shortfall)
             print(f'Park paid-route wallet fixture added only quoted shortfall: {shortfall}',flush=True)
+            # Unlike earning supplies in-game, directly funding a test wallet
+            # does not emit an event that refreshes the cached inspector.
+            # Reopen through the real City controls before checking Details.
+            manager.get_by_role('button',name='Close',exact=True).tap()
+            expect(manager).not_to_be_visible()
+            page.get_by_role('button',name='Find my last job',exact=True).tap()
+            check_receipt()
+            assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
+            assert tier()==before_tier
             action.tap()
         expect(preview).to_contain_text('Preview only. Open Details to buy.')
         funded=shown.inner_text()
