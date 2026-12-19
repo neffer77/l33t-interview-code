@@ -380,7 +380,7 @@ def check(page, _placed, editor, out, bonus_route=False):
         print('Campaign power connection 390x500: bought and placed real Wind Farm, exact House cue on manual join, no camera, credit or reload replay: OK',flush=True)
 
 
-def check_wind_training(page, _card, editor, out):
+def check_wind_training(page, _card, editor, out, ready=False):
     shell = page.locator('#codeopolisIonicShell')
     def tab(label):
         page.evaluate('window.scrollTo(0, 0)')
@@ -392,16 +392,32 @@ def check_wind_training(page, _card, editor, out):
     tab_city = lambda: page.evaluate("() => Codeopolis.ionicShell.go('city')")  # Fixture navigation; the farm action itself uses a real tap.
     farm_name = 'Best Time to Buy and Sell Stock'
 
-    def view_farm():
+    def view_farm(locked=True):
         page.locator('#p1BuildFab').tap()
         expect(wind).to_contain_text('Materials', timeout=12000)
-        expect(wind.locator('[data-build-id="solar"]')).to_be_disabled()
+        action=wind.locator('[data-build-id="solar"]')
+        if locked: expect(action).to_be_disabled()
+        else: expect(action).to_be_enabled()
 
     view_farm()
     expect(meter).to_have_count(0)
     expect(wind).to_contain_text('Finish Valid Parentheses to open '+farm_name)
     expect(wind.locator('[data-train-build-id="solar"]')).to_have_count(0)
     expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    if ready:
+        # Fund the existing Research balance only; buy both real prerequisites
+        # through the UI. Leave Materials, the judge and placement untouched.
+        wind.get_by_role('button',name='Review Wind Farm research',exact=True).tap()
+        panel=page.locator('#researchTab')
+        expect(shell).to_have_attribute('data-view','research')
+        page.evaluate('()=>{state.research=160; renderResearch()}')
+        for tech in ('arrays','energy'):
+            row=panel.locator(f'[data-legacy-tech="{tech}"]')
+            row.get_by_role('button',name='Research',exact=True).tap()
+            expect(row.get_by_role('button',name='Researched',exact=True)).to_be_disabled()
+        panel.get_by_role('button',name='Back to Wind Farm',exact=True).tap()
+        expect(wind.locator('[data-build-id="solar"]')).to_be_disabled()
+
     catalog.get_by_role('button',name='Close building catalog').tap()
     tab('learning')
     playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
@@ -431,7 +447,7 @@ def check_wind_training(page, _card, editor, out):
     view_farm()
     action = wind.get_by_role('button',name='Practice for Materials: '+farm_name,exact=True)
     expect(action).to_be_visible()
-    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_have_count(0 if ready else 1)
     action.scroll_into_view_if_needed()
     assert action.evaluate("""b=>{const r=b.getBoundingClientRect();
       return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
@@ -465,11 +481,27 @@ def check_wind_training(page, _card, editor, out):
     submit.tap()
     page.wait_for_function("()=>state.solved.includes('max-profit') && state.learningCity.pending?.buildingId==='solar'",timeout=25000)
     expect(shell).to_have_attribute('data-view','city')
-    if close.is_visible(): close.tap()
+    receipt=page.locator('#rewardOverlay.show')
+    expect(receipt).to_be_visible(timeout=12000)
+    if ready:
+        expect(receipt).to_contain_text('Wind Farm unlocked')
+        expect(receipt).to_contain_text('ready to place')
+        expect(receipt).not_to_contain_text('Wind Farm Materials goal met')
+    else:
+        expect(receipt).to_contain_text('Wind Farm Materials goal met')
+        expect(receipt).to_contain_text('Requires Grid Engineering')
+        expect(receipt).to_contain_text('Start with Array Engineering')
+        expect(receipt).not_to_contain_text('Wind Farm unlocked')
+        expect(receipt).not_to_contain_text('ready to place')
+    close.tap()
     expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
+    actual_build=wind.locator('[data-build-id="solar"]')
+    if ready: expect(actual_build).to_be_enabled()
+    else: expect(actual_build).to_be_disabled()
+    assert page.evaluate("()=>Boolean(state.learningCity.buildReady?.buildingId==='solar')")==ready
     result = before()
     assert result['ledger']==original['ledger']+1 and result['farms']==0 and result['tech']==original['tech'],result
-    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
+    expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_have_count(0 if ready else 1)
     reward = page.evaluate("()=>state.codingRewards.history.at(-1)")
     awarded=awards()[len(original_awards):]
     earned_delta=result['earned']['materials']-original['earned'].get('materials',0)
@@ -498,6 +530,9 @@ def check_wind_training(page, _card, editor, out):
         expect(catalog.locator('#p3LearningFeedback.show')).to_have_count(0)
         assert current['farms']==0 and current['tech']==original['tech']
         research=wind.get_by_role('button',name='Review Wind Farm research',exact=True)
+        if ready:
+            expect(research).to_have_count(0)
+            return
         research.scroll_into_view_if_needed()
         assert research.evaluate('''b=>{const r=b.getBoundingClientRect();
             return r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
@@ -510,10 +545,12 @@ def check_wind_training(page, _card, editor, out):
     expect(shell).to_be_visible(timeout=20000)
     if shell.get_attribute('data-view')!='city': tab('city')
     expect(page.locator('#p1BuildFab')).to_be_visible(timeout=20000)
-    view_farm()
+    view_farm(locked=not ready)
     expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
     assert before()==result, (before(),result)
     assert_meter(reward['granted'])
+    print(f"Wind Farm goal receipt 390x550 ({'ready' if ready else 'Research locked'}): genuine Stock judge, correct reward and Build button, no auto-spending, reload retained receipt: OK",flush=True)
+    if ready: return
     catalog.get_by_role('button',name='Close building catalog').tap()
     tab('challenge')
     expect(editor).to_have_value(correct)
@@ -543,11 +580,12 @@ def main():
     ap.add_argument('--out',type=Path)
     ap.add_argument('--bonus-route',action='store_true')
     ap.add_argument('--wind-training',action='store_true')
+    ap.add_argument('--wind-ready',action='store_true')
     args=ap.parse_args()
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        callback = (lambda page,card,editor:check_wind_training(page,card,editor,args.out)) if args.wind_training else (lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
-        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,550) if args.wind_training else (390,500),after_first_placement=callback)
+        callback = (lambda page,card,editor:check_wind_training(page,card,editor,args.out,args.wind_ready)) if (args.wind_training or args.wind_ready) else (lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
+        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,550) if (args.wind_training or args.wind_ready) else (390,500),after_first_placement=callback)
         browser.close()
 
 

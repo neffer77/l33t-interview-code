@@ -28,6 +28,7 @@
   function onGrowth(row={}){if(!current||!row.ok)return;current.growth={kind:row.kind,id:row.id,name:buildingName(row),x:row.x,y:row.y,level:row.level||1,placedAt:C.game?.world?.tile?.(row.x,row.y)?.placedAt};current.focus={x:row.x,y:row.y}}
   function onBoost(e={}){if(current&&now()-current.at<5000)current.boostMs+=Math.max(0,Number(e.ms)||0)}
   function onUnlock(e={}){if(current)current.unlock={id:e.buildingId,name:e.building?.name||e.buildingId}}
+  function onGoalMet(e={}){if(current)current.goalMet={text:e.title,detail:e.detail,icon:e.icon}}
   /* The mentor's reaction to this solve. It used to open its own full-screen popup right
      behind the reward card, so a solve was card, then popup, then building panel. Fold it
      into the card instead; the beat stays in the story feed. */
@@ -35,7 +36,7 @@
     if(typeof document==='undefined'||!document.getElementById('rewardOverlay'))return;
     const c=C.game?.phase8?.characters?.def?.(b.characterId)||null;current.mentor={text:b.text,name:c?.name||String(b.title||'').replace(/ reacts$/,''),role:c?.role||'',icon:c?.icon||'🎙️'};b.inRewardCard=true}
   /* Only a solve that changed the city is worth walking the player over to see. */
-  function worthShowing(m=current){return m?.type==='solve'&&!!(m.resource||m.growth||m.unlock)}
+  function worthShowing(m=current){return m?.type==='solve'&&!!(m.resource||m.growth||m.unlock||m.goalMet)}
   function mentor(m=current){return m?.type==='solve'&&m.mentor?m.mentor:null}
   function onPlacement(e){
     const game=C.game;
@@ -79,6 +80,7 @@
     }
     if(m.boostMs>0)rows.push({key:'boost',icon:'⚡',ico:'build-boost',text:`+${Math.round(m.boostMs/1000)}s build boost`,detail:'banked for your crew'});
     if(m.unlock)rows.push({key:'unlock',icon:'🏛️',text:`${m.unlock.name} unlocked`,detail:'ready to place'});
+    if(m.goalMet)rows.push({key:'goal-met',...m.goalMet});
     const next=nextGoal();if(next)rows.push({key:'goal',icon:'🎯',ico:'goal',text:next,detail:'next city goal'});
     return rows}
   function nextGoal(){try{const s=C.game?.state||window.state,w=C.game?.world;return C.LearningCityLoop?.contract?.(s,w)?.next?.text||null}catch{return null}}
@@ -347,7 +349,7 @@
         arrival=null;clearNeighborhoodCue();
       }
     });
-    on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
+    on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('learning-city:goal-met',onGoalMet);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
     return true}
   C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();
