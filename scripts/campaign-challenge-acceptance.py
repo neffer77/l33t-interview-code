@@ -401,6 +401,12 @@ def check_wind_training(page, _card, editor, out, ready=False):
 
     view_farm()
     expect(meter).to_have_count(0)
+    wallet=wind.locator('[data-wind-wallet]')
+    first_quote=page.evaluate("""()=>{
+      const cost=Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'solar').economyCost.resources.materials;
+      return {cost,balance:state.learningResources.balances.materials};
+    }""")
+    expect(wallet).to_have_text(f"Materials to spend: {first_quote['balance']} / {first_quote['cost']} · Need {first_quote['cost']-first_quote['balance']} more Materials to build")
     expect(wind).to_contain_text('Finish Valid Parentheses to open '+farm_name)
     expect(wind.locator('[data-train-build-id="solar"]')).to_have_count(0)
     expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_be_visible()
@@ -447,6 +453,8 @@ def check_wind_training(page, _card, editor, out, ready=False):
     view_farm()
     action = wind.get_by_role('button',name='Practice for Materials: '+farm_name,exact=True)
     expect(action).to_be_visible()
+    expect(wind).to_contain_text('No specific problem is required.')
+    expect(wind.get_by_role('button',name='Another Materials job:',exact=False)).to_have_count(0)
     expect(wind.get_by_role('button',name='Review Wind Farm research',exact=True)).to_have_count(0 if ready else 1)
     action.scroll_into_view_if_needed()
     assert action.evaluate("""b=>{const r=b.getBoundingClientRect();
@@ -478,9 +486,13 @@ def check_wind_training(page, _card, editor, out, ready=False):
     return best
 """
     editor.fill(correct)
+    challenge.get_by_role('button',name=re.compile('Run tests')).tap()
+    expect(challenge.locator('#feedback')).to_contain_text('Visible tests passed',timeout=20000)
+    assert before()['ledger']==original['ledger'] and before()['balances']==original['balances']
     submit.tap()
     page.wait_for_function("()=>state.solved.includes('max-profit') && state.learningCity.pending?.buildingId==='solar'",timeout=25000)
-    expect(shell).to_have_attribute('data-view','city')
+    expect(shell).to_have_attribute('data-view','challenge')
+    expect(catalog).to_have_count(0)
     receipt=page.locator('#rewardOverlay.show')
     expect(receipt).to_be_visible(timeout=12000)
     if ready:
@@ -493,8 +505,17 @@ def check_wind_training(page, _card, editor, out, ready=False):
         expect(receipt).to_contain_text('Start with Array Engineering')
         expect(receipt).not_to_contain_text('Wind Farm unlocked')
         expect(receipt).not_to_contain_text('ready to place')
-    close.tap()
+    back=receipt.get_by_role('button',name='Review Wind Farm',exact=True)
+    back.scroll_into_view_if_needed()
+    assert back.evaluate("""b=>{const r=b.getBoundingClientRect();
+      return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }"""), 'explicit project return must be a real short-phone touch target'
+    back.tap()
+    expect(receipt).to_have_count(0)
+    expect(shell).to_have_attribute('data-view','city')
     expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
+    expect(wallet).to_have_text('Enough Materials to build')
+    expect(wind.locator('[data-train-build-id="solar"]')).to_have_count(0)
     actual_build=wind.locator('[data-build-id="solar"]')
     if ready: expect(actual_build).to_be_enabled()
     else: expect(actual_build).to_be_disabled()
@@ -549,6 +570,7 @@ def check_wind_training(page, _card, editor, out, ready=False):
     expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
     assert before()==result, (before(),result)
     assert_meter(reward['granted'])
+    print(f"Wind Farm resource job 390x550 ({'ready' if ready else 'Research locked'}): wallet gap, no example/wrong payout, explicit same blueprint return and no auto-spend: OK",flush=True)
     print(f"Wind Farm goal receipt 390x550 ({'ready' if ready else 'Research locked'}): genuine Stock judge, correct reward and Build button, no auto-spending, reload retained receipt: OK",flush=True)
     if ready: return
     catalog.get_by_role('button',name='Close building catalog').tap()

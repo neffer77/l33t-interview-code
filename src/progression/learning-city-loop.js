@@ -24,22 +24,51 @@
     C.events?.emit?.('learning-city:training-started',{buildingId,requirement:req,challenge});
   }
   function train(state,world,buildingId,index=0){const c=contract(state,world,buildingId),req=c?.requirements?.[index]||c?.next,challenge=req?.recommendation?.challenge;if(!challenge?.id)return{ok:false,reason:'No concept-matched training challenge is available for this requirement.',contract:c};markTraining(state,world,c,req,challenge);switchView('challenge');const ok=!!C.AdaptiveChallengeSelector?.startChallenge?.(challenge.id);return{ok,buildingId,requirement:req,challenge,contract:c}}
-  function catalogTraining(state,world,buildingId,c=contract(state,world,buildingId)){
-    const req=c?.next;
-    if(buildingId!=='solar'||!c?.locked||req?.type!=='earned'||req.id!=='materials')return null;
-    // Age-eligible recommendations can still be locked in the real Code editor.
+  function windMaterialsNeed(state,card){
+    if(card?.def?.id!=='solar'||card.owned>0)return null;
+    const cost=Math.max(0,Number(card.economyCost?.resources?.materials)||0);
+    const balance=Math.max(0,Number(state.learningResources?.balances?.materials)||0);
+    return{balance,cost,remaining:Math.max(0,cost-balance)};
+  }
+  function catalogTraining(state,world,buildingId,c=contract(state,world,buildingId),
+    card=C.BuildingRegistry?.status?.(world,state,buildingId)){
+    if(buildingId!=='solar'||!c)return null;
+    const need=windMaterialsNeed(state,card);
+    if(!need)return null;
+    const earned=c.requirements?.find(r=>r.type==='earned'&&r.id==='materials');
+    if(!earned&&!need.remaining)return null;
+    const active=state.learningCity?.active;
+    const resume=active?.catalogReturn&&active.buildingId===buildingId;
+    if(state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId||state.interviewCityCampaign?.active
+      ||((active||state.worldOriginMissions?.active)&&!resume))
+      return{reason:'Finish your active city job before starting this one.'};
+
+    const req=earned||{type:'balance',id:'materials',need:need.remaining,target:need.cost,
+      text:`Need ${need.remaining} more spendable Materials`};
     const canonical=row=>typeof CHALLENGES==='undefined'?null:CHALLENGES.find(item=>item.id===row?.challenge?.id);
-    const matched=candidatesFor(state,world,req).map(canonical).filter(Boolean);
-    const challenge=typeof unlocked==='function'?matched.find(unlocked):null;
-    if(challenge)return{contract:c,requirement:req,challenge};
-    const waiting=matched[0],gate=waiting&&typeof challengeUnlockRequirements==='function'&&challengeUnlockRequirements(waiting);
+    const matched=[...new Set(candidatesFor(state,world,req).map(canonical).filter(Boolean))];
+    const unlockedJobs=typeof unlocked==='function'?matched.filter(unlocked):[];
+    const capacity=state.learningResources?.capacity?.materials;
+    if(Number.isFinite(capacity)&&need.balance>=capacity)
+      return{reason:'Materials storage is full. Spend some before doing another Materials job.'};
+    const eligible=unlockedJobs.filter(challenge=>{
+      const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',
+        firstSolve:!state.solved?.includes(challenge.id)},state);
+      return (!resume||challenge.id===active.challengeId)
+        &&(!preview||(preview.resourceId==='materials'&&preview.amount>0));
+    });
+    const [challenge,...alternatives]=eligible.slice(0,2);
+    if(challenge)return{contract:c,requirement:req,challenge,alternatives};
+    const waiting=!resume&&matched.find(item=>!unlockedJobs.includes(item)),gate=waiting&&
+      typeof challengeUnlockRequirements==='function'&&challengeUnlockRequirements(waiting);
     const why=gate?.age>Number(state.eraLevel||1)?'Reach Age '+gate.age
       :gate?.previous&&!state.solved?.includes(gate.previous.id)?'Finish '+gate.previous.title:null;
-    return {reason:waiting&&why?why+' to open '+waiting.title+'.':'No Materials coding job is available yet.'};
+    return {reason:waiting&&why?why+' to open '+waiting.title+'.':'No paying Materials coding job is available right now.'};
   }
-  function trainCatalog(state,world,buildingId,expectedId){
-    const target=catalogTraining(state,world,buildingId),challenge=target?.challenge;
-    if(!challenge||challenge.id!==expectedId||typeof selectChallenge!=='function')
+  function trainCatalog(state,world,buildingId,expectedId,tile=null){
+    const target=catalogTraining(state,world,buildingId),challenge=
+      [target?.challenge,...(target?.alternatives||[])].find(c=>c?.id===expectedId);
+    if(!challenge||typeof selectChallenge!=='function')
       return{ok:false,reason:'This coding job changed. Choose again from Build.'};
     const active=state.learningCity?.active,worldJob=state.worldOriginMissions?.active;
     const resume=active?.catalogReturn&&active.buildingId===buildingId&&active.challengeId===expectedId;
@@ -47,16 +76,42 @@
       ||((active||worldJob)&&!resume))return{ok:false,reason:'Finish your active city job before starting this one.'};
     selectChallenge(challenge.id);
     if(state.current!==challenge.id)return{ok:false,reason:'Could not open the named coding job.'};
-    if(!resume)markTraining(state,world,target.contract,target.requirement,challenge,true);
+    if(!resume){
+      markTraining(state,world,target.contract,target.requirement,challenge,true);
+      const job=state.learningCity.active;
+      job.manualReturn=true;
+      if(Number.isInteger(tile?.x)&&Number.isInteger(tile?.y))job.projectTile={x:tile.x,y:tile.y};
+    }
     C.ionicShell?.go?.('challenge');
     if(typeof persist==='function')persist(false);
     return {ok:true,challenge,contract:target.contract};
+  }
+  function returnWindFarm(state,world,dismiss){
+    const result=state?.learningCity?.pending,catalog=C.phaserCity?.catalog;
+    if(result?.buildingId!=='solar'||!result.returnPending||!catalog?.open)return false;
+    const tile=result.projectTile;
+    const projectTile=tile&&world?.inside?.(tile.x,tile.y)?tile:null;
+    if(dismiss)dismiss();
+    if(C.ionicShell?.go)C.ionicShell.go('city');else switchView('city');
+    const reveal=()=>{
+      const shell=typeof document!=='undefined'&&document.getElementById('codeopolisIonicShell');
+      if((shell&&shell.dataset.view!=='city')||state.learningCity.pending!==result||!result.returnPending)return;
+      result.returnPending=false;
+      catalog.open(projectTile,{reviewId:'solar'});
+      if(typeof persist==='function')persist(false);
+    };
+    // The mobile shell remeasures City across two frames after a tab switch.
+    // Reveal only after the old off-screen catalog has a real scroll box again.
+    if(typeof window.requestAnimationFrame==='function')
+      window.requestAnimationFrame(()=>window.requestAnimationFrame(reveal));
+    else reveal();
+    return true;
   }
   function challengeId(payload={}){return payload.normalized?.challenge?.id||payload.challenge?.id||payload.problem?.id||null}
   function feedbackModel(result={}){const before=Math.max(0,Number(result.beforeNeed)||0),after=Math.max(0,Number(result.afterNeed)||0),progress=Math.max(0,Number(result.progress)||before-after),base=Math.max(1,before),percent=result.unlocked?100:Math.max(0,Math.min(99,Math.round((progress/base)*100))),name=result.building?.name||result.buildingId||'Building',resource=result.contract?.next?.id||null;return{kind:result.unlocked?'unlock':'progress',icon:result.unlocked?'🏛️':'📈',title:result.unlocked?`${name} unlocked!`:`${name} advanced`,detail:result.unlocked?'Learning requirement complete — ready to build.':progress>0?`${progress} requirement point${progress===1?'':'s'} cleared. ${after} remaining.`:`Solve complete. Keep training this contract.`,percent,resourceId:resource,buildReady:!!result.unlocked}}
   function windMaterialsAward(active,payload){
     if(active?.catalogReturn!==true||active.buildingId!=='solar'
-      ||active.requirement?.type!=='earned'||active.requirement.id!=='materials')return null;
+      ||!['earned','balance'].includes(active.requirement?.type)||active.requirement.id!=='materials')return null;
     const grant=payload.entry?.resourceId==='materials'?payload.entry.granted:0;
     return{granted:Number.isFinite(grant)?Math.max(0,grant):0};
   }
@@ -68,9 +123,12 @@
     return{granted:num(pending.windMaterials.granted),earned:num(gate.earned),target:gate.gate.minEarned,
       balance:num(state.learningResources?.balances?.materials),cost:num(card.economyCost?.resources?.materials)};
   }
-  function completeTraining(state,world,payload={}){const x=ensure(state),a=x.active;if(!a||challengeId(payload)!==a.challengeId||payload.normalized?.correct===false)return null;const after=contract(state,world,a.buildingId);if(!after)return null;const beforeNeed=(a.before?.missing||[]).reduce((n,r)=>n+(Number(r.need)||0),0),afterNeed=(after.requirements||[]).reduce((n,r)=>n+(Number(r.need)||0),0),unlocked=!after.locked&&a.before?.locked!==false,progress=Math.max(0,beforeNeed-afterNeed),result={buildingId:a.buildingId,building:after.building,challengeId:a.challengeId,unlocked,progress,beforeNeed,afterNeed,contract:after,granted:Number(payload.granted)||0,at:Date.now()};const windMaterials=windMaterialsAward(a,payload);if(windMaterials)result.windMaterials=windMaterials;result.feedback=feedbackModel(result);x.pending=result;x.history.push(result);if(x.history.length>20)x.history.shift();x.active=null;if(unlocked&&x.goal?.buildingId===a.buildingId)clearGoal(state,'completed');C.events?.emit?.(unlocked?'learning-city:building-unlocked':'learning-city:contract-progress',result);C.events?.emit?.('learning-city:visible-consequence',result);C.phaserCity?.catalog?.render?.();C.phaserCity?.catalog?.showLearningFeedback?.(result);C.phaserCity?.learningNavigator?.render?.();if(a.catalogReturn&&C.ionicShell?.go)C.ionicShell.go('city');else switchView('city');setTimeout(()=>a.catalogReturn?C.phaserCity?.catalog?.open?.(null,{reviewId:a.buildingId}):C.phaserCity?.catalog?.open?.(),0);return result}
+  function completeTraining(state,world,payload={}){const x=ensure(state),a=x.active;if(!a||challengeId(payload)!==a.challengeId||payload.normalized?.correct===false)return null;const after=contract(state,world,a.buildingId);if(!after)return null;const beforeNeed=(a.before?.missing||[]).reduce((n,r)=>n+(Number(r.need)||0),0),afterNeed=(after.requirements||[]).reduce((n,r)=>n+(Number(r.need)||0),0),unlocked=!after.locked&&a.before?.locked!==false,progress=Math.max(0,beforeNeed-afterNeed),result={buildingId:a.buildingId,building:after.building,challengeId:a.challengeId,unlocked,progress,beforeNeed,afterNeed,contract:after,granted:Number(payload.granted)||0,at:Date.now()};const windMaterials=windMaterialsAward(a,payload);if(windMaterials){
+    result.windMaterials=windMaterials;
+    if(a.manualReturn){result.returnPending=true;if(a.projectTile)result.projectTile=a.projectTile}
+  }result.feedback=feedbackModel(result);x.pending=result;x.history.push(result);if(x.history.length>20)x.history.shift();x.active=null;if(unlocked&&x.goal?.buildingId===a.buildingId)clearGoal(state,'completed');C.events?.emit?.(unlocked?'learning-city:building-unlocked':'learning-city:contract-progress',result);C.events?.emit?.('learning-city:visible-consequence',result);C.phaserCity?.catalog?.render?.();C.phaserCity?.catalog?.showLearningFeedback?.(result);C.phaserCity?.learningNavigator?.render?.();if(result.returnPending)return result;if(a.catalogReturn&&C.ionicShell?.go)C.ionicShell.go('city');else switchView('city');setTimeout(()=>a.catalogReturn?C.phaserCity?.catalog?.open?.(null,{reviewId:a.buildingId}):C.phaserCity?.catalog?.open?.(),0);return result}
   function consumePending(state){const x=ensure(state),p=x.pending;x.pending=null;return p}
   function snapshot(state,world){const rows=C.BuildingRegistry?.catalog?.(world,state)||[];const contracts=rows.map(r=>contract(state,world,r.def.id)).filter(Boolean),locked=contracts.filter(x=>x.locked),x=ensure(state),nav=navigator(state,world);return{version:VERSION,total:contracts.length,locked:locked.length,ready:contracts.filter(x=>!x.locked).length,next:nav.target,active:x.active,pending:x.pending,goal:x.goal,pinned:nav.pinned,contracts}}
   function install(state,world){if(!state||!world)return false;ensure(state);if(install._done)return true;install._done=true;for(const evt of['learning:resource-earned','mastery:updated','retention:updated','transfer:updated','interleaving:updated','technology:researched','age:advanced','world:building-placed'])C.events?.on?.(evt,()=>{pinnedContract(state,world);C.phaserCity?.catalog?.render?.();C.phaserCity?.learningNavigator?.render?.()});C.events?.on?.('coding:rewarded',payload=>completeTraining(C.game?.state||window.state||state,C.game?.world||world,payload));C.events?.emit?.('learning-city:installed',snapshot(state,world));C.phaserCity?.catalog?.render?.();C.phaserCity?.learningNavigator?.render?.();return true}
-  C.LearningCityLoop={VERSION,ensure,label,slug,requirementText,challengeConcepts,requirementMatches,candidatesFor,recommendationFor,contract,priorityFor,pinGoal,clearGoal,pinnedContract,navigator,train,catalogTraining,trainCatalog,challengeId,feedbackModel,windMaterialsProgress,completeTraining,consumePending,snapshot,install};
+  C.LearningCityLoop={VERSION,ensure,label,slug,requirementText,challengeConcepts,requirementMatches,candidatesFor,recommendationFor,contract,priorityFor,pinGoal,clearGoal,pinnedContract,navigator,train,catalogTraining,trainCatalog,challengeId,feedbackModel,windMaterialsNeed,windMaterialsProgress,returnWindFarm,completeTraining,consumePending,snapshot,install};
 })(window.Codeopolis);
