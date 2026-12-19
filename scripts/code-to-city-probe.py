@@ -2136,10 +2136,40 @@ def starter_next_move(page, placed, viewport, out):
     if not house:
         # Reopen on the exact saved lot and confirm the displayed value
         # against the game after an explicit paid action, not the preview helper.
+        shortfall=page.evaluate("""cost=>{
+          const C=Codeopolis;
+          return C.MultiResourceEconomy.missing(C.game.state,cost);
+        }""",exact['cost'])
         action.tap()
-        expect(preview.locator('.p1-park-quote-happiness strong')).to_have_text(previewed)
+        shown=preview.locator('.p1-park-quote-happiness strong')
+        expect(shown).to_have_text(previewed)
+        if shortfall.get('money') or shortfall['resources']:
+            expect(preview).to_contain_text('Upgrade not yet affordable')
+            back.tap()
+            assert snapshot(page)['resources']==after['resources'] and tier()==before_tier
+            # Everything through the actual unfunded quote was earned normally.
+            # Fund only its exact shortfall in this isolated test city to
+            # exercise a genuine paid Level III purchase without a third job.
+            page.evaluate("""({money=0,resources})=>{
+              const C=Codeopolis,s=C.game.state,balances=C.ConceptResources.ensure(s).balances;
+              s.money+=money;
+              for(const [id,n] of Object.entries(resources)) balances[id]+=n;
+            }""",shortfall)
+            print(f'Park paid-route wallet fixture added only quoted shortfall: {shortfall}',flush=True)
+            action.tap()
+        expect(preview).to_contain_text('Preview only. Open Details to buy.')
+        funded=shown.inner_text()
+        current_happiness=page.evaluate("p=>Codeopolis.game.world.buildingEffects(p.x,p.y).happiness",placed)
+        assert funded.startswith(f"Plot Happiness: {value(current_happiness)} → "), funded
+        projected=int(funded.split(' → ')[1])
         back.tap()
         before_buy=snapshot(page)
+        page.evaluate("""()=>{
+          window.__parkQuoteSpend=[];
+          Codeopolis.events.on('economy:spent',e=>{
+            if(e.source?.startsWith('upgrade:park:'))window.__parkQuoteSpend.push(e.cost);
+          });
+        }""")
         manager.get_by_role('button',name='Details',exact=True).tap()
         upgrade=manager.locator('.p1-upgrade')
         expect(upgrade).to_be_enabled()
@@ -2149,10 +2179,11 @@ def starter_next_move(page, placed, viewport, out):
         actual=page.evaluate("p=>Codeopolis.game.world.buildingEffects(p.x,p.y).happiness",placed)
         assert actual==projected, (projected,actual)
         after_buy=snapshot(page)
+        assert page.evaluate('()=>window.__parkQuoteSpend')==[exact['cost']]
         for resource, fee in exact['cost']['resources'].items():
             assert before_buy['resources'][resource]-after_buy['resources'][resource]==fee, (before_buy,after_buy,fee)
         assert after_buy['solved']==before_buy['solved'] and after_buy['xp']==before_buy['xp']
-        print(f"Park upgrade Happiness {viewport[0]}x{viewport[1]}: {exact['happiness']} → {projected}, quote survived reload, real paid upgrade matched and charged once: OK",flush=True)
+        print(f"Park upgrade Happiness {viewport[0]}x{viewport[1]}: {current_happiness} → {projected}, quote survived reload, real paid upgrade matched and charged once: OK",flush=True)
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
