@@ -32,10 +32,13 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
         expect(job).to_be_visible()
 
     def touch_44(button):
-        button.scroll_into_view_if_needed()
+        # Wait for the visible control to be stable and receive pointer events.
+        # The real touch still uses the center of the actual 44px target.
+        button.tap(trial=True, timeout=5000)
         box = button.evaluate("""el=>{
           const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-          return {x,y,w:r.width,h:r.height,owned:el.contains(document.elementFromPoint(x,y))};
+          const hit=document.elementFromPoint(x,y);
+          return {x,y,w:r.width,h:r.height,owned:el.contains(hit),hit:hit?.id||hit?.className};
         }""")
         assert box['owned'] and min(box['w'],box['h'])>=44,box
         page.touchscreen.tap(box['x'],box['y'])
@@ -77,30 +80,40 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     expect(back).to_be_visible(timeout=14000)
     expect(reward.get_by_text('Park route signs checked',exact=True)).to_be_visible()
     after=PROBE.snapshot(page)
-    # Delay only the second load of the shell's custom elements. The same
-    # production CSS, paid plot, and judge result must work before hydration.
+    # Hold Ionic on the second load. The loading surface must own the
+    # viewport rather than exposing legacy or unfinished game controls.
     held=[]
+    startup=page.locator('#mobileStartup')
     ionic_module=re.compile(r"/(?:dist/ionic/)?ionic\.esm\.js$")
     if slow_shell:
         page.route(ionic_module, lambda route: held.append(route))
     page.reload(wait_until='domcontentloaded')
-    expect(editor).to_have_value(PROBE.SECOND_SOLUTION,timeout=23000)
-    # The old desktop markup and editor can render before the mobile shell.
-    # Take physical touch coordinates only once City owns the mounted shell;
-    # the slow-shell case below still blocks custom element hydration.
     expect(shell).to_be_attached(timeout=20000)
-    PROBE.R14.switch_view(page,'city')
-    expect(shell).to_have_attribute('data-view','city',timeout=12000)
-    find=page.get_by_role('button',name='Find my last job',exact=True)
-    expect(find).to_be_visible(timeout=12000)
     if slow_shell:
-        # Allow the lazy loader to dispatch its request, but never release it
-        # before the first tap. There is no wait for the viewport to hydrate.
         for _ in range(60):
             if held: break
             page.wait_for_timeout(50)
         assert held, 'the Ionic module must actually be delayed for the cold-reload check'
-        assert not shell.locator('ion-tab-bar').evaluate("bar=>bar.classList.contains('hydrated')")
+        try:
+            expect(startup).to_be_visible()
+            expect(page.locator('main.app > .top')).not_to_be_visible()
+            assert not shell.locator('ion-tab-bar').evaluate("bar=>bar.classList.contains('hydrated')")
+            assert page.evaluate('''() => [[.2,.2],[.5,.5],[.8,.8]].every(([x,y]) =>
+                !!document.elementFromPoint(innerWidth*x,innerHeight*y)?.closest('#mobileStartup'))''')
+        finally:
+            for request in held: request.continue_()
+            page.unroute(ionic_module)
+        expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
+    expect(startup).not_to_be_visible(timeout=20000)
+    expect(editor).to_have_value(PROBE.SECOND_SOLUTION,timeout=23000)
+    if slow_shell:
+        shell.get_by_role('tab', name='City', exact=True).tap()
+    else:
+        PROBE.R14.switch_view(page,'city')
+    expect(shell).to_have_attribute('data-view','city',timeout=12000)
+    find=shell.get_by_role('button',name='Find my last job',exact=True)
+    expect(find).to_be_visible(timeout=12000)
+    if slow_shell:
         position=find.evaluate('''el=>{
           const r=el.getBoundingClientRect(),tabs=document.querySelector('#codeopolisIonicTabs').getBoundingClientRect();
           return {top:r.top,bottom:r.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,height:innerHeight};
@@ -110,11 +123,7 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     receipt=page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)
     expect(receipt).to_contain_text('Park route signs checked')
     if slow_shell:
-        for request in held: request.continue_()
-        page.unroute(ionic_module)
-        expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
-        expect(receipt).to_contain_text('Park route signs checked')
-        print(f'Learn Park cold shell {key}: first tap before Ionic hydration opened receipt; same after hydration: OK',flush=True)
+        print(f'Learn Park cold shell {key}: loader owns touch while Ionic is held; first visible City tap opens original receipt: OK',flush=True)
     now=PROBE.snapshot(page)
     for name in ('resources','solved','xp','placed'):
         assert now[name]==after[name],(name,now,after)
