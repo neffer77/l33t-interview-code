@@ -138,6 +138,14 @@
       .r4-last-job-fab[hidden],.hud-dock>.r4-last-job-fab[hidden],
       .phaser-city-host:has(>#p1BuildingManager:not(.hidden)) .r4-last-job-fab,
       .phaser-city-host:has(>#p1BuildingCatalog:not(.hidden)) .r4-last-job-fab{display:none!important}
+      /* On short phones the earned Housing receipt covers the action dock.
+         Keep its measured height for camera/road layout, but hide the dock
+         from sight, pointer hit-testing, and keyboard focus until Close. */
+      @media (max-width:899px) and (max-height:550px){
+        .phaser-city-host:has(>#p1BuildingManager.p1-plot-peek:not(.hidden) .p1-starter-outcome[data-kind="house"])>.hud-dock{
+          visibility:hidden
+        }
+      }
       .hud-dock:empty{display:none}
       /* When the player explicitly opens More, its extra actions must be
          tappable above the ordinary inspector. Don't lower the compact

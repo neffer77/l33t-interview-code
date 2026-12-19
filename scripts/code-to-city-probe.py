@@ -2020,6 +2020,48 @@ def starter_next_move(page, placed, viewport, out):
     if out:
         page.screenshot(path=str(out.with_name(out.stem+'-outcome.png')))
     if house:
+        build = page.locator('#p1BuildFab')
+        if viewport[0] <= 899 and viewport[1] <= 550:
+            close = manager.get_by_role('button', name='Close', exact=True)
+            catalog = page.locator('#p1BuildingCatalog')
+            city_pose = """() => {
+              const C=Codeopolis, w=C.game.world.world, s=C.phaserCity.game.scene.getScene('CodeopolisCity');
+              const c=s.cameras.main;
+              return {lot:w.selected, camera:[c.scrollX,c.scrollY,c.zoom], tool:w.tool.mode};
+            }"""
+            before_catalog=snapshot(page)
+            pose=page.evaluate(city_pose)
+            assert pose['lot']=={k:placed[k] for k in ('x','y')}, pose
+            assert not build.is_visible(), build.evaluate("""b=>{
+              const r=b.getBoundingClientRect(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              return ['The receipt must not advertise a covered Build',hit?.className,r.toJSON()];
+            }""")
+            assert page.get_by_role('button',name=re.compile(r'Build$')).count()==0
+            def owns_touch(loc):
+                return loc.evaluate("""b=>{
+                  const r=b.getBoundingClientRect();
+                  return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                }""")
+            assert owns_touch(close), 'The 44px receipt Close must own its tap'
+            close.tap()
+            expect(manager).not_to_be_visible()
+            expect(build).to_be_visible()
+            assert owns_touch(build), 'Restored 44px Build must own its tap'
+            build.tap()
+            expect(catalog).to_be_visible()
+            expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
+            assert page.evaluate(city_pose)==pose, 'Opening the catalog cannot move the original lot or camera'
+            after_catalog=snapshot(page)
+            for key in ('solved','xp','starterGrants','resources','structures'):
+                assert after_catalog[key]==before_catalog[key], (key,before_catalog[key],after_catalog[key])
+            catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
+            expect(catalog).not_to_be_visible()
+            page.get_by_role('button',name='Find my last job',exact=True).tap()
+            check_receipt()
+            assert page.evaluate(city_pose)['lot']==pose['lot']
+            print(f"Housing receipt Build {viewport[0]}x{viewport[1]}: no covered control, real Close then Build, same lot/camera and no reward: OK",flush=True)
+        else:
+            expect(build).to_be_visible()
         action.press('Enter')
         hud=page.locator('.p1-road-hud')
         done=hud.get_by_role('button',name='Done',exact=True)
