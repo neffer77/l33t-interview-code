@@ -107,7 +107,10 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     expect(startup).not_to_be_visible(timeout=20000)
     expect(editor).to_have_value(PROBE.SECOND_SOLUTION,timeout=23000)
     if slow_shell:
-        shell.get_by_role('tab', name='City', exact=True).tap()
+        expect(shell.get_by_role('tab', name='City', exact=True)).to_be_visible()
+        # Ionic slots the icon beside the inner role=tab anchor. Tapping the
+        # outer control lets either visible target receive a real touch.
+        touch_44(shell.locator('ion-tab-button[data-tab="city"]'))
     else:
         PROBE.R14.switch_view(page,'city')
     expect(shell).to_have_attribute('data-view','city',timeout=12000)

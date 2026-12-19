@@ -10,6 +10,12 @@ STARTUP = '#mobileStartup'
 LEGACY = 'main.app > .top'
 SHELL = '#codeopolisIonicShell'
 
+def tap_tab(shell, name, view):
+    expect(shell.get_by_role('tab', name=name, exact=True)).to_be_visible()
+    # The visible slotted icon and label both belong to the outer native tab.
+    shell.locator(f'ion-tab-button[data-tab="{view}"]').tap(timeout=8000)
+
+
 def slow_launch(browser, url, output):
     with browser.new_context(viewport={'width': 390, 'height': 650}, is_mobile=True,
                              has_touch=True, service_workers='block') as context:
@@ -54,12 +60,12 @@ def slow_launch(browser, url, output):
         draft = 'def two_sum(nums, target):\n    # My mobile draft\n    pass'
         editor.fill(draft)
         editor.blur()
-        shell.get_by_role('tab', name='Learn', exact=True).tap()
+        tap_tab(shell, 'Learn', 'learning')
         expect(shell).to_have_attribute('data-view', 'learning')
-        shell.get_by_role('tab', name='City', exact=True).tap()
+        tap_tab(shell, 'City', 'city')
         expect(shell).to_have_attribute('data-view', 'city')
         expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=25000)
-        shell.get_by_role('tab', name='Code', exact=True).tap()
+        tap_tab(shell, 'Code', 'challenge')
         expect(editor).to_have_value(draft)
         p.unroute(startup_requests, pause)
         p.reload(wait_until='commit')
