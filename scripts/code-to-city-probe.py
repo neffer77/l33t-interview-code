@@ -2048,11 +2048,64 @@ def starter_next_move(page, placed, viewport, out):
         done.tap()
         expect(hud).not_to_be_visible()
     else:
+        camera_state = """() => {
+          const cam=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+          return [cam.scrollX,cam.scrollY,cam.zoom].map(n=>Math.round(n*100));
+        }"""
+        pose=page.evaluate(camera_state)
+        exact=page.evaluate("""({x,y})=>{
+          const C=Codeopolis,w=C.game.world,fx=w.buildingEffects(x,y),svc=w.buildingServiceStatus(x,y);
+          const c=w.multiResourceUpgradeCost(x,y);
+          return {fee:[c.money+' Coins',...Object.entries(c.resources||{}).map(([id,count])=>
+            count+' '+C.ConceptResources.RESOURCE_DEFS[id].name)].join(' · '),
+            happiness:fx.happiness, percent:Math.round(svc.efficiency*100), connected:svc.roadConnected,
+            placedAt:w.tile(x,y).placedAt, draft:document.querySelector('#challengeTab #editor').value};
+        }""",placed)
         action.tap()
-        expect(manager.get_by_role('button',name='Less',exact=True)).to_have_attribute('aria-expanded','true')
-        expect(manager.locator('#p1PlotDetails .p2-upgrade-cost')).to_contain_text('Cost:')
-        expect(manager.locator('#p1PlotDetails .p1-upgrade')).to_be_attached()
-        assert tier()==before_tier, "Previewing costs must not upgrade the Park"
+        # A cost string in a scrollable sheet can be mounted but below the fold.
+        cost=page.locator('.p1-park-quote-cost:visible, #p1PlotDetails .p2-upgrade-cost:visible').first
+        expect(cost).to_be_visible()
+        drawn=cost.evaluate("""el=>{
+          const r=el.getBoundingClientRect();let top=0,bottom=innerHeight;
+          for(let parent=el.parentElement;parent;parent=parent.parentElement){
+            if(parent.matches('dialog, .p1-manager')||/auto|hidden|scroll|clip/.test(getComputedStyle(parent).overflowY)){
+              const b=parent.getBoundingClientRect();top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);
+            }
+            // An open modal is in the browser's top layer outside its host's clipping.
+            if(parent.matches('dialog'))break;
+          }
+          const hit=document.elementFromPoint(r.x + Math.min(4,r.width/2),r.y+r.height/2);
+          return {top:r.top,bottom:r.bottom,clipTop:top,clipBottom:bottom,owns:el.contains(hit)};
+        }""")
+        assert drawn['top']>=drawn['clipTop'] and drawn['bottom']<=drawn['clipBottom'] and drawn['owns'], drawn
+        preview=page.get_by_role('dialog',name='Recovery Park upgrade',exact=True)
+        expect(preview).to_be_visible()
+        expect(preview).to_contain_text(exact['fee'])
+        expect(preview).to_contain_text(f'Now · Level {before_tier}')
+        expect(preview).to_contain_text(f'Next · Level {before_tier+1}')
+        expect(preview).to_contain_text(f"+{exact['happiness']} happiness at {exact['percent']}% service")
+        if not exact['connected']:
+            expect(preview).to_contain_text('No road connection')
+        expect(preview.get_by_role('button')).to_have_count(1)
+        back=preview.get_by_role('button',name='Back to your park',exact=True)
+        expect(back).to_be_focused()
+        assert back.evaluate("""el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44
+          &&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+        back.tap()
+        expect(preview).not_to_be_visible()
+        expect(action).to_be_focused()
+        expect(manager.get_by_role('region',name='Next neighborhood job',exact=True).locator('button')).to_be_in_viewport()
+        action.press('Enter')
+        expect(preview).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(preview).not_to_be_visible()
+        expect(action).to_be_focused()
+        assert page.evaluate(camera_state)==pose, 'A read-only preview cannot pan or zoom the camera'
+        assert snapshot(page)['cash']==before['cash'] and tier()==before_tier
+        assert page.evaluate("""({x,y})=>[Codeopolis.game.world.tile(x,y).placedAt,
+          document.querySelector('#challengeTab #editor').value]""",placed)==[exact['placedAt'],exact['draft']]
+        expect(manager.get_by_role('button',name='Details',exact=True)).to_have_attribute('aria-expanded','false')
+        print(f'Park first-tap quote {viewport[0]}x{viewport[1]}: fully drawn, live tier and price, read-only, no camera change, Back/Escape and next job: OK',flush=True)
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
     page.reload(wait_until='domcontentloaded')
     R14.wait_city(page)
