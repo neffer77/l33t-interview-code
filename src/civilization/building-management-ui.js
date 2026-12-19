@@ -26,6 +26,15 @@
       .p1-stack-lesson-dialog h2{font-size:16px;line-height:1.3;margin:0}
       .p1-stack-lesson-dialog p{margin:7px 0 0}
       .p1-stack-lesson-close{flex:none}
+      .p1-park-quote{box-sizing:border-box;width:min(365px,calc(100vw - 24px));
+        max-height:calc(100dvh - 24px);overflow:auto;padding:14px;border:1px solid #6f9680;
+        border-radius:14px;background:#162924;color:#edf5f2;font:14px/1.35 system-ui}
+      .p1-park-quote::backdrop{background:#0d1a25b8}
+      .p1-park-quote header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .p1-park-quote h2{font-size:16px;margin:0}
+      .p1-park-quote p{margin:7px 0 0}
+      .p1-park-quote-cost{padding:7px 8px;border-radius:7px;background:#263e35;color:#ffe0a8;font-weight:700}
+      .p1-park-quote .p1-stack-lesson-close{min-width:44px;white-space:normal}
 
       .p1-manager-next-job{background:#1c2d25;border-color:#687d53}
       .p1-manager-next-job button{background:#f3d08a;color:#271d12;font-weight:750}
@@ -109,8 +118,8 @@
     nameAt(x,y){const t=this.world.tile(x,y);return this.world.buildingDef(t?.buildingId)?.name||t?.buildingId||'Building'}
     selected(){const s=this.world.world.selected;if(!s)return null;const a=this.world.anchorFor?.(s.x,s.y)||s,t=this.world.tile(a.x,a.y);return t?.buildingId?{x:a.x,y:a.y,tile:t}:null}
     onSelection(){this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
-    open(){this.earnedCompare=null;this.el?.classList.remove('p1-plot-expanded');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
-    close(){if(this.stackLessonDialog?.open)this.stackLessonDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
+    open(){if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.earnedCompare=null;this.el?.classList.remove('p1-plot-expanded');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
+    close(){if(this.stackLessonDialog?.open)this.stackLessonDialog.close();if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded')}
     isOpen(){return !!this.el&&!this.el.classList.contains('hidden')}
     // Keep the earned plot and its markers visible at either phone height.
     hasOpenPeek(){
@@ -172,6 +181,63 @@
       }
       if(!this.stackLessonDialog.open)this.stackLessonDialog.showModal();
     }
+    showParkQuote(plot){
+      const selected=this.selected();
+      if(!this.isOpen()||plot.id!=='park'||selected?.x!==plot.x||selected?.y!==plot.y
+        ||selected.tile.buildingId!==plot.id||selected.tile.placedAt!==plot.placedAt
+        ||C.ManualConstructionLoop?.starterNeighborhoodOutcome?.(this.state,this.world,plot)?.action!=='park-upgrade')return;
+      const {x,y}=plot;
+      const effects=this.world.buildingEffects(x,y),cost=this.world.multiResourceUpgradeCost?.(x,y);
+      if(!effects||!cost||effects.level>=effects.maxLevel)return;
+      const from=effects.level,to=from+1;
+      if(!this.parkQuoteDialog){
+        const dialog=document.createElement('dialog');
+        dialog.className='p1-park-quote';
+        dialog.setAttribute('aria-labelledby','p1ParkQuoteTitle');
+        dialog.innerHTML='<header><h2 id="p1ParkQuoteTitle">Recovery Park upgrade</h2>'+
+          '<button type="button" class="p1-stack-lesson-close" autofocus>Back to your park</button></header>'+
+          '<div class="p1-park-quote-body"></div>';
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        dialog.onclose=()=>{
+          const previous=this.parkQuotePlot,b=this.selected();
+          if(this.isOpen()&&previous&&b?.x===previous.x&&b?.y===previous.y
+            &&b.tile.buildingId===previous.id&&b.tile.placedAt===previous.placedAt
+            &&C.ManualConstructionLoop?.currentView?.()==='city')
+            this.el.querySelector('.p1-park-quote-open')?.focus({preventScroll:true});
+        };
+        this.host.append(dialog);
+        this.parkQuoteDialog=dialog;
+      }
+      const dialog=this.parkQuoteDialog;
+      if(dialog.open)return;
+      const body=dialog.querySelector('.p1-park-quote-body');
+      body.replaceChildren();
+      const price=document.createElement('p');
+      price.className='p1-park-quote-cost';
+      price.textContent='Cost: '+[cost.money+' Coins',...Object.entries(cost.resources||{})
+        .map(([id,count])=>count+' '+(C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||id))].join(' · ');
+      body.append(price);
+      const art=this.upgradeArt(plot,[from,to]);
+      if(art)body.append(art);
+      else{
+        const tiers=document.createElement('p');
+        tiers.textContent='Now · Level '+from+' → Next · Level '+to;
+        body.append(tiers);
+      }
+      const svc=this.world.buildingServiceStatus?.(x,y);
+      if(Number.isFinite(svc?.efficiency)&&Number.isFinite(effects.happiness)){
+        const service=document.createElement('p');
+        service.textContent='This plot: +'+effects.happiness+' happiness at '+Math.round(svc.efficiency*100)+'% service.'
+          +(svc.roadConnected===false?' No road connection.':'');
+        body.append(service);
+      }
+      const readOnly=document.createElement('p');
+      readOnly.textContent='Preview only. Open Details to buy.';
+      body.append(readOnly);
+      this.parkQuotePlot=plot;
+      dialog.showModal();
+      dialog.querySelector('button').focus({preventScroll:true});
+    }
     describeStarterOutcome(receipt,plot){
       const flow=C.ManualConstructionLoop;
       const model=flow?.starterNeighborhoodOutcome?.(this.state,this.world,plot);
@@ -187,7 +253,10 @@
         const button=document.createElement('button');
         button.type='button';button.setAttribute('aria-describedby',text.id);
         button.textContent=model.action==='road'?'Plan a road':'See park upgrade';
-        if(model.action==='park-upgrade')button.setAttribute('aria-controls','p1PlotDetails');
+        if(model.action==='park-upgrade'){
+          button.className='p1-park-quote-open';button.setAttribute('aria-haspopup','dialog');
+        }
+        const placedAt=this.world.tile(plot.x,plot.y)?.placedAt;
         button.onclick=(event)=>{
           const b=this.selected();
           if(!this.isOpen()||this.world.world.tool?.mode!=='inspect'
@@ -196,10 +265,7 @@
           if(model.action==='road'){
             roads.start();
             if(event.detail===0)roads.hud?.querySelector('button')?.focus({preventScroll:true});
-          }else if(!this.el.classList.contains('p1-plot-expanded')){
-            this.togglePlotDetails();
-            if(event.detail===0)this.el.querySelector('.p1-plot-details-toggle')?.focus({preventScroll:true});
-          }
+          }else this.showParkQuote({...plot,placedAt});
         };
         row.append(button);
       }
