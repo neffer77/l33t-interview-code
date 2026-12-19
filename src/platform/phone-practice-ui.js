@@ -555,9 +555,17 @@
     const actions = el('div', 'pp-row');
     actions.append(button('Skip', 'think-next'));
     const children = [top, nav, question];
+    if (prompt.before) {
+      const source = el('pre', null);
+      source.dataset.thinkSource = '';
+      source.append(el('code', null, prompt.before));
+      children.push(source);
+    }
     let target = heading;
     if (!round.revealed) {
-      children.push(el('p', 'pp-think', 'Think of your first move. When you’re ready, compare it with the choices.'));
+      children.push(el('p', 'pp-think', prompt.before
+        ? 'Predict the output before showing the choices.'
+        : 'Think of your first move. When you’re ready, compare it with the choices.'));
       actions.prepend(button('Show choices', 'think-reveal', { style: 'pp-button pp-primary' }));
     } else {
       const choices = optionButtons(prompt, round.answer, 'think-answer', 'thinkChoice');
@@ -567,6 +575,14 @@
       if (round.answer != null) {
         actions.replaceChildren(button(round.index === A.variants.length - 1 ? 'Finish round' : 'Next scenario',
           'think-next', { style: 'pp-button pp-primary' }));
+        if (prompt.trace) {
+          const trace = el('pre', null, prompt.trace);
+          trace.dataset.thinkTrace = '';
+          children.push(trace);
+        }
+        if (prompt.retry && round.answer !== prompt.correct) {
+          actions.prepend(button('Try this scenario again', 'think-retry'));
+        }
         if (focus === 'feedback') target = status;
       }
     }
@@ -1075,6 +1091,12 @@
     if (action === 'mixed-again') return showThinkFirst(view);
     if (action === 'think-next' && round) return showThinkFirst(view, { index: round.index + 1 });
     if (action === 'think-reveal' && round) return showThinkFirst(view, { ...round, revealed: true }, 'choices');
+    if (action === 'think-retry' && round?.answer != null) {
+      const prompt = A.variants[round.index];
+      if (prompt?.retry && round.answer !== prompt.correct) {
+        return showThinkFirst(view, { ...round, answer: undefined }, 'choices');
+      }
+    }
     if (action === 'think-answer' && round?.revealed && round.answer == null
         && A.variants[round.index]?.choices.some(choice => choice[0] === id)) {
       H?.begin(storage('localStorage'));
