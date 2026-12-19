@@ -2461,10 +2461,38 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
     print(f"Find my last job {placed['id']} {viewport[0]}x{viewport[1]} touch: real solve, reload, 44px shortcut, original receipt and focus, next job, no new credit, replacement excluded: OK", flush=True)
 
 
+def check_placement_reopen(page, shell, placed_card, editor, final, source, assemble_piece, later_view):
+    orig = final['structures'][0]
+    page.reload(wait_until='domcontentloaded')
+    # wait_city() switches tabs; never use it to assert what startup selected.
+    expect(shell).to_have_attribute('data-view', 'city', timeout=12000)
+    expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible(timeout=20000)
+    reloaded = snapshot(page)
+    for key in ('cash', 'resources', 'solved', 'xp', 'starterGrants', 'structures'):
+        assert reloaded[key] == final[key], (key, final, reloaded)
+    assert reloaded['structures'] == [orig]
+    assert page.evaluate('() => Codeopolis.game.state.current') == 'two-sum'
+    page.locator('#codeopolisIonicTabs ion-tab-button[data-tab="challenge"]').tap()
+    expect(shell).to_have_attribute('data-view', 'challenge')
+    if assemble_piece:
+        panel = page.locator('[data-phone-practice]')
+        expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+    expect(editor).to_have_value(source)
+    expect(page.locator('[data-pp-paid-starter]')).not_to_be_visible()
+    if later_view == 'learning':
+        page.locator('#codeopolisIonicTabs ion-tab-button[data-tab="learning"]').tap()
+    expect(shell).to_have_attribute('data-view', later_view)
+    page.reload(wait_until='domcontentloaded')
+    expect(shell).to_have_attribute('data-view', later_view, timeout=12000)
+    assert snapshot(page)['structures'] == [orig]
+    print(f'Starter City reopen {orig["id"]}: exact paid plot and drafts, no new job or charge, later {later_view} wins: OK', flush=True)
+
+
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
-        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False):
+        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False, check_reopen=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2626,6 +2654,31 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         && hud.querySelector('button').contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2))
         && document.elementFromPoint(t.x + t.width/2, t.y + t.height/2)?.tagName === 'CANVAS';
     }"""), 'Starter instruction must stay in view and allow map taps through the label'
+    if check_reopen and not starter_resume:
+        paid = snapshot(page)
+        starter_price_matches_purchase(page, building, starter_prices, viewport)
+        page.wait_for_timeout(450)
+        misses = R14.aimed_map_points(page, rejected=True)
+        assert misses, 'need an uncovered invalid tile on the real placement map'
+        page.evaluate("""() => {window.__starterRejected=null;
+          Codeopolis.events.once('placement:rejected', e => window.__starterRejected=e.reason)
+        }""")
+        page.touchscreen.tap(misses[0]['px'], misses[0]['py'])
+        page.wait_for_function('() => !!window.__starterRejected', timeout=8000)
+        expect(instruction).to_be_visible()
+        assert snapshot(page) == paid
+        placement_prompt.get_by_role('button', name='Cancel', exact=True).tap()
+        page.reload(wait_until='domcontentloaded')
+        shell = page.locator('#codeopolisIonicShell')
+        expect(shell).to_have_attribute('data-view', 'challenge', timeout=12000)
+        expect(placement_prompt).not_to_be_visible()
+        source = editor.input_value()
+        R14.wait_city(page)
+        assert snapshot(page) == paid
+        page.locator('[data-r4-earn]').tap()
+        choices.locator(f'[data-build-id="{building}"]').tap()
+        expect(instruction).to_be_visible()
+        print('Starter City reopen: rejected map tile and Cancel keep default Code and paid inventory: OK', flush=True)
     if starter_resume:
         other = 'park' if building == 'house' else 'house'
         paid = snapshot(page)
@@ -2678,6 +2731,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         panel.get_by_role('button', name='Write Python', exact=True).tap()
         expect(editor).to_have_value(source)
         editor.blur()
+        if check_reopen:
+            switcher.get_by_role('button', name='Assemble', exact=True).tap()
+            expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
         shortcut.scroll_into_view_if_needed()
         assert shortcut.evaluate("""b=>{const r=b.getBoundingClientRect();
           return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
@@ -2759,7 +2815,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             break
         expect(instruction).to_be_visible()
         expect(placement_prompt.locator('[data-placement-status]')).to_contain_text(receipt['reason'])
-    if not starter_resume:
+    if not starter_resume and not check_reopen:
         starter_price_matches_purchase(page, building, starter_prices, viewport)
     expect(placement_prompt).not_to_be_visible()
     print(f'Starter placement prompt {building} {viewport}: visible step, map pass-through, 44px Cancel, dismissed on successful placement: OK', flush=True)
@@ -2774,6 +2830,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         assert page.evaluate('() => window.__resumeSpends') == []
         for key in ('cash','resources','solved','xp','starterGrants'):
             assert final[key] == paid[key], (key,paid,final)
+        if check_reopen:
+            check_placement_reopen(page, shell, placed_card, editor, final, source, True, 'learning')
+            context.close()
+            return
         print(f'Starter paid placement resume {building} {viewport[0]}x{viewport[1]}: real Python, original choices, Cancel, actual alternative shortfall, cold reload, one exact plot and no second debit: OK',flush=True)
         R14.switch_view(page,'challenge')
         expect(shortcut).not_to_be_visible()
@@ -2781,6 +2841,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         switcher.get_by_role('button', name='Assemble', exact=True).tap()
         expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
         print(f'Paid starter Code shortcut {building} {viewport[0]}x{viewport[1]}: cold Code, both drafts, named 44px direct placement, reachable Cancel, one exact lot and no second debit or stale shortcut: OK',flush=True)
+        context.close()
+        return
+    if check_reopen:
+        check_placement_reopen(page, shell, placed_card, editor, final, source, False, 'challenge')
         context.close()
         return
     if after_first_placement:
@@ -3228,6 +3292,7 @@ if __name__ == '__main__':
     cli.add_argument('--second-assemble', action='store_true', help='Finish the real Valid Parentheses job using its Assemble board')
     cli.add_argument('--first-placement-payoff', action='store_true', help='Check the real first paid plot cue and tap the next job without waiting')
     cli.add_argument('--starter-resume', action='store_true', help='Cancel a real paid first choice and resume it after reload')
+    cli.add_argument('--starter-city-reopen', action='store_true', help='Cold reopen after a real confirmed starter placement')
     cli.add_argument('--starter-next-move', action='store_true', help='Check each starter plot’s real outcome and optional follow-up')
     cli.add_argument('--followup-assemble', action='store_true', help='Solve both real depot and shelf jobs in Assemble')
     cli.add_argument('--road-planner', action='store_true', help='Check Done, real road painting and Undo after the starter build')
@@ -3242,5 +3307,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move, check_reopen=args.starter_city_reopen)
         browser.close()

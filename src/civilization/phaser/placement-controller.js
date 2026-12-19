@@ -55,6 +55,9 @@
       const tile=this.pointerTile(p),moving=!!this.world.ensureEditState?.()?.relocation;
       const state=this.world.state||C.game?.state,campaign=C.InterviewCityCampaign;
       const powerBefore=tool.buildingId==='solar'&&!moving?campaign?.pendingPowerConnection?.(state,this.world):null;
+      const starter=C.ManualConstructionLoop;
+      const firstPaid=!moving&&this.world.world.stats.buildingsPlaced===0
+        &&starter?.paidStarterOffer?.(state,this.world,'two-sum')?.id===tool.buildingId;
       const result=this.world.placeBuilding(tool.buildingId,tile.x,tile.y);
       if(!result.ok){
         this.drawPreview(tile.x,tile.y,tool.buildingId);
@@ -65,6 +68,8 @@
       if(moving)this.world.finishRelocation?.();
       this.world.setTool('inspect');this.world.select(tile.x,tile.y);this.haptic(14);
       campaign?.confirmPowerConnection?.(state,this.world,powerBefore,this.scene);
+      // Use the confirmed placement, not the preview or delayed construction.
+      if(firstPaid&&starter.currentView()==='city')state.r4Construction.resumeTab='city';
       try{typeof persist==='function'&&persist(false)}catch{}
       try{typeof render==='function'&&render()}catch{}
       const def=C.BuildingRegistry.definition(this.world,tool.buildingId);
