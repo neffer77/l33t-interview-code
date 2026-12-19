@@ -187,9 +187,9 @@
         ||selected.tile.buildingId!==plot.id||selected.tile.placedAt!==plot.placedAt
         ||C.ManualConstructionLoop?.starterNeighborhoodOutcome?.(this.state,this.world,plot)?.action!=='park-upgrade')return;
       const {x,y}=plot;
-      const effects=this.world.buildingEffects(x,y),cost=this.world.multiResourceUpgradeCost?.(x,y);
-      if(!effects||!cost||effects.level>=effects.maxLevel)return;
-      const from=effects.level,to=from+1;
+      const offer=C.MultiResourceEconomy?.previewUpgrade?.(this.world,x,y);
+      if(!offer)return;
+      const {cost,current,next}=offer,from=current.level,to=next.level;
       if(!this.parkQuoteDialog){
         const dialog=document.createElement('dialog');
         dialog.className='p1-park-quote';
@@ -224,15 +224,21 @@
         tiers.textContent='Now · Level '+from+' → Next · Level '+to;
         body.append(tiers);
       }
-      const svc=this.world.buildingServiceStatus?.(x,y);
-      if(Number.isFinite(svc?.efficiency)&&Number.isFinite(effects.happiness)){
-        const service=document.createElement('p');
-        service.textContent='This plot: +'+effects.happiness+' happiness at '+Math.round(svc.efficiency*100)+'% service.'
-          +(svc.roadConnected===false?' No road connection.':'');
-        body.append(service);
+      const fmt=n=>n>0?'+'+n:String(n);
+      const happiness=document.createElement('p');
+      happiness.className='p1-park-quote-happiness';
+      const delta=document.createElement('strong');
+      delta.textContent='Plot Happiness: '+fmt(current.happiness)+' → '+fmt(next.happiness);
+      happiness.append(delta,current.happiness===next.happiness?' · No change.':'.');
+      const svc=current.service;
+      if(Number.isFinite(svc?.efficiency)&&Number.isFinite(next.service?.efficiency)){
+        const before=Math.round(svc.efficiency*100),after=Math.round(next.service.efficiency*100);
+        happiness.append(' '+(before===after?before:before+'% → '+after)+'% service.'
+          +(svc.roadConnected===false?' No road connection.':''));
       }
+      body.append(happiness);
       const readOnly=document.createElement('p');
-      readOnly.textContent='Preview only. Open Details to buy.';
+      readOnly.textContent=offer.affordable?'Preview only. Open Details to buy.':'Preview at current resources. Upgrade not yet affordable.';
       body.append(readOnly);
       this.parkQuotePlot=plot;
       dialog.showModal();

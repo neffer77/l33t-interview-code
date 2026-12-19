@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 19, 2026 | 1 | 1 | Phones open the real Code tab without flashing the old dashboard. |
+| December 19, 2026 | 2 | 2 | Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
 | December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
@@ -20,7 +20,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 19, 2026 · 1 shipped · 1 weighted
+## December 19, 2026 · 2 shipped · 2 weighted
+
+### S · Keep Wind Farm Materials and build readiness separate · PR #431
+
+**Release:** [PR #431](https://github.com/neffer77/l33t-interview-code/pull/431) was verified live at 3:26 a.m. Pacific in [Pages build 03ac763](https://github.com/neffer77/l33t-interview-code/actions/runs/50475697975).
+
+**Before:** Earning enough Materials could say Wind Farm was ready to build while Grid Engineering was still locked.
+
+**After:** The receipt shows when the Materials goal is met and names the remaining prerequisite. The ready action still appears when eligible. Neither route spends anything.
+
+**Verification:** [Exact public release and both real Stock judge routes](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7866132247).
 
 ### S · Open the real mobile game without the old dashboard flash · PR #430
 

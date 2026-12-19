@@ -2056,7 +2056,7 @@ def starter_next_move(page, placed, viewport, out):
         exact=page.evaluate("""({x,y})=>{
           const C=Codeopolis,w=C.game.world,fx=w.buildingEffects(x,y),svc=w.buildingServiceStatus(x,y);
           const c=w.multiResourceUpgradeCost(x,y);
-          return {fee:[c.money+' Coins',...Object.entries(c.resources||{}).map(([id,count])=>
+          return {cost:c,fee:[c.money+' Coins',...Object.entries(c.resources||{}).map(([id,count])=>
             count+' '+C.ConceptResources.RESOURCE_DEFS[id].name)].join(' · '),
             happiness:fx.happiness, percent:Math.round(svc.efficiency*100), connected:svc.roadConnected,
             placedAt:w.tile(x,y).placedAt, draft:document.querySelector('#challengeTab #editor').value};
@@ -2083,7 +2083,17 @@ def starter_next_move(page, placed, viewport, out):
         expect(preview).to_contain_text(exact['fee'])
         expect(preview).to_contain_text(f'Now · Level {before_tier}')
         expect(preview).to_contain_text(f'Next · Level {before_tier+1}')
-        expect(preview).to_contain_text(f"+{exact['happiness']} happiness at {exact['percent']}% service")
+        impact=preview.locator('.p1-park-quote-happiness')
+        expect(impact).to_be_in_viewport()
+        value=lambda n: f'+{n}' if n>0 else str(n)
+        previewed=impact.locator('strong').inner_text()
+        assert previewed.startswith(f"Plot Happiness: {value(exact['happiness'])} → "), previewed
+        projected=int(previewed.split(' → ')[1])
+        expect(impact).to_contain_text(f"{exact['percent']}%")
+        if projected==exact['happiness']:
+            expect(impact).to_contain_text('No change')
+        if out:
+            page.screenshot(path=str(out.with_name(out.stem+'-happiness.png')))
         if not exact['connected']:
             expect(preview).to_contain_text('No road connection')
         expect(preview.get_by_role('button')).to_have_count(1)
@@ -2123,6 +2133,66 @@ def starter_next_move(page, placed, viewport, out):
     assert tier()==before_tier and growth_ledger(page)==before_growth
     for key in ('solved','xp','resources','starterGrants','structures'):
         assert after[key]==before[key], (key,before,after)
+    if not house:
+        # Reopen on the exact saved lot and confirm the displayed value
+        # against the game after an explicit paid action, not the preview helper.
+        shortfall=page.evaluate("""cost=>{
+          const C=Codeopolis;
+          return C.MultiResourceEconomy.missing(C.game.state,cost);
+        }""",exact['cost'])
+        action.tap()
+        shown=preview.locator('.p1-park-quote-happiness strong')
+        expect(shown).to_have_text(previewed)
+        if shortfall.get('money') or shortfall['resources']:
+            expect(preview).to_contain_text('Upgrade not yet affordable')
+            back.tap()
+            assert snapshot(page)['resources']==after['resources'] and tier()==before_tier
+            # Everything through the actual unfunded quote was earned normally.
+            # Fund only its exact shortfall in this isolated test city to
+            # exercise a genuine paid Level III purchase without a third job.
+            page.evaluate("""({money=0,resources})=>{
+              const C=Codeopolis,s=C.game.state,balances=C.ConceptResources.ensure(s).balances;
+              s.money+=money;
+              for(const [id,n] of Object.entries(resources)) balances[id]+=n;
+            }""",shortfall)
+            print(f'Park paid-route wallet fixture added only quoted shortfall: {shortfall}',flush=True)
+            # Unlike earning supplies in-game, directly funding a test wallet
+            # does not emit an event that refreshes the cached inspector.
+            # Reopen through the real City controls before checking Details.
+            manager.get_by_role('button',name='Close',exact=True).tap()
+            expect(manager).not_to_be_visible()
+            page.get_by_role('button',name='Find my last job',exact=True).tap()
+            check_receipt()
+            assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
+            assert tier()==before_tier
+            action.tap()
+        expect(preview).to_contain_text('Preview only. Open Details to buy.')
+        funded=shown.inner_text()
+        current_happiness=page.evaluate("p=>Codeopolis.game.world.buildingEffects(p.x,p.y).happiness",placed)
+        assert funded.startswith(f"Plot Happiness: {value(current_happiness)} → "), funded
+        projected=int(funded.split(' → ')[1])
+        back.tap()
+        before_buy=snapshot(page)
+        page.evaluate("""()=>{
+          window.__parkQuoteSpend=[];
+          Codeopolis.events.on('economy:spent',e=>{
+            if(e.source?.startsWith('upgrade:park:'))window.__parkQuoteSpend.push(e.cost);
+          });
+        }""")
+        manager.get_by_role('button',name='Details',exact=True).tap()
+        upgrade=manager.locator('.p1-upgrade')
+        expect(upgrade).to_be_enabled()
+        upgrade.tap()
+        page.wait_for_function("(p)=>Codeopolis.game.world.buildingLevel(p.x,p.y)===p.level",
+                               arg={**placed,'level':before_tier+1})
+        actual=page.evaluate("p=>Codeopolis.game.world.buildingEffects(p.x,p.y).happiness",placed)
+        assert actual==projected, (projected,actual)
+        after_buy=snapshot(page)
+        assert page.evaluate('()=>window.__parkQuoteSpend')==[exact['cost']]
+        for resource, fee in exact['cost']['resources'].items():
+            assert before_buy['resources'][resource]-after_buy['resources'][resource]==fee, (before_buy,after_buy,fee)
+        assert after_buy['solved']==before_buy['solved'] and after_buy['xp']==before_buy['xp']
+        print(f"Park upgrade Happiness {viewport[0]}x{viewport[1]}: {current_happiness} → {projected}, quote survived reload, real paid upgrade matched and charged once: OK",flush=True)
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
