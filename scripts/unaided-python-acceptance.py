@@ -601,13 +601,23 @@ def run(browser, args):
         expect(resume).not_to_be_visible()
         expect(resume_depot).not_to_be_visible()
         APPROACH.open_mixed(page)
-        for _ in range(3):
-            panel.get_by_role('button', name='Skip', exact=True).tap()
-        expect(panel.get_by_role('heading', name='Round complete')).to_be_visible()
+        skip = panel.get_by_role('button', name='Skip', exact=True)
+        complete = panel.get_by_role('heading', name='Round complete', exact=True)
+        # The number of scenarios is a curriculum choice, not a timer rule.
+        for skipped in range(17):
+            if complete.is_visible():
+                break
+            assert skipped < 16, 'Mixed review did not finish after skipping 16 scenarios'
+            expect(skip).to_be_visible()
+            skip.tap()
+        expect(complete).to_be_visible()
+        assert skipped > 0, 'The test must skip at least one scenario'
+        assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
         back.tap()
         page.clock.set_fixed_time(now + timedelta(days=3))
         APPROACH.boot(page, args.url)
         expect(go).not_to_be_visible()
+        print(f'390x500 touch: skipped all {skipped} Mixed review scenarios; no scratch timer or delayed unlock: OK', flush=True)
 
         answered = now + timedelta(days=3)
         APPROACH.open_mixed(page)
