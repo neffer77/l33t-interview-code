@@ -41,3 +41,20 @@ body.codeopolis-ionic-mobile{overflow:hidden!important;background:#08111f}.codeo
     --city-first-footer: calc(51px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* First supplies share the real City surface and sit just above its tab bar. */
+@media (max-width: 899px) {
+  .codeopolis-ionic-mobile .r4-start-panel[data-first-supplies-step] {
+    top: auto !important;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    width: min(calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 430px) !important;
+  }
+  .codeopolis-ionic-mobile .r4-start-panel[data-first-supplies-step] [data-r4-earn] {
+    width: 100%;
+  }
+  /* A judged win can reveal City before its reward is dismissed.
+     Keep the map card out of touch and keyboard order until the receipt closes. */
+  .codeopolis-ionic-mobile:has(>#rewardOverlay.show) .r4-start-panel[data-first-supplies-step] {
+    display: none !important;
+  }
+}

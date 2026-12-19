@@ -1,0 +1,7 @@
+# Mobile City starter supplies (#434, first slice)
+
+- Extend the existing manual-construction starter card, not the legacy dashboard or coding economy. Give the real mobile City a single thumb-reachable supplies button and a short house/park payoff preview. Keep the panel above the tab bar, below placement and Build overlays, with an actual 44 px hit target. Desktop card and Code startup stay the same.
+- Select the existing starter supply challenge only when taking the starter City action. Use normal challenge navigation and its drafts. When supplies are ready, keep the catalog choice; after paying and cancelling, the City card should guide the player to place the paid lot without spending again.
+- Add red-first touch coverage to the existing full starter journey: real City tab, target/hit ownership, negative grading and examples-only, return to City with an unfinished draft, real pass, buy either option, Cancel/reload, placed plot and default/resume behavior. Use 390×500 and 320×390, retain the existing coverage for desktop and both editor modes. Verify normal Validate and deployed build before counting this release. No map-default flip or building-specific problem gates.
+
+- Hosted validation caught the lower City card covering the reward action on a 390×844 viewport. While the judged reward owns the foreground, suppress the map card in both touch and keyboard order; keep the existing reward button and catalog path, and recheck both shorter map routes.

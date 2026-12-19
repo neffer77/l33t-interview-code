@@ -1206,7 +1206,7 @@ def run_desktop_starter(browser, url):
                     page.wait_for_function('() => !!Codeopolis.phaserCity?.catalog',timeout=25000)
                     # The full-screen desktop City uses its visible onboarding
                     # action rather than the legacy Challenge tab.
-                    page.get_by_role('button', name=re.compile(r'Earn starter resources|Return to coding')).filter(visible=True).first.click(timeout=15000)
+                    page.get_by_role('button', name=re.compile(r'Earn supplies for your first building|Resume starter coding job|Earn starter resources|Return to coding')).filter(visible=True).first.click(timeout=15000)
                     expect(status).to_contain_text('City is ready. Go back to Two Sum and check your solution to claim supplies.')
                     assert page.evaluate(ledger) == before
                     check.click()

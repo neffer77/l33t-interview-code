@@ -5,6 +5,17 @@ function unclaimedStarter(state,world){
   return !!(r?.manualStart&&!r.starterSuppliesIssued
     && (r.stage==='earn'||r.stage==='solve') && world?.placedBuildings?.().length===0);
 }
+// This is the shared first supply job, not a prerequisite owned by a building.
+function goStarterSupplyJob(state,world,{resume=false}={}){
+  if(!unclaimedStarter(state,world))return false;
+  if(state.current!==STARTER_CHALLENGE&&typeof selectChallenge==='function'){
+    selectChallenge(STARTER_CHALLENGE,'starter-city');
+  }
+  if(resume)return go('challenge');
+  const started=launchResourceMission(state);
+  if(started&&typeof persist==='function')persist(false);
+  return started;
+}
 function starterOffer(state,world){
   const r=state?.r4Construction;
   return !!(r?.manualStart&&r.stage==='build'&&r.starterSuppliesIssued
@@ -440,7 +451,8 @@ function installUI(state,world){
     // On the built phone map the restored job card and the resource strip
     // are both interactive. Use the strip's actual bottom (safe area and
     // current shell geometry included), not the unbuilt panel's fixed inset.
-    const phoneMap=job&&document.body.classList.contains('codeopolis-ionic-mobile');
+    const mobile=document.body.classList.contains('codeopolis-ionic-mobile');
+    const phoneMap=job&&mobile;
     const strip=phoneMap?host.querySelector('#p2ResourceHud')?.getBoundingClientRect():null;
     const top=strip?.height>0?`${Math.ceil(strip.bottom)+8}px`:'';
     if(panel.style.getPropertyValue('--r4-start-top')!==top)panel.style.setProperty('--r4-start-top',top);
@@ -448,10 +460,14 @@ function installUI(state,world){
     const ready=tile&&(tile.constructionStatus==='complete'||(!tile.constructionStatus&&!tile.constructionMs));
     const effect=ready?starterPlacementEffect(world,job.buildingId):null;
     const paid=paidStarterInventory(state,world);
-    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(','):r.stage==='build'?'build:'+paid.map(({id})=>id).join(','):r.pendingMission?'solve':'earn';
+    const stage=r.stage==='build'?'build':r.pendingMission?'solve':'earn';
+    const mobileStarter=mobile&&!job&&(unclaimedStarter(state,world)||starterOffer(state,world));
+    panel.toggleAttribute('data-first-supplies-step',mobileStarter);
+    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(',')
+      :[mobileStarter,stage,paid.map(({id})=>id).join(',')].join(':');
     if(last===key)return;
     last=key;
-    heading.textContent=job?`${job.title} placed`:'🌱 Empty land. Build Codeopolis yourself.';
+    heading.textContent=job?`${job.title} placed`:mobileStarter?'Your first building':'🌱 Empty land. Build Codeopolis yourself.';
     panel.style.borderColor=job?job.accent:'#68b985';
     b.style.backgroundColor=job?job.accent:'#f0c95a';
     if(job){
@@ -462,19 +478,21 @@ function installUI(state,world){
     }else{
       delete panel.dataset.starterBuilding;
       if(r.stage==='build'){
-        copy.textContent=paid.length===1?paid[0].def.name+' is already paid for. Open Build to pick its spot.'
-          :paid.length?'Your starter buildings are already paid for. Open Build to place one.'
+        copy.textContent=paid.length===1?paid[0].def.name+' is already paid for. '+(mobileStarter?'Pick its spot on the map.':'Open Build to pick its spot.')
+          :paid.length?(mobileStarter?'Your starter buildings are already paid for. Pick one and place it.':'Your starter buildings are already paid for. Open Build to place one.')
           :r.starterSuppliesIssued?'First job complete. Choose a Housing Block or Recovery Park, then pick its spot.':'Resources earned. Open Build, choose your first structure, then place it on the map.';
-        b.textContent='🏗️ Open Build';
+        b.textContent=mobileStarter?(paid.length?'Resume first placement':'Choose your first building'):'🏗️ Open Build';
         b.onclick=()=>C.phaserCity?.catalog?.open?.();
-      }else if(key==='solve'){
-        copy.textContent='Complete the coding mission, then return here to build.';
-        b.textContent='💻 Return to coding';
-        b.onclick=()=>{panel.style.display='none';go('challenge');};
+      }else if(stage==='solve'){
+        copy.textContent=mobileStarter?'Finish the supply job, then choose a Housing Block for more neighbors or a Recovery Park for more Happiness.'
+          :'Complete the coding mission, then return here to build.';
+        b.textContent=mobileStarter?'Resume starter coding job':'💻 Return to coding';
+        b.onclick=()=>{panel.style.display='none';if(mobileStarter)goStarterSupplyJob(state,world,{resume:true});else go('challenge');};
       }else{
-        copy.textContent='Solve an interview problem to earn your first construction resources.';
-        b.textContent='💻 Earn starter resources';
-        b.onclick=()=>launchResourceMission(state);
+        copy.textContent=mobileStarter?'Pass a coding job, then choose a Housing Block for more neighbors or a Recovery Park for more Happiness.'
+          :'Solve an interview problem to earn your first construction resources.';
+        b.textContent=mobileStarter?'Earn supplies for your first building':'💻 Earn starter resources';
+        b.onclick=()=>mobileStarter?goStarterSupplyJob(state,world):launchResourceMission(state);
       }
     }
   }

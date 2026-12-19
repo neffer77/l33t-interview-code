@@ -153,7 +153,7 @@ def starter_gate(browser, args):
                 continue
             expect(body.locator('dialog:modal')).to_have_count(0)
             starter = page.locator('[data-r4-earn]')
-            expect(starter).to_have_text(re.compile('Earn starter resources'))
+            expect(starter).to_have_text(re.compile('Earn supplies for your first building'))
             # Footer and header must do more than exist: both actually navigate.
             shell.locator('ion-tab-button[data-tab="learning"]').tap()
             expect(shell).to_have_attribute('data-view','learning')
