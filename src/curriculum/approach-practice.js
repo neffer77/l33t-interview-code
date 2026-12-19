@@ -63,6 +63,38 @@
         ['fixed', 'Write one loop for each of three levels', 'The depth is unknown, so three loops can miss boxes. Use a rule that works at any depth by solving one smaller room at a time.'],
       ],
     },
+    {
+      id: 'dispatch-removal',
+      prompt: 'Two terminals at the dispatch desk receive the same tickets in the same order. What does each terminal print?',
+      before: [
+        'from collections import deque',
+        '',
+        'a = []',
+        "a.append('Depot')",
+        "a.append('Park')",
+        'print(a.pop())',
+        '',
+        'b = deque()',
+        "b.append('Depot')",
+        "b.append('Park')",
+        'print(b.popleft())',
+      ].join('\n'),
+      correct: 'park-depot',
+      retry: true,
+      trace: [
+        'After append: [Depot, Park] in both.',
+        'A prints Park; Depot remains.',
+        'B prints Depot; Park remains.',
+        'A: last in, first out (LIFO).',
+        'B: first in, first out (FIFO).',
+      ].join('\n'),
+      choices: [
+        ['depot-park', 'A: Depot · B: Park', 'The two results are reversed. A takes from the end; B takes from the front.'],
+        ['park-park', 'A: Park · B: Park', 'A does print Park. B uses popleft(), not pop(), so it takes the older ticket.'],
+        ['park-depot', 'A: Park · B: Depot', 'Right. append() put both tickets at the end in order. The removal methods take from opposite ends.'],
+        ['depot-depot', 'A: Depot · B: Depot', 'B does print Depot. A uses list.pop() with no index, so it takes the newer ticket.'],
+      ],
+    },
   ];
 
   // A briefing for this job, not another problem in the practice carousel.

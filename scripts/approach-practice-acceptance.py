@@ -205,6 +205,10 @@ def verify_think_first(browser, args):
         expect(status).to_contain_text('base case')
         if args.out:
             page.screenshot(path=str(args.out / 'think-first-answer-390x500.png'))
+        panel.get_by_role('button', name='Next scenario', exact=True).tap()
+        expect(prompt).to_contain_text('dispatch desk')
+        reveal.tap()
+        panel.locator('[data-think-choice="park-depot"]').tap()
         panel.get_by_role('button', name='Finish round', exact=True).tap()
         expect(panel.get_by_role('heading', name='Round complete', exact=True)).to_be_visible()
         back.tap()
@@ -240,6 +244,88 @@ def verify_think_first(browser, args):
         expect(panel.get_by_role('button', name='Back to Binary Search', exact=True)).to_be_visible()
         assert page.evaluate('() => Object.keys(state.approachPractice || {})') == []
         print('390x500 touch: one Think first entry, direct This job, mixed fallback, skip, feedback, redraw, and return with no game writes: OK', flush=True)
+
+
+def verify_dispatch(browser, args):
+    with PHONE.mobile_context(browser, 320, 390, args.runtime_cache) as ctx:
+        page = ctx.new_page()
+        page.emulate_media(reduced_motion='reduce')
+        page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+          localStorage.setItem('codeopolis-save', JSON.stringify({quality: {onboardingDone: true}}));
+        }""")
+        boot(page, args.url)
+        editor = page.locator('#challengeTab #editor')
+        editor.fill(DRAFT)
+        editor.blur()
+        board = page.locator('[data-phone-practice]')
+        assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
+        assemble.tap()
+        board.locator('[data-pp-tile]').first.tap()
+        board.get_by_role('button', name='Add to end', exact=True).tap()
+        piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        before = progress(page)
+        rewards = lambda: page.evaluate("() => JSON.stringify([state.codingRewards, state.learningResources, state.approachPractice])")
+        initial_rewards = rewards()
+        timer = lambda: page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')")
+        assert timer() is None
+
+        open_mixed(page)
+        panel = page.locator('[data-approach-practice]')
+        skip = panel.get_by_role('button', name='Skip', exact=True)
+        for _ in range(3):
+            skip.tap()
+        prompt = panel.locator('[data-think-prompt]')
+        expect(prompt, 'An optional dispatch prediction follows the original three scenarios').to_contain_text('dispatch desk', timeout=5000)
+        source = panel.locator('[data-think-source]')
+        trace = panel.locator('[data-think-trace]')
+        choices = panel.locator('[data-think-choice]')
+        status = panel.get_by_role('status')
+        retry = panel.get_by_role('button', name='Try this scenario again', exact=True)
+        expect(source).to_contain_text('print(a.pop())')
+        expect(source).to_contain_text('print(b.popleft())')
+        assert source.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+        expect(trace).to_have_count(0)
+        expect(choices).to_have_count(0)
+        reveal = panel.get_by_role('button', name='Show choices', exact=True)
+        reveal.tap()
+        expect(choices).to_have_count(4)
+        expect(status).to_be_empty()
+        expect(trace).to_have_count(0)
+        wrong = panel.locator('[data-think-choice="depot-park"]')
+        assert wrong.bounding_box()['height'] >= 44
+        wrong.tap()
+        expect(status).to_contain_text('reversed')
+        expect(trace).to_contain_text('A prints Park; Depot remains')
+        expect(trace).to_contain_text('B prints Depot; Park remains')
+        expect(retry).to_be_visible()
+        first_answer = timer()
+        assert first_answer is not None
+
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(trace).to_contain_text('B prints Depot; Park remains')
+        retry.tap()
+        expect(choices.first).to_be_focused()
+        expect(trace).to_have_count(0)
+        expect(status).to_be_empty()
+        panel.locator('[data-think-choice="park-depot"]').tap()
+        expect(status).to_contain_text('Right')
+        expect(trace).to_contain_text('FIFO')
+        expect(retry).to_have_count(0)
+        assert timer() == first_answer
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(args.out / 'mixed-dispatch-320x390.png'))
+        panel.get_by_role('button', name='Finish round', exact=True).tap()
+        expect(panel.get_by_role('heading', name='Round complete')).to_be_visible()
+        panel.get_by_role('button', name='Back to Two Sum', exact=True).tap()
+        expect(editor).to_have_value(DRAFT)
+        assemble.tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        assert progress(page) == before and rewards() == initial_rewards
+        print('Mixed dispatch prediction 320x390: uncued code, wrong/retry/correct, exact trace, first-answer timer, both drafts and no city rewards: OK', flush=True)
 
 
 def verify_dictionary_operations(browser,args):
@@ -1055,6 +1141,7 @@ if __name__ == '__main__':
     cli.add_argument('--runtime-cache', type=Path)
     cli.add_argument('--out', type=Path)
     cli.add_argument('--executable')
+    cli.add_argument('--only-dispatch', action='store_true')
     cli.add_argument('--only-think', action='store_true')
     cli.add_argument('--only-dictionary', action='store_true')
     cli.add_argument('--only-set', action='store_true')
@@ -1066,7 +1153,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_final_stack:
+        if args.only_dispatch:
+            verify_dispatch(browser, args)
+        elif args.only_final_stack:
             verify_final_stack(browser, args)
         elif args.only_dictionary:
             verify_dictionary_operations(browser, args)
@@ -1081,6 +1170,7 @@ if __name__ == '__main__':
         else:
             verify_think_first(browser, args)
             if not args.only_think:
+                verify_dispatch(browser, args)
                 verify(browser, args, True)
                 verify(browser, args, False)
                 verify_dictionary_operations(browser, args)
