@@ -2657,7 +2657,7 @@ def check_placement_reopen(page, shell, placed_card, editor, final, source, asse
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
-        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False, check_reopen=False):
+        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False, check_reopen=False, map_entry_check=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -2682,19 +2682,51 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     page = context.new_page()
     page.goto(url + ('&' if '?' in url else '?') + 'r14qa=1', wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    if map_entry_check:
+        shell = page.locator('#codeopolisIonicShell')
+        expect(shell).to_have_attribute('data-view', 'challenge')
+        shell.locator('ion-tab-button[data-tab="city"]').tap()
+        expect(shell).to_have_attribute('data-view', 'city')
     R14.wait_city(page)
     before = snapshot(page)
     assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before
     if catalog_only:
         check_placed_building_count(page, 0, 'fresh city')
     if entry == 'map':
-        page.locator('[data-r4-earn]').tap()
+        starter = page.locator('.r4-start-panel')
+        target = starter.locator('[data-r4-earn]')
+        if map_entry_check:
+            expect(target).to_have_text('Earn supplies for your first building', timeout=3500)
+            expect(starter).to_contain_text('Housing Block')
+            expect(starter).to_contain_text('Recovery Park')
+            assert target.evaluate("""el => {
+              const r=el.getBoundingClientRect(), footer=document.querySelector('#codeopolisIonicTabs').getBoundingClientRect();
+              return r.width>=44 && r.height>=44 && r.bottom<=footer.top
+                && r.top>=innerHeight*.5
+                && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            }"""), 'Starter action is not thumb-reachable above the real City tabs'
+            if out:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(out.with_name(f'{out.stem}-city{out.suffix}')))
+        target.tap()
     else:
         R14.switch_view(page, 'challenge')
     editor = page.locator('#challengeTab #editor')
     expect(editor).to_be_visible(timeout=25000)
     expect(editor).to_have_value(re.compile(r'^def two_sum\('))
     if starter_resume: expect(page.locator('[data-pp-paid-starter]')).not_to_be_visible()
+    if map_entry_check:
+        expect(page.get_by_role('button',name='Assemble',exact=True).filter(visible=True)).to_be_visible()
+        draft=SOLUTION+'# Keep the City job draft.\n'
+        editor.fill(draft)
+        page.locator('#challengeTab').get_by_role('button',name=re.compile('Run tests')).tap()
+        expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests passed',timeout=60000)
+        unchanged=snapshot(page)
+        for k in ('resources','cash','solved','xp','starterGrants','structures'):
+            assert unchanged[k]==before[k], (k, before[k], unchanged[k])
+        shell.locator('ion-tab-button[data-tab="city"]').tap()
+        starter.get_by_role('button',name='Resume starter coding job',exact=True).tap()
+        expect(editor).to_have_value(draft)
     if before_first_solve:
         before_first_solve(page, editor)
     submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
@@ -2858,6 +2890,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
                 R14.wait_city(page)
             expect(page.locator('.r4-start-panel')).to_contain_text(f'{building_name} is already paid for')
             assert snapshot(page) == paid, (paid, snapshot(page))
+            if map_entry_check:
+                expect(page.locator('[data-r4-earn]')).to_have_text('Resume first placement')
             page.locator('[data-r4-earn]').tap()
             expect(catalog).not_to_contain_text('Starter supplies cover either build')
             owned = choices.locator(f'[data-build-id="{building}"]')
@@ -2997,6 +3031,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             assert final[key] == paid[key], (key,paid,final)
         if check_reopen:
             check_placement_reopen(page, shell, placed_card, editor, final, source, True, 'learning')
+            if map_entry_check:
+                print(f'Map starter supplies {building} {viewport[0]}x{viewport[1]}: real City tap, same draft, no example/wrong rewards, paid resume and exact placed plot after reload: OK', flush=True)
             context.close()
             return
         print(f'Starter paid placement resume {building} {viewport[0]}x{viewport[1]}: real Python, original choices, Cancel, actual alternative shortfall, cold reload, one exact plot and no second debit: OK',flush=True)
@@ -3466,11 +3502,12 @@ if __name__ == '__main__':
     cli.add_argument('--reduced-motion', action='store_true')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
+    cli.add_argument('--map-entry-check', action='store_true')
     cli.add_argument('--entry', choices=['map', 'code', 'assemble'], default='map')
     args = cli.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move, check_reopen=args.starter_city_reopen)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move, check_reopen=args.starter_city_reopen, map_entry_check=args.map_entry_check)
         browser.close()
