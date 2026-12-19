@@ -9,6 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 STARTUP = '#mobileStartup'
 LEGACY = 'main.app > .top'
 SHELL = '#codeopolisIonicShell'
+PHASER = re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$')
 
 def tap_tab(shell, name, view):
     expect(shell.get_by_role('tab', name=name, exact=True)).to_be_visible()
@@ -27,6 +28,10 @@ def slow_launch(browser, url, output):
             held[key] = route
         startup_requests = re.compile(r'/(?:codeopolis-runtime\.js|ionic\.esm\.js)(?:\?|$)')
         p.route(startup_requests, pause)
+        # Fast City boot retires the old welcome. Hold its renderer so the
+        # slow first-visit route has the same timing on public and local.
+        renderer = []
+        p.route(PHASER, lambda route: renderer.append(route), times=1)
         p.goto(url, wait_until='commit')
         p.wait_for_function("document.querySelector('#cityCanvas') !== null")
         for _ in range(40):
@@ -56,6 +61,15 @@ def slow_launch(browser, url, output):
         expect(p.locator(STARTUP)).not_to_be_visible(timeout=25000)
         expect(legacy).not_to_be_visible()
         expect(shell.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
+        # Fresh players must finish the real welcome before touching the tabs.
+        welcome = p.locator('#qualityOnboarding')
+        start = welcome.get_by_role('button', name='Start building', exact=True)
+        expect(start).to_be_visible(timeout=25000)
+        start.tap()
+        expect(welcome).not_to_be_visible()
+        assert len(renderer) == 1, 'expected a held City renderer on first visit'
+        renderer.pop().continue_()
+        print('Mobile startup 390x650: first-run welcome accepted real touch: OK', flush=True)
         editor = shell.locator('#editor')
         draft = 'def two_sum(nums, target):\n    # My mobile draft\n    pass'
         editor.fill(draft)
@@ -72,6 +86,7 @@ def slow_launch(browser, url, output):
         expect(shell).to_have_attribute('data-view', 'challenge', timeout=25000)
         expect(p.locator(STARTUP)).not_to_be_visible(timeout=25000)
         expect(editor).to_have_value(draft)
+        expect(welcome).not_to_be_visible()
         if output:
             p.screenshot(path=str(output / 'mobile-startup-ready.png'), timeout=12000)
         print('Mobile startup 390x650: no legacy flash during held game/Ionic loads; live Code, Learn, City map and saved editor draft: OK', flush=True)
