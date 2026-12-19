@@ -327,6 +327,58 @@ def verify_dispatch(browser, args):
         assert progress(page) == before and rewards() == initial_rewards
         print('Mixed dispatch prediction 320x390: uncued code, wrong/retry/correct, exact trace, first-answer timer, both drafts and no city rewards: OK', flush=True)
 
+        # The new case must wait for first dispatch feedback, not another
+        # scenario or repeat. Move only the browser clock, never the saved date.
+        board.get_by_role('button', name='Write Python', exact=True).tap()
+        dispatch_record = lambda: page.evaluate("() => JSON.parse(localStorage.getItem('codeopolis.dispatchTransfer.v1'))")
+        first_dispatch = dispatch_record()
+        assert first_dispatch['began'] and first_dispatch['answer'] is None
+        due = first_dispatch['began'] + 24 * 60 * 60 * 1000
+        delayed = panel.get_by_role('button', name='Review stack and queue', exact=True)
+        page.clock.set_fixed_time((due - 60_000) / 1000)
+        assert page.evaluate("() => Date.now()") < due
+        open_mixed(page)
+        expect(delayed).to_have_count(0)
+        panel.get_by_role('button', name='Back to Two Sum', exact=True).tap()
+        page.clock.set_fixed_time((due + 60_000) / 1000)
+        assert page.evaluate("() => Date.now()") >= due
+        open_mixed(page)
+        expect(delayed).to_be_visible()
+        assert delayed.bounding_box()['height'] >= 44
+        delayed.tap()
+        expect(panel.locator('[data-dispatch-prompt]')).to_contain_text('Bridge, then Clinic')
+        expect(panel.locator('[data-dispatch-choice]')).to_have_count(0)
+        expect(panel.locator('[data-dispatch-trace], [data-dispatch-python]')).to_have_count(0)
+        expect(panel.get_by_text('Predict both outputs', exact=False)).to_be_visible()
+        panel.get_by_role('button', name='Show choices', exact=True).tap()
+        expect(panel.locator('[data-dispatch-choice]')).to_have_count(4)
+        expect(panel.locator('[data-dispatch-trace], [data-dispatch-python]')).to_have_count(0)
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(panel.locator('[data-dispatch-choice]')).to_have_count(4)
+        expect(panel.locator('[data-dispatch-trace], [data-dispatch-python]')).to_have_count(0)
+        panel.locator('[data-dispatch-choice="clinic-pump"]').tap()
+        expect(panel.get_by_role('status')).to_contain_text('Right.')
+        trace2=panel.locator('[data-dispatch-trace]')
+        expect(trace2).to_contain_text('B sends Clinic; A sends Pump')
+        expect(trace2).to_contain_text('deque.popleft()')
+        expect(trace2).to_contain_text('list.pop()')
+        expect(panel.get_by_text('Show the Python', exact=True)).to_be_visible()
+        panel.get_by_text('Show the Python', exact=True).tap()
+        expect(panel.locator('[data-dispatch-python] code')).to_contain_text('print(b.popleft(), a.pop())')
+        assert dispatch_record()=={**first_dispatch,'answer':'clinic-pump'}
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        expect(trace2).to_contain_text('B sends Clinic; A sends Pump')
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        expect(editor).to_have_value(DRAFT)
+        assemble.tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
+        assert progress(page)==before and rewards()==initial_rewards and timer()==first_answer
+        print('Delayed dispatch 320x390: exact next-day gate, novel uncued prediction, Python after answer, reload and both drafts, no rewards: OK', flush=True)
+
 
 def verify_dictionary_operations(browser,args):
     for width,height in ((320,390),(390,500)):

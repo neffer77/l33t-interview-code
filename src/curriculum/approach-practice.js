@@ -97,6 +97,72 @@
     },
   ];
 
+  const dispatchScenario = {
+    title: 'Morning dispatch',
+    prompt: 'Two city crews each log Bridge, then Clinic. Crew A uses a stack; crew B uses a queue. Each crew dispatches one job, then both log Pump. B dispatches again, then A. Which jobs go out on those last two dispatches?',
+    correct: 'clinic-pump',
+    choices: [
+      ['bridge-pump', 'B: Bridge · A: Pump', 'B already dispatched Bridge the first time; it cannot dispatch Bridge again.'],
+      ['clinic-pump', 'B: Clinic · A: Pump', 'Right. B takes the oldest remaining job, Clinic. A takes its newest job, Pump.'],
+      ['pump-pump', 'B: Pump · A: Pump', 'Pump is newest at both desks, but only A takes the newest. B serves in arrival order.'],
+      ['pump-bridge', 'B: Pump · A: Bridge', 'That uses the wrong end at both desks. B serves the oldest; A removes the newest.'],
+    ],
+    trace: [
+      'First dispatch: A sends Clinic; B sends Bridge.',
+      'After Pump arrives: A [Bridge, Pump], B [Clinic, Pump].',
+      'Then B sends Clinic; A sends Pump.',
+      'A: list.pop() takes the newest job (LIFO).',
+      'B: deque.popleft() takes the oldest job (FIFO).',
+    ].join('\n'),
+    python: [
+      'from collections import deque',
+      'a = ["Bridge", "Clinic"]',
+      'b = deque(["Bridge", "Clinic"])',
+      'a.pop()',
+      'b.popleft()',
+      'a.append("Pump")',
+      'b.append("Pump")',
+      'print(b.popleft(), a.pop())',
+    ].join('\n'),
+  };
+  const dispatchKey = 'codeopolis.dispatchTransfer.v1';
+  const dispatchDelay = 24 * 60 * 60 * 1000;
+  const validDispatchChoice = id => dispatchScenario.choices.some(([choice]) => choice === id);
+  function readDispatch(storage) {
+    try {
+      const saved = JSON.parse(storage?.getItem(dispatchKey) || '{}') || {};
+      const began = Number.isSafeInteger(saved.began) && saved.began > 0 ? saved.began : null;
+      return { began, answer: began != null && validDispatchChoice(saved.answer) ? saved.answer : null };
+    } catch { return { began: null, answer: null }; }
+  }
+  function writeDispatch(storage, data) {
+    try { storage?.setItem(dispatchKey, JSON.stringify(data)); return !!storage; }
+    catch { return false; }
+  }
+  const dispatchTransfer = {
+    scenario: dispatchScenario,
+    load: readDispatch,
+    begin(storage, scenarioId, now = Date.now()) {
+      if (scenarioId !== 'dispatch-removal' || readDispatch(storage).began != null) return false;
+      return writeDispatch(storage, { began: now, answer: null });
+    },
+    opensAt(storage) {
+      const { began } = readDispatch(storage);
+      if (began == null) return null;
+      const deadline = began + dispatchDelay;
+      return Number.isFinite(new Date(deadline).getTime()) ? deadline : null;
+    },
+    ready(storage, now = Date.now()) {
+      const due = dispatchTransfer.opensAt(storage);
+      return due != null && now >= due;
+    },
+    choose(storage, id, now = Date.now()) {
+      const saved = readDispatch(storage);
+      if (saved.answer != null || !validDispatchChoice(id) || !dispatchTransfer.ready(storage, now)) return false;
+      return writeDispatch(storage, { ...saved, answer: id });
+    },
+  };
+
   // A briefing for this job, not another problem in the practice carousel.
   const stackBrief = {
     id: 'valid-parens', title: 'Valid Parentheses',
@@ -676,5 +742,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, scratch };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, scratch, dispatchTransfer };
 })();
