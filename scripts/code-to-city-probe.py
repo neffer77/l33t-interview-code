@@ -2056,7 +2056,7 @@ def starter_next_move(page, placed, viewport, out):
         exact=page.evaluate("""({x,y})=>{
           const C=Codeopolis,w=C.game.world,fx=w.buildingEffects(x,y),svc=w.buildingServiceStatus(x,y);
           const c=w.multiResourceUpgradeCost(x,y);
-          return {fee:[c.money+' Coins',...Object.entries(c.resources||{}).map(([id,count])=>
+          return {cost:c,fee:[c.money+' Coins',...Object.entries(c.resources||{}).map(([id,count])=>
             count+' '+C.ConceptResources.RESOURCE_DEFS[id].name)].join(' · '),
             happiness:fx.happiness, percent:Math.round(svc.efficiency*100), connected:svc.roadConnected,
             placedAt:w.tile(x,y).placedAt, draft:document.querySelector('#challengeTab #editor').value};
@@ -2083,7 +2083,17 @@ def starter_next_move(page, placed, viewport, out):
         expect(preview).to_contain_text(exact['fee'])
         expect(preview).to_contain_text(f'Now · Level {before_tier}')
         expect(preview).to_contain_text(f'Next · Level {before_tier+1}')
-        expect(preview).to_contain_text(f"+{exact['happiness']} happiness at {exact['percent']}% service")
+        impact=preview.locator('.p1-park-quote-happiness')
+        expect(impact).to_be_in_viewport()
+        value=lambda n: f'+{n}' if n>0 else str(n)
+        previewed=impact.locator('strong').inner_text()
+        assert previewed.startswith(f"Plot Happiness: {value(exact['happiness'])} → "), previewed
+        projected=int(previewed.split(' → ')[1])
+        expect(impact).to_contain_text(f"{exact['percent']}%")
+        if projected==exact['happiness']:
+            expect(impact).to_contain_text('No change')
+        if out:
+            page.screenshot(path=str(out.with_name(out.stem+'-happiness.png')))
         if not exact['connected']:
             expect(preview).to_contain_text('No road connection')
         expect(preview.get_by_role('button')).to_have_count(1)
@@ -2123,6 +2133,26 @@ def starter_next_move(page, placed, viewport, out):
     assert tier()==before_tier and growth_ledger(page)==before_growth
     for key in ('solved','xp','resources','starterGrants','structures'):
         assert after[key]==before[key], (key,before,after)
+    if not house:
+        # Reopen on the exact saved lot and confirm the displayed value
+        # against the game after an explicit paid action, not the preview helper.
+        action.tap()
+        expect(preview.locator('.p1-park-quote-happiness strong')).to_have_text(previewed)
+        back.tap()
+        before_buy=snapshot(page)
+        manager.get_by_role('button',name='Details',exact=True).tap()
+        upgrade=manager.locator('.p1-upgrade')
+        expect(upgrade).to_be_enabled()
+        upgrade.tap()
+        page.wait_for_function("(p)=>Codeopolis.game.world.buildingLevel(p.x,p.y)===p.level",
+                               arg={**placed,'level':before_tier+1})
+        actual=page.evaluate("p=>Codeopolis.game.world.buildingEffects(p.x,p.y).happiness",placed)
+        assert actual==projected, (projected,actual)
+        after_buy=snapshot(page)
+        for resource, fee in exact['cost']['resources'].items():
+            assert before_buy['resources'][resource]-after_buy['resources'][resource]==fee, (before_buy,after_buy,fee)
+        assert after_buy['solved']==before_buy['solved'] and after_buy['xp']==before_buy['xp']
+        print(f"Park upgrade Happiness {viewport[0]}x{viewport[1]}: {exact['happiness']} → {projected}, quote survived reload, real paid upgrade matched and charged once: OK",flush=True)
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
