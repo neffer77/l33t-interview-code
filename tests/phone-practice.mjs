@@ -507,3 +507,28 @@ assert.equal(scratchBucket.get('codeopolis.unaidedPython.v1.service-windows'), s
 
 const brokenStorage = { getItem: () => undefined, setItem() { throw new Error('quota'); } };
 assert.equal(H.saveDraft(brokenStorage, depot, wrong, later), false);
+
+// Delayed transfer is a separate local exercise, never a mission answer.
+const T = window.CodeopolisApproachPractice.dispatchTransfer;
+const transferBucket = new Map();
+const transferStore = { getItem: k => transferBucket.get(k), setItem: (k,v) => transferBucket.set(k,v) };
+const firstDispatch = 1789876500000;
+assert.equal(T.load(transferStore).began, null);
+assert.equal(T.begin(transferStore, 'other-scenario', firstDispatch), false);
+assert.equal(T.begin(transferStore, 'dispatch-removal', firstDispatch), true);
+assert.equal(T.begin(transferStore, 'dispatch-removal', firstDispatch + 300), false);
+const opens = firstDispatch + 24 * 60 * 60 * 1000;
+assert.equal(T.opensAt(transferStore), opens);
+assert.equal(T.ready(transferStore, opens - 1), false);
+assert.equal(T.choose(transferStore, T.scenario.correct, opens - 1), false);
+assert.equal(T.ready(transferStore, opens), true);
+assert.equal(T.choose(transferStore, 'not-a-choice', opens), false);
+assert.equal(T.choose(transferStore, T.scenario.correct, opens), true);
+assert.equal(T.load(transferStore).answer, T.scenario.correct);
+assert.equal(T.choose(transferStore, 'bridge-pump', opens + 1), false, 'later taps cannot replace first answer');
+const replay = spawnSync('python', ['-c', T.scenario.python], {encoding:'utf8'});
+assert.equal(replay.status, 0, replay.stderr);
+assert.equal(replay.stdout.trim(), 'Clinic Pump');
+assert.equal(T.scenario.correct, 'clinic-pump');
+assert.equal(T.ready(brokenStorage, opens), false);
+console.log('Delayed dispatch learning: exact first-answer delay, one local answer and executable Python trace: OK');
