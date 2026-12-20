@@ -34,7 +34,7 @@
         .p1-wind-materials progress{width:100%;height:6px;accent-color:#91dda8}
         .p1-wind-research,.p1-wind-training{min-height:44px;white-space:normal;overflow-wrap:anywhere}
         .p1-build-fab:focus-visible,
-        .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
+        .p1-catalog .p1-catalog-close:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
         @media(prefers-reduced-motion:no-preference){
           .p1-catalog.p1-catalog--enter:not(.p1-catalog--starter){animation:p1CatalogIn .14s ease-out both}
         }
@@ -72,7 +72,7 @@
       this.host.style.position='relative';
       const fab=document.createElement('button');fab.className='p1-build-fab';fab.id='p1BuildFab';fab.textContent='🏗️ Build';
       fab.setAttribute('aria-controls','p1BuildingCatalog');fab.setAttribute('aria-expanded','false');
-      fab.onclick=()=>this.open(null,{focusClose:true});this.host.appendChild(fab);
+      fab.onclick=()=>this.open(null,{focusClose:true,opener:fab});this.host.appendChild(fab);
       const panel=document.createElement('section');panel.className='p1-catalog hidden';panel.id='p1BuildingCatalog';
       panel.setAttribute('aria-labelledby','p1CatalogHeading');
       panel.innerHTML='<div class="p1-catalog-head"><div><h3 id="p1CatalogHeading">🏗️ Build in Codeopolis</h3><small id="p1CatalogTile">Choose a structure</small></div><button class="p1-catalog-close" aria-label="Close building catalog">×</button></div><div class="p3-learning-feedback" id="p3LearningFeedback"></div><div class="p1-catalog-grid"></div>';
@@ -80,7 +80,7 @@
       this.fab=fab;this.closeButton=panel.querySelector('.p1-catalog-close');
       this.closeButton.onclick=()=>this.close({returnFocus:true});
       panel.addEventListener('keydown',e=>{
-        if(e.key!=='Escape'||e.defaultPrevented||!this.isOrdinaryOpen())return;
+        if(e.key!=='Escape'||e.defaultPrevented||panel.classList.contains('hidden'))return;
         e.preventDefault();e.stopPropagation();this.close({returnFocus:true});
       });
       const toast=document.createElement('div');toast.id='p1ConstructionToast';toast.className='p1-construction-toast';this.host.appendChild(toast);
@@ -101,7 +101,7 @@
       title.focus({preventScroll:true});
       return document.activeElement===title;
     }
-    open(tile=null,{focusClose=false,reviewId=null}={}){
+    open(tile=null,{focusClose=false,reviewId=null,opener=null}={}){
       if(!this.panel)return;
       const pending=this.state?.learningCity?.pending;
       // Restore one saved return on the first ordinary Build open after reload.
@@ -112,11 +112,15 @@
       if(tile||reviewId)this.selected=tile;
       this.reviewId=reviewId;
       const opening=this.panel.classList.contains('hidden');
+      if(opening||opener)this.opener=opener;
       this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');
       this.render();
       if(this.grid?.querySelector('.p1-starter-choices'))this.grid.scrollTop=0;
       if(pending)this.showLearningFeedback(pending);
-      if(!this.isOrdinaryOpen())return;
+      if(!this.isOrdinaryOpen()){
+        if(focusClose)this.closeButton.focus({preventScroll:true});
+        return;
+      }
       if(opening)this.panel.classList.add('p1-catalog--enter');
       if(reviewId){
         this.grid.scrollTop=0;
@@ -128,11 +132,24 @@
     }
     close({returnFocus=false}={}){
       if(!this.panel)return;
-      const restore=returnFocus&&this.isOrdinaryOpen();
+      const restore=returnFocus&&!this.panel.classList.contains('hidden')
+        &&(this.opener||this.isOrdinaryOpen());
+      const opener=this.opener;
+      this.opener=null;
       this.reviewId=null;
       this.panel.classList.add('hidden');this.panel.classList.remove('p1-catalog--enter');
       this.fab.setAttribute('aria-expanded','false');
-      if(restore)this.fab.focus({preventScroll:true});
+      if(restore){
+        // Let the City receipt become visible before testing its opener.
+        C.events?.emit?.('catalog:closed');
+        // The City receipt can disappear if the player no longer has a paid
+        // placement to resume. Never focus a disconnected or hidden opener.
+        for(const target of [opener,this.fab]){
+          if(!target?.isConnected||target.disabled||!target.getClientRects().length)continue;
+          target.focus({preventScroll:true});
+          if(document.activeElement===target)break;
+        }
+      }
     }
     notify(text){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('show'),2100)}
     showLearningFeedback(result){if(!this.feedback||!result)return;if(result.buildingId==='solar'&&result.windMaterials){this.feedback.replaceChildren();this.feedback.classList.remove('show');this.render();return}const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
