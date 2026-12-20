@@ -3073,9 +3073,24 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             assert snapshot(page) == paid, (paid, snapshot(page))
             placement_prompt.get_by_role('button', name='Cancel', exact=True).tap()
             expect(placement_prompt).not_to_be_visible()
-            # The distinct secondary action still opens the ordinary catalog.
-            page.locator('.r4-start-panel').get_by_role('button', name='Open Build', exact=True).tap()
+            # The real receipt opens the paid starter sheet, not the City FAB.
+            compare = page.locator('.r4-start-panel').get_by_role('button', name='Open Build', exact=True)
+            close_catalog = catalog.get_by_role('button', name='Close building catalog', exact=True)
+            if reloading:
+                compare.focus()
+                page.keyboard.press('Enter')
+            else:
+                compare.tap()
             expect(catalog).to_be_visible()
+            if reloading:
+                expect(close_catalog, 'Keyboard Open Build must focus inside the paid starter sheet').to_be_focused()
+                page.keyboard.press('Tab')
+                expect(choices.locator(f'[data-build-id="{building}"]')).to_be_focused()
+                page.keyboard.press('Escape')
+                expect(catalog).not_to_be_visible()
+                expect(compare).to_be_focused()
+                page.keyboard.press('Enter')
+                expect(close_catalog).to_be_focused()
             expect(catalog).not_to_contain_text('Starter supplies cover either build')
             owned = choices.locator(f'[data-build-id="{building}"]')
             expect(owned).to_have_accessible_name(f'Place your paid {building_name}')
@@ -3086,7 +3101,11 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             expect(alternate).to_have_text('Need 🪵 3 Materials')
             if not reloading:
                 catalog.get_by_role('button', name='Close building catalog').tap()
-        catalog.get_by_role('button', name='Close building catalog').tap()
+        page.keyboard.press('Enter')
+        expect(catalog).not_to_be_visible()
+        expect(compare).to_be_focused()
+        assert snapshot(page) == paid, 'Keyboard dismissal must not spend or place'
+        print(f'Paid {building} Build keyboard {viewport}: enters Close, tabs to paid choice, Escape and Enter restore the real opener after reload: OK', flush=True)
         R14.switch_view(page, 'challenge')
         overlay=page.locator('#rewardOverlay.show .reward-close')
         if overlay.is_visible(): overlay.tap()

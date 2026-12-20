@@ -424,7 +424,11 @@ function installUI(state,world){
   compare.className='r4-compare-paid';
   compare.textContent='Open Build';
   compare.hidden=true;
-  compare.onclick=()=>C.phaserCity?.catalog?.open?.();
+  function openCatalog(event){
+    const keyboard=event.detail===0;
+    C.phaserCity?.catalog?.open?.(null,{focusClose:keyboard,opener:keyboard?event.currentTarget:null});
+  }
+  compare.onclick=openCatalog;
   connect.type='button';
   connect.className='r4-road-next';
   connect.textContent='Connect your house';
@@ -510,7 +514,7 @@ function installUI(state,world){
         b.textContent=mobileStarter?(direct?'Resume first placement':paid.length?'Choose a paid building':'Choose your first building'):'🏗️ Open Build';
         b.onclick=event=>{
           if(direct&&resumePaidStarter(state,world,STARTER_CHALLENGE,direct.id,{focusPlacement:event.detail===0}))return;
-          C.phaserCity?.catalog?.open?.();
+          openCatalog(event);
         };
       }else if(stage==='solve'){
         copy.textContent=mobileStarter?'Finish the supply job, then choose a Housing Block for more neighbors or a Recovery Park for more Happiness.'
