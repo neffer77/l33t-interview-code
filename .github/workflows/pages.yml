@@ -39,8 +39,9 @@ jobs:
           # mixed or later commits and non-main refs always use their own SHA.
           invert="ca1848485a53259db6ac417b78135642792d04f3"
           learn="519189926675f3c003231bb4c668f099c0ea38f9"
+          welcome="49ee219c1584c493ad7c849c3ca2eb9be8037f9b"
           case "$parents" in
-            "$invert"|"$learn")
+            "$invert"|"$learn"|"$welcome")
               if [ "$GITHUB_REF" = refs/heads/main ] &&
                 git diff --quiet "$parents" HEAD -- . \
                   ':(exclude).github/workflows/pages.yml' ':(exclude).github/workflows/validate.yml'; then
@@ -129,6 +130,9 @@ jobs:
           sleep 6
       - name: Verify mobile startup through the public site
         env:
+          # The probe checks fonts before measuring its touch target. Do not
+          # let capture start a second unbounded wait while Phaser is held.
+          PW_TEST_SCREENSHOT_NO_FONTS_READY: '1'
           CODEOPOLIS_URL: ${{ needs.deploy.outputs.page_url }}
         run: python scripts/mobile-startup-acceptance.py --url "$CODEOPOLIS_URL" --out artifacts/r14-clean-deployed/startup
       - name: Exercise deployed five-viewport player flow
