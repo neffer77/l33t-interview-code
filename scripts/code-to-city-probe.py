@@ -2319,6 +2319,7 @@ def check_road_planner(page, plot, out, reduced):
           const c=Codeopolis.phaserCity.roads.scene.cameras.main;
           return [c.scrollX,c.scrollY,c.zoom];
         }"""
+        original_camera=page.evaluate(camera)
         page.evaluate("""(p)=>{
           const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,w=s.world.world;
           const x=p.x<w.width/2?w.width-1:0,y=p.y<w.height/2?w.height-1:0;
@@ -2358,6 +2359,15 @@ def check_road_planner(page, plot, out, reduced):
     expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
     if page.viewport_size=={'width':390,'height':500}:
         print('First-road locator 390x500: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
+        # The rest of this existing test measures camera stability and ordinary
+        # pan after a pinch. Restore its original camera precondition without
+        # editing the city, after verifying the locator's own camera effect.
+        page.evaluate("""([x,y,zoom])=>{
+          const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main;
+          c.setZoom(zoom);c.scrollX=x;c.scrollY=y;s.syncCameraBounds();s.persistCamera();
+        }""",original_camera)
+        page.evaluate("() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
+
     if page.viewport_size=={'width':320,'height':390}:
         done.tap()
         expect(guide).not_to_be_visible()
