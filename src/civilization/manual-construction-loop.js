@@ -531,6 +531,7 @@ function installUI(state,world){
   }
   render();
   if(!removed)visibilityTimer=setInterval(render,150);
+  C.events?.on?.('catalog:closed',render);
   for(const e of ['learning:resource-earned','world:building-placed','world:construction-complete','world:building-unplaced','world:building-demolished','world:road-changed','world:city-restored','world:tool','challenge:solved']){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }

@@ -140,6 +140,8 @@
       this.panel.classList.add('hidden');this.panel.classList.remove('p1-catalog--enter');
       this.fab.setAttribute('aria-expanded','false');
       if(restore){
+        // Let the City receipt become visible before testing its opener.
+        C.events?.emit?.('catalog:closed');
         // The City receipt can disappear if the player no longer has a paid
         // placement to resume. Never focus a disconnected or hidden opener.
         for(const target of [opener,this.fab]){
