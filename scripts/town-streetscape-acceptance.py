@@ -95,6 +95,37 @@ def focus_road(page):
         print(f"Short City crop fitted to measured chrome {gap}: {old_clip} -> {fixture_clip(page)}; "
               f"original covered samples: {old_owners}",flush=True)
 
+    # A floating control (notably Customize) can intrude from the side even
+    # when the full crop is between the resource strip and the dock. Find a
+    # nearby canvas-owned rectangle and pan the same world point into it.
+    # Never hide the UI, sample a different tile, or relax the pixel check.
+    clip = fixture_clip(page)
+    if not page.evaluate(CROP_OWNERS, clip):
+        return
+    owners = page.evaluate(CROP_OWNERS, clip)
+    target = page.evaluate("""({clip,top,bottom}) => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const cam=s.cameras.main,view=cam.worldView,box=s.game.canvas.getBoundingClientRect();
+      const x0=Math.max(0,Math.ceil(box.left))+4,x1=Math.min(innerWidth,Math.floor(box.right))-clip.width-4;
+      const y0=Math.max(0,Math.ceil(top))+4,y1=Math.min(innerHeight,Math.floor(bottom))-clip.height-4;
+      const owns=x=>s.game.canvas===x;
+      const open=(x,y)=>[.02,.5,.98].every(a=>[.02,.5,.98].every(b=>
+        owns(document.elementFromPoint(x+clip.width*a,y+clip.height*b))));
+      const candidates=[];
+      for(let y=y0;y<=y1;y+=4)for(let x=x0;x<=x1;x+=4)
+        candidates.push({x,y,d:(x-clip.x)**2+(y-clip.y)**2});
+      candidates.sort((a,b)=>a.d-b.d);
+      const next=candidates.find(({x,y})=>open(x,y));
+      if(!next)return null;
+      cam.centerOn(view.centerX+(clip.x-next.x)*view.width/box.width,
+                   view.centerY+(clip.y-next.y)*view.height/box.height);
+      return {x:next.x,y:next.y};
+    }""", {"clip":clip,"top":gap["top"],"bottom":gap["bottom"]})
+    assert target, ("No canvas-only photograph near fixture",clip,owners,gap)
+    FRAME.wait_for_map_frame(page)
+    print(f"Short City crop avoided floating controls: {clip} -> {fixture_clip(page)}; "
+          f"original covered samples: {owners}",flush=True)
+
 
 def snapshot(page):
     return page.evaluate(SNAPSHOT)
