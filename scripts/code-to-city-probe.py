@@ -10,7 +10,7 @@ import importlib.util
 import json
 import re
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -2779,7 +2779,7 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
     print(f"Find my last job {placed['id']} {viewport[0]}x{viewport[1]} touch: real solve, reload, 44px shortcut, original receipt and focus, next job, no new credit, replacement excluded: OK", flush=True)
 
 
-def check_placement_reopen(page, shell, placed_card, editor, final, source, assemble_piece, later_view):
+def check_placement_reopen(page, shell, placed_card, editor, final, source, assemble_piece, later_view, preview_url=None):
     orig = final['structures'][0]
     page.reload(wait_until='domcontentloaded')
     # wait_city() switches tabs; never use it to assert what startup selected.
@@ -2804,6 +2804,12 @@ def check_placement_reopen(page, shell, placed_card, editor, final, source, asse
     page.reload(wait_until='domcontentloaded')
     expect(shell).to_have_attribute('data-view', later_view, timeout=12000)
     assert snapshot(page)['structures'] == [orig]
+    if preview_url:
+        purl=preview_url+('&' if '?' in preview_url else '?')+'r14qa=1'
+        page.goto(purl,wait_until='domcontentloaded')
+        expect(shell).to_have_attribute('data-view', later_view, timeout=20000)
+        assert snapshot(page)['structures']==[orig]
+        print(f'Opt-in City respects the saved {later_view} tab and exact paid plot: OK',flush=True)
     print(f'Starter City reopen {orig["id"]}: exact paid plot and drafts, no new job or charge, later {later_view} wins: OK', flush=True)
 
 
@@ -2835,11 +2841,17 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     page = context.new_page()
     page.goto(url + ('&' if '?' in url else '?') + 'r14qa=1', wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+    preview_entry=map_entry_check and parse_qs(urlparse(url).query).get('start')==['city']
     if map_entry_check:
         shell = page.locator('#codeopolisIonicShell')
-        expect(shell).to_have_attribute('data-view', 'challenge')
-        shell.locator('ion-tab-button[data-tab="city"]').tap()
-        expect(shell).to_have_attribute('data-view', 'city')
+        if preview_entry:
+            expect(shell).to_have_attribute('data-view', 'city')
+            expect(page.locator('main.app > .top')).not_to_be_visible()
+            print(f'Opt-in City starts on the real mobile map {viewport[0]}x{viewport[1]}: OK',flush=True)
+        else:
+            expect(shell).to_have_attribute('data-view', 'challenge')
+            shell.locator('ion-tab-button[data-tab="city"]').tap()
+            expect(shell).to_have_attribute('data-view', 'city')
     R14.wait_city(page)
     before = snapshot(page)
     assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before
@@ -2868,6 +2880,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(editor).to_be_visible(timeout=25000)
     expect(editor).to_have_value(re.compile(r'^def two_sum\('))
     if starter_resume: expect(page.locator('[data-pp-paid-starter]')).not_to_be_visible()
+    if preview_entry:
+        assert 'start' not in parse_qs(urlparse(page.url).query)
     if map_entry_check:
         expect(page.get_by_role('button',name='Assemble',exact=True).filter(visible=True)).to_be_visible()
         draft=SOLUTION+'# Keep the City job draft.\n'
@@ -3209,7 +3223,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         if map_entry_check:
             print(f'City direct paid placement {building} {viewport[0]}x{viewport[1]}: one Resume tap, no catalog, both drafts, Cancel and reload, one plot and no second charge: OK', flush=True)
         if check_reopen:
-            check_placement_reopen(page, shell, placed_card, editor, final, source, True, 'learning')
+            check_placement_reopen(page, shell, placed_card, editor, final, source, True, 'learning',
+                                   preview_url=url if preview_entry else None)
             if map_entry_check:
                 print(f'Map starter supplies {building} {viewport[0]}x{viewport[1]}: real City tap, same draft, no example/wrong rewards, paid resume and exact placed plot after reload: OK', flush=True)
             context.close()

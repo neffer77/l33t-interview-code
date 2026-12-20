@@ -145,6 +145,63 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         print(f'Short mobile welcome {width}x{height}: actual {"keyboard" if keyboard else "touch"} before City loads, Code draft and reload: OK', flush=True)
 
 
+def city_preview(browser, url, width, height, keyboard=False):
+    with browser.new_context(viewport={'width':width,'height':height}, is_mobile=True,
+                             has_touch=True, service_workers='block', reduced_motion='reduce') as context:
+        p=context.new_page()
+        preview=url+('&' if '?' in url else '?')+'source=preview&start=city'
+        # A fast renderer may retire the old welcome. Hold it as in the other
+        # startup tests to prove the opt-in view even on a truly cold visit.
+        renderer=[]
+        p.route(PHASER,lambda route:renderer.append(route),times=1)
+        p.goto(preview,wait_until='commit')
+        shell=p.locator(SHELL)
+        expect(shell).to_have_attribute('data-view','city',timeout=28000)
+        expect(p.locator(STARTUP)).not_to_be_visible(timeout=25000)
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        welcome=p.locator('#qualityOnboarding')
+        start=welcome.get_by_role('button',name='Start building',exact=True)
+        expect(start).to_be_visible(timeout=18000)
+        if keyboard:
+            start.focus()
+            p.keyboard.press('Enter')
+        else:
+            start.tap()
+        expect(welcome).not_to_be_visible()
+        expect(shell).to_have_attribute('data-view','city')
+        assert len(renderer)==1
+        renderer.pop().continue_()
+        earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)
+        expect(earn).to_be_visible(timeout=25000)
+        p.wait_for_function("""() => {
+          const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Earn supplies for your first building');
+          const r=b?.getBoundingClientRect();
+          return r?.height>=44 && r.top>=0 && r.bottom<=innerHeight &&
+            b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        }""")
+        if keyboard:
+            earn.focus()
+            p.keyboard.press('Enter')
+        else:
+            earn.tap()
+        expect(shell).to_have_attribute('data-view','challenge')
+        editor=shell.locator('#editor')
+        draft='def two_sum(nums, target):\n    # From City preview\n    pass'
+        editor.fill(draft)
+        editor.blur()
+        assert 'start=city' not in p.url and 'source=preview' in p.url
+        p.reload(wait_until='commit')
+        expect(shell).to_have_attribute('data-view','challenge',timeout=30000)
+        expect(editor).to_have_value(draft)
+        expect(welcome).not_to_be_visible()
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        if not keyboard:
+            p.goto(preview+'&start=code',wait_until='commit')
+            expect(shell).to_have_attribute('data-view','challenge',timeout=25000)
+            expect(editor).to_have_value(draft)
+        print(f'Opt-in City preview {width}x{height}: first map action, {"keyboard" if keyboard else "touch"}, normal Code and draft after reload: OK',flush=True)
+
+
 def failed_load(browser, url):
     with browser.new_context(viewport={'width': 390, 'height': 500}, is_mobile=True,
                              has_touch=True, service_workers='block') as context:
@@ -181,11 +238,16 @@ if __name__ == '__main__':
     parser.add_argument('--out', type=Path)
     parser.add_argument('--executable')
     parser.add_argument('--short-welcome-only', action='store_true')
+    parser.add_argument('--city-preview-only', action='store_true')
     args = parser.parse_args()
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.executable)
+        if args.city_preview_only:
+            city_preview(browser, args.url, 320, 390)
+            city_preview(browser, args.url, 740, 390, keyboard=True)
+            raise SystemExit
         short_welcome(browser, args.url, args.out, 320, 390)
         short_welcome(browser, args.url, args.out, 740, 320)
         short_welcome(browser, args.url, None, 320, 390, keyboard=True)
@@ -193,3 +255,5 @@ if __name__ == '__main__':
             slow_launch(browser, args.url, args.out)
             failed_load(browser, args.url)
             desktop(browser, args.url)
+            city_preview(browser, args.url, 320, 390)
+            city_preview(browser, args.url, 740, 390, keyboard=True)
