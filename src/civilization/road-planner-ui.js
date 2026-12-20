@@ -56,7 +56,24 @@
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
     active(){return this.world.world.tool?.mode==='road'}
     toggle(){this.active()?this.stop():this.start()}
-    start(){C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();this.guideLot=this.firstHouse();this.world.setTool('road');try{if(typeof switchTab==='function')switchTab('city')}catch{}this.render()}
+    start({cityAlreadyOpen=false}={}){
+      C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();
+      this.guideLot=this.firstHouse();this.world.setTool('road');
+      if(!cityAlreadyOpen)try{if(typeof switchTab==='function')switchTab('city')}catch{}
+      this.render();
+    }
+    canStartFirstHouse(expected){
+      const lot=this.firstHouse();
+      return this.world.world.tool?.mode==='inspect'&&expected?.buildingId==='house'&&!!lot&&
+        lot.x===expected.x&&lot.y===expected.y&&Number.isFinite(lot.placedAt)&&
+        lot.placedAt===expected.placedAt&&this.roadGuideOptions(lot).length>0;
+    }
+    startFirstHouse(expected,{keyboard=false}={}){
+      if(!this.canStartFirstHouse(expected))return false;
+      this.start({cityAlreadyOpen:true});
+      if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
+      return true;
+    }
     stop(){this.cancelStroke();this.world.setTool('inspect');this.render()}
     firstHouse(){
       if(!this.state?.r4Construction?.manualStart)return null;
@@ -64,14 +81,13 @@
       return first?.id==='house'&&this.world.adjacencyStatus?.(first.x,first.y)?.roadConnected===false
         ? {x:first.x,y:first.y,placedAt:first.tile.placedAt} : null;
     }
-    guideHouseAccess(){
-      const lot=this.guideLot,t=lot&&this.world.tile(lot.x,lot.y);
+    guideHouseAccess(lot=this.guideLot){
+      const t=lot&&this.world.tile(lot.x,lot.y);
       return t?.buildingId==='house'&&t.placedAt===lot.placedAt
         ? this.world.adjacencyStatus?.(lot.x,lot.y)?.roadConnected : undefined;
     }
-    roadGuideOptions(){
-      const lot=this.guideLot;
-      if(this.guideHouseAccess()!==false)return [];
+    roadGuideOptions(lot=this.guideLot){
+      if(this.guideHouseAccess(lot)!==false)return [];
       return this.world.neighbors(lot.x,lot.y).filter(({x,y})=>{
         const tile=this.world.tile(x,y);
         return !tile?.buildingId&&!tile?.occupiedBy&&!tile?.road&&!this.world.decorationAt?.(x,y);

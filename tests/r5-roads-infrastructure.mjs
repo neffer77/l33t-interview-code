@@ -171,3 +171,17 @@ guidePlanner.showRoadGuide(null);
 assert.equal(guidePlanner.firstCopy.hidden,true,'Undo restores planner help rather than a stale connection');
 assert.equal(guidePlanner.locate.hidden,true,'no hidden-target measurement has been made yet');
 console.log('First-road planner state: actionable hidden guide, connected confirmation and cleared Undo: ok');
+
+guidePlanner.world.world.tool.mode='inspect';
+guidePlanner.state={r4Construction:{manualStart:true}};
+guidePlanner.world.placedBuildings=()=>[{id:'house',x:2,y:2,tile:plots['2,2']}];
+const source={buildingId:'house',x:2,y:2,placedAt:12};
+assert.equal(guidePlanner.canStartFirstHouse(source),true);
+for(const expected of [{...source,placedAt:13},{...source,x:3},{...source,buildingId:'park'}])
+  assert.equal(guidePlanner.canStartFirstHouse(expected),false,'only the exact original paid House can enter');
+connected=true;
+assert.equal(guidePlanner.canStartFirstHouse(source),false,'already connected needs no road action');
+connected=false;
+guidePlanner.world.decorationAt=()=>true;
+assert.equal(guidePlanner.canStartFirstHouse(source),false,'no legal adjacent tile means no road action');
+console.log('City receipt Roads: exact house identity, connection and legal adjacent tile required: ok');
