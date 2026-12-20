@@ -134,3 +134,23 @@ connected=false;
 guidePlanner.guideLot.placedAt=13;
 assert.equal(guidePlanner.roadGuideOptions().length,0,'stale placement cannot receive a cue');
 console.log('First-house road suggestion: skips occupied and decorated neighbors; connected and stale plots are excluded: ok');
+
+// On a short shell, focusing a dock action can scroll the positioned parent.
+// The outline must still land on the physical point the player will tap.
+const guideHost={scrollTop:270,scrollLeft:11,clientTop:2,clientLeft:1,getBoundingClientRect(){return {top:24,left:8}}};
+guidePlanner.host=guideHost;
+guidePlanner.firstCopy={hidden:true,parentElement:{classList:{toggle(){}}}};
+guidePlanner.guide={
+  hidden:true,offsetParent:guideHost,style:{},dataset:{},
+  getBoundingClientRect(){
+    const width=parseFloat(this.style.width),height=parseFloat(this.style.height);
+    return {width,height,x:8+1+parseFloat(this.style.left)-guideHost.scrollLeft-width/2,
+      y:24+2+parseFloat(this.style.top)-guideHost.scrollTop-height/2};
+  }
+};
+guidePlanner.showRoadGuide({tile:{x:3,y:5},p:{x:178,y:191},w:39.7,h:19.8});
+const physical=guidePlanner.guide.getBoundingClientRect();
+assert.ok(Math.abs(physical.x+physical.width/2-178)<0.01);
+assert.ok(Math.abs(physical.y+physical.height/2-191)<0.01);
+assert.equal(guidePlanner.guide.hidden,false);
+console.log('First-house road outline maps to the same viewport point after a dock focus scroll: ok');

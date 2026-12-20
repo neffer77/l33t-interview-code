@@ -100,12 +100,21 @@
     showRoadGuide(value){
       if(!this.guide)return;
       this.guide.hidden=!value;
-      this.firstCopy.hidden=!value;
-      this.firstCopy.parentElement.classList.toggle('has-guide',!!value);
-      if(!value)return;
-      const host=this.host.getBoundingClientRect(),{tile,p,w,h}=value;
-      Object.assign(this.guide.style,{left:(p.x-host.left-this.host.clientLeft)+'px',top:(p.y-host.top-this.host.clientTop)+'px',width:w+'px',height:h+'px'});
-      this.guide.dataset.x=tile.x;this.guide.dataset.y=tile.y;
+      if(value){
+        const {tile,p,w,h}=value,host=this.guide.offsetParent||this.host,r=host.getBoundingClientRect();
+        // Absolute coordinates are in the scrollable padding box, not the
+        // viewport. A focus/scroll during City startup must not detach the cue
+        // from the canvas or put it over the wrong tile for a frame.
+        Object.assign(this.guide.style,{
+          left:(p.x-r.left-host.clientLeft+host.scrollLeft)+'px',
+          top:(p.y-r.top-host.clientTop+host.scrollTop)+'px',width:w+'px',height:h+'px'});
+        const drawn=this.guide.getBoundingClientRect();
+        this.guide.hidden=Math.abs(drawn.x+drawn.width/2-p.x)>1||
+          Math.abs(drawn.y+drawn.height/2-p.y)>1;
+        if(!this.guide.hidden){this.guide.dataset.x=tile.x;this.guide.dataset.y=tile.y}
+      }
+      this.firstCopy.hidden=this.guide.hidden;
+      this.firstCopy.parentElement.classList.toggle('has-guide',!this.guide.hidden);
     }
     trackRoadGuide(){
       if(this.guideFrame)return;

@@ -2286,9 +2286,22 @@ def check_road_planner(page, plot, out, reduced):
         expect(page.locator('#p1BuildFab')).not_to_be_visible()
         expect(undo).to_be_visible()
         expect(more).to_be_visible()
-    hint = guide.evaluate('e => {const r=e.getBoundingClientRect();return { x:Number(e.dataset.x), y:Number(e.dataset.y), px:r.x+r.width/2, py:r.y+r.height/2 };}')
+    # Ionic may finish shifting the scroll surface just after Roads enters.
+    # Sample a rendered center that is owned by the canvas and matches the
+    # actual pointer projection, not simply a CSS-visible (offscreen) marker.
+    sample_touch = '''() => {
+      const e=document.querySelector('.p1-first-road-guide:not([hidden])');
+      const s=Codeopolis.phaserCity.roads.scene;
+      if(!e)return null;
+      const r=e.getBoundingClientRect(),px=r.x+r.width/2,py=r.y+r.height/2;
+      if(px<0||px>=innerWidth||py<0||py>=innerHeight||
+          document.elementFromPoint(px,py)!==s.game.canvas)return null;
+      const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));
+      const tile=s.fromWorld(p.x,p.y),x=Number(e.dataset.x),y=Number(e.dataset.y);
+      return tile.x===x&&tile.y===y ? {x,y,px,py} : null;
+    }'''
+    hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
-    assert page.evaluate('p=>document.elementFromPoint(p.px,p.py)===Codeopolis.phaserCity.game.canvas', hint), hint
     start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
     page.touchscreen.tap(hint['px'],hint['py'])
     expect(guide).not_to_be_visible()
