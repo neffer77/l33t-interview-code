@@ -116,3 +116,21 @@ powerPlanner.applyAt({x:2,y:1});
 powerPlanner.applyAt({x:2,y:1});
 assert.equal(powerCues.length,2,'save and load preserve the receipt’s already-shown flag');
 console.log('Campaign power connection: actual committed network, exact original, no preview, bonus, replacement or repeat: ok');
+
+// The preview must not advertise occupied footprint tails or decorations.
+const guidePlanner=Object.create(plannerC.RoadPlannerUI.prototype);
+guidePlanner.guideLot={x:2,y:2,placedAt:12};
+let connected=false;
+guidePlanner.world={
+  neighbors:w.neighbors,
+  tile(x,y){return plots[key(x,y)]||null},
+  decorationAt(x,y){return x===1&&y===2},
+  adjacencyStatus(){return {roadConnected:connected}}
+};
+assert.deepEqual(Array.from(guidePlanner.roadGuideOptions(),p=>key(p.x,p.y)),['2,1']);
+connected=true;
+assert.equal(guidePlanner.roadGuideOptions().length,0);
+connected=false;
+guidePlanner.guideLot.placedAt=13;
+assert.equal(guidePlanner.roadGuideOptions().length,0,'stale placement cannot receive a cue');
+console.log('First-house road suggestion: skips occupied and decorated neighbors; connected and stale plots are excluded: ok');

@@ -2277,6 +2277,43 @@ def check_road_planner(page, plot, out, reduced):
     fab.tap()
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
+    guide = page.locator('.p1-first-road-guide')
+    expect(guide).to_be_visible()
+    expect(hud).to_contain_text('Tap the outlined tile')
+    before_guide = page.evaluate(road_state)
+    assert before_guide == baseline, before_guide
+    if page.viewport_size['width'] < 900 and page.viewport_size['height'] <= 550:
+        expect(page.locator('#p1BuildFab')).not_to_be_visible()
+        expect(undo).to_be_visible()
+        expect(more).to_be_visible()
+    hint = guide.evaluate('e => {const r=e.getBoundingClientRect();return { x:Number(e.dataset.x), y:Number(e.dataset.y), px:r.x+r.width/2, py:r.y+r.height/2 };}')
+    assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
+    assert page.evaluate('p=>document.elementFromPoint(p.px,p.py)===Codeopolis.phaserCity.game.canvas', hint), hint
+    start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
+    page.touchscreen.tap(hint['px'],hint['py'])
+    expect(guide).not_to_be_visible()
+    connected = page.evaluate('p=>Codeopolis.game.world.adjacencyStatus(p.x,p.y).roadConnected',plot)
+    assert connected and page.evaluate(road_state)['roads']==[[hint['x'],hint['y']]]
+    assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)
+    assert page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}') == start_camera
+    page.touchscreen.tap(hint['px'],hint['py'])
+    expect(guide).to_be_visible()
+    assert not page.evaluate(road_state)['roads']
+    undo.tap()
+    expect(guide).not_to_be_visible()
+    undo.tap()
+    expect(guide).to_be_visible()
+    assert page.evaluate(road_state) == baseline
+    if page.viewport_size=={'width':320,'height':390}:
+        done.tap()
+        expect(guide).not_to_be_visible()
+        expect(page.locator('#p1BuildFab')).to_be_visible()
+        assert page.evaluate(road_state)==baseline
+        page.locator('#p1BuildFab').tap()
+        expect(page.locator('#p1BuildingCatalog')).to_be_visible()
+        print("First-house road guide 320x390: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone, Done restores Build: OK", flush=True)
+        return
+    print(f"First-house road guide {page.viewport_size['width']}x{page.viewport_size['height']}: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone: OK", flush=True)
     hit = page.evaluate(inspect)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-road-closed-more.png')))

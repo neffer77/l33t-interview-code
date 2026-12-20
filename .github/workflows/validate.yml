@@ -192,6 +192,7 @@ jobs:
       - name: Keep Road planner Done clear of the City dock
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 390 500 --out artifacts/r14-clean-local/road-planner-portrait.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 320 390 --reduced-motion --out artifacts/r14-clean-local/road-planner-short-portrait.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 740 390 --reduced-motion --out artifacts/r14-clean-local/road-planner-landscape.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 820 650 --out artifacts/r14-clean-local/road-planner-wide.png
       - name: Keep legacy layout out of mobile startup
