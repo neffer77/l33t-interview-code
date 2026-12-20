@@ -158,6 +158,8 @@ jobs:
           python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --depot --viewport 390 500 --regular-only
       - name: Keep active world job banner stable
         run: python scripts/world-mission-banner-acceptance.py --url http://127.0.0.1:4173/
+      - name: Keep Start building reachable while the map loads on short phones
+        run: python scripts/mobile-startup-acceptance.py --url http://127.0.0.1:4173/ --short-welcome-only --out artifacts/r14-clean-local/startup
       - name: Preserve the first typed building choice while City is cold
         run: python scripts/cold-starter-acceptance.py --url http://127.0.0.1:4173/
       - name: Launch and complete the matching Campaign challenge

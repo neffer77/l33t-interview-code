@@ -91,6 +91,60 @@ def slow_launch(browser, url, output):
             p.screenshot(path=str(output / 'mobile-startup-ready.png'), timeout=12000)
         print('Mobile startup 390x650: no legacy flash during held game/Ionic loads; live Code, Learn, City map and saved editor draft: OK', flush=True)
 
+def short_welcome(browser, url, output, width, height, keyboard=False):
+    with browser.new_context(viewport={'width': width, 'height': height}, is_mobile=True,
+                             has_touch=True, service_workers='block', reduced_motion='reduce') as context:
+        p = context.new_page()
+        renderer = []
+        p.route(PHASER, lambda route: renderer.append(route), times=1)
+        p.goto(url, wait_until='commit')
+        shell = p.locator(SHELL)
+        expect(shell).to_have_attribute('data-view', 'challenge', timeout=35000)
+        expect(p.locator(STARTUP)).not_to_be_visible(timeout=35000)
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        welcome = p.locator('#qualityOnboarding')
+        start = welcome.get_by_role('button', name='Start building', exact=True)
+        expect(start).to_be_visible(timeout=15000)
+        p.wait_for_function('document.fonts.status === "loaded"')
+        assert len(renderer) == 1, 'City renderer must still be held'
+        hit = start.evaluate('''button => {
+          const r = button.getBoundingClientRect(), v = visualViewport;
+          return {inside: r.height >= 44 && r.top >= v.offsetTop &&
+                    r.bottom <= v.offsetTop + v.height && r.left >= v.offsetLeft &&
+                    r.right <= v.offsetLeft + v.width,
+                  owned: button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
+                  x: r.x+r.width/2, y: r.y+r.height/2, top: r.top, bottom: r.bottom};
+        }''')
+        assert hit['inside'] and hit['owned'], f'Start building is not directly touchable: {width}x{height} {hit}'
+        if output:
+            p.screenshot(path=str(output / f'mobile-welcome-{width}x{height}.png'), timeout=12000)
+        if keyboard:
+            start.focus()
+            expect(start).to_be_focused()
+            p.keyboard.press('Enter')
+        else:
+            p.touchscreen.tap(hit['x'], hit['y'])
+        expect(welcome).not_to_be_visible()
+        assert len(renderer) == 1, 'welcome must finish before City loads'
+        expect(shell).to_have_attribute('data-view', 'challenge')
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        editor = shell.locator('#editor')
+        draft = 'def two_sum(nums, target):\n    # Short welcome draft\n    pass'
+        editor.fill(draft)
+        editor.blur()
+        tap_tab(shell, 'Learn', 'learning')
+        expect(shell).to_have_attribute('data-view', 'learning')
+        tap_tab(shell, 'Code', 'challenge')
+        expect(editor).to_have_value(draft)
+        renderer.pop().continue_()
+        p.reload(wait_until='commit')
+        expect(shell).to_have_attribute('data-view', 'challenge', timeout=35000)
+        expect(editor).to_have_value(draft)
+        expect(welcome).not_to_be_visible()
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        print(f'Short mobile welcome {width}x{height}: actual {"keyboard" if keyboard else "touch"} before City loads, Code draft and reload: OK', flush=True)
+
+
 def failed_load(browser, url):
     with browser.new_context(viewport={'width': 390, 'height': 500}, is_mobile=True,
                              has_touch=True, service_workers='block') as context:
@@ -126,11 +180,16 @@ if __name__ == '__main__':
     parser.add_argument('--url', required=True)
     parser.add_argument('--out', type=Path)
     parser.add_argument('--executable')
+    parser.add_argument('--short-welcome-only', action='store_true')
     args = parser.parse_args()
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.executable)
-        slow_launch(browser, args.url, args.out)
-        failed_load(browser, args.url)
-        desktop(browser, args.url)
+        short_welcome(browser, args.url, args.out, 320, 390)
+        short_welcome(browser, args.url, args.out, 740, 320)
+        short_welcome(browser, args.url, None, 320, 390, keyboard=True)
+        if not args.short_welcome_only:
+            slow_launch(browser, args.url, args.out)
+            failed_load(browser, args.url)
+            desktop(browser, args.url)
