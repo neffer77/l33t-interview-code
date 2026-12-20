@@ -139,6 +139,10 @@ console.log('First-house road suggestion: skips occupied and decorated neighbors
 // The outline must still land on the physical point the player will tap.
 const guideHost={scrollTop:270,scrollLeft:11,clientTop:2,clientLeft:1,getBoundingClientRect(){return {top:24,left:8}}};
 guidePlanner.host=guideHost;
+guidePlanner.guideLot.placedAt=12;
+guidePlanner.world.world={tool:{mode:'road'}};
+guidePlanner.locate={hidden:true};
+
 guidePlanner.firstCopy={hidden:true,parentElement:{classList:{toggle(){}}}};
 guidePlanner.guide={
   hidden:true,offsetParent:guideHost,style:{},dataset:{},
@@ -154,3 +158,16 @@ assert.ok(Math.abs(physical.x+physical.width/2-178)<0.01);
 assert.ok(Math.abs(physical.y+physical.height/2-191)<0.01);
 assert.equal(guidePlanner.guide.hidden,false);
 console.log('First-house road outline maps to the same viewport point after a dock focus scroll: ok');
+
+guidePlanner.showRoadGuide(null,true);
+assert.equal(guidePlanner.locate.hidden,false,'the locator is shown only in the hidden legal-guide state');
+connected=true;
+guidePlanner.showRoadGuide(null);
+assert.equal(guidePlanner.locate.hidden,true);
+assert.equal(guidePlanner.firstCopy.hidden,false);
+assert.equal(guidePlanner.firstCopy.textContent,'Housing Block connected');
+connected=false;
+guidePlanner.showRoadGuide(null);
+assert.equal(guidePlanner.firstCopy.hidden,true,'Undo restores planner help rather than a stale connection');
+assert.equal(guidePlanner.locate.hidden,true,'no hidden-target measurement has been made yet');
+console.log('First-road planner state: actionable hidden guide, connected confirmation and cleared Undo: ok');
