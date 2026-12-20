@@ -418,6 +418,15 @@ function installUI(state,world){
   document.body.appendChild(panel);
   const heading=panel.querySelector('[data-r4-title]'),b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');
   copy.setAttribute('aria-live','polite');
+  const actions=document.createElement('div'),compare=document.createElement('button');
+  actions.className='r4-start-actions';
+  compare.type='button';
+  compare.className='r4-compare-paid';
+  compare.textContent='Open Build';
+  compare.hidden=true;
+  compare.onclick=()=>C.phaserCity?.catalog?.open?.();
+  panel.appendChild(actions);actions.append(b,compare);
+
   let visibilityTimer=null,marker=null,markerKey='',markerScene=null,removed=false,last='';
 
   function highlight(job){
@@ -463,6 +472,9 @@ function installUI(state,world){
     const stage=r.stage==='build'?'build':r.pendingMission?'solve':'earn';
     const mobileStarter=mobile&&!job&&(unclaimedStarter(state,world)||starterOffer(state,world));
     panel.toggleAttribute('data-first-supplies-step',mobileStarter);
+    const direct=mobileStarter&&stage==='build'&&paid.length===1?paid[0]:null;
+    compare.hidden=!direct;
+    actions.classList.toggle('has-compare',!!direct);
     const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(',')
       :[mobileStarter,stage,paid.map(({id})=>id).join(',')].join(':');
     if(last===key)return;
@@ -481,8 +493,11 @@ function installUI(state,world){
         copy.textContent=paid.length===1?paid[0].def.name+' is already paid for. '+(mobileStarter?'Pick its spot on the map.':'Open Build to pick its spot.')
           :paid.length?(mobileStarter?'Your starter buildings are already paid for. Pick one and place it.':'Your starter buildings are already paid for. Open Build to place one.')
           :r.starterSuppliesIssued?'First job complete. Choose a Housing Block or Recovery Park, then pick its spot.':'Resources earned. Open Build, choose your first structure, then place it on the map.';
-        b.textContent=mobileStarter?(paid.length?'Resume first placement':'Choose your first building'):'🏗️ Open Build';
-        b.onclick=()=>C.phaserCity?.catalog?.open?.();
+        b.textContent=mobileStarter?(direct?'Resume first placement':paid.length?'Choose a paid building':'Choose your first building'):'🏗️ Open Build';
+        b.onclick=event=>{
+          if(direct&&resumePaidStarter(state,world,STARTER_CHALLENGE,direct.id,{focusPlacement:event.detail===0}))return;
+          C.phaserCity?.catalog?.open?.();
+        };
       }else if(stage==='solve'){
         copy.textContent=mobileStarter?'Finish the supply job, then choose a Housing Block for more neighbors or a Recovery Park for more Happiness.'
           :'Complete the coding mission, then return here to build.';

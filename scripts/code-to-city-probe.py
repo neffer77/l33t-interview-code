@@ -2931,8 +2931,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         R14.wait_city(page)
         assert snapshot(page) == paid
         page.locator('[data-r4-earn]').tap()
-        choices.locator(f'[data-build-id="{building}"]').tap()
         expect(instruction).to_be_visible()
+        expect(catalog).not_to_be_visible()
         print('Starter City reopen: rejected map tile and Cancel keep default Code and paid inventory: OK', flush=True)
     if starter_resume:
         other = 'park' if building == 'house' else 'house'
@@ -2948,9 +2948,17 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
                 R14.wait_city(page)
             expect(page.locator('.r4-start-panel')).to_contain_text(f'{building_name} is already paid for')
             assert snapshot(page) == paid, (paid, snapshot(page))
-            if map_entry_check:
-                expect(page.locator('[data-r4-earn]')).to_have_text('Resume first placement')
-            page.locator('[data-r4-earn]').tap()
+            resume = page.locator('[data-r4-earn]')
+            expect(resume).to_have_text('Resume first placement')
+            resume.tap()
+            expect(instruction, 'City Resume must go straight to the paid tile picker').to_be_visible()
+            expect(catalog).not_to_be_visible()
+            assert snapshot(page) == paid, (paid, snapshot(page))
+            placement_prompt.get_by_role('button', name='Cancel', exact=True).tap()
+            expect(placement_prompt).not_to_be_visible()
+            # The distinct secondary action still opens the ordinary catalog.
+            page.locator('.r4-start-panel').get_by_role('button', name='Open Build', exact=True).tap()
+            expect(catalog).to_be_visible()
             expect(catalog).not_to_contain_text('Starter supplies cover either build')
             owned = choices.locator(f'[data-build-id="{building}"]')
             expect(owned).to_have_accessible_name(f'Place your paid {building_name}')
@@ -3001,7 +3009,16 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             if(e.source.startsWith('building:'))window.__resumeSpends.push(e);
           });
         }""")
-        if building == 'house':
+        keyboard = building == 'house' and not map_entry_check
+        if map_entry_check:
+            R14.wait_city(page)
+            resume = page.locator('[data-r4-earn]')
+            expect(resume).to_have_text('Resume first placement')
+            assert resume.evaluate("""b=>{const r=b.getBoundingClientRect();
+              return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+            }"""), 'City Resume must own its touch target'
+            resume.tap()
+        elif keyboard:
             shortcut.focus()
             shortcut.press('Enter')
         else:
@@ -3010,7 +3027,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         expect(catalog).not_to_be_visible()
         expect(instruction).to_be_visible()
         cancel=placement_prompt.get_by_role('button', name='Cancel', exact=True)
-        if building == 'house':
+        if keyboard:
             expect(cancel).to_be_focused()
         else:
             assert cancel.evaluate("""b=>{const r=b.getBoundingClientRect();
@@ -3028,9 +3045,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         for key in ('cash', 'resources', 'placed'):
             assert snapshot(page)[key] == before_cancel[key]
         page.locator('[data-r4-earn]').tap()
-        expect(choices.locator('[data-build-id="park"]')).to_have_accessible_name('Place your paid Recovery Park')
-        choices.locator('[data-build-id="park"]').tap()
         expect(instruction).to_be_visible()
+        expect(catalog).not_to_be_visible()
         print('Starter placement prompt park: hidden off City, cancel retains paid park, resume without another purchase: OK', flush=True)
     if catalog_only:
         check_placed_building_count(page, 0, 'paid but not placed')
@@ -3087,6 +3103,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         assert page.evaluate('() => window.__resumeSpends') == []
         for key in ('cash','resources','solved','xp','starterGrants'):
             assert final[key] == paid[key], (key,paid,final)
+        if map_entry_check:
+            print(f'City direct paid placement {building} {viewport[0]}x{viewport[1]}: one Resume tap, no catalog, both drafts, Cancel and reload, one plot and no second charge: OK', flush=True)
         if check_reopen:
             check_placement_reopen(page, shell, placed_card, editor, final, source, True, 'learning')
             if map_entry_check:
