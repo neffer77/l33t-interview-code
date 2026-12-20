@@ -2,7 +2,7 @@
   'use strict';
   class RoadPlannerUI{
     constructor(host,world,scene,state){this.host=host;this.world=world;this.scene=scene;this.state=state;this.iso=C.PixelWorldProjection;this.layout=scene.layout||this.iso.layout(world.world.width,world.world.height);this.down=null;this.stroke=null;this.lastPaint=null;this.install();this.bind();this.render()}
-    install(){if(document.getElementById('p1RoadFab'))return;const style=document.createElement('style');style.textContent=`.p1-road-fab{position:absolute;right:12px;bottom:112px;z-index:70;border:0;border-radius:999px;padding:11px 15px;background:#6b7c89;color:#fff;font-weight:900;box-shadow:0 5px 18px #0007;min-height:44px}.p1-road-fab.active{background:#69c58b;color:#10231a}.p1-road-hud{position:absolute;left:0;right:0;margin-inline:auto;width:min(460px,calc(100% - 20px));box-sizing:border-box;bottom:10px;z-index:84;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:#101d26f2;border:1px solid #4f6873;border-radius:11px;color:#fff;font:12px system-ui}.p1-road-hud.show{display:flex}.p1-road-copy{display:grid;margin-top:2px}.p1-road-copy>*{grid-area:1/1}.p1-road-help{opacity:.72}.p1-road-edge{color:#ffdfa7}.p1-road-copy.has-edge .p1-road-help{visibility:hidden}.p1-road-hud button{flex:none;min-width:74px;min-height:44px;border:0;border-radius:8px;background:#304753;color:#fff;font-weight:900}.p1-road-summary{position:absolute;left:10px;top:10px;z-index:38;padding:6px 9px;border-radius:9px;background:#12212ae8;color:#d9efea;font:11px system-ui;border:1px solid #3c5964;pointer-events:none}@media(max-width:600px){.p1-road-fab{right:10px;bottom:108px}}`;document.head.appendChild(style);this.host.style.position='relative';const fab=document.createElement('button');fab.id='p1RoadFab';fab.className='p1-road-fab';fab.textContent='🛣️ Roads';fab.onclick=()=>this.toggle();this.host.appendChild(fab);this.fab=fab;const hud=document.createElement('div');hud.className='p1-road-hud';hud.innerHTML='<div><b>🛣️ Road planner</b><div class="p1-road-copy"><span class="p1-road-help">Tap to toggle. Drag to paint. Undo removes a full stroke. Tap Done to pan.</span><span class="p1-road-edge" role="status"></span></div></div><button type="button">Done</button>';hud.querySelector('button').onclick=()=>{this.stop();this.fab.focus({preventScroll:true})};this.host.appendChild(hud);this.hud=hud;this.edgeHint=hud.querySelector('.p1-road-edge');const summary=document.createElement('div');summary.className='p1-road-summary';this.host.appendChild(summary);this.summary=summary}
+    install(){if(document.getElementById('p1RoadFab'))return;const style=document.createElement('style');style.textContent=`.p1-road-fab{position:absolute;right:12px;bottom:112px;z-index:70;border:0;border-radius:999px;padding:11px 15px;background:#6b7c89;color:#fff;font-weight:900;box-shadow:0 5px 18px #0007;min-height:44px}.p1-road-fab.active{background:#69c58b;color:#10231a}.p1-road-hud{position:absolute;left:0;right:0;margin-inline:auto;width:min(460px,calc(100% - 20px));box-sizing:border-box;bottom:10px;z-index:84;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:#101d26f2;border:1px solid #4f6873;border-radius:11px;color:#fff;font:12px system-ui}.p1-road-hud.show{display:flex}.p1-road-copy{display:grid;margin-top:2px}.p1-road-copy>*{grid-area:1/1}.p1-road-help{opacity:.72}.p1-road-edge{color:#ffdfa7}.p1-road-copy.has-edge .p1-road-help,.p1-road-copy.has-edge .p1-road-first-copy,.p1-road-copy.has-edge .p1-road-compact-copy,.p1-road-copy.has-guide .p1-road-compact-copy,.p1-road-copy.has-guide .p1-road-help{visibility:hidden}.p1-road-first-copy{color:#ffe18c}.p1-road-compact-copy{display:none}.p1-first-road-guide{position:absolute;z-index:37;pointer-events:none;transform:translate(-50%,-50%);overflow:visible}.p1-road-hud button{flex:none;min-width:74px;min-height:44px;border:0;border-radius:8px;background:#304753;color:#fff;font-weight:900}.p1-road-summary{position:absolute;left:10px;top:10px;z-index:38;padding:6px 9px;border-radius:9px;background:#12212ae8;color:#d9efea;font:11px system-ui;border:1px solid #3c5964;pointer-events:none}@media(max-width:600px){.p1-road-fab{right:10px;bottom:108px}}`;document.head.appendChild(style);this.host.style.position='relative';const fab=document.createElement('button');fab.id='p1RoadFab';fab.className='p1-road-fab';fab.textContent='🛣️ Roads';fab.onclick=()=>this.toggle();this.host.appendChild(fab);this.fab=fab;const hud=document.createElement('div');hud.className='p1-road-hud';hud.innerHTML='<div><b>🛣️ Road planner</b><div class="p1-road-copy"><span class="p1-road-help">Tap to toggle. Drag to paint. Undo removes a full stroke. Tap Done to pan.</span><span class="p1-road-compact-copy">Tap or drag to paint.</span><span class="p1-road-first-copy" hidden>Tap the outlined tile to connect this Housing Block.</span><span class="p1-road-edge" role="status"></span></div></div><button type="button">Done</button>';hud.querySelector('button').onclick=()=>{this.stop();this.fab.focus({preventScroll:true})};this.host.appendChild(hud);this.hud=hud;this.edgeHint=hud.querySelector('.p1-road-edge');this.firstCopy=hud.querySelector('.p1-road-first-copy');const guide=document.createElement('div');guide.className='p1-first-road-guide';guide.hidden=true;guide.setAttribute('aria-hidden','true');guide.innerHTML='<svg width="100%" height="100%" viewBox="0 0 64 32" preserveAspectRatio="none" style="overflow:visible"><path d="M32 1 62 16 32 31 2 16Z" fill="#ffdb7158" stroke="#33261b" stroke-width="5"/><path d="M32 1 62 16 32 31 2 16Z" fill="none" stroke="#ffe18c" stroke-width="2.5"/><path d="M26 16h12M32 11v10" stroke="#fff4ce" stroke-width="2"/></svg>';this.host.appendChild(guide);this.guide=guide;const summary=document.createElement('div');summary.className='p1-road-summary';this.host.appendChild(summary);this.summary=summary}
     bind(){
       for(const evt of ['world:tool','world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded'])C.events.on(evt,()=>this.render());
       const input=this.scene.input;
@@ -56,8 +56,76 @@
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
     active(){return this.world.world.tool?.mode==='road'}
     toggle(){this.active()?this.stop():this.start()}
-    start(){C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();this.world.setTool('road');try{if(typeof switchTab==='function')switchTab('city')}catch{}this.render()}
+    start(){C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();this.guideLot=this.firstHouse();this.world.setTool('road');try{if(typeof switchTab==='function')switchTab('city')}catch{}this.render()}
     stop(){this.cancelStroke();this.world.setTool('inspect');this.render()}
+    firstHouse(){
+      if(!this.state?.r4Construction?.manualStart)return null;
+      const first=this.world.placedBuildings().slice().sort((a,b)=>a.tile.placedAt-b.tile.placedAt)[0];
+      return first?.id==='house'&&this.world.adjacencyStatus?.(first.x,first.y)?.roadConnected===false
+        ? {x:first.x,y:first.y,placedAt:first.tile.placedAt} : null;
+    }
+    roadGuideOptions(){
+      const lot=this.guideLot,t=lot&&this.world.tile(lot.x,lot.y);
+      if(!lot||t?.buildingId!=='house'||t.placedAt!==lot.placedAt||
+         this.world.adjacencyStatus?.(lot.x,lot.y)?.roadConnected!==false)return [];
+      return this.world.neighbors(lot.x,lot.y).filter(({x,y})=>{
+        const tile=this.world.tile(x,y);
+        return !tile?.buildingId&&!tile?.occupiedBy&&!tile?.road&&!this.world.decorationAt?.(x,y);
+      });
+    }
+    // Project through the same inverse camera transform as actual touch input.
+    // The cue must never intercept touch or suggest a tile under another HUD.
+    placeRoadGuide(){
+      const options=this.roadGuideOptions(),scene=this.scene,canvas=scene.game?.canvas,cam=scene.cameras?.main;
+      if(!options.length||!canvas||!cam?.getWorldPoint||!scene.scale)return this.showRoadGuide(null);
+      const scale=scene.scale,r=canvas.getBoundingClientRect();
+      if(!r.width||!r.height)return this.showRoadGuide(null);
+      const worldAt=(x,y)=>cam.getWorldPoint(scale.transformX(x+window.scrollX),scale.transformY(y+window.scrollY));
+      const a=worldAt(r.left,r.top),b=worldAt(r.right,r.top),c=worldAt(r.left,r.bottom);
+      const bx=b.x-a.x,by=b.y-a.y,cx=c.x-a.x,cy=c.y-a.y,det=bx*cy-by*cx;
+      if(!Number.isFinite(det)||Math.abs(det)<1e-6)return this.showRoadGuide(null);
+      const project=p=>{const x=p.x-a.x,y=p.y-a.y;return {x:r.left+(x*cy-y*cx)/det*r.width,y:r.top+(bx*y-by*x)/det*r.height}};
+      for(const tile of options){
+        const at=scene.toWorld(tile.x,tile.y),p=project(at);
+        if(document.elementFromPoint(p.x,p.y)!==canvas)continue;
+        const corners=scene.tilePolygon(tile.x,tile.y).map(project);
+        const left=Math.min(...corners.map(v=>v.x)),right=Math.max(...corners.map(v=>v.x));
+        const top=Math.min(...corners.map(v=>v.y)),bottom=Math.max(...corners.map(v=>v.y));
+        if(left<Math.max(0,r.left)||right>Math.min(innerWidth,r.right)||
+           top<Math.max(0,r.top)||bottom>Math.min(innerHeight,r.bottom))continue;
+        return this.showRoadGuide({tile,p,w:right-left,h:bottom-top});
+      }
+      this.showRoadGuide(null);
+    }
+    showRoadGuide(value){
+      if(!this.guide)return;
+      this.guide.hidden=!value;
+      if(value){
+        const {tile,p,w,h}=value,host=this.guide.offsetParent||this.host,r=host.getBoundingClientRect();
+        // Absolute coordinates are in the scrollable padding box, not the
+        // viewport. A focus/scroll during City startup must not detach the cue
+        // from the canvas or put it over the wrong tile for a frame.
+        Object.assign(this.guide.style,{
+          left:(p.x-r.left-host.clientLeft+host.scrollLeft)+'px',
+          top:(p.y-r.top-host.clientTop+host.scrollTop)+'px',width:w+'px',height:h+'px'});
+        const drawn=this.guide.getBoundingClientRect();
+        this.guide.hidden=Math.abs(drawn.x+drawn.width/2-p.x)>1||
+          Math.abs(drawn.y+drawn.height/2-p.y)>1;
+        if(!this.guide.hidden){this.guide.dataset.x=tile.x;this.guide.dataset.y=tile.y}
+      }
+      this.firstCopy.hidden=this.guide.hidden;
+      this.firstCopy.parentElement.classList.toggle('has-guide',!this.guide.hidden);
+    }
+    trackRoadGuide(){
+      if(this.guideFrame)return;
+      const frame=()=>{
+        this.guideFrame=0;
+        if(!this.active()||!this.guideLot){this.showRoadGuide(null);return}
+        this.placeRoadGuide();
+        this.guideFrame=requestAnimationFrame(frame);
+      };
+      this.guideFrame=requestAnimationFrame(frame);
+    }
     pointerTile(p){const wp=p.positionToCamera(this.scene.cameras.main),q=this.scene.fromWorld?this.scene.fromWorld(wp.x,wp.y):this.iso.fromWorld(wp.x,wp.y,this.layout);return this.world.inside(q.x,q.y)?q:null}
     setBoundaryHint(outside){
       if(!this.edgeHint)return;
@@ -125,7 +193,7 @@
       try{typeof persist==='function'&&persist(false)}catch{}
       C.events.emit('road:planned',{x,y,value:next});
     }
-    render(){const active=this.active();if(!active)this.setBoundaryHint(false);this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
+    render(){const active=this.active();if(!active){this.setBoundaryHint(false);this.guideLot=null;if(this.guideFrame)cancelAnimationFrame(this.guideFrame);this.guideFrame=0;this.showRoadGuide(null)}this.host.classList.toggle('p1-first-road-mode',active&&!!this.guideLot);if(active&&this.guideLot)this.trackRoadGuide();this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
   }
   C.RoadPlannerUI=RoadPlannerUI;
 })(window.Codeopolis);

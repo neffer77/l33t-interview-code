@@ -2277,6 +2277,56 @@ def check_road_planner(page, plot, out, reduced):
     fab.tap()
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
+    guide = page.locator('.p1-first-road-guide')
+    expect(guide).to_be_visible()
+    expect(hud).to_contain_text('Tap the outlined tile')
+    before_guide = page.evaluate(road_state)
+    assert before_guide == baseline, before_guide
+    if page.viewport_size['width'] < 900 and page.viewport_size['height'] <= 550:
+        expect(page.locator('#p1BuildFab')).not_to_be_visible()
+        expect(undo).to_be_visible()
+        expect(more).to_be_visible()
+    # Ionic may finish shifting the scroll surface just after Roads enters.
+    # Sample a rendered center that is owned by the canvas and matches the
+    # actual pointer projection, not simply a CSS-visible (offscreen) marker.
+    sample_touch = '''() => {
+      const e=document.querySelector('.p1-first-road-guide:not([hidden])');
+      const s=Codeopolis.phaserCity.roads.scene;
+      if(!e)return null;
+      const r=e.getBoundingClientRect(),px=r.x+r.width/2,py=r.y+r.height/2;
+      if(px<0||px>=innerWidth||py<0||py>=innerHeight||
+          document.elementFromPoint(px,py)!==s.game.canvas)return null;
+      const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));
+      const tile=s.fromWorld(p.x,p.y),x=Number(e.dataset.x),y=Number(e.dataset.y);
+      return tile.x===x&&tile.y===y ? {x,y,px,py} : null;
+    }'''
+    hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
+    assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
+    start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
+    page.touchscreen.tap(hint['px'],hint['py'])
+    expect(guide).not_to_be_visible()
+    connected = page.evaluate('p=>Codeopolis.game.world.adjacencyStatus(p.x,p.y).roadConnected',plot)
+    assert connected and page.evaluate(road_state)['roads']==[[hint['x'],hint['y']]]
+    assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)
+    assert page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}') == start_camera
+    page.touchscreen.tap(hint['px'],hint['py'])
+    expect(guide).to_be_visible()
+    assert not page.evaluate(road_state)['roads']
+    undo.tap()
+    expect(guide).not_to_be_visible()
+    undo.tap()
+    expect(guide).to_be_visible()
+    assert page.evaluate(road_state) == baseline
+    if page.viewport_size=={'width':320,'height':390}:
+        done.tap()
+        expect(guide).not_to_be_visible()
+        expect(page.locator('#p1BuildFab')).to_be_visible()
+        assert page.evaluate(road_state)==baseline
+        page.locator('#p1BuildFab').tap()
+        expect(page.locator('#p1BuildingCatalog')).to_be_visible()
+        print("First-house road guide 320x390: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone, Done restores Build: OK", flush=True)
+        return
+    print(f"First-house road guide {page.viewport_size['width']}x{page.viewport_size['height']}: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone: OK", flush=True)
     hit = page.evaluate(inspect)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-road-closed-more.png')))
