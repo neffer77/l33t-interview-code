@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 19, 2026 | 6 | 6 | Start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
+| December 19, 2026 | 7 | 7 | Wind Farm links eligible Materials jobs; start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
 | December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
 | December 16, 2026 | 13 | 13 | Find my last job, clearer Two Sum dictionary retry, Town Center progress receipts, clue-first Two Pointers retry, reopenable City stack lesson, Age III wayfinders, optional Two Pointers prediction, same-board Assemble tap preference, empty-stack explanation, clearer new-pattern bonus, live Recall accuracy and pair-search examples, and first-building unlock after desktop Assemble. |
@@ -20,7 +20,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 19, 2026 · 6 shipped · 6 weighted
+## December 19, 2026 · 7 shipped · 7 weighted
+
+### S · Find eligible Materials practice from Wind Farm · PR #437
+
+**Release:** [PR #437](https://github.com/neffer77/l33t-interview-code/pull/437) was independently verified live at 9:18 p.m. Pacific in [Pages build ccaca30](https://github.com/neffer77/l33t-interview-code/actions/runs/50577272374/attempts/2).
+
+**Before:** The building card could leave players guessing how to earn Materials or imply a named challenge was required.
+
+**After:** Wind Farm separates spendable Materials from the lifetime goal and Research. It links eligible Materials jobs when useful. After a passing job, players can review the same blueprint without buying or placing anything.
+
+**Verification:** [Exact public release and short-phone tests](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7881066661); [fresh City-to-Code-to-City playtest](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7881902212).
+
 
 ### S · Start the first building from the City map · PR #436
 

@@ -31,11 +31,9 @@ def run(browser, url, mode):
         expect(shell).to_be_visible(timeout=25000)
         editor = page.locator('#challengeTab #editor')
         expect(editor).to_be_visible(timeout=15000)
-        # The legacy welcome can extend beyond the short viewport before City
-        # hydrates. Activate its real keyboard control rather than seed a save.
         intro=page.locator('#qualityOnboarding')
         expect(intro).to_be_visible(timeout=12000)
-        intro.get_by_role('button',name='Start building',exact=True).press('Enter')
+        intro.get_by_role('button',name='Start building',exact=True).tap()
         expect(intro).not_to_be_visible(timeout=8000)
         submit = page.locator('#challengeTab').get_by_role('button',name='Submit mission',exact=True)
         expect(submit).to_be_enabled(timeout=45000)
