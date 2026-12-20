@@ -1914,7 +1914,7 @@ def check_first_paid_placement(page, final, after, placed_card, reduced, out):
       const p=s.toWorld(x,y),cue=s.firstPaidPlacementCue,t=C.game.world.tile(x,y);
       const shown=window.__placementTrace.find(e=>e.event==='city-payoff:played'&&e.presentation==='first-paid-placement');
       const button=document.querySelector('.r4-start-panel[data-starter-building] [data-r4-earn]');
-      const copy=button?.parentElement.querySelector('[data-r4-copy]');
+      const copy=button?.closest('.r4-start-panel')?.querySelector('[data-r4-copy]');
       const d=C.BuildingRegistry.definition(C.game.world,id),amount=d[id==='house'?'population':'happiness'];
       if(!shown||!cue?.active||cue.alpha<.25||!button||!copy?.textContent.includes('+'+amount+' base'))return null;
       const b=button.getBoundingClientRect(),px=b.left+b.width/2,py=b.top+b.height/2;
