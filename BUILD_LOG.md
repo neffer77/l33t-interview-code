@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 20, 2026 | 2 | 2 | Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
+| December 20, 2026 | 3 | 3 | Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
 | December 19, 2026 | 8 | 8 | First-road guidance for the Housing Block; Wind Farm links eligible Materials jobs; start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
 | December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
@@ -21,7 +21,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 20, 2026 · 2 shipped · 2 weighted
+## December 20, 2026 · 3 shipped · 3 weighted
+
+### S · Find the first road when the Housing Block is offscreen · PR #443
+
+**Release:** [PR #443](https://github.com/neffer77/l33t-interview-code/pull/443) was independently verified live at 10:12 a.m. Pacific on [Pages build be180b4](https://github.com/neffer77/l33t-interview-code/actions/runs/50649880650).
+
+**Before:** Moving the camera could hide the first road outline and leave only generic painting instructions.
+
+**After:** **Show my house** brings the first road tile into view without building it. The planner confirms when the player connects the house, and Undo restores the guide.
+
+**Verification:** [Live Two Sum, a paid house, a real map pan, road touch, Undo and reload](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7891912006).
 
 ### S · Resume a paid starter straight from City · PR #441
 

@@ -125,9 +125,9 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && exit 0; sleep 1; done
           cat /tmp/codeopolis-r14-server.log
           exit 1
-      - name: Earn first supplies from the real short-phone City tab
+      - name: Earn first supplies from the City preview and ordinary City tab
         run: |
-          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry map --map-entry-check --starter-resume --starter-city-reopen --building house --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/map-supplies-house.png
+          python scripts/code-to-city-probe.py --url 'http://127.0.0.1:4173/?start=city' --entry map --map-entry-check --starter-resume --starter-city-reopen --building house --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/map-supplies-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry map --map-entry-check --starter-resume --starter-city-reopen --building park --viewport 320 390 --reduced-motion --out artifacts/r14-clean-local/map-supplies-park.png
       - name: Launch Codeopolis from its phone Home Screen subpath
         run: |
