@@ -42,6 +42,25 @@ body.codeopolis-ionic-mobile{overflow:hidden!important;background:#08111f}.codeo
   }
 }
 
+/* Paid House receipt: keep the map action and the optional practice distinct. */
+.r4-start-actions.has-road-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0 6px;
+}
+.r4-road-next:not([hidden]) {
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: #f0c95a;
+  color: #17222a;
+  font-weight: 900;
+  touch-action: manipulation;
+}
+
 /* First supplies share the real City surface and sit just above its tab bar. */
 @media (max-width: 899px) {
   .codeopolis-ionic-mobile .r4-start-panel[data-first-supplies-step] {

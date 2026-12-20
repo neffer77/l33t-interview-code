@@ -418,14 +418,18 @@ function installUI(state,world){
   document.body.appendChild(panel);
   const heading=panel.querySelector('[data-r4-title]'),b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');
   copy.setAttribute('aria-live','polite');
-  const actions=document.createElement('div'),compare=document.createElement('button');
+  const actions=document.createElement('div'),compare=document.createElement('button'),connect=document.createElement('button');
   actions.className='r4-start-actions';
   compare.type='button';
   compare.className='r4-compare-paid';
   compare.textContent='Open Build';
   compare.hidden=true;
   compare.onclick=()=>C.phaserCity?.catalog?.open?.();
-  panel.appendChild(actions);actions.append(b,compare);
+  connect.type='button';
+  connect.className='r4-road-next';
+  connect.textContent='Connect your house';
+  connect.hidden=true;
+  panel.appendChild(actions);actions.append(connect,b,compare);
 
   let visibilityTimer=null,marker=null,markerKey='',markerScene=null,removed=false,last='';
 
@@ -475,18 +479,28 @@ function installUI(state,world){
     const direct=mobileStarter&&stage==='build'&&paid.length===1?paid[0]:null;
     compare.hidden=!direct;
     actions.classList.toggle('has-compare',!!direct);
-    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text].join(',')
+    const roads=C.phaserCity?.roads;
+    const roadNext=job?.buildingId==='house'&&roads?.canStartFirstHouse?.(job)===true;
+    connect.hidden=!roadNext;
+    actions.classList.toggle('has-road-next',roadNext);
+    const key=job?[job.buildingId,job.x,job.y,job.placedAt,job.hasDraft,effect?.text,roadNext].join(',')
       :[mobileStarter,stage,paid.map(({id})=>id).join(',')].join(':');
     if(last===key)return;
     last=key;
     heading.textContent=job?`${job.title} placed`:mobileStarter?'Your first building':'🌱 Empty land. Build Codeopolis yourself.';
     panel.style.borderColor=job?job.accent:'#68b985';
-    b.style.backgroundColor=job?job.accent:'#f0c95a';
+    b.style.backgroundColor=roadNext?'#bfd9cc':job?job.accent:'#f0c95a';
     if(job){
       panel.dataset.starterBuilding=job.buildingId;
       copy.textContent=`${job.effect}${effect?` (${effect.text})`:''}. Next job (optional): ${job.brief}`;
       b.textContent=job.hasDraft?'Continue: Valid Parentheses':'Start next coding job';
       b.onclick=()=>launchNeighborhoodJob(state,world,job.hasDraft?job:null);
+      connect.onclick=event=>{
+        const current=neighborhoodContract(state,world);
+        if(currentView()==='city'&&sameJobSite(job,current)){
+          roads?.startFirstHouse?.(current,{keyboard:event.detail===0});
+        }
+      };
     }else{
       delete panel.dataset.starterBuilding;
       if(r.stage==='build'){
@@ -513,7 +527,7 @@ function installUI(state,world){
   }
   render();
   if(!removed)visibilityTimer=setInterval(render,150);
-  for(const e of ['learning:resource-earned','world:building-placed','world:construction-complete','world:building-unplaced','world:building-demolished','world:tool','challenge:solved']){
+  for(const e of ['learning:resource-earned','world:building-placed','world:construction-complete','world:building-unplaced','world:building-demolished','world:road-changed','world:city-restored','world:tool','challenge:solved']){
     C.events?.on?.(e,()=>setTimeout(render,0));
   }
 }

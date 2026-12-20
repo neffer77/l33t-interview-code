@@ -2274,7 +2274,31 @@ def check_road_planner(page, plot, out, reduced):
     expect(more).to_have_attribute('aria-expanded','false')
     baseline = page.evaluate(road_state)
     assert baseline['structures']==[[plot['id'],plot['x'],plot['y']]] and not baseline['roads'],baseline
-    fab.tap()
+    receipt=page.locator(f'.r4-start-panel[data-starter-building="{plot["id"]}"]')
+    connect=receipt.get_by_role('button',name='Connect your house',exact=True)
+    job=receipt.get_by_role('button',name='Start next coding job',exact=True)
+    get_camera="""() => {
+      const c=Codeopolis.phaserCity.roads.scene.cameras.main;
+      return [c.scrollX,c.scrollY,c.zoom];
+    }"""
+    if plot['id']=='house':
+        expect(connect).to_be_visible(timeout=4000)
+        expect(job).to_be_visible()
+        box=connect.bounding_box()
+        assert box and box['height']>=44
+        assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Connect your house'",box)
+        camera_before=page.evaluate(get_camera)
+        if page.viewport_size=={'width':740,'height':390}:
+            connect.focus()
+            page.keyboard.press('Enter')
+            expect(done).to_be_focused()
+        else:
+            page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        expect(hud).to_be_visible()
+        assert page.evaluate(get_camera)==camera_before and page.evaluate(road_state)==baseline
+    else:
+        expect(connect).not_to_be_visible()
+        fab.tap()
     if plot['id']=='park':
         expect(hud).to_be_visible()
         expect(hud.get_by_role('button',name='Show my house',exact=True)).not_to_be_visible()
@@ -2348,6 +2372,17 @@ def check_road_planner(page, plot, out, reduced):
     assert connected and page.evaluate(road_state)['roads']==[[hint['x'],hint['y']]]
     assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)
     assert page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}') == start_camera
+    done.tap()
+    expect(receipt).to_be_visible()
+    expect(job).to_be_visible()
+    expect(connect).not_to_be_visible()
+    undo.tap()
+    expect(connect).to_be_visible()
+    connect.tap()
+    hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
+    page.touchscreen.tap(hint['px'],hint['py'])
+    expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
+    print(f'City receipt Connect your house {page.viewport_size}: exact normal Road access, unchanged camera and city before touch, job remains after connection, Undo restores action: OK',flush=True)
     page.touchscreen.tap(hint['px'],hint['py'])
     expect(guide).to_be_visible()
     assert not page.evaluate(road_state)['roads']
@@ -2621,7 +2656,8 @@ def check_road_planner(page, plot, out, reduced):
         expect(fab).to_be_visible(timeout=25000)
         restored=page.evaluate(road_state)
         assert restored['structures']==baseline['structures'] and not restored['roads']
-        fab.tap()
+        expect(connect).to_be_visible()
+        connect.tap()
         expect(hud).to_be_visible()
         expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
         page.wait_for_function('''() => {
