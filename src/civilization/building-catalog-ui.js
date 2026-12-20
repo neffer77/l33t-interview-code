@@ -154,13 +154,13 @@
       if(current?.id!==id)return false;
       const row=C.BuildingRegistry.status(this.world,this.state,id);
       if(!row.owned||row.locked)return false;
-      return this.beginPlacement(id,{fromCode:true,focusPlacement});
+      return this.beginPlacement(id,{directStarter:true,focusPlacement});
     }
-    beginPlacement(id,{fromCode=false,focusPlacement=false}={}){
+    beginPlacement(id,{directStarter=false,focusPlacement=false}={}){
       this.world.setTool('building',id);
-      if(fromCode)C.ManualConstructionLoop.go('city');
+      if(directStarter){if(C.ManualConstructionLoop.currentView()!=='city')C.ManualConstructionLoop.go('city')}
       else try{if(typeof switchTab==='function')switchTab('city')}catch{}
-      const tile=fromCode?null:this.selected;
+      const tile=directStarter?null:this.selected;
       const placement=C.phaserCity?.placement;
       if(tile&&placement){placement.lastTile={x:tile.x,y:tile.y};placement.drawPreview(tile.x,tile.y,id)}
       this.close();
