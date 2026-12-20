@@ -98,3 +98,14 @@ body.codeopolis-ionic-mobile{overflow:hidden!important;background:#08111f}.codeo
     display: none !important;
   }
 }
+
+/* Status shares the City grid cell without covering the tab bar or resizing the map. */
+[data-city-preview-loading]{
+  grid-area:1/1;z-index:1;place-self:center;pointer-events:none;
+  max-inline-size:min(28rem,calc(100% - 2rem));text-align:center;
+  margin:0;padding:14px 18px;border:1px solid #314668;border-radius:14px;
+  background:#101c30;color:#eef4ff;
+}
+[data-city-preview-loading][hidden],[data-city-preview-loading] button[hidden]{display:none!important}
+[data-city-preview-loading] p{margin:0;line-height:1.4;font-weight:700}
+[data-city-preview-loading] button{min-height:44px;margin-top:8px;pointer-events:auto}

@@ -170,9 +170,15 @@ def city_preview(browser, url, width, height, keyboard=False):
         expect(welcome).not_to_be_visible()
         expect(shell).to_have_attribute('data-view','city')
         assert len(renderer)==1
+        loading=shell.locator('[data-city-preview-loading]')
+        expect(loading, 'City preview should explain why the map is not visible yet').to_be_visible()
+        expect(loading.get_by_role('status')).to_have_text('Loading your city map…')
+        expect(loading.get_by_role('status')).to_be_in_viewport()
+        assert not shell.locator('#phaserCityHost canvas').count()
         renderer.pop().continue_()
         earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)
         expect(earn).to_be_visible(timeout=25000)
+        expect(loading).not_to_be_visible()
         p.wait_for_function("""() => {
           const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Earn supplies for your first building');
           const r=b?.getBoundingClientRect();
@@ -199,7 +205,32 @@ def city_preview(browser, url, width, height, keyboard=False):
             p.goto(preview+'&start=code',wait_until='commit')
             expect(shell).to_have_attribute('data-view','challenge',timeout=25000)
             expect(editor).to_have_value(draft)
+            expect(loading).not_to_be_visible()
         print(f'Opt-in City preview {width}x{height}: first map action, {"keyboard" if keyboard else "touch"}, normal Code and draft after reload: OK',flush=True)
+
+
+def city_preview_failed_renderer(browser, url):
+    with browser.new_context(viewport={'width':390,'height':500}, is_mobile=True,
+                             has_touch=True, service_workers='block') as context:
+        p=context.new_page()
+        preview=url+('&' if '?' in url else '?')+'start=city'
+        renderer=[]
+        p.route(PHASER,lambda route:renderer.append(route),times=1)
+        p.goto(preview,wait_until='commit')
+        shell=p.locator(SHELL)
+        expect(shell).to_have_attribute('data-view','city',timeout=28000)
+        p.locator('#qualityOnboarding').get_by_role('button',name='Start building',exact=True).tap(timeout=25000)
+        card=shell.locator('[data-city-preview-loading]')
+        expect(card.get_by_role('status')).to_have_text('Loading your city map…')
+        assert len(renderer)==1
+        renderer.pop().abort()
+        expect(card.get_by_role('status')).to_have_text('City couldn’t open.',timeout=25000)
+        reload_button=card.get_by_role('button',name='Reload City',exact=True)
+        expect(reload_button).to_be_in_viewport()
+        reload_button.tap()
+        expect(p.get_by_role('button',name='Earn supplies for your first building',exact=True)).to_be_visible(timeout=30000)
+        expect(card).not_to_be_visible()
+        print('Opt-in City loading 390x500: renderer failure offers Reload City; reload reaches live supplies action: OK',flush=True)
 
 
 def failed_load(browser, url):
@@ -247,6 +278,7 @@ if __name__ == '__main__':
         if args.city_preview_only:
             city_preview(browser, args.url, 320, 390)
             city_preview(browser, args.url, 740, 390, keyboard=True)
+            city_preview_failed_renderer(browser, args.url)
             raise SystemExit
         short_welcome(browser, args.url, args.out, 320, 390)
         short_welcome(browser, args.url, args.out, 740, 320)
@@ -257,3 +289,4 @@ if __name__ == '__main__':
             desktop(browser, args.url)
             city_preview(browser, args.url, 320, 390)
             city_preview(browser, args.url, 740, 390, keyboard=True)
+            city_preview_failed_renderer(browser, args.url)
