@@ -2275,6 +2275,16 @@ def check_road_planner(page, plot, out, reduced):
     baseline = page.evaluate(road_state)
     assert baseline['structures']==[[plot['id'],plot['x'],plot['y']]] and not baseline['roads'],baseline
     fab.tap()
+    if plot['id']=='park':
+        expect(hud).to_be_visible()
+        expect(hud.get_by_role('button',name='Show my house',exact=True)).not_to_be_visible()
+        expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
+        expect(page.locator('.p1-first-road-guide')).not_to_be_visible()
+        done.tap()
+        expect(hud).not_to_be_visible()
+        assert page.evaluate(road_state)==baseline
+        print('First-road locator leaves the real paid Recovery Park unchanged: OK',flush=True)
+        return
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
     guide = page.locator('.p1-first-road-guide')
@@ -2300,11 +2310,39 @@ def check_road_planner(page, plot, out, reduced):
       const tile=s.fromWorld(p.x,p.y),x=Number(e.dataset.x),y=Number(e.dataset.y);
       return tile.x===x&&tile.y===y ? {x,y,px,py} : null;
     }'''
+    locate=hud.get_by_role('button',name='Show my house',exact=True)
+    if page.viewport_size=={'width':390,'height':500}:
+        # A controlled saved-camera equivalent, not a seeded city. The House above
+        # was earned, paid and placed through the real UI. Change only the viewport.
+        done.tap()
+        camera="""() => {
+          const c=Codeopolis.phaserCity.roads.scene.cameras.main;
+          return [c.scrollX,c.scrollY,c.zoom];
+        }"""
+        page.evaluate("""(p)=>{
+          const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,w=s.world.world;
+          const x=p.x<w.width/2?w.width-1:0,y=p.y<w.height/2?w.height-1:0;
+          const far=s.toWorld(x,y);c.setZoom(2.5);c.centerOn(far.x,far.y);s.syncCameraBounds();
+        }""",plot)
+        page.evaluate("() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))")
+        away=page.evaluate(camera)
+        fab.tap()
+        assert page.evaluate(camera)==away,'Opening Roads must never reframe'
+        expect(guide).not_to_be_visible()
+        expect(locate).to_be_visible(timeout=2500)
+        box=locate.bounding_box()
+        assert box and box['height']>=44
+        assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Show my house'",box)
+        page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        page.wait_for_function(sample_touch,timeout=6000)
+        assert page.evaluate(camera)!=away and page.evaluate(road_state)==baseline
+        expect(locate).not_to_be_visible()
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
     start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
     page.touchscreen.tap(hint['px'],hint['py'])
     expect(guide).not_to_be_visible()
+    expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
     connected = page.evaluate('p=>Codeopolis.game.world.adjacencyStatus(p.x,p.y).roadConnected',plot)
     assert connected and page.evaluate(road_state)['roads']==[[hint['x'],hint['y']]]
     assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)
@@ -2317,6 +2355,9 @@ def check_road_planner(page, plot, out, reduced):
     undo.tap()
     expect(guide).to_be_visible()
     assert page.evaluate(road_state) == baseline
+    expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
+    if page.viewport_size=={'width':390,'height':500}:
+        print('First-road locator 390x500: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
     if page.viewport_size=={'width':320,'height':390}:
         done.tap()
         expect(guide).not_to_be_visible()
@@ -2565,6 +2606,22 @@ def check_road_planner(page, plot, out, reduced):
     catalog.get_by_role('button',name='Close building catalog',exact=True).tap()
     expect(catalog).not_to_be_visible()
     print(f"Road planner Done {page.viewport_size} {'reduced' if reduced else 'normal'}: clear of wrapped dock, touch closes without opening More, steady exact connected road stroke saved and one Undo: OK",flush=True)
+    if page.viewport_size=={'width':390,'height':500}:
+        page.reload(wait_until='domcontentloaded')
+        expect(fab).to_be_visible(timeout=25000)
+        restored=page.evaluate(road_state)
+        assert restored['structures']==baseline['structures'] and not restored['roads']
+        fab.tap()
+        expect(hud).to_be_visible()
+        expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
+        page.wait_for_function('''() => {
+          const button=document.querySelector('.p1-road-locate:not([hidden])');
+          const guide=document.querySelector('.p1-first-road-guide:not([hidden])');
+          return !!(button||guide);
+        }''')
+        assert page.evaluate(road_state)==restored
+        print('First-road locator after cold reload: paid House saved, undone connection absent, no implicit edit and a clear road action: OK',flush=True)
+
 
 
 def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewport, out, job_brief=None):
