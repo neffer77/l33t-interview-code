@@ -26,6 +26,9 @@
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-head{flex:none}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{min-height:0;grid-auto-rows:max-content;align-content:start;overscroll-behavior:contain}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close{min-width:44px;min-height:44px;flex:none}
+        /* The same grid held a scrolled full catalog before coding. When
+           the Wind Farm jumps to the first row, don't anchor to that old row. */
+        .p1-catalog:has([data-review-card="solar"]) .p1-catalog-grid{overflow-anchor:none}
         .p1-wind-materials{min-width:0;display:grid;gap:3px;padding:6px;border:1px solid #54796c;border-radius:7px;
           background:#1d372f;color:#e3f5e8;font:11px/1.3 system-ui}
         .p1-wind-materials progress{width:100%;height:6px;accent-color:#91dda8}
@@ -215,15 +218,18 @@
         else this.tileLabel.textContent='Check the supplies needed for each building.';
       }
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,
-        windTraining=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract),
-        learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${windTraining?.reason?`<br>${escapeText(windTraining.reason)}`:!windTraining&&mission?`<br>🎯 ${escapeText(mission.title||mission.name||mission.id)} · ${escapeText(mission.diff||mission.difficulty||'')}`:''}</div>`:'',
+        windNeed=!comparing&&C.LearningCityLoop?.windMaterialsNeed?.(this.state,s),
+        windTraining=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract,s),
+        learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${!windTraining&&mission?`<br>🎯 ${escapeText(mission.title||mission.name||mission.id)} · ${escapeText(mission.diff||mission.difficulty||'')}`:''}</div>`:'',
         training=windTraining
-          ? windTraining.challenge&&`<button type="button" class="p3-learning-action p1-wind-training" data-train-build-id="${d.id}" data-training-challenge="${escapeText(windTraining.challenge.id)}">Practice for Materials: ${escapeText(windTraining.challenge.title)}</button>`
+          ? windTraining.challenge?`<div class="p1-building-learning">Pick a coding job that can earn Materials. No specific problem is required.</div>${[windTraining.challenge,...windTraining.alternatives].map((job,i)=>`<button type="button" class="p3-learning-action p1-wind-training" data-train-build-id="${d.id}" data-training-challenge="${escapeText(job.id)}">${i?'Another Materials job':'Practice for Materials'}: ${escapeText(job.title)}</button>`).join('')}`
+            :`<div class="p1-building-learning">${escapeText(windTraining.reason)}</div>`
           : s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
         resume=starter&&s.owned&&!disabled?'Place your paid '+d.name:null,
         shortAction=resume||((starter&&!disabled)?`${verb} ${d.id==='house'?'house':'park'}`:action),
         preview=starter&&previews.get(d.id),
         meter=!comparing&&d.id==='solar'&&C.LearningCityLoop?.windMaterialsProgress?.(this.state,s),
+        wallet=windNeed?`<div class="p1-building-learning" data-wind-wallet>${meter?'':`Materials to spend: ${windNeed.balance} / ${windNeed.cost} · `}${windNeed.remaining?`Need ${windNeed.remaining} more Materials to build`:'Enough Materials to build'}</div>`:'',
         progress=meter?`<section class="p1-wind-materials" aria-label="Wind Farm Materials progress">
           <b>Materials earned toward unlock: ${meter.earned} / ${meter.target}</b>
           <progress aria-label="Materials earned toward Wind Farm" value="${Math.min(meter.earned,meter.target)}" max="${meter.target}"></progress>
@@ -235,7 +241,7 @@
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${progress}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span></div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${ordered.map(s=>renderCard(s,true)).join('')}</section>`:'';
@@ -248,7 +254,7 @@
       this.grid.querySelectorAll('[data-build-id]').forEach(b=>b.onclick=()=>this.acquire(b.dataset.buildId));this.grid.querySelectorAll('[data-train-build-id]').forEach(b=>b.onclick=()=>{
         const {trainBuildId,trainingChallenge}=b.dataset;
         if(!trainingChallenge)return this.train(trainBuildId);
-        const result=C.LearningCityLoop.trainCatalog(this.state,this.world,trainBuildId,trainingChallenge);
+        const result=C.LearningCityLoop.trainCatalog(this.state,this.world,trainBuildId,trainingChallenge,this.selected);
         if(result.ok)this.close();
         else{
           this.notify(result.reason);this.render();
