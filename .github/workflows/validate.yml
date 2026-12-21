@@ -158,6 +158,11 @@ jobs:
           python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --depot --viewport 320 390 --out artifacts/r14-clean-local/learn-depot
           python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --depot --viewport 390 500 --out artifacts/r14-clean-local/learn-depot
           python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --depot --viewport 390 500 --regular-only
+      - name: Keep Adaptive Coach practice and matching City jobs distinct
+        run: |
+          python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --coach --viewport 320 390 --out artifacts/r14-clean-local/coach-city-job
+          python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --coach --viewport 390 500 --regular-only
+          python scripts/learn-neighborhood-acceptance.py --url http://127.0.0.1:4173/ --coach --depot --viewport 390 500 --out artifacts/r14-clean-local/coach-city-job
       - name: Keep active world job banner stable
         run: python scripts/world-mission-banner-acceptance.py --url http://127.0.0.1:4173/
       - name: Keep Start building reachable while the map loads on short phones

@@ -14,10 +14,11 @@ ACTION = 'Start Recovery Park job'
 DRAFT = 'def is_valid(s):\n    # my stack draft\n    return False\n'
 
 
-def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=False):
+def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=False, coach=False):
     shell = page.locator('#codeopolisIonicShell')
     playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
-    card = playlist.locator('.playlist-city-choice')
+    section = page.locator('#learningTab .learning-card').filter(has_text='Adaptive Coach').first if coach else playlist
+    card = section.locator('.playlist-city-choice')
     job = card.get_by_role('button', name=ACTION, exact=True)
     normal = card.get_by_role('button', name='Practice: Valid Parentheses', exact=True)
     brief = page.locator('#challengeTab').get_by_text('City job: Check the bracket pairs in the park route signs.', exact=True)
@@ -28,8 +29,9 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     def open_learn():
         PROBE.R14.switch_view(page, 'learning')
         expect(shell).to_have_attribute('data-view', 'learning')
-        playlist.get_by_role('combobox').select_option(label='Foundations Mix')
-        expect(job).to_be_visible()
+        if not coach:
+            playlist.get_by_role('combobox').select_option(label='Foundations Mix')
+        expect(job).to_be_visible(timeout=6000)
 
     def touch_44(button):
         # Wait for the visible control to be stable and receive pointer events.
@@ -45,7 +47,7 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
 
     open_learn()
     expect(card).to_contain_text('Regular practice does not complete this city job')
-    key = '-'.join(map(str,viewport))
+    key = ('coach-' if coach else '') + '-'.join(map(str,viewport))
     if out:
         out.mkdir(parents=True,exist_ok=True)
         job.scroll_into_view_if_needed()
@@ -62,6 +64,8 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
         assert page.evaluate('()=>!Codeopolis.game.state.r4Construction.neighborhoodCompletion')
         PROBE.R14.switch_view(page,'learning')
         expect(job).not_to_be_attached()
+        if coach:
+            expect(section.get_by_role('button',name='Practice highest priority',exact=True)).to_be_visible()
         print(f'Learn Park regular {key}: genuine judge, ordinary reward, no named receipt or stale job: OK',flush=True)
         return
 
@@ -135,7 +139,7 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     print(f'Learn Park city job {key}: 44px choices, same draft, real wrong/correct judge, exact receipt after reload and no extra reward: OK',flush=True)
 
 
-def check_depot(page, placed_card, editor, viewport, out, building, regular_only):
+def check_depot(page, placed_card, editor, viewport, out, building, regular_only, coach=False):
     title = 'Best Time to Buy and Sell Stock'
     building_name = 'Recovery Park' if building == 'park' else 'Housing Block'
     first_receipt = 'Park route signs checked' if building == 'park' else 'Address records checked'
@@ -150,10 +154,11 @@ def check_depot(page, placed_card, editor, viewport, out, building, regular_only
     back = reward.get_by_role('button', name='Back to your block →', exact=True)
     submit = page.locator('#challengeTab').get_by_role('button', name=re.compile('^(Submit mission|Re-submit)$'))
     playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
-    card = playlist.locator('.playlist-city-choice').filter(has_text=title)
+    section = page.locator('#learningCoachChoice') if coach else playlist
+    card = section.locator('.playlist-city-choice').filter(has_text=title)
     named = card.get_by_role('button', name='Start supply depot job', exact=True)
     regular = card.get_by_role('button', name=f'Practice: {title}', exact=True)
-    key = '-'.join(map(str, viewport))
+    key = ('coach-' if coach else '') + '-'.join(map(str, viewport))
     draft = 'def max_profit(prices):\n    return 0  # my ordinary Stock draft\n'
     solution = ('def max_profit(prices):\n    low, best = float("inf"), 0\n    for p in prices:\n'
                 '        best = max(best, p - low)\n        low = min(low, p)\n    return best\n')
@@ -277,18 +282,23 @@ if __name__=='__main__':
     ap.add_argument('--viewport',nargs=2,type=int)
     ap.add_argument('--regular-only',action='store_true')
     ap.add_argument('--depot',action='store_true')
+    ap.add_argument('--coach',action='store_true')
+    ap.add_argument('--proxy-server')
     ap.add_argument('--slow-shell-reload',action='store_true')
     args=ap.parse_args()
     sizes=[tuple(args.viewport)] if args.viewport else [(320,390),(390,500)]
     with sync_playwright() as p:
-        browser=p.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        launch_args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+        if args.proxy_server:
+            launch_args.extend([f'--proxy-server={args.proxy_server}','--proxy-bypass-list=localhost,127.0.0.1'])
+        browser=p.chromium.launch(executable_path=args.browser,args=launch_args)
         for size in sizes:
             building = 'house' if args.depot and not args.regular_only and size[0] == 390 else 'park'
             def after_placement(page, card, editor):
                 if args.depot:
-                    check_depot(page,card,editor,size,args.out,building,args.regular_only)
+                    check_depot(page,card,editor,size,args.out,building,args.regular_only,args.coach)
                 else:
-                    check(page,card,editor,size,args.out,args.regular_only,args.slow_shell_reload)
+                    check(page,card,editor,size,args.out,args.regular_only,args.slow_shell_reload,args.coach)
             PROBE.run(browser,args.url,None,None,building,entry='code',reduced_motion='reduce',
                       viewport=size,after_first_placement=after_placement)
         browser.close()

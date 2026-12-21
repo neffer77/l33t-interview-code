@@ -2189,6 +2189,30 @@ def starter_next_move(page, placed, viewport, out):
         details.tap()
         expect(details).to_have_attribute('aria-expanded','false')
         if viewport==(390,550):
+            # Browsers restore focus synchronously, but dispatch the native
+            # close event asynchronously. Reopen in the gap deterministically,
+            # then exercise the actual keyboard path in the reopened dialog.
+            action.tap()
+            expect(preview).to_be_visible()
+            close_during_reopen=preview.evaluate("""dialog=>new Promise(resolve=>{
+              const manager=document.querySelector('#p1BuildingManager');
+              dialog.addEventListener('close',()=>resolve({
+                open:dialog.open,focusInside:dialog.contains(document.activeElement)
+              }),{once:true});
+              dialog.querySelector('.p1-stack-lesson-close').click();
+              manager.querySelector('.p1-park-quote-open').click();
+            })""")
+            assert close_during_reopen=={'open':True,'focusInside':True}, close_during_reopen
+            expect(back).to_be_focused()
+            page.keyboard.press('Tab')
+            expect(details_link).to_be_focused()
+            page.keyboard.press('Enter')
+            expect(preview).not_to_be_visible()
+            expect(details).to_have_attribute('aria-expanded','true')
+            assert snapshot(page)==before and growth_ledger(page)==before_growth
+            details.tap()
+            expect(details).to_have_attribute('aria-expanded','false')
+            print('Park rapid quote reopen: queued close cannot steal focus or clear original plot: OK',flush=True)
             # Isolated identity fixture: a quote held across a same-coordinate
             # replacement must not expand details for the replacement.
             action.tap()
