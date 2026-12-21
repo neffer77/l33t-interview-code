@@ -35,6 +35,10 @@
       .p1-park-quote p{margin:7px 0 0}
       .p1-park-quote-cost{padding:7px 8px;border-radius:7px;background:#263e35;color:#ffe0a8;font-weight:700}
       .p1-park-quote .p1-stack-lesson-close{min-width:44px;white-space:normal}
+      .p1-park-quote-details{width:100%;margin-top:10px;min-height:44px;border:0;border-radius:8px;
+        padding:5px 9px;background:#b7f5d6;color:#10202b;font:750 13px system-ui;touch-action:manipulation}
+      .p1-park-quote-details:focus-visible,.p1-plot-details .p2-upgrade-cost:focus-visible{
+        outline:2px solid #f4d392;outline-offset:2px}
 
       .p1-manager-next-job{background:#1c2d25;border-color:#687d53}
       .p1-manager-next-job button{background:#f3d08a;color:#271d12;font-weight:750}
@@ -141,8 +145,8 @@
         this.el.style.setProperty('--p1-preview-height',Math.max(0,host.bottom-offset-top)+'px');
       }
     }
-    togglePlotDetails(){
-      const expanded=this.el.classList.toggle('p1-plot-expanded');
+    togglePlotDetails(expanded=!this.el.classList.contains('p1-plot-expanded')){
+      this.el.classList.toggle('p1-plot-expanded',expanded);
       const button=this.el.querySelector('.p1-plot-details-toggle');
       button.setAttribute('aria-expanded',String(expanded));
       button.textContent=expanded?'Less':'Details';
@@ -181,11 +185,15 @@
       }
       if(!this.stackLessonDialog.open)this.stackLessonDialog.showModal();
     }
+    isCurrentParkQuote(plot){
+      const selected=this.selected(),flow=C.ManualConstructionLoop;
+      return this.isOpen()&&this.world.world.tool?.mode==='inspect'&&flow?.currentView?.()==='city'
+        &&plot?.id==='park'&&selected?.x===plot.x&&selected?.y===plot.y
+        &&selected.tile.buildingId===plot.id&&selected.tile.placedAt===plot.placedAt
+        &&flow.starterNeighborhoodOutcome?.(this.state,this.world,plot)?.action==='park-upgrade';
+    }
     showParkQuote(plot){
-      const selected=this.selected();
-      if(!this.isOpen()||plot.id!=='park'||selected?.x!==plot.x||selected?.y!==plot.y
-        ||selected.tile.buildingId!==plot.id||selected.tile.placedAt!==plot.placedAt
-        ||C.ManualConstructionLoop?.starterNeighborhoodOutcome?.(this.state,this.world,plot)?.action!=='park-upgrade')return;
+      if(!this.isCurrentParkQuote(plot))return;
       const {x,y}=plot;
       const offer=C.MultiResourceEconomy?.previewUpgrade?.(this.world,x,y);
       if(!offer)return;
@@ -196,14 +204,24 @@
         dialog.setAttribute('aria-labelledby','p1ParkQuoteTitle');
         dialog.innerHTML='<header><h2 id="p1ParkQuoteTitle">Recovery Park upgrade</h2>'+
           '<button type="button" class="p1-stack-lesson-close" autofocus>Back to your park</button></header>'+
-          '<div class="p1-park-quote-body"></div>';
-        dialog.querySelector('button').onclick=()=>dialog.close();
+          '<div class="p1-park-quote-body"></div>'+
+          '<button type="button" class="p1-park-quote-details">Open upgrade details</button>';
+        dialog.querySelector('.p1-stack-lesson-close').onclick=()=>dialog.close();
+        dialog.querySelector('.p1-park-quote-details').onclick=()=>dialog.close('details');
         dialog.onclose=()=>{
-          const previous=this.parkQuotePlot,b=this.selected();
-          if(this.isOpen()&&previous&&b?.x===previous.x&&b?.y===previous.y
-            &&b.tile.buildingId===previous.id&&b.tile.placedAt===previous.placedAt
-            &&C.ManualConstructionLoop?.currentView?.()==='city')
-            this.el.querySelector('.p1-park-quote-open')?.focus({preventScroll:true});
+          const previous=this.parkQuotePlot;
+          this.parkQuotePlot=null;
+          // The receipt can change while a quote is up. Never open a different tile.
+          if(!this.isCurrentParkQuote(previous))return;
+          if(dialog.returnValue==='details'){
+            this.togglePlotDetails(true);
+            const upgrade=this.el.querySelector('.p1-upgrade');
+            const focus=upgrade?.disabled?this.el.querySelector('.p2-upgrade-cost'):upgrade;
+            if(focus){
+              if(focus!==upgrade)focus.tabIndex=-1;
+              focus.focus();
+            }
+          }else this.el.querySelector('.p1-park-quote-open')?.focus({preventScroll:true});
         };
         this.host.append(dialog);
         this.parkQuoteDialog=dialog;
@@ -238,9 +256,10 @@
       }
       body.append(happiness);
       const readOnly=document.createElement('p');
-      readOnly.textContent=offer.affordable?'Preview only. Open Details to buy.':'Preview at current resources. Upgrade not yet affordable.';
+      readOnly.textContent=offer.affordable?'No purchase yet.':'Upgrade not yet affordable.';
       body.append(readOnly);
       this.parkQuotePlot=plot;
+      dialog.returnValue='';
       dialog.showModal();
       dialog.querySelector('button').focus({preventScroll:true});
     }

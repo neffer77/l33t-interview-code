@@ -174,6 +174,7 @@ jobs:
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building house --viewport 390 550 --reduced-motion --starter-next-move
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 500 --reduced-motion --starter-next-move --out artifacts/r14-clean-local/park-next-move.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 390 550 --reduced-motion --starter-next-move
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --viewport 320 390 --reduced-motion --starter-next-move
       - name: Exercise assisted phone Python editor
         run: |
           python scripts/phone-practice-acceptance.py --url http://127.0.0.1:4173/
