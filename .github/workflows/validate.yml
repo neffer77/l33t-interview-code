@@ -175,6 +175,8 @@ jobs:
           python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --bonus-route
           python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --wind-training --out artifacts/r14-clean-local/campaign
           python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --wind-ready --out artifacts/r14-clean-local/campaign-ready
+      - name: Separate Campaign supply credit from the physical road
+        run: python scripts/campaign-challenge-acceptance.py --url http://127.0.0.1:4173/ --supply --out artifacts/r14-clean-local/campaign
       - name: Verify distinct optional starter neighborhood outcomes
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building house --viewport 390 500 --reduced-motion --starter-next-move --out artifacts/r14-clean-local/house-next-move.png

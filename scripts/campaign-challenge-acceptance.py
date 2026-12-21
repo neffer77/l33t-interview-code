@@ -595,11 +595,115 @@ def check_wind_training(page, _card, editor, out, ready=False):
     print('Wind Farm Materials meter 390x550: actual award and separate threshold/wallet/research, real judge, focused exact card after reload, no duplicate training receipt on replay: OK',flush=True)
     print('Wind Farm named Materials job 390x550: truthful locked prerequisite, exact draft and no launch reward, one real Stock pass, return to Wind Farm without buying Research or a farm: OK',flush=True)
 
+def check_supply(page, _placed, editor, out):
+    shell = page.locator('#codeopolisIonicShell')
+    plot = CITY.snapshot(page)['structures'][0]
+    assert plot['id'] == 'house', plot
+    panel = page.locator('.r13-campaign-panel.show')
+    receipt = panel.locator('[data-campaign-receipt]')
+    def open_campaign():
+        if not panel.is_visible():
+            page.get_by_role('button', name=CAMPAIGN).filter(visible=True).tap(timeout=12000)
+        expect(panel).to_be_visible()
+    def road():
+        return page.evaluate('p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected', plot)
+    def reward_count():
+        return page.evaluate("()=>state.codingRewards.solves")
+    def touch_target(button):
+        button.scroll_into_view_if_needed()
+        assert button.evaluate("""b=>{const r=b.getBoundingClientRect();
+            return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }"""), 'physical action must own a reachable 44px target'
+    before = reward_count()
+    assert not road()
+    open_campaign()
+    job = panel.locator('.r13-mission').filter(has_text='Earn supplies for Housing Block')
+    expect(job).to_contain_text('Housing Block is a residence with no road connection.', timeout=4000)
+    coding = job.get_by_role('button', name='Start supply practice', exact=True)
+    touch_target(coding)
+    coding.tap()
+    expect(shell).to_have_attribute('data-view','challenge')
+    banner = page.locator('#worldMissionContext')
+    expect(banner).to_contain_text('Valid Parentheses')
+    expect(banner).to_contain_text('Passing Python earns Campaign progress and the usual coding rewards.')
+    expect(banner).not_to_contain_text('visible city growth')
+    submit = page.locator('#challengeTab').get_by_role('button', name=CHALLENGE)
+    expect(submit).to_be_enabled(timeout=60000)
+    editor.fill(WRONG)
+    submit.tap()
+    expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed', timeout=30000)
+    assert reward_count() == before and not road()
+    editor.fill(VALID)
+    submit.tap()
+    reward = page.locator('#rewardOverlay.show')
+    expect(reward).to_contain_text('CAMPAIGN · PYTHON PASSED', timeout=45000)
+    expect(reward).to_contain_text('No road connection yet.')
+    original = reward.get_by_role('button',name='Show original plot',exact=True)
+    expect(original).to_be_focused()
+    touch_target(original)
+    expect(reward.get_by_role('button',name='Inspect bonus Recovery Park')).to_be_visible()
+    assert not road() and reward_count() == before + 1
+    original.tap()
+    expect(shell).to_have_attribute('data-view','city')
+    expect(page.locator('#p1BuildingManager .p1-manager-title')).to_contain_text('Housing Block')
+    close = page.locator('#p1BuildingManager').get_by_role('button',name='Close',exact=True)
+    if close.is_visible(): close.tap()
+    open_campaign()
+    expect(receipt).to_contain_text('Python passed · Earn supplies for Housing Block')
+    expect(job).to_have_count(0)
+    page.reload(wait_until='domcontentloaded')
+    expect(shell).to_be_visible(timeout=25000)
+    if shell.get_attribute('data-view')!='city':
+        shell.locator('ion-tab-button[data-tab="city"]').tap(timeout=15000)
+    open_campaign()
+    expect(receipt).to_contain_text('No road connection yet.')
+    expect(job).to_have_count(0)
+    roads = receipt.get_by_role('button',name='Open Roads',exact=True)
+    touch_target(roads)
+    roads.tap()
+    expect(panel).not_to_be_visible()
+    hud = page.locator('.p1-road-hud.show')
+    expect(hud).to_be_visible()
+    expect(hud.locator('button').first).to_be_focused()
+    assert not road()
+    guide = page.locator('.p1-first-road-guide')
+    locate = hud.get_by_role('button',name='Show my house',exact=True)
+    # Short screens may need the existing explicit locator instead of the initial
+    # camera position. Either route uses the same outlined tile and real touch.
+    expect(guide.filter(visible=True).or_(locate.filter(visible=True)).first).to_be_visible(timeout=12000)
+    if locate.is_visible():
+        touch_target(locate)
+        locate.tap()
+    target = page.wait_for_function("""() => {
+      const e=document.querySelector('.p1-first-road-guide:not([hidden])');
+      const s=Codeopolis.phaserCity.roads.scene;
+      if(!e)return null;
+      const r=e.getBoundingClientRect(),px=r.x+r.width/2,py=r.y+r.height/2;
+      if(document.elementFromPoint(px,py)!==s.game.canvas)return null;
+      const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));
+      const tile=s.fromWorld(p.x,p.y),x=Number(e.dataset.x),y=Number(e.dataset.y);
+      return tile.x===x&&tile.y===y?{x,y,px,py}:null;
+    }""",timeout=12000).json_value()
+    assert abs(plot['x']-target['x'])+abs(plot['y']-target['y'])==1, target
+    page.touchscreen.tap(target['px'],target['py'])
+    page.wait_for_function('p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected',arg=plot)
+    hud.get_by_role('button',name='Done',exact=True).tap()
+    open_campaign()
+    expect(receipt).to_contain_text('Road connected.')
+    expect(receipt).to_contain_text('No powered road connection yet.')
+    assert reward_count() == before + 1
+    if out:
+        out.mkdir(parents=True,exist_ok=True)
+        page.screenshot(path=str(out/'campaign-supply-390-500.png'))
+    print('Campaign supply 390x500: real Python credit and bonus separate from original road, no duplicate card or credit, reload and focused real road action: OK',flush=True)
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--url',required=True)
     ap.add_argument('--browser')
     ap.add_argument('--out',type=Path)
+    ap.add_argument('--supply',action='store_true')
     ap.add_argument('--bonus-route',action='store_true')
     ap.add_argument('--wind-training',action='store_true')
     ap.add_argument('--wind-ready',action='store_true')
@@ -607,6 +711,8 @@ def main():
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         callback = (lambda page,card,editor:check_wind_training(page,card,editor,args.out,args.wind_ready)) if (args.wind_training or args.wind_ready) else (lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
+        if args.supply:
+            callback = lambda page, card, editor:check_supply(page,card,editor,args.out)
         CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,550) if (args.wind_training or args.wind_ready) else (390,500),after_first_placement=callback)
         browser.close()
 
