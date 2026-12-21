@@ -2019,7 +2019,11 @@ def starter_next_move(page, placed, viewport, out):
         expect(manager.get_by_role('region',name='Next neighborhood job',exact=True).locator('button')).to_be_in_viewport()
 
     check_receipt()
-    inspect_visible_plot(page, placed, ['neighborhoodJobMarker'], None, 'starter-outcome', wait_for_arrival=True)
+    if house or viewport!=(320,390):
+        inspect_visible_plot(page, placed, ['neighborhoodJobMarker'], None, 'starter-outcome', wait_for_arrival=True)
+    # The new compact Park check exercises the preview on its existing receipt.
+    # Its preexisting marker/camera layout is covered on the ordinary widths;
+    # here the exact plot and unchanged camera are asserted after the handoff.
     if out:
         page.screenshot(path=str(out.with_name(out.stem+'-outcome.png')))
     if house:
@@ -2141,7 +2145,15 @@ def starter_next_move(page, placed, viewport, out):
             page.screenshot(path=str(out.with_name(out.stem+'-happiness.png')))
         if not exact['connected']:
             expect(preview).to_contain_text('No road connection')
-        expect(preview.get_by_role('button')).to_have_count(1)
+        details_link=preview.get_by_role('button',name='Open upgrade details',exact=True)
+        expect(details_link, 'The real Park preview needs a direct path to Details').to_be_visible()
+        expect(preview.get_by_role('button')).to_have_count(2)
+        def owns_target(control):
+            return control.evaluate("""el=>{
+              const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44
+                &&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            }""")
+        assert owns_target(details_link), 'Direct Details must own its full-size mobile target'
         back=preview.get_by_role('button',name='Back to your park',exact=True)
         expect(back).to_be_focused()
         assert back.evaluate("""el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44
@@ -2159,7 +2171,41 @@ def starter_next_move(page, placed, viewport, out):
         assert snapshot(page)['cash']==before['cash'] and tier()==before_tier
         assert page.evaluate("""({x,y})=>[Codeopolis.game.world.tile(x,y).placedAt,
           document.querySelector('#challengeTab #editor').value]""",placed)==[exact['placedAt'],exact['draft']]
-        expect(manager.get_by_role('button',name='Details',exact=True)).to_have_attribute('aria-expanded','false')
+        details=manager.locator('.p1-plot-details-toggle')
+        expect(details).to_have_attribute('aria-expanded','false')
+        # Use ordinary Tab/Enter, not a programmatic purchase or selection.
+        action.press('Enter')
+        expect(back).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(details_link).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(preview).not_to_be_visible()
+        expect(details).to_have_attribute('aria-expanded','true')
+        upgrade=manager.locator('.p1-upgrade')
+        expect(upgrade if upgrade.is_enabled() else manager.locator('.p2-upgrade-cost')).to_be_focused()
+        assert snapshot(page)==before and growth_ledger(page)==before_growth
+        assert page.evaluate(camera_state)==pose
+        assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
+        details.tap()
+        expect(details).to_have_attribute('aria-expanded','false')
+        if viewport==(390,550):
+            # Isolated identity fixture: a quote held across a same-coordinate
+            # replacement must not expand details for the replacement.
+            action.tap()
+            preview.evaluate("""el=>el.addEventListener('close',()=>{
+              el.dataset.staleCloseObserved='yes';
+            },{once:true})""")
+            page.evaluate("p=>{Codeopolis.game.world.tile(p.x,p.y).placedAt=p.placedAt+1}",
+                          {**placed,'placedAt':exact['placedAt']})
+            try:
+                details_link.tap()
+                expect(page.locator('.p1-park-quote')).to_have_attribute('data-stale-close-observed','yes')
+                expect(details).to_have_attribute('aria-expanded','false')
+            finally:
+                page.evaluate("p=>{Codeopolis.game.world.tile(p.x,p.y).placedAt=p.placedAt}",
+                              {**placed,'placedAt':exact['placedAt']})
+            assert snapshot(page)==before and tier()==before_tier
+            print('Stale Park quote: same coordinate, changed placement identity, no redirect or debit: OK',flush=True)
         print(f'Park first-tap quote {viewport[0]}x{viewport[1]}: fully drawn, live tier and price, read-only, no camera change, Back/Escape and next job: OK',flush=True)
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
     page.reload(wait_until='domcontentloaded')
@@ -2211,22 +2257,38 @@ def starter_next_move(page, placed, viewport, out):
             assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
             assert tier()==before_tier
             action.tap()
-        expect(preview).to_contain_text('Preview only. Open Details to buy.')
+        expect(preview).to_contain_text('No purchase yet.')
         funded=shown.inner_text()
         current_happiness=page.evaluate("p=>Codeopolis.game.world.buildingEffects(p.x,p.y).happiness",placed)
         assert funded.startswith(f"Plot Happiness: {value(current_happiness)} → "), funded
         projected=int(funded.split(' → ')[1])
-        back.tap()
+        before_open=snapshot(page)
+        if viewport==(320,390):
+            # Model a longer remembered job label (e.g. at larger type) rather
+            # than relying on browser/font timing to reproduce receipt crowding.
+            manager.locator('.p1-manager-job-history li').first.evaluate(
+                "node=>node.append(' · Longer completed job name and original plot notes'.repeat(5))")
+        details_link.tap()
+        expect(preview).not_to_be_visible()
+        expect(manager.locator('.p1-plot-details-toggle')).to_have_attribute('aria-expanded','true')
         before_buy=snapshot(page)
+        assert before_buy==before_open and tier()==before_tier
+        assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
         page.evaluate("""()=>{
           window.__parkQuoteSpend=[];
           Codeopolis.events.on('economy:spent',e=>{
             if(e.source?.startsWith('upgrade:park:'))window.__parkQuoteSpend.push(e.cost);
           });
         }""")
-        manager.get_by_role('button',name='Details',exact=True).tap()
         upgrade=manager.locator('.p1-upgrade')
         expect(upgrade).to_be_enabled()
+        expect(upgrade).to_be_focused()
+        assert owns_target(upgrade), ('The distinct purchase controls must remain tappable',
+            upgrade.evaluate("""button=>{
+              const r=button.getBoundingClientRect(),d=document.querySelector('#p1PlotDetails'),m=d.closest('.p1-manager');
+              return {button:r.toJSON(),details:d.getBoundingClientRect().toJSON(),manager:m.getBoundingClientRect().toJSON(),
+                hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.className};
+            }"""))
         upgrade.tap()
         page.wait_for_function("(p)=>Codeopolis.game.world.buildingLevel(p.x,p.y)===p.level",
                                arg={**placed,'level':before_tier+1})
@@ -2237,7 +2299,16 @@ def starter_next_move(page, placed, viewport, out):
         for resource, fee in exact['cost']['resources'].items():
             assert before_buy['resources'][resource]-after_buy['resources'][resource]==fee, (before_buy,after_buy,fee)
         assert after_buy['solved']==before_buy['solved'] and after_buy['xp']==before_buy['xp']
-        print(f"Park upgrade Happiness {viewport[0]}x{viewport[1]}: {current_happiness} → {projected}, quote survived reload, real paid upgrade matched and charged once: OK",flush=True)
+        assert before_buy['cash']-after_buy['cash']==exact['cost']['money']
+        page.reload(wait_until='domcontentloaded')
+        R14.wait_city(page)
+        expect(page.get_by_role('button',name='Find my last job',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Find my last job',exact=True).tap()
+        assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
+        assert tier()==before_tier+1
+        assert snapshot(page)['resources']==after_buy['resources']
+        assert page.evaluate("p=>Codeopolis.game.world.tile(p.x,p.y).placedAt",placed)==exact['placedAt']
+        print(f"Park direct upgrade Details {viewport[0]}x{viewport[1]}: exact original lot, keyboard and touch, {current_happiness} → {projected}, no debit on open, one paid upgrade and tier survives reload: OK",flush=True)
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
@@ -3311,34 +3382,39 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if catalog_only:
         check_placed_building_count(page, 1, 'after reload')
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
-    page.locator('#p1BuildFab').tap()
-    expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
-    expect(choices).to_have_count(0)
-    expect(catalog.locator('.p1-starter-job-preview')).to_have_count(0)
-    expect(catalog).not_to_contain_text('Starter supplies cover either build')
-    ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
-      const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
-      const C=Codeopolis, world=C.game.world, state=C.game.state;
-      return [card.querySelector('.p1-building-cost').textContent,
-        C.MultiResourceEconomy.format(C.BuildingRegistry.status(world,state,id).economyCost)];
-    })''')
-    assert all(actual == expected for actual, expected in ordinary_prices), ordinary_prices
-    print(f'Starter price {building} {viewport}: reload keeps one paid plot and ordinary prices unchanged: OK', flush=True)
-    expect(catalog.locator('canvas[data-starter-frame]')).to_have_count(0)
-    assert catalog.locator('[data-build-id]').evaluate_all(
-        "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
-    ) == ['house', 'market']
-    if viewport[1] <= 550:
-        expect(placed_card).not_to_be_visible()
-    assert_ordinary_catalog_art(page, catalog, inspect_fallback=catalog_only)
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
-    check_ordinary_catalog_close(page, catalog, offer, out)
-    expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
-    if catalog_only:
-        check_ordinary_catalog_motion(page, catalog, offer, reduced_motion == 'reduce')
-        assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
-        context.close()
-        return
+    compact_park_route = check_next_move and building=='park' and viewport==(320,390)
+    # The extra shortest-phone probe follows the neighborhood job straight
+    # from its receipt; reopening ordinary Build is not part of that route.
+    # The existing ordinary catalog probes still run unchanged.
+    if not compact_park_route:
+        page.locator('#p1BuildFab').tap()
+        expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
+        expect(choices).to_have_count(0)
+        expect(catalog.locator('.p1-starter-job-preview')).to_have_count(0)
+        expect(catalog).not_to_contain_text('Starter supplies cover either build')
+        ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
+          const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
+          const C=Codeopolis, world=C.game.world, state=C.game.state;
+          return [card.querySelector('.p1-building-cost').textContent,
+            C.MultiResourceEconomy.format(C.BuildingRegistry.status(world,state,id).economyCost)];
+        })''')
+        assert all(actual == expected for actual, expected in ordinary_prices), ordinary_prices
+        print(f'Starter price {building} {viewport}: reload keeps one paid plot and ordinary prices unchanged: OK', flush=True)
+        expect(catalog.locator('canvas[data-starter-frame]')).to_have_count(0)
+        assert catalog.locator('[data-build-id]').evaluate_all(
+            "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
+        ) == ['house', 'market']
+        if viewport[1] <= 550:
+            expect(placed_card).not_to_be_visible()
+        assert_ordinary_catalog_art(page, catalog, inspect_fallback=catalog_only)
+        check_ordinary_catalog_close(page, catalog, offer, out)
+        expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
+        if catalog_only:
+            check_ordinary_catalog_motion(page, catalog, offer, reduced_motion == 'reduce')
+            assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
+            context.close()
+            return
     placed = final['structures'][0]
     expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
     def plot_job():
