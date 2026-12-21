@@ -2263,6 +2263,11 @@ def starter_next_move(page, placed, viewport, out):
         assert funded.startswith(f"Plot Happiness: {value(current_happiness)} → "), funded
         projected=int(funded.split(' → ')[1])
         before_open=snapshot(page)
+        if viewport==(320,390):
+            # Model a longer remembered job label (e.g. at larger type) rather
+            # than relying on browser/font timing to reproduce receipt crowding.
+            manager.locator('.p1-manager-job-history li').first.evaluate(
+                "node=>node.append(' · Longer completed job name and original plot notes'.repeat(5))")
         details_link.tap()
         expect(preview).not_to_be_visible()
         expect(manager.locator('.p1-plot-details-toggle')).to_have_attribute('aria-expanded','true')
@@ -2278,7 +2283,12 @@ def starter_next_move(page, placed, viewport, out):
         upgrade=manager.locator('.p1-upgrade')
         expect(upgrade).to_be_enabled()
         expect(upgrade).to_be_focused()
-        assert owns_target(upgrade), 'The distinct purchase controls must remain tappable'
+        assert owns_target(upgrade), ('The distinct purchase controls must remain tappable',
+            upgrade.evaluate("""button=>{
+              const r=button.getBoundingClientRect(),d=document.querySelector('#p1PlotDetails'),m=d.closest('.p1-manager');
+              return {button:r.toJSON(),details:d.getBoundingClientRect().toJSON(),manager:m.getBoundingClientRect().toJSON(),
+                hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.className};
+            }"""))
         upgrade.tap()
         page.wait_for_function("(p)=>Codeopolis.game.world.buildingLevel(p.x,p.y)===p.level",
                                arg={**placed,'level':before_tier+1})
