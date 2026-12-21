@@ -216,6 +216,9 @@
         dialog.querySelector('.p1-stack-lesson-close').onclick=()=>dialog.close();
         dialog.querySelector('.p1-park-quote-details').onclick=()=>dialog.close('details');
         dialog.onclose=()=>{
+          // A native close event can arrive after this dialog has reopened.
+          // Don't consume the active quote's plot on that older notification.
+          if(dialog.open)return;
           const previous=this.parkQuotePlot;
           this.parkQuotePlot=null;
           // The receipt can change while a quote is up. Never open a different tile.
