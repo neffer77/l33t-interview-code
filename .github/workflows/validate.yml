@@ -225,6 +225,8 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --building house --viewport 390 844 --out artifacts/r14-clean-local/first-placement-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/first-placement-park.png
+      - name: Keep desktop starter Cancel and camera controls separate
+        run: python scripts/desktop-starter-cancel-acceptance.py --url http://127.0.0.1:4173/
       - name: Resume both paid starter choices after Cancel and reload
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --starter-resume --entry code --building house --viewport 390 500 --reduced-motion
