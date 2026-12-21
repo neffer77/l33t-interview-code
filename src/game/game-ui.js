@@ -149,7 +149,7 @@
     }
     showReward(e){
       const overlay=document.getElementById('rewardOverlay'),card=document.getElementById('rewardCard');if(!overlay||!card)return;clearTimeout(this.rewardTimer);
-      const title=e.assisted||e.approachCoached?'MISSION CLEARED':e.first?(e.difficulty>=3?'LEGENDARY SOLVE':'MISSION MASTERED'):'MASTERY REINFORCED',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+      const title=e.assisted||e.approachCoached?'MISSION CLEARED':e.first?'MISSION SOLVED':'REVIEW COMPLETE',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
       /* Whole numbers only: money picks up fractional multipliers on its way in, and the
          card was printing deltas like +100.99140379624077. */
       const n=v=>Math.max(0,Math.round(Number(v)||0)).toLocaleString(),I=(name,fallback,size)=>C.UIIcons?.img?.(name,{size})||fallback,stat=(icon,value,label)=>`<div><span aria-hidden="true">${icon}</span><b>${value}</b><small>${label}</small></div>`;
