@@ -36,6 +36,12 @@
     .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-status]:empty{display:none}
     .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-cancel]{
       min-height:44px!important;flex:none;pointer-events:auto;touch-action:manipulation}
+    /* The desktop toolbar is outside the isolated Phaser host. Reserve its
+       52px row, 10px inset and 8px gap instead of fighting stacking order. */
+    @media(min-width:900px){
+      .city-stage:has(> #cityToolbar)>.phaser-city-host.r14-build-ready>.p1-placement-hud--starter{
+        bottom:calc(env(safe-area-inset-bottom,0px) + 70px)!important}
+    }
     body.r14-first-run-state .codeopolis-mobile-city-peek>.city-summary,body.r14-first-run-state .codeopolis-mobile-city-peek>.section-title{display:none!important}
     .phaser-city-host.r14-first-run [class*="-fab"],.phaser-city-host.r14-first-run [class*="-hud"]:not(.p1-placement-hud--starter),.phaser-city-host.r14-first-run .phase44-camera-controls{display:none!important}
     body.r14-view-challenge #phase29InterviewDay,body.r14-view-challenge #phase30Remediation{display:none!important}
