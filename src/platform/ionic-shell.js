@@ -14,6 +14,7 @@
   let sharedBindings=false;
   let rendererObserver=null;
   let rendererEventBound=false;
+  let previewCityUnavailable=false;
 
   function loadIonic(){
     if (!document.querySelector('link[data-codeopolis-ionic]')) {
@@ -64,6 +65,17 @@
   }
 
   function citySurface(){return document.querySelector('#codeopolisIonicShell .codeopolis-mobile-city-peek')}
+  function syncCityPreviewLoading(){
+    const card=citySurface()?.querySelector('[data-city-preview-loading]');
+    if(!card)return;
+    const preview=document.documentElement.dataset.cityPreviewEntry==='true';
+    card.hidden=!preview||activeTab()!=='city'||!!root.phaserCity;
+    if(card.hidden)return;
+    const status=card.querySelector('[role="status"]');
+    const message=previewCityUnavailable?'City couldn’t open.':'Loading your city map…';
+    if(status.textContent!==message)status.textContent=message;
+    card.querySelector('button').hidden=!previewCityUnavailable;
+  }
   function hasGeometry(el){if(!el)return false;const s=getComputedStyle(el),r=el.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>.01&&r.width>1&&r.height>1}
 
   function mountLiveCityRenderer(){
@@ -102,6 +114,7 @@
     if(shell) shell.dataset.view=tab;
     if(shell){
       mountLiveCityRenderer();
+      syncCityPreviewLoading();
       if(tab==='city')scheduleCityActivation();
       else root.phaserCity?.setActive?.(false);
     }
@@ -125,7 +138,20 @@
     document.addEventListener('click',e=>{if(e.target.closest?.('.tabs button[data-tab]'))setTimeout(sync,0);});
     rendererObserver=new MutationObserver(()=>{if(document.querySelector('#codeopolisIonicShell'))mountLiveCityRenderer()});
     rendererObserver.observe(document.body,{childList:true,subtree:true});
-    if(!rendererEventBound){rendererEventBound=true;root.events?.on?.('civilization:phaser-ready',()=>{if(!document.querySelector('#codeopolisIonicShell'))return;mountLiveCityRenderer();if(activeTab()==='city')scheduleCityActivation()})}
+    if(!rendererEventBound){
+      rendererEventBound=true;
+      root.events?.on?.('civilization:phaser-ready',()=>{
+        previewCityUnavailable=false;
+        syncCityPreviewLoading();
+        if(!document.querySelector('#codeopolisIonicShell'))return;
+        mountLiveCityRenderer();
+        if(activeTab()==='city')scheduleCityActivation();
+      });
+      root.events?.on?.('civilization:phaser-fallback',()=>{
+        previewCityUnavailable=true;
+        syncCityPreviewLoading();
+      });
+    }
   }
 
   function build(){
@@ -141,6 +167,12 @@
     const content=document.createElement('ion-content'); content.id='codeopolisIonicContent'; content.fullscreen=true;
     const stage=document.createElement('div'); stage.className='codeopolis-ionic-stage';
     const city=document.createElement('section'); city.className='codeopolis-mobile-city-peek';
+    const previewLoading=document.createElement('div');
+    previewLoading.dataset.cityPreviewLoading='';
+    previewLoading.hidden=true;
+    previewLoading.innerHTML='<p role="status">Loading your city map…</p><button class="btn" type="button" hidden>Reload City</button>';
+    previewLoading.querySelector('button').onclick=()=>location.reload();
+    city.appendChild(previewLoading);
     const title=primary.querySelector('.section-title'); const canvas=primary.querySelector('#cityCanvas'); const phaserHost=document.querySelector('#phaserCityHost'); const summary=primary.querySelector('.city-summary');
     for(const el of [title,canvas,phaserHost,summary])if(el)rememberHome(el);
     if(title) city.appendChild(title); if(canvas) city.appendChild(canvas); if(phaserHost){ensureRendererHome(phaserHost);city.appendChild(phaserHost)} if(summary) city.appendChild(summary);

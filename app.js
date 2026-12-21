@@ -365,9 +365,8 @@ function selectChallenge(id,origin){
 }
 // These tabs already exist at startup. Do not restore a dynamic or stale route.
 const resumeTabs=new Set([...document.querySelectorAll('.tabs button[data-tab]')].map(b=>b.dataset.tab));
-let cityPreviewActive=false;
 function leaveCityPreview(){
-  cityPreviewActive=false;
+  delete document.documentElement.dataset.cityPreviewEntry;
   const url=new URL(location.href);
   // Preserve other entry context (such as launcher source) and any hash.
   url.searchParams.delete('start');
@@ -378,7 +377,7 @@ function switchTab(name){
   document.querySelectorAll('[id$="Tab"]').forEach(x=>x.classList.add('hidden'));
   const target=document.getElementById(name+'Tab');
   if(target)target.classList.remove('hidden');
-  if(target&&name!=='city'&&cityPreviewActive)leaveCityPreview();
+  if(target&&name!=='city'&&document.documentElement.dataset.cityPreviewEntry)leaveCityPreview();
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
   const session=state.r4Construction,next=resumeTabs.has(name)?name:'challenge';
   // Only saves with a genuine first placement have a remembered tab.
@@ -391,7 +390,7 @@ if(resumeTabs.has(state.r4Construction?.resumeTab))switchTab(state.r4Constructio
 else if(matchMedia('(max-width: 899px)').matches){
   const preview=new URLSearchParams(location.search).getAll('start');
   if(preview.length===1&&preview[0]==='city'){
-    cityPreviewActive=true;
+    document.documentElement.dataset.cityPreviewEntry='true';
     switchTab('city');
   }
 }
