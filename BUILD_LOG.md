@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 21, 2026 | 2 | 2 | First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
+| December 21, 2026 | 3 | 3 | Desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
 | December 20, 2026 | 8 | 8 | One retry for a missed Python stack operation; City-first preview shows loading and recovery; paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
 | December 19, 2026 | 8 | 8 | First-road guidance for the Housing Block; Wind Farm links eligible Materials jobs; start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
 | December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
@@ -22,7 +22,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 21, 2026 · 2 shipped · 2 weighted
+## December 21, 2026 · 3 shipped · 3 weighted
+
+### S · Keep desktop placement Cancel clear of camera controls · PR #452
+
+**Release:** [PR #452](https://github.com/neffer77/l33t-interview-code/pull/452) was independently verified live at 4:20 a.m. Pacific on [Pages build 6f64a65](https://github.com/neffer77/l33t-interview-code/actions/runs/50784896991).
+
+**Before:** The camera controls could cover desktop placement's **Cancel** button after buying a first House or Park.
+
+**After:** Mouse and keyboard can cancel without affecting zoom or losing the paid choice. Reopening and placing that building still charges only once.
+
+**Verification:** [Two independently reproduced paid desktop flows and cold reload](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7911799503).
 
 ### S · Celebrate a solved mission without calling it mastery · PR #450
 
