@@ -179,7 +179,7 @@ def run(browser,args,width,height):
         code.tap()
         expect(editor).to_have_value(VALID)
         repeat.tap()
-        expect(reward).to_contain_text('MASTERY REINFORCED',timeout=25000)
+        expect(reward.locator('.reward-title')).to_have_text('REVIEW COMPLETE',timeout=25000)
         close_reward.tap()
         city.tap()
         expect(shell).to_have_attribute('data-view','city')
@@ -346,7 +346,7 @@ def run_next_gate(browser,args,width,height):
         expect(page.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed',timeout=22000)
         assert mastery()==baseline,'A failed replay cannot add mastery credit'
         judge(solutions[target])
-        expect(reward).to_contain_text('MASTERY REINFORCED')
+        expect(reward.locator('.reward-title')).to_have_text('REVIEW COMPLETE')
         after=mastery()
         changed=[(a,b) for a,b in zip(after,baseline,strict=True) if a!=b]
         assert len(changed)==1 and changed[0][0]['xp']>changed[0][1]['xp'] and changed[0][0]['solves']==changed[0][1]['solves']+1,(baseline,after)

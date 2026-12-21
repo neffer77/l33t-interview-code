@@ -44,7 +44,7 @@
         const chance=.14+difficulty*.055;
         if(roll<chance){
           const researchBonus=15+difficulty*15;this.state.research=(this.state.research||0)+researchBonus;this.state.happiness=Math.min(100,(this.state.happiness||75)+2);this.meta.breakthroughs.push(challenge.id);
-          breakthrough={title:`${challenge.pattern} breakthrough`,researchBonus,text:assisted?'Your city earned bonus research from this assisted solve.':approachCoached?'Your city earned bonus research from this coached solve.':'Your research team extracted a reusable insight from this newly mastered pattern.'};
+          breakthrough={title:`${challenge.pattern} breakthrough`,researchBonus,text:assisted?'Your city earned bonus research from this assisted solve.':approachCoached?'Your city earned bonus research from this coached solve.':'Your city earned bonus research from this solve.'};
         }
       }
       const event={

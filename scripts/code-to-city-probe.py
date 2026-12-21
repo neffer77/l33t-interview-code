@@ -88,7 +88,10 @@ def assert_solve_mentor(page, assisted, coached=False):
         expect(card).not_to_contain_text('newly mastered pattern')
     else:
         expect(card.locator('.reward-kicker')).to_have_text('NEW KNOWLEDGE')
-        expect(quote).to_contain_text('is now part of your toolkit.')
+        expect(card.locator('.reward-title')).to_have_text('MISSION SOLVED')
+        expect(quote).to_contain_text('Your Python passed the tests.')
+        expect(card).not_to_contain_text('now part of your toolkit')
+        expect(card).not_to_contain_text('newly mastered pattern')
     print(f'Solve mentor receipt ({"assisted" if assisted else "coached typed" if coached else "typed"}): judged path gets matching feedback: OK', flush=True)
 
 
