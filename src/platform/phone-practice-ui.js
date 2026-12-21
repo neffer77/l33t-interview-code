@@ -7,7 +7,7 @@
   const H = A?.scratch;
   const T = A?.dispatchTransfer;
   const drills = {
-    stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps },
+    stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps, leadRetry: true, singleRetry: true },
     finalStack: { id: 'valid-parens', label: 'Final stack check', practiceLabel: 'Predict the final stack check',
       choices: 'finalStackChoice', trace: 'finalStackTrace', model: A?.finalStackOps, codingNav: true, leadRetry: true },
     dictionary: { id: 'two-sum', label: 'Dictionary operations', choices: 'dictionaryChoice', trace: 'dictionaryTrace', model: A?.dictionaryOps, codingNav: true },
@@ -692,7 +692,7 @@
     else if (focus) heading.focus({ preventScroll: true });
   }
 
-  function showOperations(view, mode, answers, index, focus = 'heading') {
+  function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false) {
     const drill = drills[mode];
     if (!drill?.model || view.parent.id !== drill.id || A.answer(state, drill.id) == null) {
       return showApproach(view, view.parent.id, focus);
@@ -701,7 +701,7 @@
     answers = read(answers);
     index = Number.isInteger(index) ? Math.min(Math.max(0, index), answers.length, steps.length - 1) : 0;
     const step = steps[index], picked = answers[index];
-    paintPrep(view, { mode, answers, index });
+    paintPrep(view, { mode, answers, index, retryUsed: !!drill.singleRetry && retryUsed === true });
     const { top, heading } = approachHeader(view, view.parent.title + ' · ' + (index + 1) + ' of ' + steps.length, drill.label);
     const nav = prepNav(view, mode);
     const before = el('pre', 'pp-stack-before');
@@ -718,7 +718,7 @@
       trace.append(el('code', null, step.choices.find(choice => choice[0] === picked)[3]));
       const actions = el('div', 'pp-row');
       const isLast = index === steps.length - 1;
-      const canRetry = !!drill.model.retry?.(answers, index);
+      const canRetry = !view.prep.retryUsed && !!drill.model.retry?.(answers, index);
       const leadRetry = canRetry && (drill.leadRetry || (mode === 'dictionary' && isLast));
       const next = button(isLast ? 'Done with practice' : 'Next operation',
         isLast ? 'prep-job' : 'operation-next', { style: leadRetry ? 'pp-button' : 'pp-button pp-primary' });
@@ -753,7 +753,7 @@
     view.prep = prep;
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
     if (prep.mode === 'dispatch-transfer') return showDispatchTransfer(view, prep.revealed, false);
-    if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false);
+    if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false, prep.retryUsed);
     if (prep.mode === 'job') {
       const id = prep.id === view.parent.id || A.prompts.some(prompt => prompt.id === prep.id) ? prep.id : view.parent.id;
       showApproach(view, id, false);
@@ -1190,13 +1190,15 @@
         return showOperations(view, prep.mode, prep.answers, prep.index + 1);
       }
       if (action === 'operation-retry') {
-        const answers = drills[prep.mode].model.retry?.(prep.answers, prep.index);
-        if (answers) showOperations(view, prep.mode, answers, prep.index, 'choices');
+        if (prep.retryUsed) return;
+        const drill = drills[prep.mode];
+        const answers = drill.model.retry?.(prep.answers, prep.index);
+        if (answers) showOperations(view, prep.mode, answers, prep.index, 'choices', drill.singleRetry);
         return;
       }
       if (action === 'operation-answer') {
         const answers = drills[prep.mode].model.record(prep.answers, prep.index, id);
-        if (answers) showOperations(view, prep.mode, answers, prep.index, 'feedback');
+        if (answers) showOperations(view, prep.mode, answers, prep.index, 'feedback', prep.retryUsed);
         return;
       }
     }

@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 20, 2026 | 5 | 5 | Try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
+| December 20, 2026 | 6 | 6 | Paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
 | December 19, 2026 | 8 | 8 | First-road guidance for the Housing Block; Wind Farm links eligible Materials jobs; start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
 | December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
 | December 17, 2026 | 12 | 12 | New road connections show on the exact building; Campaign rewards return to the exact original plot; starter buildings preview their neighborhood jobs; Campaign separates Python credit from roads and power; Learn separates depot jobs from regular Stock and keeps typing steady as Python loads; Number of Islands gains hands-on Python guard practice; Learn explains locked playlists and keeps starter City tappable; regular practice stays separate from city jobs; Town Center points to the next requirement; the City job banner stays steady; Campaign opens the matching challenge. |
@@ -21,7 +21,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 20, 2026 · 5 shipped · 5 weighted
+## December 20, 2026 · 6 shipped · 6 weighted
+
+### S · Keep keyboard focus in paid starter Build · PR #446
+
+**Release:** [PR #446](https://github.com/neffer77/l33t-interview-code/pull/446) was independently verified live at 3:58 p.m. Pacific on [Pages build 8b4b0d3](https://github.com/neffer77/l33t-interview-code/actions/runs/50686321428).
+
+**Before:** Opening the paid starter catalog from the City receipt with a keyboard could leave focus behind the panel.
+
+**After:** Enter on **Open Build** focuses **Close**, Tab reaches the paid choice, and Escape or Close returns focus to the same City button. Dismissing the panel leaves the building paid and ready to place.
+
+**Verification:** [Real public Two Sum, paid Housing Block, keyboard navigation, touch placement and reload](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7897130910).
 
 ### S · Try the City-first preview without changing the default · PR #445
 

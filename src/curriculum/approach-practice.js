@@ -235,7 +235,7 @@
       } : {}),
     };
   }
-  const stackOps = operations(stackSteps);
+  const stackOps = operations(stackSteps, true);
 
   const finalStackOps = operations([
     {

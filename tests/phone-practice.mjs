@@ -276,7 +276,11 @@ assert.equal(dictionaryOps.retry(['dict', 'earlier-index', 'check-first'], 2), n
 assert.equal(dictionaryOps.retry(missedPair, 0), null, 'a retry cannot erase an earlier step');
 assert.equal(dictionaryOps.retry(['dict', 'earlier-index'], 2), null, 'an unanswered step has nothing to retry');
 assert.equal(dictionaryOps.retry(['dict', 'earlier-index', 'invalid'], 2), null, 'malformed answers cannot be retried');
-assert.equal(ops.retry, undefined, 'stack practice does not gain a retry action');
+assert.deepEqual([...ops.retry(['dict'], 0)], [], 'retry revisits the wrong list-construction choice');
+assert.deepEqual([...ops.retry(['list', 'push'], 1)], ['list']);
+assert.deepEqual([...ops.retry(['list', 'append', 'oldest'], 2)], ['list', 'append']);
+assert.equal(ops.retry(['list', 'append', 'pop'], 2), null, 'correct stack answers cannot be retried');
+assert.equal(ops.retry(['list', 'append', 'oldest'], 1), null, 'retry cannot erase earlier work');
 const queueOps = approach.queueOps;
 assert.equal(approach.getForChallenge('level-order', false)?.correct, 'fifo');
 assert.ok(queueOps, 'Level Order Traversal offers real Python queue operations');
