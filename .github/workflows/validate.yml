@@ -100,7 +100,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Keep the full player suite; hosted Pages runners twice reached 60
     # minutes before the final browser cases and evidence had finished.
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
         with:
