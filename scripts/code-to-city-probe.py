@@ -3372,34 +3372,39 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if catalog_only:
         check_placed_building_count(page, 1, 'after reload')
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
-    page.locator('#p1BuildFab').tap()
-    expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
-    expect(choices).to_have_count(0)
-    expect(catalog.locator('.p1-starter-job-preview')).to_have_count(0)
-    expect(catalog).not_to_contain_text('Starter supplies cover either build')
-    ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
-      const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
-      const C=Codeopolis, world=C.game.world, state=C.game.state;
-      return [card.querySelector('.p1-building-cost').textContent,
-        C.MultiResourceEconomy.format(C.BuildingRegistry.status(world,state,id).economyCost)];
-    })''')
-    assert all(actual == expected for actual, expected in ordinary_prices), ordinary_prices
-    print(f'Starter price {building} {viewport}: reload keeps one paid plot and ordinary prices unchanged: OK', flush=True)
-    expect(catalog.locator('canvas[data-starter-frame]')).to_have_count(0)
-    assert catalog.locator('[data-build-id]').evaluate_all(
-        "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
-    ) == ['house', 'market']
-    if viewport[1] <= 550:
-        expect(placed_card).not_to_be_visible()
-    assert_ordinary_catalog_art(page, catalog, inspect_fallback=catalog_only)
     offer = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
-    check_ordinary_catalog_close(page, catalog, offer, out)
-    expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
-    if catalog_only:
-        check_ordinary_catalog_motion(page, catalog, offer, reduced_motion == 'reduce')
-        assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
-        context.close()
-        return
+    compact_park_route = check_next_move and building=='park' and viewport==(320,390)
+    # The extra shortest-phone probe follows the neighborhood job straight
+    # from its receipt; reopening ordinary Build is not part of that route.
+    # The existing ordinary catalog probes still run unchanged.
+    if not compact_park_route:
+        page.locator('#p1BuildFab').tap()
+        expect(catalog.get_by_role('heading', name=re.compile('Build in Codeopolis'))).to_be_visible()
+        expect(choices).to_have_count(0)
+        expect(catalog.locator('.p1-starter-job-preview')).to_have_count(0)
+        expect(catalog).not_to_contain_text('Starter supplies cover either build')
+        ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
+          const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
+          const C=Codeopolis, world=C.game.world, state=C.game.state;
+          return [card.querySelector('.p1-building-cost').textContent,
+            C.MultiResourceEconomy.format(C.BuildingRegistry.status(world,state,id).economyCost)];
+        })''')
+        assert all(actual == expected for actual, expected in ordinary_prices), ordinary_prices
+        print(f'Starter price {building} {viewport}: reload keeps one paid plot and ordinary prices unchanged: OK', flush=True)
+        expect(catalog.locator('canvas[data-starter-frame]')).to_have_count(0)
+        assert catalog.locator('[data-build-id]').evaluate_all(
+            "buttons => buttons.slice(0, 2).map(b => b.dataset.buildId)"
+        ) == ['house', 'market']
+        if viewport[1] <= 550:
+            expect(placed_card).not_to_be_visible()
+        assert_ordinary_catalog_art(page, catalog, inspect_fallback=catalog_only)
+        check_ordinary_catalog_close(page, catalog, offer, out)
+        expect(offer).to_contain_text('Room for neighbors' if building == 'house' else 'A green place to gather')
+        if catalog_only:
+            check_ordinary_catalog_motion(page, catalog, offer, reduced_motion == 'reduce')
+            assert snapshot(page) == restored, 'Opening and closing Build must not change the saved city or rewards'
+            context.close()
+            return
     placed = final['structures'][0]
     expected_toast = 'Address records checked' if building == 'house' else 'Park route signs checked'
     def plot_job():
