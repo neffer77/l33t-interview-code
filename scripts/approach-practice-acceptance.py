@@ -320,6 +320,12 @@ def verify_dispatch(browser, args):
             page.screenshot(path=str(args.out / 'mixed-dispatch-320x390.png'))
         panel.get_by_role('button', name='Finish round', exact=True).tap()
         expect(panel.get_by_role('heading', name='Round complete')).to_be_visible()
+        due_label = panel.locator('[data-dispatch-due] time')
+        expect(due_label).to_be_visible(timeout=2500)
+        due_at = page.evaluate("() => JSON.parse(localStorage.getItem('codeopolis.dispatchTransfer.v1')).began + 86400000")
+        assert due_label.evaluate("(time, due) => Date.parse(time.dateTime) === due && time.textContent === new Intl.DateTimeFormat(undefined, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}).format(due)", due_at)
+        expect(panel.locator('[data-dispatch-due]')).to_contain_text('Think first')
+        expect(panel.get_by_text('Try it from scratch opens in Code two days', exact=False)).to_be_visible()
         panel.get_by_role('button', name='Back to Two Sum', exact=True).tap()
         expect(editor).to_have_value(DRAFT)
         assemble.tap()
@@ -337,19 +343,32 @@ def verify_dispatch(browser, args):
         delayed = panel.get_by_role('button', name='Review stack and queue', exact=True)
         page.clock.set_fixed_time((due - 60_000) / 1000)
         assert page.evaluate("() => Date.now()") < due
-        open_mixed(page)
+        entry = page.locator('#challengeTab').get_by_role('button', name='Think first', exact=True)
+        entry.tap()
+        expect(delayed).to_have_count(0)
+        panel.get_by_role('button', name='Mixed review', exact=True).tap()
         expect(delayed).to_have_count(0)
         panel.get_by_role('button', name='Back to Two Sum', exact=True).tap()
-        page.clock.set_fixed_time((due + 60_000) / 1000)
-        assert page.evaluate("() => Date.now()") >= due
-        open_mixed(page)
+        page.clock.set_fixed_time(due / 1000)
+        assert page.evaluate("() => Date.now()") == due
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
+        PHONE.show_challenge(page)
+        entry.tap()
+        expect(panel.locator('[data-think-prompt]')).to_have_count(0)
+        expect(panel.get_by_role('button', name='Mixed review', exact=True)).to_be_visible()
         expect(delayed).to_be_visible()
-        assert delayed.bounding_box()['height'] >= 44
-        delayed.tap()
+        point = delayed.evaluate("b => {const r=b.getBoundingClientRect();return {height:r.height,owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}}")
+        assert point['height'] >= 44 and point['owned'], point
+        delayed.focus()
+        delayed.press('Enter')
         expect(panel.locator('[data-dispatch-prompt]')).to_contain_text('Bridge, then Clinic')
         expect(panel.locator('[data-dispatch-choice]')).to_have_count(0)
         expect(panel.locator('[data-dispatch-trace], [data-dispatch-python]')).to_have_count(0)
         expect(panel.get_by_text('Predict both outputs', exact=False)).to_be_visible()
+        panel.get_by_role('button', name='Back to this job', exact=True).tap()
+        expect(delayed).to_be_visible()
+        delayed.tap()
         panel.get_by_role('button', name='Show choices', exact=True).tap()
         expect(panel.locator('[data-dispatch-choice]')).to_have_count(4)
         expect(panel.locator('[data-dispatch-trace], [data-dispatch-python]')).to_have_count(0)
@@ -377,7 +396,7 @@ def verify_dispatch(browser, args):
         assemble.tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
         assert progress(page)==before and rewards()==initial_rewards and timer()==first_answer
-        print('Delayed dispatch 320x390: exact next-day gate, novel uncued prediction, Python after answer, reload and both drafts, no rewards: OK', flush=True)
+        print('Delayed dispatch 320x390: local due time, exact next-day Think first shortcut, novel uncued prediction, Python after answer, reload and both drafts, no rewards: OK', flush=True)
 
 
 def verify_dictionary_operations(browser,args):

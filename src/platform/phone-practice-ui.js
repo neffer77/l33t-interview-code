@@ -509,7 +509,7 @@
     nav.setAttribute('role', 'group');
     nav.setAttribute('aria-label', 'Practice options');
     if ((mode === 'job' || drills[mode]?.codingNav) && A.variants.length) nav.append(button('Mixed review', 'mixed-open'));
-    if (mode === 'mixed' && T?.ready(storage('localStorage'))) {
+    if ((mode === 'job' || mode === 'mixed') && T?.ready(storage('localStorage'))) {
       nav.append(button('Review stack and queue', 'dispatch-open'));
     }
     if (mode !== 'job' && approachFor(view.parent.id)) nav.append(button('This job', 'prep-job'));
@@ -551,8 +551,18 @@
         : 'Answer at least one scenario to start the two-day wait for Try it from scratch.';
       view.approach.replaceChildren(top, nav, el('p', 'pp-prompt', 'You’ve reached the end of this practice round. It doesn’t change your coding job or city rewards.'),
         el('p', 'pp-think', timing), button('Practice again', 'mixed-again'));
-      if (T?.opensAt(storage('localStorage')) && !T.ready(storage('localStorage'))) {
-        view.approach.append(el('p', 'pp-think', 'A new stack and queue check opens 24 hours after your first dispatch answer.'));
+      const store = storage('localStorage');
+      const due = T?.opensAt(store);
+      if (due != null && !T.ready(store)) {
+        const hint = el('p', 'pp-think');
+        hint.dataset.dispatchDue = '';
+        const date = new Date(due);
+        const time = el('time', null, new Intl.DateTimeFormat(undefined, {
+          weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+        }).format(date));
+        time.dateTime = date.toISOString();
+        hint.append('Stack and queue review opens ', time, '. Find it in Think first.');
+        view.approach.append(hint);
       }
       if (focus) heading.focus();
       return;
@@ -597,15 +607,15 @@
     if (focus) target.focus();
   }
 
-  function showDispatchTransfer(view, revealed = false, focus = 'heading') {
+  function showDispatchTransfer(view, revealed = false, focus = 'heading', fromJob = view.prep?.dispatchFromJob === true) {
     const store = storage('localStorage');
-    if (!T?.ready(store)) return showThinkFirst(view, view.prep?.round, focus);
+    if (!T?.ready(store)) return fromJob ? showApproach(view, view.parent.id, focus) : showThinkFirst(view, view.prep?.round, focus);
     const prompt = T.scenario, answer = T.load(store).answer;
     revealed = revealed === true || answer != null;
-    paintPrep(view, { mode: 'dispatch-transfer', revealed });
+    paintPrep(view, { mode: 'dispatch-transfer', revealed, dispatchFromJob: fromJob });
     const { top, heading } = approachHeader(view, 'Stack and queue review', prompt.title);
     const nav = prepNav(view, 'dispatch-transfer');
-    nav.prepend(button('Back to Mixed review', 'dispatch-back'));
+    nav.prepend(button(fromJob ? 'Back to this job' : 'Back to Mixed review', 'dispatch-back'));
     const question = el('p', 'pp-prompt', prompt.prompt);
     question.dataset.dispatchPrompt = '';
     const children = [top, nav, question];
@@ -1134,9 +1144,9 @@
     if (action === 'prep-job') return showApproach(view, view.parent.id);
     if (action === 'mixed-open') return showThinkFirst(view, prep?.round);
     if (action === 'mixed-again') return showThinkFirst(view);
-    if (action === 'dispatch-open' && round) return showDispatchTransfer(view);
+    if (action === 'dispatch-open' && (round || atJob)) return showDispatchTransfer(view, false, 'heading', atJob);
     if (prep?.mode === 'dispatch-transfer') {
-      if (action === 'dispatch-back') return showThinkFirst(view, prep.round);
+      if (action === 'dispatch-back') return prep.dispatchFromJob ? showApproach(view, view.parent.id) : showThinkFirst(view, prep.round);
       if (action === 'dispatch-reveal') return showDispatchTransfer(view, true, 'choices');
       if (action === 'dispatch-answer' && prep.revealed && T.choose(storage('localStorage'), id)) {
         return showDispatchTransfer(view, true, 'feedback');
