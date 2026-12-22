@@ -127,6 +127,8 @@ jobs:
           exit 1
       - name: Match timed mock labels to real fresh and progressed queues
         run: python scripts/mock-count-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/timed-mock-counts
+      - name: Explain Assemble scoring without changing the timed mock
+        run: python scripts/mock-assemble-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/timed-mock-assemble
       - name: Earn first supplies from the City preview and ordinary City tab
         run: |
           python scripts/code-to-city-probe.py --url 'http://127.0.0.1:4173/?start=city' --entry map --map-entry-check --starter-resume --starter-city-reopen --building house --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/map-supplies-house.png

@@ -20,6 +20,8 @@
 
   const ROUTE = 'codeopolis.phonePractice.route';
   const STARTER = 'two-sum';
+  const MOCK_ASSEMBLE = 'Assemble checks don’t count toward this timed mock.';
+  const MOCK_COPIED = 'This Python draft is marked assisted and won’t count toward timed mocks.';
   const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
   const city = () => window.Codeopolis?.game;
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
@@ -144,7 +146,36 @@
     text(control, 'Place your paid ' + owned.def.name);
   }
 
+  function mockScoring(view) {
+    const mock = typeof currentMock === 'function' ? currentMock() : null;
+    if (!mock?.problemIds.includes(view.parent.id)) return null;
+    return { copied: typeof state.assemblyEditorSources?.[view.parent.id] === 'string' };
+  }
+
+  function syncMockScoring(view) {
+    const mock = mockScoring(view);
+    view.mockEntry.hidden = !mock;
+    text(view.mockEntry, mock
+      ? MOCK_ASSEMBLE + ' ' + (mock.copied ? MOCK_COPIED : 'For mock credit, submit your own Python here.')
+      : '');
+    if (mock) view.openPractice.setAttribute('aria-describedby', view.mockEntry.id);
+    else view.openPractice.removeAttribute('aria-describedby');
+    if (view.mockBoard) {
+      view.mockBoard.hidden = !mock;
+      text(view.mockBoard, mock ? MOCK_ASSEMBLE + (mock.copied ? ' ' + MOCK_COPIED : '') : '');
+      if (mock) view.writeControl.setAttribute('aria-describedby', view.mockBoard.id);
+      else view.writeControl.removeAttribute('aria-describedby');
+    }
+    if (view.writeControl) {
+      const backOnly = view.scope === 'library' && M.get(view.parent.id)?.library;
+      view.writeControl.dataset.ppAction = mock ? 'mock-python' : backOnly ? 'back-code' : 'write';
+      text(view.writeControl, mock ? (mock.copied ? 'Back to Python' : 'Back to mock Python')
+        : backOnly ? 'Back to Code' : 'Write Python');
+    }
+  }
+
   function updateButtons(view) {
+    syncMockScoring(view);
     syncNeighborhoodBrief(view);
     syncPaidStarter(view);
     if (!view.exercise) return;
@@ -160,6 +191,7 @@
     const disabled = view.busy || status !== 'ready' || !ready;
     for (const node of view.panel.querySelectorAll('[data-pp-action="run"],[data-pp-action="check"]')) node.disabled = disabled;
     if (view.preview) text(view.preview, M.code(view.exercise, view.draft));
+    paintNotice(view);
     if (view.missionReward) text(view.missionReward, missionRewardText(view.parent));
     const statusText = view.busy ? 'Running Python…'
       : status === 'error' ? 'Python is unavailable. Reconnect and reload to run your code.'
@@ -173,9 +205,15 @@
   function setNotice(view, message, tone = '') {
     view.noticeValue = message;
     view.noticeTone = tone;
+    paintNotice(view);
+  }
+
+  function paintNotice(view) {
     if (!view.notice) return;
+    const { noticeTone: tone, noticeValue: message } = view;
     view.notice.className = 'pp-notice' + (tone ? ' pp-notice--' + tone : '');
-    text(view.notice, message);
+    const unscored = tone === 'pass' && view.passed && mockScoring(view);
+    text(view.notice, unscored ? message + ' This check did not score the mock.' : message);
   }
   function invalidate(view) {
     view.ticket += 1;
@@ -226,6 +264,7 @@
     view.card.classList.remove('pp-active');
     view.switcher.hidden = false;
     writeRoute(null);
+    syncMockScoring(view);
     const target = focusEditor ? view.editor : view.switcher.querySelector('[data-pp-action="open"]');
     target?.focus({ preventScroll: true });
   }
@@ -239,14 +278,14 @@
     return value.trim() !== '' && value !== view.parent.starter
       && value !== state.assemblyEditorSources?.[view.parent.id];
   }
-  function writePython(view, replace = false) {
+  function writePython(view, replace = false, carry = true) {
     if ((sameMission(view) || sameStarter(view)) && view.exercise?.mode === 'tiles') {
       pendingBoardUndo = view.history.length ? {
         parent: view.parent.id, exercise: view.exercise, scope: view.scope,
         snapshot: JSON.stringify(view.draft), history: view.history.slice(),
       } : null;
     }
-    if (canCarryDraft(view) && (replace || !hasTypedChanges(view))) {
+    if (carry && canCarryDraft(view) && (replace || !hasTypedChanges(view))) {
       const source = M.code(view.exercise, view.draft);
       // Keep this provenance after edits and reload; from-scratch practice
       // uses a separate editor and must not see these pieces.
@@ -255,6 +294,7 @@
       view.editor.dispatchEvent(new Event('input', { bubbles: true }));
     }
     close(view);
+    if (!carry) view.editor.scrollIntoView({ block: 'nearest' });
   }
 
   function openApproachPanel(view) {
@@ -918,19 +958,28 @@
     const heading = el('div');
     heading.append(el('p', 'pp-eyebrow', sameMission(view) ? 'This mission · Assisted Python' : starterDrill(view) ? 'Practice only' : 'Assisted practice'),
       el('h3', null, exercise.title || (exercise.mode === 'gap' ? 'Fill the gap' : getPracticeChallenge(exercise).title)));
-    const backOnly = view.scope === 'library' && M.get(view.parent.id)?.library;
-    const write = backOnly ? button('Back to Code', 'back-code') : button('Write Python', 'write');
+    const mock = mockScoring(view);
+    const write = button('Write Python', 'write');
+    view.writeControl = write;
+    view.mockBoard = el('p', 'pp-mock-note');
+    view.mockBoard.id = 'pp-mock-board';
     heading.lastElementChild.tabIndex = -1;
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
-    panel.append(bar);
-    if (canCarryDraft(view) && hasTypedChanges(view)) {
+    panel.append(bar, view.mockBoard);
+    if (canCarryDraft(view) && (mock || hasTypedChanges(view))) {
       const choice = el('div', 'pp-row pp-reset');
       if (view.transferConfirm) {
-        choice.append(el('span', null, 'Replace your typed draft with these pieces?'),
-          button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
+        if (mock) {
+          const warning = 'This will replace your Python draft. Submissions for this problem will be marked assisted and won’t count toward timed mocks.';
+          choice.append(el('span', null, warning), button('Copy as assisted Python', 'transfer'),
+            button('Keep typed draft', 'cancel-transfer'));
+        } else {
+          choice.append(el('span', null, 'Replace your typed draft with these pieces?'),
+            button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
+        }
       } else {
-        choice.append(el('span', 'pp-subtle', 'Write Python keeps your typed draft.'),
+        choice.append(el('span', 'pp-subtle', mock ? 'You can return to Python without copying these pieces.' : 'Write Python keeps your typed draft.'),
           button('Use assembled Python', 'confirm-transfer'));
       }
       panel.append(choice);
@@ -1221,6 +1270,7 @@
       return;
     }
     if (!view.exercise) return;
+    if (action === 'mock-python') return writePython(view, false, false);
     if (action === 'write') return writePython(view);
     if (action === 'back-code') return close(view, false);
     if (action === 'confirm-transfer' || action === 'cancel-transfer') {
@@ -1358,7 +1408,11 @@
     if (prompt || A?.variants.length) switcher.append(button('Think first', 'think-open'));
     const board = M.get(parent.id);
     const hasTiles = board?.mode === 'tiles';
-    switcher.append(button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' }),
+    const openPractice = button(hasTiles ? 'Assemble' : 'Practice library', 'open', { style: 'pp-button pp-primary' });
+    const mockEntry = el('p', 'pp-mock-note');
+    mockEntry.id = 'pp-mock-entry';
+    mockEntry.hidden = true;
+    switcher.append(openPractice, mockEntry,
       el('span', 'pp-subtle', hasTiles
         ? (parent.id === STARTER ? CITY_BRIEF : board.mission
           ? 'Finish this mission with code pieces instead of typing every line.'
@@ -1368,13 +1422,14 @@
     const paidStarter = button('', 'paid-starter', { style: 'pp-button pp-paid-starter' });
     paidStarter.dataset.ppPaidStarter = '';
     paidStarter.hidden = true;
-    const view = { parent, editor, card, panel, approach, switcher, paidStarter, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
+    const view = { parent, editor, card, panel, approach, switcher, paidStarter, openPractice, mockEntry, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;
     panel.addEventListener('click', event => handleClick(view, event));
     switcher.addEventListener('click', event => handleClick(view, event));
     approach.addEventListener('click', event => handleClick(view, event));
     paidStarter.addEventListener('click', event => handleClick(view, event));
     card.prepend(paidStarter, switcher, panel, approach);
+    syncMockScoring(view);
     syncNeighborhoodBrief(view);
     syncPaidStarter(view);
     addScratchEntry(view);
