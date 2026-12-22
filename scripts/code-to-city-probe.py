@@ -2833,6 +2833,18 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
     title = manager.locator('.p1-manager-title')
     expect(title).to_contain_text('Housing Block' if placed['id'] == 'house' else 'Recovery Park')
     expect(title).to_be_focused(timeout=8000)
+    if placed['id'] == 'park':
+        # Deliver the same exact-plot redraw a normal construction-complete
+        # event can queue after the keyboard receipt handoff. This does not
+        # modify the plot, pay a reward, or move either camera or selection.
+        page.evaluate("p=>Codeopolis.events.emit('world:construction-complete',p)",placed)
+        expect(title).to_be_focused(timeout=1200)
+        # Later normal redraws must not steal focus once the player moves on.
+        close = manager.get_by_role('button',name='Close',exact=True)
+        close.focus()
+        page.evaluate("p=>Codeopolis.events.emit('world:construction-complete',p)",placed)
+        expect(title).not_to_be_focused()
+        print('Park receipt redraw: exact focused title survives construction refresh without stealing later focus: OK',flush=True)
     receipt = manager.get_by_role('region', name='Neighborhood jobs', exact=True)
     expect(receipt).to_contain_text('Address records checked' if placed['id'] == 'house' else 'Park route signs checked')
     next_job = manager.get_by_role('region', name='Next neighborhood job', exact=True).locator('button').first

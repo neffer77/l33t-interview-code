@@ -462,6 +462,12 @@
     }
     render(){const b=this.selected();if(!b||!this.el)return;
       const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y};
+      // Construction/resource events can redraw the inspector after a keyboard
+      // return. Keep heading focus only for the same placed instance.
+      const headingPlot=Number.isFinite(b.tile.placedAt)?[plot.id,plot.x,plot.y,b.tile.placedAt].join(':'):null;
+      const keepHeadingFocus=headingPlot&&headingPlot===this.headingPlot&&this.isOpen()
+        &&document.activeElement===this.el.querySelector('.p1-manager-title');
+      this.headingPlot=headingPlot;
       const starter=flow?.neighborhoodContract?.(this.state,this.world);
       const jobs=flow?.completedNeighborhoodJobs?.(this.state,this.world,plot)||[];
       const offer=jobs.length?this.earnedOffer(plot):null;
@@ -483,6 +489,10 @@
       }else{
         this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer,plot);
         toggle.onclick=()=>this.togglePlotDetails();
+      }
+      if(keepHeadingFocus&&document.activeElement===document.body){
+        const title=this.el.querySelector('.p1-manager-title');
+        title.tabIndex=-1;title.focus({preventScroll:true});
       }
       this.fitPeek();this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
   }

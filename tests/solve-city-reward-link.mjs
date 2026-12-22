@@ -73,7 +73,8 @@ assert.equal(coached.research,typed.research);
 console.log('Assisted receipts credit passing Python, preserve payouts and do not claim independent skill: OK');
 // The reward UI must only get the Campaign completion produced by this
 // very judge event, never a receipt from a prior pass on the same challenge.
-const completed={challengeId:challenge.id,need:{kind:'infrastructure',service:'power'},origin:{id:'house',x:2,y:4,placedAt:17}};
+for(const need of [{kind:'infrastructure',service:'power'},{kind:'supply',supplyState:'disconnected'}]){
+const completed={challengeId:challenge.id,need,origin:{id:'house',x:2,y:4,placedAt:17}};
 state.interviewCityCampaign={lastCompleted:{...completed}};
 assert.equal(solve().campaignCompletion,undefined,'a replay must not advertise a previous Campaign receipt');
 const stop=C.events.on('challenge:solved', e=>{
@@ -82,4 +83,5 @@ const stop=C.events.on('challenge:solved', e=>{
 assert.equal(solve().campaignCompletion,completed,'new Campaign completion belongs in the same foreground reward event');
 stop();
 assert.equal(solve().campaignCompletion,undefined,'the same exact Campaign receipt is not awarded twice');
+}
 console.log('Solve to city reward link: ok');
