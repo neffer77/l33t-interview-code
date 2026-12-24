@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Actual paid Park + judged neighborhood jobs, then move/cancel/reload/undo."""
+import argparse
+import importlib.util
+from pathlib import Path
+import re
+from playwright.sync_api import expect, sync_playwright, TimeoutError as PlaywrightTimeout
+
+spec=importlib.util.spec_from_file_location('starter',Path(__file__).with_name('code-to-city-probe.py'))
+starter=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(starter)
+
+def capture(page,out,name):
+    if not out:return
+    try:page.screenshot(path=str(out/name),timeout=8000)
+    except PlaywrightTimeout:print('Optional screenshot timed out:',name,flush=True)
+
+def status(page,site):
+    return page.evaluate("""({x,y})=>{
+      const {world:w,state:s}=Codeopolis.game,t=w.tile(x,y);
+      return {id:t?.buildingId,placedAt:t?.placedAt,level:t?.level||1,spec:t?.specialization,
+        receipt:s.r4Construction.neighborhoodCompletion,owned:s.buildings,resources:Codeopolis.ConceptResources.balances(s),
+        construction:w.constructionJobAt(x,y),intent:w.ensureEditState().relocation,
+        placed:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}))};
+    }""",site)
+
+def move_checks(page,site,out):
+    manager=page.locator('#p1BuildingManager')
+    hud=page.locator('.p1-placement-hud')
+    cancel=hud.get_by_role('button',name='Cancel',exact=True)
+    def touch_cancel(mouse=False):
+        expect(cancel).to_be_visible()
+        hit=cancel.evaluate("""b=>{const r=b.getBoundingClientRect();return {
+          height:r.height,clear:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}""")
+        assert hit['clear'] and hit['height']>=44,hit
+        if mouse: cancel.click()
+        else: cancel.tap()
+        expect(hud).to_be_hidden()
+    def close_manager():
+        if manager.is_visible(): manager.get_by_role('button',name='Close',exact=True).tap()
+    def inspect():
+        close_manager()
+        page.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
+        expect(manager).to_be_visible()
+        expect(manager).to_contain_text('Park route signs checked')
+    def start_move():
+        inspect()
+        details=manager.get_by_role('button',name='Details',exact=True)
+        if details.is_visible():details.tap()
+        manager.get_by_role('button',name=re.compile('Move')).tap()
+        expect(hud).to_contain_text('Move Recovery Park')
+    def same(actual,base):
+        for k in ('id','placedAt','level','spec','owned','resources'):
+            assert actual.get(k)==base.get(k),(k,actual,base)
+        assert actual['construction'] is None,actual
+    def cold():
+        page.reload(wait_until='domcontentloaded');starter.R14.wait_city(page)
+    # The original route has earned Level 3 via real judged neighborhood jobs.
+    initial=status(page,site)
+    assert initial['level']==3 and initial['receipt']['depotChecked'] and initial['receipt']['shelvesChecked'],initial
+    print("Specialize earned Park: original",initial,flush=True)
+    close_manager()
+    print("Manager closed",flush=True)
+    more=page.locator('.hud-dock-more')
+    if more.is_visible() and more.get_attribute('aria-expanded')!='true':
+        more.tap()
+    print('More opened',flush=True)
+    spec_button=page.locator('.p1f-spec-fab')
+    expect(spec_button).to_be_visible()
+    page.wait_for_function('''()=>{const b=document.querySelector('.p1f-spec-fab');if(!b)return false;const r=b.getBoundingClientRect();return r.width>0&&r.height>0&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}''',timeout=15000)
+    box=spec_button.evaluate('''b=>{const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y)),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,180)}}''')
+    print('Specialization hit',box,flush=True)
+    assert box['owned'],box
+    page.touchscreen.tap(box['x'],box['y'])
+    print('Specialize opened',flush=True)
+    spec_panel=page.locator('.p1f-spec-panel')
+    spec_panel.get_by_role('button',name=re.compile('Community Campus')).tap(timeout=8000)
+    print('Campus selected',flush=True)
+    spec_panel.get_by_role('button',name='Close',exact=True).tap(timeout=8000)
+    close_manager()
+    if more.is_visible() and more.get_attribute('aria-expanded')=='true':more.tap(timeout=8000)
+    base=status(page,site)
+    assert base['spec']=='community',base
+    print('Begin Move',flush=True)
+    start_move()
+    print('Move opened',flush=True)
+    # The original building must remain on the map during preview; normal touch
+    # Cancel must be unobstructed on the same phone where the original bug occurred.
+    assert status(page,site)['placed']==base['placed']
+    capture(page,out,'move-390.png')
+    cold()
+    expect(hud).to_contain_text('Move Recovery Park')
+    same(status(page,site),base)
+    touch_cancel()
+    same(status(page,site),base)
+    inspect()
+    print('390×500 real Park: cold move remains cancellable; original level, specialization, receipts, wallet and ownership retained: OK',flush=True)
+    page.set_viewport_size({'width':320,'height':390})
+    starter.R14.wait_city(page)
+    start_move()
+    capture(page,out,'move-320.png')
+    touch_cancel()
+    same(status(page,site),base)
+    start_move()
+    targets=[p for p in starter.R14.aimed_map_points(page,True) if 0<=p['x']<100 and 0<=p['y']<100]
+    assert targets,'No visible invalid relocation target'
+    q=targets[0];page.touchscreen.tap(q['px'],q['py']);expect(hud).to_be_visible()
+    same(status(page,site),base)
+    valid=[p for p in starter.R14.aimed_map_points(page) if (p['x'],p['y'])!=(site['x'],site['y'])]
+    assert valid,'No visible valid relocation target'
+    target=valid[0]
+    page.touchscreen.tap(target['px'],target['py'])
+    expect(hud).to_be_hidden()
+    moved=status(page,target);same(moved,base)
+    assert moved['receipt']['x']==target['x'] and moved['receipt']['y']==target['y']
+    assert not any(b['id']=='park' and b['x']==site['x'] and b['y']==site['y'] for b in moved['placed'])
+    inspect()
+    capture(page,out,'moved-320.png')
+    close_manager()
+    page.get_by_role('button',name=re.compile('Undo')).tap()
+    same(status(page,site),base);inspect()
+    print('320×390 real Park: Cancel, invalid tile, commit exact instance and same-session Undo retain all progress: OK',flush=True)
+    # Reopen the genuinely played save at desktop size. No game state injected.
+    url=page.url
+    desktop=page.context.browser.new_context(viewport={'width':1280,'height':800},is_mobile=False,has_touch=True,
+        reduced_motion='reduce',service_workers='block',storage_state=page.context.storage_state())
+    page=desktop.new_page()
+    manager=page.locator('#p1BuildingManager')
+    hud=page.locator('.p1-placement-hud')
+    cancel=hud.get_by_role('button',name='Cancel',exact=True)
+    page.goto(url,wait_until='domcontentloaded');starter.R14.wait_city(page)
+    start_move()
+    cold()
+    expect(hud).to_contain_text('Move Recovery Park')
+    capture(page,out,'move-desktop.png')
+    touch_cancel(mouse=True)
+    same(status(page,site),base)
+    start_move()
+    valid=[p for p in starter.R14.aimed_map_points(page) if (p['x'],p['y'])!=(site['x'],site['y'])]
+    assert valid
+    dest=valid[0];page.mouse.click(dest['px'],dest['py']);expect(hud).to_be_hidden()
+    cold();same(status(page,dest),base)
+    inspect()
+    assert status(page,dest)['receipt']['x']==dest['x'] and status(page,dest)['receipt']['y']==dest['y']
+    capture(page,out,'moved-desktop-cold.png')
+    print('1280×800 desktop Chromium mouse: reload+Cancel and relocation+reload preserve exact Level 3 Park and all receipts: OK',flush=True)
+    desktop.close()
+
+def build_actual_park(page,url):
+    page.goto(url,wait_until='domcontentloaded')
+    shell=page.locator('#codeopolisIonicShell')
+    expect(shell).to_be_visible(timeout=30000)
+    welcome=page.get_by_role('button',name='Start building',exact=True)
+    if welcome.is_visible():welcome.tap()
+    starter.R14.wait_city(page)
+    shell.get_by_role('tab',name='Code',exact=True).tap()
+    editor=page.locator('#challengeTab #editor')
+    submit=page.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+    reward=page.locator('#rewardOverlay')
+    editor.fill(starter.SOLUTION)
+    expect(submit).to_be_enabled(timeout=60000);submit.tap()
+    reward.get_by_role('button',name=re.compile('^Choose your first building')).tap(timeout=30000)
+    catalog=page.locator('#p1BuildingCatalog')
+    catalog.locator('[data-build-id="park"]').tap()
+    hud=page.locator('.p1-placement-hud')
+    expect(hud).to_contain_text('Tap an empty tile to place Recovery Park')
+    starter.R14.wait_city(page)
+    points=starter.R14.aimed_map_points(page);assert points
+    site=points[0];page.touchscreen.tap(site['px'],site['py'])
+    expect(hud).to_be_hidden()
+    page.wait_for_function("({x,y})=>Codeopolis.game.world.tile(x,y)?.buildingId==='park'&&!Codeopolis.game.world.constructionJobAt(x,y)",arg=site,timeout=45000)
+    page.locator('.r4-start-panel').get_by_role('button',name='Start next coding job',exact=True).tap()
+    def solve_and_return(code):
+        expect(editor).to_be_visible(timeout=20000)
+        editor.fill(code);expect(submit).to_be_enabled(timeout=45000);submit.tap()
+        reward.get_by_role('button',name='Back to your block →',exact=True).tap(timeout=25000)
+        expect(shell).to_have_attribute('data-view','city')
+        expect(page.locator('#p1BuildingManager')).to_contain_text('Park route signs checked')
+    solve_and_return(starter.SECOND_SOLUTION)
+    manager=page.locator('#p1BuildingManager')
+    expect(manager).to_contain_text('Park route signs checked')
+    manager.get_by_role('button',name=re.compile('^Start: Best Time to Buy and Sell Stock')).tap()
+    solve_and_return("""def max_profit(prices):
+    low, best = float("inf"), 0
+    for n in prices:
+        best = max(best, n-low)
+        low = min(low,n)
+    return best
+""")
+    manager.get_by_role('button',name='Start: Supply shelf lookup',exact=True).tap()
+    solve_and_return(starter.SHELF_SOLUTION)
+    expect(manager).to_contain_text('Supply shelf locations verified')
+    assert status(page,site)['level']==3,status(page,site)
+    print('Real Two Sum, paid Park, Valid Parentheses, Stock and Binary Search neighborhood jobs earned Level 3 and receipts: OK',flush=True)
+    return site
+
+if __name__=='__main__':
+    cli=argparse.ArgumentParser()
+    cli.add_argument('--url',required=True)
+    cli.add_argument('--chromium-path')
+    cli.add_argument('--canvas-runtime',action='store_true',help='Local diagnostic: use browser Canvas fallback when software WebGL is unavailable')
+    cli.add_argument('--out',type=Path)
+    cli.add_argument('--resume-earned',type=Path,help='Local diagnostic only: reuse a save earned through this exact test')
+    cli.add_argument('--local-earned-profile',type=Path,help='Optional local-only test profile output, not part of CI artifacts')
+    args=cli.parse_args()
+    if args.out:args.out.mkdir(parents=True,exist_ok=True)
+    with sync_playwright() as p:
+        b=p.chromium.launch(executable_path=args.chromium_path,args=['--no-sandbox']+(['--disable-gpu','--disable-webgl'] if args.canvas_runtime else ['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']))
+        ctx=b.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,reduced_motion='reduce',service_workers='block',storage_state=args.resume_earned)
+        page=ctx.new_page()
+        try:
+            if args.resume_earned:
+                page.goto(args.url,wait_until='domcontentloaded');starter.R14.wait_city(page)
+                site=page.evaluate('()=>Codeopolis.game.state.r4Construction.neighborhoodCompletion')
+                assert status(page,site)['level']==3 and site['shelvesChecked']
+            else:
+                site=build_actual_park(page,args.url)
+                if args.local_earned_profile:ctx.storage_state(path=str(args.local_earned_profile))
+            move_checks(page,site,args.out)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            if args.out:
+                try:page.screenshot(path=str(args.out/'last-state.png'),timeout=5000)
+                except Exception:pass
+            raise
+        finally:
+            ctx.close()
+        b.close()

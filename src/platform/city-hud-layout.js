@@ -116,6 +116,21 @@
         max-height:calc(100% - 96px);overflow-y:auto;
         background:#0b141dee;border:1px solid #26414d;border-radius:14px;box-shadow:0 6px 22px #0008;
         scrollbar-width:none;-webkit-overflow-scrolling:touch}
+      /* The move is a modal map action: make Cancel reachable and keep
+         competing actions from picking a different tool before it commits. */
+      .phaser-city-host.p1-moving-building>.p1-placement-hud--move{
+        z-index:130!important;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;
+        pointer-events:none!important
+      }
+      .p1-placement-hud--move [data-placement-cancel]{
+        min-height:44px!important;flex:none;pointer-events:auto;touch-action:manipulation
+      }
+      .phaser-city-host.p1-moving-building>.hud-dock,
+      .phaser-city-host.p1-moving-building>.r12-custom-fab{visibility:hidden}
+      @media(min-width:900px){
+        .phaser-city-host.p1-moving-building>.p1-placement-hud--move{bottom:70px!important}
+        .phaser-city-host.p1-moving-building>[class*="-fab"]{visibility:hidden}
+      }
       /* Roads is a contextual strip, not another action in the scrolling dock.
          Use the actual wrapped height, including changes when More opens. */
       @media (max-width:899px){
