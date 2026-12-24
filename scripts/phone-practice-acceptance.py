@@ -457,7 +457,16 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         board = tab.locator('[data-phone-practice]')
         editor = tab.locator('#editor')
         assemble = tab.get_by_role('button', name='Assemble', exact=True)
-        write = board.get_by_role('button', name='Write Python', exact=True)
+        write = board.get_by_role('button', name='Back to Python', exact=True)
+        mock_write = board.get_by_role('button', name='Back to mock Python', exact=True)
+        ordinary_write = board.get_by_role('button', name='Write Python', exact=True)
+        use_board = board.get_by_role('button', name='Use assembled Python', exact=True)
+
+        def copy_board():
+            use_board.tap()
+            expect(board.get_by_text('won’t count toward timed mocks', exact=False).last).to_be_visible()
+            board.get_by_role('button', name='Copy as assisted Python', exact=True).tap()
+
         preview = board.locator('.pp-preview pre')
         stats = """() => ({
           xp:state.xp, solved:state.solved, history:state.history,
@@ -474,7 +483,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         before = page.evaluate(stats)
         expect(editor).to_have_value(starter)
         assemble.tap()
-        write.tap()
+        mock_write.tap()
         expect(editor).to_have_value(starter)
         assert page.evaluate('id => state.attempts[id] === undefined', id)
 
@@ -488,7 +497,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         expect(board.locator('[data-pp-piece]')).to_have_count(1)
         partial = preview.text_content()
         assert 'pairs = ' in partial and 'stack' not in partial, partial
-        write.tap()
+        copy_board()
         expect(editor).to_have_value(partial)
         expect(editor).to_be_focused()
         assert page.evaluate(stats) == before, 'Switching editors is not a scored attempt'
@@ -502,7 +511,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
             add(piece)
         full = preview.text_content()
         assert '\n        if not stack:\n            return False\n        if stack.pop()' in full, full
-        write.tap()
+        copy_board()
         expect(editor).to_have_value(full)
         alternate = full + '# I want to keep this edit\n'
         editor.fill(alternate)
@@ -522,7 +531,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         expect(editor).to_have_value(alternate)
         assemble.tap()
         use_board.tap()
-        board.get_by_role('button',name='Replace typed draft',exact=True).tap()
+        board.get_by_role('button',name='Copy as assisted Python',exact=True).tap()
         expect(editor).to_have_value(full)
         expect(editor).to_be_focused()
         assert page.evaluate(stats) == before
@@ -590,7 +599,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         add('remember')  # deliberately incomplete, including over-indentation
         starter_preview = preview.text_content()
         assert starter_preview == 'def two_sum(nums, target):\n        seen[n] = i\n'
-        write.tap()
+        ordinary_write.tap()
         expect(editor).to_have_value(starter_preview)
         assert page.evaluate('id => state.attempts[id]', id) == draft
         assert page.evaluate(stats) == won
