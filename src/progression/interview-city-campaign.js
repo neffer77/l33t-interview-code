@@ -255,6 +255,7 @@
   }
   function start(state,world,need){
     if(!need)return{ok:false,reason:'That city job changed. Choose it again.'};
+    if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);
     const d=ensure(state),worldJob=state.worldOriginMissions?.active;
     const otherJob=state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId
       ||(worldJob&&!ownWorldJob(d.active,worldJob));
@@ -273,7 +274,6 @@
       }
       return{ok:true,resumed:true,mission:d.active,challenge};
     }
-    if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);
     if(need.origin&&!currentPlot(world,need.origin))return{ok:false,reason:'That city plot changed. Choose an available job.'};
     if(need.kind==='repair'&&C.BuildingOperations?.startRepairMission)return C.BuildingOperations.startRepairMission(state,world,need.origin.x,need.origin.y);
     if(need.kind==='learning'&&C.LearningCityLoop?.train)return C.LearningCityLoop.train(state,world,need.buildingId,0);

@@ -36,11 +36,48 @@
     if(C.LearningCityLoop?.challengeConcepts)return C.LearningCityLoop.challengeConcepts(challenge).map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_'));
     return[challenge?.pattern,challenge?.family,challenge?.topic,challenge?.category,challenge?.district].filter(Boolean).map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_'));
   }
-  function chooseChallenge(state,world,type){
-    const wanted=new Set((DEFINITIONS[type]?.concepts||[]).map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_'))),ranked=C.AdaptiveChallengeSelector?.ranked?.(state,world)||[];
-    const hit=ranked.find(r=>desiredConcepts(r.challenge||r).some(v=>wanted.has(v))),fallback=hit||ranked[0];if(fallback)return fallback.challenge||fallback;
-    if(typeof CHALLENGES!=='undefined')return CHALLENGES.find(c=>desiredConcepts(c).some(v=>wanted.has(v)))||CHALLENGES[0]||null;return null;
+  function editorChallenge(id){
+    if(!id||typeof CHALLENGES==='undefined'||typeof unlocked!=='function')return null;
+    const challenge=CHALLENGES.find(c=>c.id===id);
+    return challenge&&unlocked(challenge)?challenge:null;
   }
+  function eligibleChallenge(state,challenge){
+    if(!challenge)return false;
+    const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',firstSolve:!state.solved?.includes(challenge.id)},state);
+    return !preview||preview.progressionEligible!==false&&!preview.antiGrind?.progressionBlocked;
+  }
+  function chooseChallenge(state,world,type){
+    const wanted=new Set((DEFINITIONS[type]?.concepts||[]).map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_')));
+    const ranked=options=>(C.AdaptiveChallengeSelector?.ranked?.(state,world,options)||[])
+      .map(r=>editorChallenge((r.challenge||r).id)).filter(c=>eligibleChallenge(state,c));
+    const preferred=ranked(),all=ranked({ignoreAgePool:true});
+    const available=[...new Set([...preferred,...all])];
+    if(!available.length&&typeof CHALLENGES!=='undefined')
+      available.push(...CHALLENGES.map(c=>editorChallenge(c.id)).filter(c=>eligibleChallenge(state,c)));
+    return available.find(c=>desiredConcepts(c).some(v=>wanted.has(v)))||available[0]||null;
+  }
+  function resolutionOffer(state,world,active=ensure(state).active){
+    if(!active)return {challenge:null,reason:'No active city crisis.'};
+    const original=editorChallenge(active.challengeId);
+    const challenge=eligibleChallenge(state,original)?original:chooseChallenge(state,world,active.type);
+    const changed=!!active.challengeId&&challenge?.id!==active.challengeId;
+    return{challenge,changed,reason:challenge?(changed?'The original problem is not eligible now. This available practice can resolve the crisis.':'Pass your own Python solution to resolve the crisis.'):'No eligible Python challenge is available right now. Unlock another problem or return after review.'};
+  }
+  function ownsWorldJob(active,job){
+    return !!active&&job?.source==='crisis'&&job.crisisId===active.id;
+  }
+  function legacyWorldJob(active,job){
+    return !!active&&!!job&&!job.source&&job.challengeId===active.challengeId
+      &&job.origin?.placeName===active.icon+' '+active.title
+      &&job.buildingId===(active.origin?.id||active.type);
+  }
+  function otherCityJob(state,active){
+    const job=state.worldOriginMissions?.active;
+    return !!(state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId
+      ||state.learningCity?.active||state.interviewCityCampaign?.active||state.mock?.active
+      ||(job&&!ownsWorldJob(active,job)&&!legacyWorldJob(active,job)));
+  }
+  function save(){if(typeof persist==='function')persist(false)}
   function affectedBuildings(state,world,type,limit=6){
     const rows=world?.placedBuildings?.()||[],bad=[];
     for(const b of rows){
@@ -70,17 +107,62 @@
     const data=ensure(state),a=data.active;if(!a)return{active:null,pressure:p};if(now-(a.lastEscalatedAt||a.startedAt)<ESCALATE_SECONDS*1000)return{active:a,pressure:p};a.lastEscalatedAt=now;if(a.severity<3){a.severity++;a.stage=a.severity===3?'critical':'escalated';a.affected=affectedBuildings(state,world,a.type,Math.min(10,4+a.severity*2));C.events?.emit?.('city-crisis:escalated',{crisis:{...a}})}return{active:a,pressure:p,escalated:true};
   }
   function challengeId(payload={}){return payload.normalized?.challenge?.id||payload.challenge?.id||payload.problem?.id||null}
-  function switchView(name){if(typeof document==='undefined')return;document.querySelector(`[data-tab="${name}"],[data-view="${name}"]`)?.click?.()}
+  function switchView(name){
+    if(C.ionicShell?.go)C.ionicShell.go(name);
+    else if(typeof switchTab==='function')switchTab(name);
+    else if(typeof document!=='undefined')document.querySelector(`[data-tab="${name}"],[data-view="${name}"]`)?.click?.();
+  }
   function startResolution(state,world){
-    const data=ensure(state),a=data.active;if(!a)return{ok:false,reason:'No active city crisis.'};let challenge=a.challengeId&&(typeof CHALLENGES!=='undefined'?CHALLENGES.find(c=>c.id===a.challengeId):null);challenge=challenge||chooseChallenge(state,world,a.type);if(!challenge?.id)return{ok:false,reason:'No adaptive interview challenge is available.'};a.challengeId=challenge.id;a.respondingAt=Date.now();
-    const model={kind:'crisis',id:a.origin?.id||a.type,name:a.origin?.name||a.title,title:`${a.icon} ${a.title}`,district:world?.buildingDef?.(a.origin?.id)?.district||'core',challengeId:challenge.id,requirement:`Contain a level ${a.severity} city crisis`,body:`${a.description} Solve the selected interview problem to restore city throughput.`};C.WorldOriginMissions?.begin?.(state,model,a.origin?.id||a.type);C.events?.emit?.('city-crisis:responding',{crisis:{...a},challenge});switchView('challenge');const ok=!!C.AdaptiveChallengeSelector?.startChallenge?.(challenge.id);if(!ok)state.current=challenge.id;return{ok:ok||!!challenge,challenge,crisis:a};
+    const data=ensure(state),a=data.active;
+    if(!a)return{ok:false,reason:'No active city crisis.'};
+    if(otherCityJob(state,a))return{ok:false,reason:'Finish your active city job or timed mock before starting a crisis response.'};
+    const offer=resolutionOffer(state,world,a),challenge=offer.challenge;
+    if(!challenge||typeof selectChallenge!=='function'||!C.WorldOriginMissions?.begin)
+      return{ok:false,reason:offer.reason};
+    selectChallenge(challenge.id);
+    if(state.current!==challenge.id)return{ok:false,reason:'Could not open the named Python challenge. Try again.'};
+    const prior=state.worldOriginMissions?.active;
+    a.challengeId=challenge.id;
+    if(!ownsWorldJob(a,prior)||prior.challengeId!==challenge.id){
+      a.respondingAt=Date.now();
+      C.WorldOriginMissions.begin(state,{kind:'crisis',source:'crisis',crisisId:a.id,
+        id:a.origin?.id||a.type,name:a.origin?.name||a.title,title:`${a.icon} ${a.title}`,
+        district:world?.buildingDef?.(a.origin?.id)?.district||'core',challengeId:challenge.id,challengeTitle:challenge.title,
+        requirement:offer.changed?'The original problem is unavailable. This one can resolve the crisis.':'Pass this problem to restore city throughput.',body:offer.reason},a.origin?.id||a.type);
+    }
+    switchView('challenge');save();
+    C.events?.emit?.('city-crisis:responding',{crisis:{...a},challenge});
+    return{ok:true,challenge,crisis:a};
   }
   function resolve(state,world,payload={}){
-    const data=ensure(state),a=data.active;if(!a)return null;const id=challengeId(payload);if(id&&a.challengeId&&id!==a.challengeId)return null;if(payload.normalized?.correct===false||payload.progressionEligible===false)return null;
-    const record={...a,status:'resolved',resolvedAt:Date.now(),resolution:'coding'};data.history.unshift(record);data.history=data.history.slice(0,30);data.active=null;data.lastResolvedAt=record.resolvedAt;for(const id2 of ORDER)data.pressureStreak[id2]=0;C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||a.title},progress:1,crisisResolved:true});if(a.origin)world?.select?.(a.origin.x,a.origin.y);C.events?.emit?.('city-crisis:resolved',{crisis:record,challengeId:id||a.challengeId});switchView('city');return record;
+    const data=ensure(state),a=data.active,id=challengeId(payload),job=state.worldOriginMissions?.active,n=payload.normalized;
+    if(!a||!id||id!==a.challengeId||state.current!==id||!ownsWorldJob(a,job)||job.challengeId!==id
+      ||n?.correct!==true||n.source!=='judge'||n.assisted===true||payload.progressionEligible===false
+      ||payload.antiGrind?.progressionBlocked||otherCityJob(state,a))return null;
+    const record={...a,status:'resolved',resolvedAt:Date.now(),resolution:'coding'};
+    data.history.unshift(record);data.history=data.history.slice(0,30);data.active=null;data.lastResolvedAt=record.resolvedAt;
+    for(const id2 of ORDER)data.pressureStreak[id2]=0;
+    C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,crisisId:a.id,building:{name:a.title},progress:1,crisisResolved:true});
+    if(a.origin)world?.select?.(a.origin.x,a.origin.y);
+    save();C.events?.emit?.('city-crisis:resolved',{crisis:record,challengeId:id});switchView('city');
+    C.phaserCity?.catalog?.notify?.(`✅ ${a.title} resolved. City throughput restored.`);
+    return record;
   }
-  function stabilizationCost(active){return active?40+active.severity*35:0}
-  function stabilize(state,world){const data=ensure(state),a=data.active;if(!a)return{ok:false,reason:'No active city crisis.'};const cost=stabilizationCost(a);if(Number(state.money)<cost)return{ok:false,reason:`Need ${cost} credits.`};state.money-=cost;a.stabilizations=(a.stabilizations||0)+1;a.lastEscalatedAt=Date.now();if(a.severity>1)a.severity--;a.stage='contained';C.events?.emit?.('city-crisis:stabilized',{crisis:{...a},cost});return{ok:true,cost,crisis:a}}
+  function stabilizationCost(active){return active&&active.severity>1?40+active.severity*35:0}
+  function stabilizationOffer(active){
+    const cost=stabilizationCost(active),next=active?.severity>1?active.severity-1:1;
+    return{cost,allowed:cost>0,nextSeverity:next,nextLoss:Math.round((1-([1,.72,.5,.32][next]||.72))*100)};
+  }
+  function stabilize(state,world){
+    const data=ensure(state),a=data.active;
+    if(!a)return{ok:false,reason:'No active city crisis.'};
+    const offer=stabilizationOffer(a);
+    if(!offer.allowed)return{ok:false,reason:'Already at Level 1. Resolve with coding to clear the crisis.'};
+    if(Number(state.money)<offer.cost)return{ok:false,reason:`Need ${offer.cost} credits.`};
+    state.money-=offer.cost;a.stabilizations=(a.stabilizations||0)+1;a.lastEscalatedAt=Date.now();
+    a.severity=offer.nextSeverity;a.stage='contained';save();
+    C.events?.emit?.('city-crisis:stabilized',{crisis:{...a},cost:offer.cost});return{ok:true,cost:offer.cost,crisis:a};
+  }
   function summary(state,world){const data=ensure(state),p=pressure(state,world),a=data.active;return{version:VERSION,active:a?{...a,multiplier:[1,.72,.5,.32][a.severity]||.72}:null,pressure:p.ranked,historyCount:data.history.length,stable:!a,lastResolvedAt:data.lastResolvedAt}}
   function install(state,world){
     if(!state||!world)return false;ensure(state);const proto=world.constructor?.prototype||Object.getPrototypeOf(world);if(proto&&!proto.__r11Crises){proto.__r11Crises=true;const effects=proto.buildingEffects,service=proto.serviceProfile;proto.buildingCrisisStatus=function(x,y){const d=ensure(this.previewEffectState||C.game?.state||this.state||state),a=this.anchorFor?.(x,y)||{x,y},active=d.active,m=crisisMultiplier(active,a.x,a.y);return active?{active:true,crisis:active,multiplier:m,affected:m<1}:null};proto.cityCrisisSummary=function(){return summary(this.previewEffectState||C.game?.state||this.state||state,this)};if(typeof effects==='function')proto.buildingEffects=function(x,y){const fx=effects.call(this,x,y);if(!fx)return fx;const c=this.buildingCrisisStatus?.(x,y),m=c?.multiplier??1;return{...fx,crisis:c,crisisMultiplier:m,population:Math.round((Number(fx.population)||0)*m),energy:Math.round((Number(fx.energy)||0)*m),happiness:Math.round((Number(fx.happiness)||0)*m),moneyRate:Number(((Number(fx.moneyRate)||0)*m).toFixed(1)),researchRate:Number(((Number(fx.researchRate)||0)*m).toFixed(1))}};if(typeof service==='function')proto.serviceProfile=function(x,y){const s=service.call(this,x,y);if(!s)return s;const c=this.buildingCrisisStatus?.(x,y),m=c?.multiplier??1;return{...s,crisis:c,crisisMultiplier:m,powerSupply:Math.round((Number(s.powerSupply)||0)*m),housingCapacity:Math.round((Number(s.housingCapacity)||0)*m),workerDemand:Math.round((Number(s.workerDemand)||0)*Math.max(.7,m))}}}
@@ -88,5 +170,5 @@
     C.events?.emit?.('r11:city-crisis-ready',summary(state,world));return true;
   }
   function audit(state,world){return{version:VERSION,ready:true,definitions:Object.keys(DEFINITIONS),summary:summary(state,world),learningProgressDestructive:false}}
-  C.CityCrisisSystem={VERSION,SCAN_SECONDS,ESCALATE_SECONDS,COOLDOWN_MS,DEFINITIONS,ORDER,ensure,summaries,pressure,chooseChallenge,affectedBuildings,severityFor,crisisMultiplier,trigger,scan,escalate,startResolution,resolve,stabilizationCost,stabilize,summary,install,audit};
+  C.CityCrisisSystem={VERSION,SCAN_SECONDS,ESCALATE_SECONDS,COOLDOWN_MS,DEFINITIONS,ORDER,ensure,summaries,pressure,chooseChallenge,resolutionOffer,ownsWorldJob,legacyWorldJob,otherCityJob,affectedBuildings,severityFor,crisisMultiplier,trigger,scan,escalate,startResolution,resolve,stabilizationCost,stabilizationOffer,stabilize,summary,install,audit};
 })(window.Codeopolis);
