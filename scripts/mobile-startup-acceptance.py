@@ -106,6 +106,13 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         start = welcome.get_by_role('button', name='Start building', exact=True)
         expect(start).to_be_visible(timeout=15000)
         p.wait_for_function('document.fonts.status === "loaded"')
+        # Fonts may settle before the sequential City bootstrap requests
+        # Phaser on a public CDN. Wait for the intercepted request itself;
+        # never release it before proving the actual welcome action.
+        for _ in range(100):
+            if renderer:
+                break
+            p.wait_for_timeout(100)
         assert len(renderer) == 1, 'City renderer must still be held'
         hit = start.evaluate('''button => {
           const r = button.getBoundingClientRect(), v = visualViewport;
