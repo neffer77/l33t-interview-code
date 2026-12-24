@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 
 const emitted=[];
 const challenge={id:'graph-repair',title:'Network Repair',pattern:'graph',district:'graphs'};
+const locked={id:'valid-palindrome',title:'Valid Palindrome',pattern:'two_pointers',district:'twoPointers'};
+const other={id:'other',title:'Ordinary Job',pattern:'stack',district:'stack'};
+const tasks=[challenge,locked,other];
+let selections=0,saves=0;
 const C={
   events:{on(){},emit:(name,payload)=>emitted.push([name,payload])},
   AdaptiveChallengeSelector:{ranked:()=>[{challenge}],startChallenge:id=>id===challenge.id},
@@ -13,7 +17,10 @@ const C={
   WorldOriginMissions:{begin(){},completion(){}},
   game:null
 };
-const ctx={window:{Codeopolis:C,state:null},Date,console,setTimeout,clearTimeout};ctx.window.window=ctx.window;vm.createContext(ctx);
+const ctx={window:{Codeopolis:C,state:null},Date,console,setTimeout,clearTimeout,
+  CHALLENGES:tasks,unlocked:c=>c!==locked,selectChallenge:id=>{selections++;if(tasks.some(c=>c.id===id&&c!==locked))ctx.window.state.current=id},
+  persist:()=>{saves++}};ctx.window.window=ctx.window;vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('src/civilization/world-origin-missions.js','utf8'),ctx);
 vm.runInContext(fs.readFileSync('src/civilization/city-crisis-system.js','utf8'),ctx);
 const R=C.CityCrisisSystem;
 assert.equal(Object.keys(R.DEFINITIONS).length,5);
@@ -40,14 +47,69 @@ class World{
   buildingDef(id){return{id,name:id,district:id==='transit'?'graphs':'core'}}
   select(x,y){this.selected={x,y}}
 }
-const state={money:100,population:44,solved:['kept'],mastery:{graph:3},interviewReadiness:{score:71},tech:['graph_traversal']};ctx.window.state=state;const world=new World(state);
+const state={money:100,current:'other',population:44,solved:['kept'],mastery:{graph:3},interviewReadiness:{score:71},tech:['graph_traversal']};ctx.window.state=state;const world=new World(state);
 const p=R.pressure(state,world);assert.ok(p.scores.grid_cascade>=R.DEFINITIONS.grid_cascade.threshold);assert.equal(p.ranked[0].id,'grid_cascade');
 let scan=R.scan(state,world,1000000);assert.equal(scan.active,null);scan=R.scan(state,world,1020000);assert.equal(scan.triggered,true);assert.equal(scan.active.type,'grid_cascade');assert.equal(scan.active.challengeId,challenge.id);assert.ok(scan.active.affected.length>0);
 const beforeLearning=JSON.stringify({solved:state.solved,mastery:state.mastery,interviewReadiness:state.interviewReadiness,tech:state.tech});
 assert.equal(R.install(state,world),true);const affected=scan.active.affected[0],status=world.buildingCrisisStatus(affected.x,affected.y);assert.ok(status.multiplier<1);const fx=world.buildingEffects(affected.x,affected.y);assert.ok(fx.energy<10);const started=R.startResolution(state,world);assert.equal(started.ok,true);assert.equal(started.challenge.id,challenge.id);
-const wrong=R.resolve(state,world,{normalized:{challenge:{id:'other'},correct:true},progressionEligible:true});assert.equal(wrong,null);const record=R.resolve(state,world,{normalized:{challenge:{id:challenge.id},correct:true},progressionEligible:true});assert.equal(record.status,'resolved');assert.equal(R.summary(state,world).active,null);assert.equal(JSON.stringify({solved:state.solved,mastery:state.mastery,interviewReadiness:state.interviewReadiness,tech:state.tech}),beforeLearning);
+const wrong=R.resolve(state,world,{normalized:{challenge:{id:'other'},correct:true},progressionEligible:true});assert.equal(wrong,null);const record=R.resolve(state,world,{normalized:{challenge:{id:challenge.id},correct:true,source:'judge'},progressionEligible:true});assert.equal(record.status,'resolved');assert.equal(R.summary(state,world).active,null);assert.equal(JSON.stringify({solved:state.solved,mastery:state.mastery,interviewReadiness:state.interviewReadiness,tech:state.tech}),beforeLearning);
 assert.ok(emitted.some(([e])=>e==='city-crisis:triggered'));assert.ok(emitted.some(([e])=>e==='city-crisis:resolved'));
 
+// A stored ranked suggestion can be locked by the actual Code prerequisite.
+const fresh={money:1000,current:other.id,solved:[challenge.id],attempts:{[challenge.id]:'my original draft'}};
+ctx.window.state=fresh;
+const freshWorld=new World(fresh);
+C.AdaptiveChallengeSelector.ranked=()=>[{challenge:locked},{challenge:other},{challenge}];
+let crisis=R.trigger(fresh,freshWorld,'supply_breakdown',90,2000000);
+assert.equal(crisis.challengeId,challenge.id,'ranked locked candidate must not become the mission');
+fresh.current=challenge.id;
+assert.equal(R.resolve(fresh,freshWorld,{normalized:{challenge,correct:true,source:'judge'},progressionEligible:true}),null,'ordinary solve of the suggested problem before start is not a response');
+fresh.current=other.id;
+crisis.challengeId=locked.id; // old save from earlier versions
+crisis.respondingAt=2000010;
+C.WorldOriginMissions.begin(fresh,{kind:'crisis',id:crisis.origin.id,name:crisis.origin.name,
+  title:crisis.icon+' '+crisis.title,challengeId:locked.id},crisis.origin.id);
+assert.equal(C.WorldOriginMissions.missionCard(fresh),null,'legacy mismatched banner is hidden');
+assert.equal(R.resolve(fresh,freshWorld,{normalized:{challenge:{id:locked.id},correct:true,source:'judge'},progressionEligible:true}),null);
+const opened=R.startResolution(fresh,freshWorld);
+assert.equal(opened.ok,true);assert.equal(opened.challenge.id,challenge.id);assert.equal(fresh.current,challenge.id);
+assert.equal(fresh.attempts[challenge.id],'my original draft');
+assert.equal(fresh.worldOriginMissions.active.source,'crisis');assert.equal(fresh.worldOriginMissions.active.crisisId,crisis.id);
+assert.equal(C.WorldOriginMissions.missionCard(fresh).objective,challenge.title);
+assert.match(C.WorldOriginMissions.missionCard(fresh).impact,/crisis/i);
+assert.ok(saves>0,'response persisted');
+fresh.current=other.id;
+assert.equal(C.WorldOriginMissions.missionCard(fresh),null,'no crisis label on other challenge');
+assert.equal(R.resolve(fresh,freshWorld,{normalized:{challenge:{id:other.id},correct:true,source:'judge'},progressionEligible:true}),null);
+assert.equal(R.startResolution(fresh,freshWorld).ok,true);
+assert.equal(C.WorldOriginMissions.completion(fresh,{challengeId:challenge.id,progress:1}),null,'generic learning event must not consume the crisis');
+assert.equal(C.WorldOriginMissions.trainingStarted(fresh,{challenge:other}),null,'unrelated training cannot rebind crisis');
+assert.equal(R.resolve(fresh,freshWorld,{normalized:{challenge:challenge,correct:true,source:'judge',assisted:true},progressionEligible:true}),null);
+assert.equal(R.resolve(fresh,freshWorld,{normalized:{challenge:challenge,correct:true,source:'judge'},progressionEligible:false}),null);
+assert.equal(R.resolve(fresh,freshWorld,{normalized:{correct:true,source:'judge'},progressionEligible:true}),null,'missing challenge is not a match');
+assert.equal(R.stabilize(fresh,freshWorld).crisis.severity,2);
+assert.equal(R.stabilize(fresh,freshWorld).crisis.severity,1);
+const money=fresh.money,escalation=crisis.lastEscalatedAt;
+assert.equal(R.stabilize(fresh,freshWorld).ok,false,'minimum severity must not charge');
+assert.equal(fresh.money,money);assert.equal(crisis.lastEscalatedAt,escalation);
+const cold=JSON.parse(JSON.stringify(fresh));ctx.window.state=cold;
+const coldWorld=new World(cold);
+const result=R.resolve(cold,coldWorld,{normalized:{challenge,correct:true,source:'judge'},progressionEligible:true});
+assert.equal(result.id,crisis.id);assert.equal(cold.worldOriginMissions.active,null);
+assert.equal(cold.worldOriginMissions.history.at(-1).crisisId,crisis.id);
+assert.equal(R.resolve(cold,coldWorld,{normalized:{challenge,correct:true,source:'judge'},progressionEligible:true}),null);
+assert.equal(cold.cityCrises.history.length,1);
+const unrelated={money:300,current:other.id,learningCity:{active:{buildingId:'lab',challengeId:other.id}}};
+ctx.window.state=unrelated;const unrelatedWorld=new World(unrelated);R.trigger(unrelated,unrelatedWorld,'supply_breakdown',80,3000000);
+const priorSelection=selections;assert.equal(R.startResolution(unrelated,unrelatedWorld).ok,false);
+assert.equal(selections,priorSelection,'do not overwrite another city job');
+const noOpen={money:300,current:other.id};ctx.window.state=noOpen;const noWorld=new World(noOpen);
+R.trigger(noOpen,noWorld,'grid_cascade',90,4000000);
+ctx.selectChallenge=()=>{};assert.equal(R.startResolution(noOpen,noWorld).ok,false);
+assert.equal(noOpen.worldOriginMissions?.active??null,null,'failed editor navigation must not create a world mission');
+C.AdaptiveChallengeSelector.ranked=()=>[{challenge:locked},{challenge:other},{challenge}];
+C.CodingRewardPipeline={evaluate:(_payload)=>({progressionEligible:_payload.challenge.id!==challenge.id})};
+assert.equal(R.chooseChallenge(noOpen,noWorld,'grid_cascade').id,other.id,'avoid a practice-only challenge if another is eligible');
 const svc=fs.readFileSync('src/civilization/phaser/service-visuals.js','utf8');
 const adapter=fs.readFileSync('src/civilization/phaser/world-adapter.js','utf8');
 const phase7=fs.readFileSync('src/progression/phase7-bootstrap.js','utf8');

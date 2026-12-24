@@ -8,6 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 24, 2026 | 1 | 1 | Timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
 | December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
 | December 20, 2026 | 8 | 8 | One retry for a missed Python stack operation; City-first preview shows loading and recovery; paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
@@ -22,6 +23,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 24, 2026 · 1 shipped · 1 weighted
+
+### S · Explain Assemble scoring inside timed mock interviews · PR #458
+
+**Release:** [PR #458](https://github.com/neffer77/l33t-interview-code/pull/458) was independently verified live at 9:49 a.m. Pacific on [Pages build 737729e](https://github.com/neffer77/l33t-interview-code/actions/runs/51622625087).
+
+**Before:** Assemble could appear to count toward mock progress even though assisted work is practice, and switching to Python could replace the independently written draft.
+
+**After:** The scoring boundary appears before and inside the board. Returning to mock Python keeps the original draft and board intact; copying assembled Python is an explicit assisted choice and does not score even after editing. Ordinary Assemble still transfers pieces to Python.
+
+**Verification:** [Independent public 390×500 Chromium touch checks](https://github.com/neffer77/l33t-interview-code/pull/458#issuecomment-8041604373) on the exact deployed revision: actual independently judged submission 1/1, assisted edited copy 0/1, ordinary transfer, and timer preservation. This does not establish native iPhone or human learning transfer.
 
 ## December 22, 2026 · 1 shipped · 1 weighted
 
