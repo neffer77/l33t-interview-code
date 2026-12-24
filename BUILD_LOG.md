@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 21, 2026 | 5 | 5 | Timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
+| December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
 | December 20, 2026 | 8 | 8 | One retry for a missed Python stack operation; City-first preview shows loading and recovery; paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
 | December 19, 2026 | 8 | 8 | First-road guidance for the Housing Block; Wind Farm links eligible Materials jobs; start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
 | December 18, 2026 | 13 | 13 | Mixed review teaches stack versus queue output; Park shows its upgrade price on the first tap; City reopens after first confirmed placement; Wind Farm shows actual Materials progress; Housing Block and Recovery Park offer distinct next moves; paid Houses and Parks can be placed from Code without losing either draft; Wind Farm names the Materials job; Valid Parentheses predicts an unmatched opener; paid starter buildings can be placed later; newly powered Campaign plots show a one-time confirmation; Wind Farm points to the exact research prerequisite; Campaign plots explain how to connect power; a slow map no longer skips the home-or-park choice after Two Sum. |
@@ -22,7 +22,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 21, 2026 · 5 shipped · 5 weighted
+## December 21, 2026 · 6 shipped · 6 weighted
+
+### S · Choose regular practice or the matching city job in Adaptive Coach · PR #456
+
+**Release:** [PR #456](https://github.com/neffer77/l33t-interview-code/pull/456) was independently verified live at 5:59 p.m. Pacific on [Pages build 51c73fe](https://github.com/neffer77/l33t-interview-code/actions/runs/50921884109/attempts/3).
+
+**Before:** The Coach’s priority recommendation could send players to ordinary practice without showing that the same problem was available as a job on their original plot or at their depot.
+
+**After:** When the city job is eligible, the Coach offers both ways to play the same problem, without discarding either draft. Ordinary practice does not create a city-job receipt. Recovery Park’s upgrade quote also stays open when a previous close finishes after a rapid reopen.
+
+**Verification:** [Public phone-sized checks with real Python, original Park receipts, and keyboard navigation](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-7933746370).
 
 ### S · Show the actual question count before starting a timed mock · PR #455
 

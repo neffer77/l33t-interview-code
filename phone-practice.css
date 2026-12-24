@@ -220,3 +220,15 @@
   border-radius: .6rem; background: var(--pp-bg); scroll-margin-block: .35rem;
 }
 .pp-panel .pp-retry-result :is(p, pre) { margin: 0; }
+
+/* Explain the timed scoring boundary without hiding ordinary practice. */
+.pp-mock-note {
+  flex-basis: 100%;
+  margin: 0 0 .4rem;
+  padding: .5rem .65rem;
+  border-inline-start: 3px solid var(--pp-amber);
+  background: #192536;
+  color: var(--pp-text);
+  font-size: .85rem;
+  line-height: 1.4;
+}
