@@ -16,6 +16,7 @@ const suites = [
   ['concept resources', 'tests/concept-resources.mjs'],
   ['multi-resource economy', 'tests/multi-resource-economy.mjs'],
   ['coding reward pipeline', 'tests/coding-reward-pipeline.mjs'],
+  ['independent Skill Graph evidence', 'tests/skill-graph-evidence.mjs'],
   ['curriculum districts', 'tests/curriculum-districts.mjs'],
   ['resource-gated buildings', 'tests/resource-gated-buildings.mjs'],
   ['concept mastery', 'tests/concept-mastery.mjs'],

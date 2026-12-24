@@ -253,11 +253,24 @@ async function submitCode(request) {
   }
 }
 function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted=false){
-  state.history.unshift({id:c.id,title:c.title,pattern:c.pattern,passed,ms,stage,
-    ...(approachAssisted?{approachAssisted}:{}),...(assemblyAssisted?{assemblyAssisted}:{}),at:new Date().toISOString()});
+  const graph=window.Codeopolis?.get?.('SkillGraph');
+  const skillEvidence=passed===true&&stage==='all'
+    ?graph?.classify(state,c.id,approachAssisted,assemblyAssisted):undefined;
+  const row={id:c.id,title:c.title,pattern:c.pattern,passed,ms,stage,
+    ...(approachAssisted?{approachAssisted}:{}),...(assemblyAssisted?{assemblyAssisted}:{}),
+    ...(skillEvidence?{skillEvidence}:{}),at:new Date().toISOString()};
+  state.history.unshift(row);
   state.history=state.history.slice(0,60);
+  // The evidence is saved together with the canonical accepted history, even
+  // when the City renderer or Skill Graph screen has not yet booted.
+  if(graph?.recordAccepted(state,c,row))window.Codeopolis?.events?.emit?.('skill-graph:updated');
 }
-function showHint(){state.hints++;persist(false);$('#feedback').innerHTML='💡 '+esc(current().hint)}
+function showHint(){
+  state.hints++;
+  const id=current()?.id;
+  if(id){const h=state.hintsByChallenge||(state.hintsByChallenge={});h[id]=(h[id]||0)+1}
+  persist(false);$('#feedback').innerHTML='💡 '+esc(current().hint)
+}
 function nextChallenge(){const i=CHALLENGES.findIndex(x=>x.id===state.current),c=CHALLENGES[(i+1)%CHALLENGES.length];if(!unlocked(c)){const f=$('#feedback');if(f)f.innerHTML='🔒 This mission is gated by the previous problem or your current civilization era. Beat the era boss if needed.';return}selectChallenge(c.id)}
 
 function buildingLockedReason(b){if(b.requiresTech&&!state.tech.includes(b.requiresTech))return `Requires ${TECH.find(t=>t.id===b.requiresTech)?.name||b.requiresTech}`;if(b.requiresEra&&state.eraLevel<b.requiresEra)return `Requires Era ${b.requiresEra}`;if(state.money<b.cost)return 'Not enough money';return ''}
