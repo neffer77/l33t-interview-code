@@ -153,7 +153,12 @@ def build_actual_park(page,url):
     welcome=page.get_by_role('button',name='Start building',exact=True)
     if welcome.is_visible():welcome.tap()
     starter.R14.wait_city(page)
-    shell.get_by_role('tab',name='Code',exact=True).tap()
+    # The native shadow anchor's slotted icon is a real hit target of the outer
+    # Ionic tab. Target the host as the existing mobile startup test does.
+    expect(shell.get_by_role('tab',name='Code',exact=True)).to_be_visible()
+    expect(shell).to_have_attribute('data-view','city')
+    shell.locator('ion-tab-button[data-tab="challenge"]').tap(timeout=12000)
+    expect(shell).to_have_attribute('data-view','challenge')
     editor=page.locator('#challengeTab #editor')
     submit=page.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
     reward=page.locator('#rewardOverlay')
