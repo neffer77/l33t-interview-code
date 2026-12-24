@@ -34,6 +34,8 @@
         &&C.ManualConstructionLoop?.starterOffer?.(this.world.state||C.game?.state,this.world));
       if(this.hud){
         this.hud.classList.toggle('p1-placement-hud--starter',starter);
+        this.hud.classList.toggle('p1-placement-hud--move',moving);
+        this.hud.parentElement?.classList.toggle('p1-moving-building',moving);
         this.hud.style.display=placing?'flex':'none';
       }
       if(!placing){this.clearPreview();return}
@@ -48,7 +50,7 @@
     updatePreview(p){const tool=this.tool();if(tool.mode!=='building'||!tool.buildingId){this.clearPreview();return}const tile=this.pointerTile(p);if(this.lastTile&&tile.x===this.lastTile.x&&tile.y===this.lastTile.y)return;this.lastTile=tile;this.drawPreview(tile.x,tile.y,tool.buildingId)}
     refreshPreview(){if(this.tool().mode!=='building')this.clearPreview();else if(this.lastTile)this.drawPreview(this.lastTile.x,this.lastTile.y,this.tool().buildingId)}
     clearPreview(){this.preview?.destroy?.();this.preview=null;this.lastTile=null}
-    drawPreview(x,y,id){this.preview?.destroy?.();const verdict=this.world.canPlaceBuilding(id,x,y),def=C.BuildingRegistry.definition(this.world,id),g=this.scene.add.graphics().setDepth(20000),ok=verdict.ok,color=ok?0x76e39a:0xff6b6b,cells=C.BuildingRegistry.cells(def,x,y),zoning=C.DistrictZoning?.placementStatus?.(C.game?.state||window.state,this.world,id,x,y),zoneText=zoning?` · ${zoning.label}`:'';g.fillStyle(color,.24);g.lineStyle(3,color,.96);for(const c of cells){const pts=(this.scene.tilePolygon?this.scene.tilePolygon(c.x,c.y):this.iso.corners(c.x,c.y,this.layout));g.fillPoints(pts,true);g.strokePoints(pts,true)}const center=this.iso.footprintCenter(def,x,y,this.layout),label=this.scene.add.text(center.x,center.y-26,ok?`${def.icon} ${def.name}${zoneText}`:`✕ ${verdict.reason}`,{fontFamily:'monospace',fontSize:'10px',color:ok?'#d9ffe6':'#ffd8d8',backgroundColor:'#13202bdd',padding:{x:5,y:3},wordWrap:{width:230}}).setOrigin(.5,1).setDepth(20001);this.preview=this.scene.add.container(0,0,[g,label]).setDepth(20000);this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:`Tap to construct${zoneText}`):verdict.reason,ok)}
+    drawPreview(x,y,id){this.preview?.destroy?.();const verdict=this.world.canPlaceBuilding(id,x,y),def=C.BuildingRegistry.definition(this.world,id),g=this.scene.add.graphics().setDepth(20000),ok=verdict.ok,color=ok?0x76e39a:0xff6b6b,cells=C.BuildingRegistry.cells(def,x,y),zoning=C.DistrictZoning?.placementStatus?.(C.game?.state||window.state,this.world,id,x,y),zoneText=zoning?` · ${zoning.label}`:'';g.fillStyle(color,.24);g.lineStyle(3,color,.96);for(const c of cells){const pts=(this.scene.tilePolygon?this.scene.tilePolygon(c.x,c.y):this.iso.corners(c.x,c.y,this.layout));g.fillPoints(pts,true);g.strokePoints(pts,true)}const center=this.iso.footprintCenter(def,x,y,this.layout),label=this.scene.add.text(center.x,center.y-26,ok?`${def.icon} ${def.name}${zoneText}`:`✕ ${verdict.reason}`,{fontFamily:'monospace',fontSize:'10px',color:ok?'#d9ffe6':'#ffd8d8',backgroundColor:'#13202bdd',padding:{x:5,y:3},wordWrap:{width:230}}).setOrigin(.5,1).setDepth(20001);this.preview=this.scene.add.container(0,0,[g,label]).setDepth(20000);this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:`Tap to ${this.world.ensureEditState?.()?.relocation?'move':'construct'}${zoneText}`):verdict.reason,ok)}
     confirm(p){
       const tool=this.tool();
       if(tool.mode!=='building'||!tool.buildingId)return;
@@ -58,7 +60,7 @@
       const starter=C.ManualConstructionLoop;
       const firstPaid=!moving&&this.world.world.stats.buildingsPlaced===0
         &&starter?.paidStarterOffer?.(state,this.world,'two-sum')?.id===tool.buildingId;
-      const result=this.world.placeBuilding(tool.buildingId,tile.x,tile.y);
+      const result=this.world.placeBuilding(tool.buildingId,tile.x,tile.y,moving?{relocation:true}:undefined);
       if(!result.ok){
         this.drawPreview(tile.x,tile.y,tool.buildingId);
         this.haptic(18);
@@ -78,7 +80,7 @@
       const first=C.ManualConstructionLoop?.firstPaidPlacement?.(state,this.world,receipt);
       if(!first||!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
         this.scene.cameras.main.pan(center.x,center.y,420,'Sine.easeInOut');
-      C.events.emit('placement:confirmed',receipt);this.clearPreview();
+      C.events.emit('placement:confirmed',receipt);if(moving){this.scene.refresh?.();C.phaserCity?.catalog?.notify?.('↔️ Building moved · upgrades preserved')}this.clearPreview();
     }
   }
   C.PlacementController=PlacementController;

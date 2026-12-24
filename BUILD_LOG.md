@@ -8,6 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
 | December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
 | December 20, 2026 | 8 | 8 | One retry for a missed Python stack operation; City-first preview shows loading and recovery; paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
 | December 19, 2026 | 8 | 8 | First-road guidance for the Housing Block; Wind Farm links eligible Materials jobs; start earning first-building supplies directly from City; short-phone Housing receipt no longer covers Build; next-day stack and queue practice; Recovery Park quotes the upgrade’s Happiness before spending; Wind Farm separates the Materials goal from Research and placement readiness; phones open the real Code tab without flashing the old dashboard. |
@@ -21,6 +22,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 22, 2026 · 1 shipped · 1 weighted
+
+### S · Separate Campaign supply credit from building the road · PR #457
+
+**Release:** [PR #457](https://github.com/neffer77/l33t-interview-code/pull/457) was independently verified live at 10:04 a.m. Pacific on [Pages build 1010e75](https://github.com/neffer77/l33t-interview-code/actions/runs/50949682414/attempts/3).
+
+**Before:** A successful Campaign supply practice could imply that the original building had gained a physical road connection.
+
+**After:** Real judged Python earns Campaign credit and its normal reward, including any separate bonus building. The original paid plot stays the destination of the receipt; opening Roads does not automatically build or spend. Players choose the actual road tile themselves.
+
+**Verification:** [Exact protected public deployment](https://github.com/neffer77/l33t-interview-code/actions/runs/50949682414/attempts/3) and independent phone-sized actual Two Sum, paid House, wrong/right Valid Parentheses and correct plot receipt through reload. Returning to Open Roads leaves construction under player control.
 
 ## December 21, 2026 · 6 shipped · 6 weighted
 

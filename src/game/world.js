@@ -5,7 +5,7 @@
     constructor(gameState){this.state=gameState;this.world=this.ensure(gameState)}
     ensure(gameState){
       const old=gameState.world||{};
-      const world=gameState.world={version:3,width:old.width||12,height:old.height||8,tiles:old.tiles||{},camera:Object.assign({panX:0,panY:-30,zoom:1},old.camera||{}),tool:Object.assign({mode:'inspect',buildingId:null},old.tool||{}),selected:old.selected||null,dayPhase:Number.isFinite(old.dayPhase)?old.dayPhase:.3,audioMuted:!!old.audioMuted,migrated:!!old.migrated,construction:old.construction||null,phase1:old.phase1||null,stats:Object.assign({roadsBuilt:0,buildingsPlaced:0,buildingsMoved:0},old.stats||{})};
+      const world=gameState.world={version:3,width:old.width||12,height:old.height||8,tiles:old.tiles||{},camera:Object.assign({panX:0,panY:-30,zoom:1},old.camera||{}),tool:Object.assign({mode:'inspect',buildingId:null},old.tool||{}),selected:old.selected||null,relocation:old.relocation||null,dayPhase:Number.isFinite(old.dayPhase)?old.dayPhase:.3,audioMuted:!!old.audioMuted,migrated:!!old.migrated,construction:old.construction||null,phase1:old.phase1||null,stats:Object.assign({roadsBuilt:0,buildingsPlaced:0,buildingsMoved:0},old.stats||{})};
       if(!world.migrated)this.migrateLegacy(gameState,world);this.normalize(world);return world;
     }
     normalize(world){
@@ -15,7 +15,15 @@
         const t=Object.assign({},raw||{});if(t.buildingId){t.road=false;buildings++;if(!Number.isFinite(t.placedAt))t.placedAt=Date.now()-10000;if(!Number.isFinite(t.constructionMs)||t.constructionMs<0)t.constructionMs=0}else{delete t.placedAt;delete t.constructionMs;if(t.road)roads++}
         if(t.road||t.buildingId)clean[k]=t;
       }
-      world.tiles=clean;world.stats.roadsBuilt=Math.max(world.stats.roadsBuilt||0,roads);world.stats.buildingsPlaced=Math.max(world.stats.buildingsPlaced||0,buildings);
+      world.tiles=clean;
+      // A move is a saved intent, not an inventory item. Keep its source live
+      // until the destination is committed; reject stale references safely.
+      const move=world.relocation,from=move?.from,source=from&&clean[key(from.x,from.y)];
+      if(!move||!from||!source?.buildingId||source.buildingId!==move.id||source.placedAt!==move.placedAt||move.id==='camp'){
+        if(move&&world.tool.mode==='building')world.tool={mode:'inspect',buildingId:null};
+        world.relocation=null;
+      }else world.tool={mode:'building',buildingId:move.id};
+      world.stats.roadsBuilt=Math.max(world.stats.roadsBuilt||0,roads);world.stats.buildingsPlaced=Math.max(world.stats.buildingsPlaced||0,buildings);
       if(world.selected&&!this.coordsInside(world,world.selected.x,world.selected.y))world.selected=null;
       world.camera.zoom=clamp(Number(world.camera.zoom)||1,.55,2.5);world.camera.panX=Number(world.camera.panX)||0;world.camera.panY=Number(world.camera.panY)||0;
     }
