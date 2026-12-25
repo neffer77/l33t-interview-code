@@ -61,7 +61,7 @@
         this.cityStartFailed=true;this.refreshStarterHandoff();
       });
       C.events.on('world:building-placed',()=>this.refreshStarterHandoff());
-      C.events.on('reward:celebration',e=>this.showReward(e));C.events.on('reward:micro',e=>this.toast(`🧠 ${e.label} · Momentum ${e.momentum}`));
+      C.events.on('reward:celebration',e=>this.showReward(e));C.events.on('reward:micro',e=>this.toast(`🧠 ${e.label}${Number.isFinite(e.momentum)?` · Momentum ${e.momentum}`:''}`));
       C.events.on('world:selected',()=>this.refreshInspector());C.events.on('world:tool',()=>this.refresh());C.events.on('audio:muted',()=>this.refreshToolbar());
       C.events.on('world:building-placed',e=>{this.audio?.build();this.toast(`${e.def?.icon||'🏗️'} Construction started: ${e.def?.name||e.id}`)});
     }

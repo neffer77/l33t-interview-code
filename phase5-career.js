@@ -14,7 +14,7 @@ function careerEligible(){const next=nextCareerRank();return !!next&&state.solve
 function promoteCareer(){const next=nextCareerRank();if(!next||!careerEligible())return;state.career.rank++;state.money+=next.rewardMoney;state.research+=next.rewardResearch;state.happiness=Math.min(100,(state.happiness||75)+5);state.career.promotions.unshift({rank:next.name,at:new Date().toISOString()});persist()}
 
 renderMock=function(){
-  const root=$('#mockTab');if(!root)return;
+  const root=mockContentRoot();if(!root)return;
   const m=currentMock();
   if(m){
     const done=m.problemIds.filter(id=>m.passed[id]).length;

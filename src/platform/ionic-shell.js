@@ -105,11 +105,21 @@
     }));
   }
 
+  function mountEngineeringSurface(){
+    const work=document.querySelector('#codeopolisIonicShell .codeopolis-mobile-workspace'),el=document.getElementById('engineeringTab');
+    if(!work||!el)return;
+    // Engineering can boot after Ionic has moved the primary tabs. Preserve
+    // its desktop home before exposing the existing evaluator on the phone.
+    if(!homes.has(el))rememberHome(el,el.parentElement===work?legacyPrimary:el.parentElement,el.parentElement===work?null:el);
+    if(el.parentElement!==work)work.appendChild(el);
+  }
+
   function sync(){
     const tab=activeTab();
+    if(tab==='engineering')mountEngineeringSurface();
     document.querySelectorAll('#codeopolisIonicTabs ion-tab-button[data-tab]').forEach(b=>b.selected=b.dataset.tab===tab);
     const title=document.querySelector('#codeopolisIonicTitle');
-    const match=tabs.find(x=>x.key===tab); if(title) title.textContent=match?.label || 'Codeopolis';
+    const match=tabs.find(x=>x.key===tab); if(title) title.textContent=match?.label || (tab==='engineering'?'Technical round':'Codeopolis');
     const shell=document.querySelector('#codeopolisIonicShell');
     if(shell) shell.dataset.view=tab;
     if(shell){
@@ -177,7 +187,7 @@
     for(const el of [title,canvas,phaserHost,summary])if(el)rememberHome(el);
     if(title) city.appendChild(title); if(canvas) city.appendChild(canvas); if(phaserHost){ensureRendererHome(phaserHost);city.appendChild(phaserHost)} if(summary) city.appendChild(summary);
     const work=document.createElement('section'); work.className='codeopolis-mobile-workspace';
-    ['challengeTab','learningTab','mockTab','cityTab','buildTab','researchTab','eventsTab','statsTab'].forEach(id=>{const el=document.getElementById(id);if(el){rememberHome(el);work.appendChild(el)}});
+    ['challengeTab','learningTab','mockTab','cityTab','buildTab','researchTab','eventsTab','statsTab','engineeringTab'].forEach(id=>{const el=document.getElementById(id);if(el){rememberHome(el);work.appendChild(el)}});
     stage.append(city,work); content.appendChild(stage);
     const footer=document.createElement('ion-footer');
     const bar=document.createElement('ion-tab-bar'); bar.id='codeopolisIonicTabs'; bar.slot='bottom';

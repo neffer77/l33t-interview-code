@@ -141,6 +141,10 @@ jobs:
         env:
           PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
         run: python scripts/skill-graph-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/skill-graph
+      - name: Resume the real Interview Day round after coding and optional building purchase
+        env:
+          PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
+        run: python scripts/interview-day-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/interview-day
       - name: Earn first supplies from the City preview and ordinary City tab
         run: |
           python scripts/code-to-city-probe.py --url 'http://127.0.0.1:4173/?start=city' --entry map --map-entry-check --starter-resume --starter-city-reopen --building house --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/map-supplies-house.png

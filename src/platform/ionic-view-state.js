@@ -40,7 +40,7 @@
       button.selected=button.dataset.tab===active;
     });
     const title=shell.querySelector('#codeopolisIonicTitle');
-    const names={challenge:'Code',learning:'Learn',city:'City',mock:'Interview',stats:'Progress',build:'Build',research:'Research',events:'Events'};
+    const names={challenge:'Code',learning:'Learn',city:'City',mock:'Interview',stats:'Progress',build:'Build',research:'Research',events:'Events',engineering:'Technical round'};
     if(title) title.textContent=names[active] || 'Codeopolis';
     syncRenderer(active);
     return true;

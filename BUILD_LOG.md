@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 24, 2026 | 2 | 2 | Upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
+| December 24, 2026 | 3 | 3 | Crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
 | December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
 | December 20, 2026 | 8 | 8 | One retry for a missed Python stack operation; City-first preview shows loading and recovery; paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
@@ -24,7 +24,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 24, 2026 · 2 shipped · 2 weighted
+## December 24, 2026 · 3 shipped · 3 weighted
+
+### S · Resolve city crises with the matching coding job · PR #465
+
+**Release:** [PR #465](https://github.com/neffer77/l33t-interview-code/pull/465) was independently verified live at 2:39 p.m. Pacific on [Pages build 1fe2143](https://github.com/neffer77/l33t-interview-code/actions/runs/51661400878/attempts/2).
+
+**Before:** A crisis could name a locked problem but open another one, and mitigation could keep charging at minimum severity.
+
+**After:** The crisis offers an eligible, correctly named job; its draft survives reload and only an independent accepted submission for that crisis resolves it. Two mitigations reach level one and further payment is disabled.
+
+**Verification:** [Independent public actual city progression and Python grading](https://github.com/neffer77/l33t-interview-code/pull/465#issuecomment-8048442234), 390×500 Chromium touch, exact live revision before/after. Protected browser suite passed with the standard renderer after a diagnosed startup-fixture race; independent local software renderer used Canvas.
 
 ### S · Preserve upgraded building progress when moving · PR #464
 
