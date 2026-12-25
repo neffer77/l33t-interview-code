@@ -162,3 +162,24 @@ const oldCity={...city,current:'valid',learningCity:{active:{buildingId:'foundry
 assert.equal(L.catalogTraining(oldCity,world,'foundry')?.challenge?.id,'stock',
   'old impossible training cannot block a real eligible project forever');
 console.log('Legacy inaccessible training is recoverable without touching the saved draft: OK');
+
+// The Age curriculum recommends Materials at this stage, but the editor
+// genuinely has the two Trade questions open. A Trade-gated building
+// should be able to offer them without bypassing any editor unlock.
+const tradeA={id:'two-sum',title:'Two Sum',district:'hash'},tradeB={id:'valid-parens',title:'Valid Parentheses',district:'structures'};
+const marketCity={current:'two-sum',solved:['two-sum'],learningResources:{balances:{trade:9},capacity:{trade:250}}};
+C.BuildingRegistry.status=()=>({def:{id:'market',name:'Hash Market'},locked:'Earn Trade',resourceGate:{missing:[{type:'earned',id:'trade',need:15,target:24}]}});
+C.AdaptiveChallengeSelector.ranked=(_s,_w,opts)=>opts?.ignoreAgePool?[
+  {challenge:tradeB,resourceId:'trade'}, {challenge:tradeA,resourceId:'trade'}, {challenge:meeting,resourceId:'materials'}
+]:[{challenge:meeting,resourceId:'materials'}];
+context.CHALLENGES=[tradeA,tradeB,meeting];available=new Set(['two-sum','valid-parens']);
+C.CodingRewardPipeline.evaluate=({challenge})=>({resourceId:challenge===meeting?'materials':'trade',amount:challenge===tradeB?11:4});
+const actualTrade=L.catalogTraining(marketCity,world,'market');
+assert.equal(actualTrade?.challenge?.id,'valid-parens','use an available paying editor job outside the current suggested curriculum pool');
+assert.equal(actualTrade.alternatives[0].id,'two-sum');
+assert.equal(L.trainCatalog(marketCity,world,'market','meeting-rooms').ok,false);
+console.log('Catalog resources: real editor-gated eligible choices outside recommendation pool: OK');
+C.CodingRewardPipeline.evaluate=()=>({resourceId:'trade',amount:0});
+const noPaying=L.catalogTraining(marketCity,world,'market');
+assert.equal(noPaying.challenge,undefined,'an unlocked but non-paying replay is not a resource job');
+assert.match(noPaying.reason,/No eligible coding job/);

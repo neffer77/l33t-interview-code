@@ -10,7 +10,7 @@ def snap(p):
     return p.evaluate("""()=>({current:state.current,drafts:{...state.attempts},active:state.learningCity?.active||null,
       pending:state.learningCity?.pending||null,worldJob:state.worldOriginMissions?.active||null,crisis:state.cityCrises?.active||null,
       owned:[...state.buildings],placed:Codeopolis.game.world.placedBuildings().map(b=>[b.id,b.x,b.y]),
-      materials:state.learningResources.balances.materials,earned:state.learningResources.earned.materials,
+      materials:state.learningResources.balances.materials,earned:state.learningResources.earned.materials,earnedResources:{...state.learningResources.earned},
       history:state.history.length,reward:state.codingRewards?.history?.at(-1)||null})""")
 def press(p,b):
     if p.viewport_size['width']>=900:b.click(timeout=12000)
@@ -33,11 +33,12 @@ def card_for(cat,id):
     card=cat.locator(f'article:has([data-build-id="{id}"])')
     expect(card).to_be_visible()
     return card
-def select_job(p,card,id):
+def select_job(p,card,id,choice=None):
     expect(card).not_to_contain_text('Meeting Rooms · Easy')
     choices=card.locator('[data-training-challenge]')
     expect(choices.first).to_be_visible(timeout=12000)
-    action=choices.first
+    action=choices.first if choice is None else card.locator(f'[data-training-challenge="{choice}"]')
+    expect(action).to_be_visible()
     expected=action.get_attribute('data-training-challenge')
     name=action.inner_text().split(': ',1)[1]
     assert p.evaluate("id=>CHALLENGES.some(c=>c.id===id&&unlocked(c))",expected)
@@ -88,7 +89,7 @@ def actual_code(p,name,id,check_board=True):
     expect(run).to_be_enabled(timeout=60000);press(p,run)
     expect(code.locator('#feedback')).to_contain_text('Visible tests passed',timeout=25000)
     return draft
-def complete(p,name,id,building,before,out,label):
+def complete(p,name,id,building,before,out,label,resource='materials',allow_bonus=None):
     code=p.locator('#challengeTab')
     submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
     expect(submit).to_be_enabled(timeout=60000);press(p,submit)
@@ -100,9 +101,20 @@ def complete(p,name,id,building,before,out,label):
     assert after['pending']['building']['name']==building
     assert after['pending']['buildingId']==before['goal'] and after['pending']['challengeId']==id and after['pending']['returnPending']
     assert not after['pending']['unlocked']
-    assert after['reward']['resourceId']=='materials' and after['reward']['granted']>0,after['reward']
-    assert after['earned']>=before['earned']+after['reward']['granted'] and after['history']==before['history']+1
-    assert before['owned']==after['owned'] and before['placed']==after['placed']
+    assert after['reward']['resourceId']==resource and after['reward']['granted']>0,after['reward']
+    assert after['earnedResources'].get(resource,0)>=before['earnedResources'].get(resource,0)+after['reward']['granted'] and after['history']==before['history']+1
+    if allow_bonus:
+        # First independent bracket solve may earn the game's separate Park
+        # milestone. It is not a purchase of the requested Market.
+        assert all(b in after['placed'] for b in before['placed'])
+        added=[b for b in after['placed'] if b not in before['placed']]
+        assert all(b[0]==allow_bonus for b in added) and len(added)<=1
+        assert after['owned'].count(before['goal'])==before['owned'].count(before['goal'])
+        from collections import Counter
+        delta=Counter(after['owned'])-Counter(before['owned'])
+        assert set(delta)<=set([allow_bonus]) and sum(delta.values())<=1
+        if added or delta:expect(reward).to_contain_text('New Recovery Park')
+    else:assert before['owned']==after['owned'] and before['placed']==after['placed']
     if before['crisis']:assert after['crisis']['id']==before['crisis']['id'] and after['worldJob']['crisisId']==before['crisis']['id']
     if out:crisis.capture(p,out,label+'-receipt.png')
     press(p,back)
@@ -113,9 +125,9 @@ def complete(p,name,id,building,before,out,label):
     assert actual_gate
     expect(card.locator('.p1-building-reason')).to_contain_text(actual_gate)
     expect(card.locator('[data-build-id]')).to_be_disabled()
-    assert snap(p)['owned']==before['owned'] and snap(p)['placed']==before['placed']
+    assert snap(p)['owned']==after['owned'] and snap(p)['placed']==after['placed']
     if out:crisis.capture(p,out,label+'-return.png')
-    print(label,'actual eligible',name,'granted',after['reward']['granted'],'Materials; matching Python and saved return; remaining gate, no auto buy: OK',flush=True)
+    print(label,'actual eligible',name,'granted',after['reward']['granted'],resource.title()+'; matching Python and saved return; remaining gate, no auto buy: OK',flush=True)
 
 def prepare_crisis(p):
     result=snap(p)
@@ -152,7 +164,24 @@ def prepare_crisis(p):
     tab(p,'city')
     return active['current'],draft,regular,active['crisis']['id']
 
+def early_trade(p,_receipt,_editor,out):
+    catalog=open_catalog(p)
+    market=card_for(catalog,'market')
+    wind=card_for(catalog,'solar')
+    expect(wind.locator('[data-training-challenge]')).to_have_count(0)
+    expect(wind).to_contain_text('Finish Valid Parentheses to open')
+    name,id,before=select_job(p,market,'market',choice='valid-parens')
+    assert name=='Valid Parentheses'
+    before['goal']='market'
+    actual_code(p,name,id,check_board=False)
+    complete(p,name,id,'Hash Market',before,out,'First paid House 390×500','trade',allow_bonus='park')
+
 def main(b,args):
+    # The early real editor has Trade jobs even though the adaptive Age pool
+    # is focused on Materials. The catalog must not hide this real path.
+    crisis.move.starter.run(b,args.url,None,None,'house',entry='code',
+        viewport=(390,500),reduced_motion='reduce',
+        after_first_placement=lambda p,receipt,editor:early_trade(p,receipt,editor,args.out))
     kw=dict(is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block')
     with b.new_context(viewport={'width':390,'height':500},**kw) as ctx:
         p=ctx.new_page();crisis.move.build_actual_park(p,args.url)

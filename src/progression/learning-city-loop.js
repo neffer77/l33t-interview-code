@@ -7,7 +7,7 @@
   function requirementText(m){if(m.text)return m.text;if(m.type==='mastery')return `Reach mastery level ${m.target} in ${label(m.id)}`;if(m.type==='district')return `Raise ${label(m.id)} district to level ${m.target}`;return `Earn ${m.need} more ${label(m.id)} (${m.target} total)`}
   function challengeConcepts(c={}){const ids=C.AdaptiveChallengeSelector?.conceptCandidates?.(c)||[c.pattern,c.family,c.topic,c.category,...(Array.isArray(c.skillIds)?c.skillIds:[])].map(slug).filter(Boolean);const district=slug(c.district);return [...new Set([...ids,district].filter(Boolean))]}
   function requirementMatches(row,missing){if(!row||!missing)return false;const c=row.challenge||{};if(missing.type==='mastery'||missing.type==='district'){const target=slug(missing.id);return challengeConcepts(c).includes(target)||slug(c.district)===target}return row.resourceId===missing.id}
-  function candidatesFor(state,world,missing){const rows=C.AdaptiveChallengeSelector?.ranked?.(state,world)||[];return rows.filter(r=>requirementMatches(r,missing))}
+  function candidatesFor(state,world,missing,opts){const rows=C.AdaptiveChallengeSelector?.ranked?.(state,world,opts)||[];return rows.filter(r=>requirementMatches(r,missing))}
   function recommendationFor(state,world,missing){if(!missing)return null;const rows=candidatesFor(state,world,missing);const top=rows[0]||null;if(!top)return null;const concepts=challengeConcepts(top.challenge);return{challenge:top.challenge,score:top.score,reasons:[requirementText(missing),...(top.reasons||[])].slice(0,4),resourceId:top.resourceId||missing.id,requirementType:missing.type,matchedConcept:concepts.find(x=>x===slug(missing.id))||concepts[0]||null}}
   function contract(state,world,buildingId){const s=C.BuildingRegistry?.status?.(world,state,buildingId);if(!s)return null;const gate=s.resourceGate||C.ResourceGatedBuildings?.status?.(state,world,s.def||{}),resourceMissing=gate?.missing||[],masteryMissing=C.MasteryBuildingGates?.missing?.(state,s.def),missing=[...(masteryMissing?[masteryMissing]:[]),...resourceMissing],requirements=missing.map((m,i)=>({index:i,...m,text:requirementText(m),recommendation:recommendationFor(state,world,m)}));return{version:VERSION,buildingId,building:s.def,locked:!!s.locked,owned:Number(s.owned)||0,canAcquire:!!s.canAcquire,masteryGate:s.masteryGate||C.MasteryBuildingGates?.status?.(state,s.def)||null,requirements,next:requirements[0]||null,complete:!s.locked}}
   function priorityFor(c){const r=c?.next;if(!r)return-1;const kind=r.type==='mastery'?60:r.type==='district'?30:0;const score=Number(r.recommendation?.score)||0;const era=Math.max(0,Number(c.building?.requiresEra)||0);return kind+score-era}
@@ -61,13 +61,25 @@
     const capacity=state.learningResources?.capacity?.[req.id],balance=state.learningResources?.balances?.[req.id]||0;
     if(['earned','balance','support'].includes(req.type)&&Number.isFinite(capacity)&&balance>=capacity)
       return{reason:`${label(req.id)} storage is full. Spend some before doing another resource job.`};
-    const eligible=unlockedJobs.filter(challenge=>{
+    const pays=challenge=>{
       const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',
         firstSolve:!state.solved?.includes(challenge.id)},state);
       return (!resume||challenge.id===active.challengeId)
         &&(!preview||(['earned','balance','support'].includes(req.type)?preview.resourceId===req.id&&preview.amount>0:preview.progressionEligible!==false));
-    });
-    const [challenge,...alternatives]=eligible.slice(0,2);
+    };
+    const eligible=unlockedJobs.filter(pays).slice(0,2);
+    // The adaptive Age pool suggests a learning path; it is not the editor's
+    // unlock gate. Prefer its real choices, then score only the actual open
+    // jobs for this resource/concept. Never advertise a locked fallback.
+    if(eligible.length<2&&typeof CHALLENGES!=='undefined'&&typeof unlocked==='function'){
+      const open=CHALLENGES.filter(unlocked);
+      for(const row of candidatesFor(state,world,req,{ignoreAgePool:true,challenges:open})){
+        const item=canonical(row);
+        if(item&&unlocked(item)&&!unlockedJobs.includes(item)&&!eligible.includes(item)&&pays(item))eligible.push(item);
+        if(eligible.length===2)break;
+      }
+    }
+    const [challenge,...alternatives]=eligible;
     if(challenge)return{contract:c,requirement:req,challenge,alternatives};
     const waiting=!resume&&matched.find(item=>!unlockedJobs.includes(item)),gate=waiting&&
       typeof challengeUnlockRequirements==='function'&&challengeUnlockRequirements(waiting);
