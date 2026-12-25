@@ -67,14 +67,14 @@
     return !!active&&job?.source==='crisis'&&job.crisisId===active.id;
   }
   function legacyWorldJob(active,job){
-    return !!active&&!!job&&!job.source&&job.challengeId===active.challengeId
+    return !!active&&!!job&&!job.source
       &&job.origin?.placeName===active.icon+' '+active.title
-      &&job.buildingId===(active.origin?.id||active.type);
+      &&[job.origin?.placeId,job.origin?.id,job.buildingId].includes(active.origin?.id||active.type);
   }
   function otherCityJob(state,active){
     const job=state.worldOriginMissions?.active;
     return !!(state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId
-      ||state.learningCity?.active||state.interviewCityCampaign?.active||state.mock?.active
+      ||(state.learningCity?.active&&!state.learningCity.active.paused&&!C.LearningCityLoop?.unavailableLegacyTraining?.(state))||state.interviewCityCampaign?.active||state.mock?.active
       ||(job&&!ownsWorldJob(active,job)&&!legacyWorldJob(active,job)));
   }
   function save(){if(typeof persist==='function')persist(false)}
@@ -112,6 +112,26 @@
     else if(typeof switchTab==='function')switchTab(name);
     else if(typeof document!=='undefined')document.querySelector(`[data-tab="${name}"],[data-view="${name}"]`)?.click?.();
   }
+  function savedDraft(state,id){const v=state.attempts?.[id];return typeof v==='string'?v:null}
+  function writeDraft(state,id,value){
+    const attempts=state.attempts||(state.attempts={});
+    if(typeof value==='string')attempts[id]=value;else delete attempts[id];
+  }
+  function suspendResponse(state){
+    const job=state.worldOriginMissions?.active,a=state.cityCrises?.active;
+    if(!ownsWorldJob(a,job)&&!legacyWorldJob(a,job))return false;
+    if(!job.suspended&&ownsWorldJob(a,job)){
+      const current=savedDraft(state,job.challengeId);
+      // An old save may have only the shared draft. Preserve it as the
+      // initial value of both contexts; diverge only on explicit edits.
+      job.draftSlots=job.draftSlots||{regular:current,response:current};
+      job.draftSlots.response=current;
+      writeDraft(state,job.challengeId,job.draftSlots.regular);
+    }
+    job.suspended=true;
+    C.WorldOriginMissions?.render?.(state);
+    return true;
+  }
   function startResolution(state,world){
     const data=ensure(state),a=data.active;
     if(!a)return{ok:false,reason:'No active city crisis.'};
@@ -119,7 +139,8 @@
     const offer=resolutionOffer(state,world,a),challenge=offer.challenge;
     if(!challenge||typeof selectChallenge!=='function'||!C.WorldOriginMissions?.begin)
       return{ok:false,reason:offer.reason};
-    selectChallenge(challenge.id);
+    const previous=state.worldOriginMissions?.active,regular=savedDraft(state,challenge.id);
+    selectChallenge(challenge.id,'crisis-response');
     if(state.current!==challenge.id)return{ok:false,reason:'Could not open the named Python challenge. Try again.'};
     const prior=state.worldOriginMissions?.active;
     a.challengeId=challenge.id;
@@ -130,19 +151,32 @@
         district:world?.buildingDef?.(a.origin?.id)?.district||'core',challengeId:challenge.id,challengeTitle:challenge.title,
         requirement:offer.changed?'The original problem is unavailable. This one can resolve the crisis.':'Pass this problem to restore city throughput.',body:offer.reason},a.origin?.id||a.type);
     }
+    const job=state.worldOriginMissions?.active;
+    if(job&&ownsWorldJob(a,job)){
+      if(job!==previous||!job.draftSlots)job.draftSlots={regular,response:regular};
+      if(job.suspended){
+        job.draftSlots.regular=regular;
+        writeDraft(state,challenge.id,job.draftSlots.response);
+      }
+      job.suspended=false;
+      if(typeof renderChallenge==='function')renderChallenge();
+      C.WorldOriginMissions?.render?.(state);
+    }
     switchView('challenge');save();
     C.events?.emit?.('city-crisis:responding',{crisis:{...a},challenge});
     return{ok:true,challenge,crisis:a};
   }
   function resolve(state,world,payload={}){
     const data=ensure(state),a=data.active,id=challengeId(payload),job=state.worldOriginMissions?.active,n=payload.normalized;
-    if(!a||!id||id!==a.challengeId||state.current!==id||!ownsWorldJob(a,job)||job.challengeId!==id
+    if(!a||!id||id!==a.challengeId||state.current!==id||!ownsWorldJob(a,job)||job.suspended||job.challengeId!==id
       ||n?.correct!==true||n.source!=='judge'||n.assisted===true||payload.progressionEligible===false
       ||payload.antiGrind?.progressionBlocked||otherCityJob(state,a))return null;
     const record={...a,status:'resolved',resolvedAt:Date.now(),resolution:'coding'};
     data.history.unshift(record);data.history=data.history.slice(0,30);data.active=null;data.lastResolvedAt=record.resolvedAt;
     for(const id2 of ORDER)data.pressureStreak[id2]=0;
+    if(job.draftSlots)job.draftSlots.response=savedDraft(state,id);
     C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,crisisId:a.id,building:{name:a.title},progress:1,crisisResolved:true});
+    if(job.draftSlots)writeDraft(state,id,job.draftSlots.regular);
     if(a.origin)world?.select?.(a.origin.x,a.origin.y);
     save();C.events?.emit?.('city-crisis:resolved',{crisis:record,challengeId:id});switchView('city');
     C.phaserCity?.catalog?.notify?.(`✅ ${a.title} resolved. City throughput restored.`);
@@ -170,5 +204,5 @@
     C.events?.emit?.('r11:city-crisis-ready',summary(state,world));return true;
   }
   function audit(state,world){return{version:VERSION,ready:true,definitions:Object.keys(DEFINITIONS),summary:summary(state,world),learningProgressDestructive:false}}
-  C.CityCrisisSystem={VERSION,SCAN_SECONDS,ESCALATE_SECONDS,COOLDOWN_MS,DEFINITIONS,ORDER,ensure,summaries,pressure,chooseChallenge,resolutionOffer,ownsWorldJob,legacyWorldJob,otherCityJob,affectedBuildings,severityFor,crisisMultiplier,trigger,scan,escalate,startResolution,resolve,stabilizationCost,stabilizationOffer,stabilize,summary,install,audit};
+  C.CityCrisisSystem={VERSION,SCAN_SECONDS,ESCALATE_SECONDS,COOLDOWN_MS,DEFINITIONS,ORDER,ensure,summaries,pressure,chooseChallenge,resolutionOffer,ownsWorldJob,legacyWorldJob,suspendResponse,otherCityJob,affectedBuildings,severityFor,crisisMultiplier,trigger,scan,escalate,startResolution,resolve,stabilizationCost,stabilizationOffer,stabilize,summary,install,audit};
 })(window.Codeopolis);

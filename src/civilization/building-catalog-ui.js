@@ -111,6 +111,7 @@
       // Explicit destinations and empty-tile placement still take priority.
       if(!tile&&!reviewId&&focusClose&&!this.windReviewSeen
         &&pending?.buildingId==='solar'&&pending.windMaterials)reviewId='solar';
+      if(!tile&&!reviewId&&focusClose&&pending?.catalogReturn&&pending.returnPending)reviewId=pending.buildingId;
       if(reviewId==='solar'&&pending?.windMaterials)this.windReviewSeen=true;
       if(tile||reviewId)this.selected=tile;
       this.reviewId=reviewId;
@@ -239,12 +240,12 @@
       }
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!!s.locked||(!s.owned&&!s.affordable),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,
         windNeed=!comparing&&C.LearningCityLoop?.windMaterialsNeed?.(this.state,s),
-        windTraining=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract,s),
-        learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${!windTraining&&mission?`<br>🎯 ${escapeText(mission.title||mission.name||mission.id)} · ${escapeText(mission.diff||mission.difficulty||'')}`:''}</div>`:'',
-        training=windTraining
-          ? windTraining.challenge?`<div class="p1-building-learning">Pick a coding job that can earn Materials. No specific problem is required.</div>${[windTraining.challenge,...windTraining.alternatives].map((job,i)=>`<button type="button" class="p3-learning-action p1-wind-training" data-train-build-id="${d.id}" data-training-challenge="${escapeText(job.id)}">${i?'Another Materials job':'Practice for Materials'}: ${escapeText(job.title)}</button>`).join('')}`
-            :`<div class="p1-building-learning">${escapeText(windTraining.reason)}</div>`
-          : s.locked&&mission?`<button class="p3-learning-action" data-train-build-id="${d.id}">🎯 Train to unlock</button>`:'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
+        trainingOffer=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract,s),
+        learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${!trainingOffer&&mission?`<br>🎯 ${escapeText(mission.title||mission.name||mission.id)} · ${escapeText(mission.diff||mission.difficulty||'')}`:''}</div>`:'',
+        training=trainingOffer
+          ? trainingOffer.challenge?`<div class="p1-building-learning">${d.id==='solar'?'Pick a coding job that can earn Materials. No specific problem is required.':'Choose an eligible coding job for this project. Other requirements may remain.'}</div>${[trainingOffer.challenge,...trainingOffer.alternatives].map((job,i)=>`<button type="button" class="p3-learning-action p1-wind-training" data-train-build-id="${d.id}" data-training-challenge="${escapeText(job.id)}">${d.id==='solar'?(i?'Another Materials job':'Practice for Materials'):(i?'Another eligible job':'Train for '+escapeText(C.LearningCityLoop.label(trainingOffer.requirement.id)))}: ${escapeText(job.title)}</button>`).join('')}`
+            :`<div class="p1-building-learning">${escapeText(trainingOffer.reason)}</div>`
+          :'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
         resume=starter&&s.owned&&!disabled?'Place your paid '+d.name:null,
         shortAction=resume||((starter&&!disabled)?`${verb} ${d.id==='house'?'house':'park'}`:action),
         preview=starter&&previews.get(d.id),

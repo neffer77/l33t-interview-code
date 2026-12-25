@@ -147,7 +147,7 @@ function dropTypedCheck(c,run) {
   if(current()?.id===c.id)paintTypedFeedback(c);
 }
 
-function renderChallenge(){const c=current(),done=state.solved.includes(c.id),m=masteryFor(c.id),C=window.Codeopolis,jobBrief=c.id==='binary-search'?C?.ManualConstructionLoop?.shelfJobBrief?.(state,C?.game?.world):C?.ManualConstructionLoop?.activeJobBrief?.(state,C?.game?.world,c.id),approach=window.CodeopolisApproachPractice?.getForChallenge(c.id,jobBrief);challengeTab.innerHTML=`<div class="challenge"><span class="tag">${c.diff}</span> ${approach?'':`<span class="tag">${c.pattern}</span> `}${approach?.jobBrief?'':`<span class="tag">${DISTRICTS[c.district].icon} ${DISTRICTS[c.district].name}</span>`}<h3>${c.title}</h3><p>${c.prompt}</p><div class="muted">Target: ${c.complexity}</div><div class="actions code-action-row" aria-label="Run Python"><button type="button" class="btn" onclick="runVisibleTests()" ${pyStatus!=='ready'?'disabled':''}>▶ Run tests</button><button type="button" class="btn primary" onclick="submitCode()" ${pyStatus!=='ready'?'disabled':''}>${done?'Re-submit':'Submit mission'}</button></div><textarea id="editor" class="code" spellcheck="false">${esc(state.attempts[c.id]??c.starter)}</textarea><div class="actions"><button class="btn" onclick="showHint()">Hint</button><button class="btn" onclick="nextChallenge()">Next Mission</button></div><div id="feedback" class="feedback muted" aria-live="polite"></div><div class="muted" style="margin-top:8px">Attempts ${m.attempts} · passes ${m.passes}${m.bestMs!=null?` · best ${m.bestMs.toFixed(1)} ms`:''}</div></div>`;paintTypedFeedback(c);const ed=$('#editor');if(ed)ed.oninput=e=>{state.attempts[c.id]=e.target.value;const run=typedFeedbackFor(c);if(run?.pending&&run.source!==e.target.value)dropTypedCheck(c,run);const C=window.Codeopolis;C?.ManualConstructionLoop?.recordNeighborhoodDraft?.(state,C.game?.world,c.id);persist(false)}}
+function renderChallenge(){const c=current(),done=state.solved.includes(c.id),m=masteryFor(c.id),C=window.Codeopolis,jobBrief=c.id==='binary-search'?C?.ManualConstructionLoop?.shelfJobBrief?.(state,C?.game?.world):C?.ManualConstructionLoop?.activeJobBrief?.(state,C?.game?.world,c.id),approach=window.CodeopolisApproachPractice?.getForChallenge(c.id,jobBrief||C?.LearningCityLoop?.catalogBrief?.(state,c.id));challengeTab.innerHTML=`<div class="challenge"><span class="tag">${c.diff}</span> ${approach?'':`<span class="tag">${c.pattern}</span> `}${approach?.jobBrief?'':`<span class="tag">${DISTRICTS[c.district].icon} ${DISTRICTS[c.district].name}</span>`}<h3>${c.title}</h3><p>${c.prompt}</p><div class="muted">Target: ${c.complexity}</div><div class="actions code-action-row" aria-label="Run Python"><button type="button" class="btn" onclick="runVisibleTests()" ${pyStatus!=='ready'?'disabled':''}>▶ Run tests</button><button type="button" class="btn primary" onclick="submitCode()" ${pyStatus!=='ready'?'disabled':''}>${done?'Re-submit':'Submit mission'}</button></div><textarea id="editor" class="code" spellcheck="false">${esc(state.attempts[c.id]??c.starter)}</textarea><div class="actions"><button class="btn" onclick="showHint()">Hint</button><button class="btn" onclick="nextChallenge()">Next Mission</button></div><div id="feedback" class="feedback muted" aria-live="polite"></div><div class="muted" style="margin-top:8px">Attempts ${m.attempts} · passes ${m.passes}${m.bestMs!=null?` · best ${m.bestMs.toFixed(1)} ms`:''}</div></div>`;paintTypedFeedback(c);const ed=$('#editor');if(ed)ed.oninput=e=>{state.attempts[c.id]=e.target.value;const run=typedFeedbackFor(c);if(run?.pending&&run.source!==e.target.value)dropTypedCheck(c,run);const C=window.Codeopolis;C?.ManualConstructionLoop?.recordNeighborhoodDraft?.(state,C.game?.world,c.id);persist(false)}}
 function pythonHarness(c,code,cases){const payload=JSON.stringify(cases);const normalizer=c.normalize==='triplets'?`def normalize(v):\n    return sorted([sorted(list(x)) for x in v])`:`def normalize(v):\n    return v`;return `import json, traceback, time, copy\n${normalizer}\nns={}\ntry:\n    exec(${JSON.stringify(code)}, ns)\n    fn=ns.get(${JSON.stringify(c.fn)})\n    if not callable(fn):\n        raise NameError('Expected a function named ${c.fn}')\n    cases=json.loads(${JSON.stringify(payload)})\n    results=[]\n    started=time.perf_counter()\n    for idx,pair in enumerate(cases):\n        args=eval(pair[0], {})\n        expected=eval(pair[1], {})\n        try:\n            actual=fn(*copy.deepcopy(args))\n            ok=normalize(actual)==normalize(expected)\n            results.append({'index':idx,'ok':ok,'actual':repr(actual),'expected':repr(expected),'error':None})\n        except Exception as e:\n            results.append({'index':idx,'ok':False,'actual':None,'expected':repr(expected),'error':type(e).__name__+': '+str(e)})\n    elapsed=(time.perf_counter()-started)*1000\n    json.dumps({'fatal':None,'elapsed':elapsed,'results':results})\nexcept Exception as e:\n    json.dumps({'fatal':type(e).__name__+': '+str(e),'trace':traceback.format_exc(limit=2),'elapsed':0,'results':[]})`}
 async function judge(c,code,cases){try{return JSON.parse(await pyodide.runPythonAsync(pythonHarness(c,code,cases)))}catch(e){return{fatal:String(e),elapsed:0,results:[]}}}
 function complexityCoach(c,code){const loops=(code.match(/\b(for|while)\b/g)||[]).length;const nested=/\b(for|while)\b[^\n]*:\s*\n\s+.*\b(for|while)\b/s.test(code);let note=`Target complexity: ${c.complexity}. `;if(c.pattern==='Hash Map'&&!/[{]|dict\(|defaultdict/.test(code))note+='I do not see an obvious hash-map structure; check whether you are doing repeated scans. ';if(c.pattern==='Binary Search'&&!/\/\/\s*2|>>\s*1/.test(code))note+='Make sure the search interval shrinks by roughly half each step. ';if(nested&&['Hash Map','One Pass','Sliding Window'].includes(c.pattern))note+='Your code appears to contain nested loops; that may be slower than the intended pattern. ';else if(loops)note+=`Detected ${loops} loop construct${loops===1?'':'s'}; validate the real Big-O rather than relying on this heuristic.`;return note}
@@ -383,6 +383,29 @@ function selectChallenge(id,origin){
   // Deliberate mission selection starts from here. Map entry records its
   // origin after selection; changing tabs or reloading never calls this.
   if(state.r4Construction)delete state.r4Construction.neighborhoodJob;
+  // A deliberate regular selection is not an implicit city/crisis response,
+  // even when the same problem happens to be selected.
+  if(origin!=='crisis-response'){
+    const suspend=window.Codeopolis?.CityCrisisSystem?.suspendResponse;
+    if(suspend)suspend(state);
+    else{
+      // Code becomes available before the lazy City modules. Preserve the
+      // same intent/draft separation even when a phone opens Learn early.
+      const job=state.worldOriginMissions?.active,crisis=state.cityCrises?.active;
+      if(crisis&&job?.source==='crisis'&&job.crisisId===crisis.id&&!job.suspended){
+        const attempts=state.attempts||(state.attempts={}),current=attempts[job.challengeId]??null;
+        job.draftSlots=job.draftSlots||{regular:current,response:current};
+        job.draftSlots.response=current;
+        if(typeof job.draftSlots.regular==='string')attempts[job.challengeId]=job.draftSlots.regular;
+        else delete attempts[job.challengeId];
+        job.suspended=true;
+      }
+    }
+  }
+  if(origin!=='catalog-training'){
+    const pause=window.Codeopolis?.LearningCityLoop?.pauseCatalog;
+    if(pause)pause(state);else if(state.learningCity?.active?.catalogReturn)state.learningCity.active.paused=true;
+  }
   window.Codeopolis?.TownCenterAdvancement?.selectPractice?.(state,id,origin);
   typedCheck=null;
   state.current=id;

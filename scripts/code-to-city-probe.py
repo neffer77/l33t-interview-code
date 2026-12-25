@@ -929,7 +929,7 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
       return cards.map(card=>{
         const id=card.querySelector('[data-build-id]').dataset.buildId;
         const status=Codeopolis.BuildingRegistry.status(world,state,id);
-        const train=card.querySelector('[data-train-build-id]');
+        const train=[...card.querySelectorAll('[data-train-build-id]')];
         const loop=Codeopolis.LearningCityLoop, contract=loop.contract(state,world,id), named=loop.catalogTraining(state,world,id,contract);
         const key='bld-'+id+'-1', art=card.querySelector('[data-catalog-frame]');
         const frame=scene.hasArt(key)?scene.textures.getFrame('city',key):null;
@@ -955,8 +955,16 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
           width:rect?.width,height:rect?.height,
           decorative:!!art&&art.getAttribute('aria-hidden')==='true'&&getComputedStyle(art).pointerEvents==='none',
           visible,title:text,cost:card.querySelector('.p1-building-cost').innerText.trim(),
-          expectedTraining:!!(status.locked&&(named?named.challenge:contract?.next?.recommendation?.challenge)),
-          training:!!train&&!train.disabled&&(named?.challenge?train.textContent.includes(named.challenge.title):train.textContent.includes('Train to unlock'))};
+          expectedJobs:named?.challenge?[named.challenge,...named.alternatives].map(c=>c.id):[],
+          actualJobs:train.map(b=>b.dataset.trainingChallenge||null),
+          actionable:train.every(b=>{
+            const challenge=CHALLENGES.find(c=>c.id===b.dataset.trainingChallenge);
+            if(!challenge||!unlocked(challenge)||b.disabled||!b.textContent.includes(challenge.title))return false;
+            const req=named?.requirement;
+            const preview=Codeopolis.CodingRewardPipeline.evaluate({challenge,correct:true,source:'judge',firstSolve:!state.solved.includes(challenge.id)},state);
+            return !!req&&(['earned','balance','support'].includes(req.type)?preview.resourceId===req.id&&preview.amount>0:preview.progressionEligible!==false);
+          }),
+          reason:named?.reason||null, reasonVisible:!named?.reason||card.innerText.includes(named.reason)};
       });
     }""")
     native = [row for row in rows if row['known']]
@@ -972,9 +980,24 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
     market = catalog.locator('article:has([data-build-id="market"])')
     expect(market.locator('.p1-building-reason')).to_contain_text('Learn more first')
     expect(market.locator('[data-build-id="market"]')).to_be_disabled()
-    assert all(row['expectedTraining'] == row['training'] for row in rows), (
-        'Training must remain available for the buildings that actually have a lesson', rows)
-    assert any(row['training'] for row in rows), 'The real starter city should have at least one training action'
+    assert all(row['actualJobs'] == row['expectedJobs'] and row['actionable'] and row['reasonVisible']
+               for row in rows), ('Show only exact unlocked, paying eligible jobs; explain unavailable training', rows)
+    # This real first paid city can earn Trade via an editor-unlocked job even
+    # when its recommended Age curriculum is currently focused on Materials.
+    # Do not require a count of generic Train buttons for locked problems.
+    trade_jobs = page.evaluate("""()=>CHALLENGES.filter(c=>{
+      if(!unlocked(c))return false;
+      const p=Codeopolis.CodingRewardPipeline.evaluate({challenge:c,correct:true,source:'judge',firstSolve:!state.solved.includes(c.id)},state);
+      return p.resourceId==='trade'&&p.amount>0;
+    }).map(c=>c.id)""")
+    market_row=next(row for row in rows if row['id']=='market')
+    if trade_jobs:
+        assert market_row['actualJobs'] and all(id in trade_jobs for id in market_row['actualJobs']), (
+            'A real Trade gate must offer an unlocked paying job, independent of the suggested curriculum pool', market_row,trade_jobs)
+    wind=next(row for row in rows if row['id']=='solar')
+    if not wind['actualJobs']:
+        assert wind['reason'] and wind['reasonVisible'], ('An unavailable Wind job must explain the real prerequisite',wind)
+    print('Ordinary catalog training: real named eligible jobs and honest unavailable requirements',flush=True)
     # The established shortest-phone layout has one column. The next
     # card may require list scrolling, but should be visible and readable.
     market_art=market.locator('[data-catalog-frame="bld-market-1"]')
@@ -1044,13 +1067,16 @@ def check_ordinary_catalog_close(page, catalog, offer, out):
     assert before['close']['owned'], ('City catalog Close is covered by another control', before)
     assert before['close']['width'] >= 44 and before['close']['height'] >= 44, (
         'Catalog Close must have a 44px touch target', before)
-    first = catalog.locator('button:is([data-build-id],[data-train-build-id]):not([disabled])').first
+    first = catalog.locator('button:is([data-build-id],[data-train-build-id],.p1-market-tech,.p1-wind-research):not([disabled])').first
     if first.count():
         # Some runs legitimately earn no available second building yet. When
         # there's an action, it must be reachable by scrolling only the catalog.
-        selector = first.evaluate("""b => '#' + b.closest('section[id]').id +
-          ' [' + (b.hasAttribute('data-build-id') ? 'data-build-id' : 'data-train-build-id') +
-          '="' + (b.dataset.buildId || b.dataset.trainBuildId) + '"]'""")
+        selector = first.evaluate("""b => {
+          const prefix='#'+b.closest('section[id]').id;
+          if(b.dataset.buildId)return prefix+' [data-build-id="'+b.dataset.buildId+'"]';
+          if(b.dataset.trainBuildId)return prefix+' [data-training-challenge="'+b.dataset.trainingChallenge+'"]';
+          return prefix+(b.classList.contains('p1-market-tech')?' .p1-market-tech':' .p1-wind-research');
+        }""")
     else:
         selector = '#p1BuildingCatalog .p1-building-card:first-child .p1-building-title'
         first = page.locator(selector)
@@ -1149,7 +1175,7 @@ def check_ordinary_catalog_motion(page, catalog, offer, reduced):
     if not reduced:
         assert catalog.evaluate("""node => node.getAnimations().some(a=>
             a.animationName==='p1CatalogIn' && a.playState==='paused' && a.currentTime===70)""")
-    action = catalog.locator('button:is([data-build-id],[data-train-build-id]):not([disabled])').first
+    action = catalog.locator('button:is([data-build-id],[data-train-build-id],.p1-market-tech,.p1-wind-research):not([disabled])').first
     expect(action).to_be_attached()
     action.scroll_into_view_if_needed()
     action.evaluate("""button => {

@@ -25,9 +25,10 @@
   const CITY_BRIEF = 'Supply order: find the two crates that fill the order. Your first pass unlocks a house or park.';
   const city = () => window.Codeopolis?.game;
   const construction = () => window.Codeopolis?.ManualConstructionLoop;
-  const approachJobBrief = id => id === 'binary-search'
+  const catalogBrief = id => window.Codeopolis?.LearningCityLoop?.catalogBrief?.(state,id);
+  const approachJobBrief = id => (id === 'binary-search'
     ? construction()?.shelfJobBrief?.(state, city()?.world)
-    : construction()?.activeJobBrief?.(state, city()?.world, id);
+    : construction()?.activeJobBrief?.(state, city()?.world, id))||catalogBrief(id);
   const approachFor = id => A?.getForChallenge(id, approachJobBrief(id));
   const sameMission = view => view.scope === 'mission' && view.parent.id === view.exercise?.id;
   const sameStarter = view => view.scope === 'starter';
@@ -532,7 +533,7 @@
 
   function prepContext(id) {
     const job = state.r4Construction?.neighborhoodJob;
-    return job?.challengeId === id ? [job.buildingId, job.x, job.y, job.placedAt].join(':') : '';
+    return job?.challengeId === id ? [job.buildingId, job.x, job.y, job.placedAt].join(':') : catalogBrief(id)?'catalog:'+state.learningCity.active.buildingId:'';
   }
 
   function paintPrep(view, changes) {
