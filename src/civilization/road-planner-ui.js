@@ -56,9 +56,9 @@
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
     active(){return this.world.world.tool?.mode==='road'}
     toggle(){this.active()?this.stop():this.start()}
-    start({cityAlreadyOpen=false}={}){
+    start({cityAlreadyOpen=false,guideLot}={}){
       C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();
-      this.guideLot=this.firstHouse();this.world.setTool('road');
+      this.guideLot=guideLot===undefined?this.firstHouse():guideLot;this.world.setTool('road');
       if(!cityAlreadyOpen)try{if(typeof switchTab==='function')switchTab('city')}catch{}
       this.render();
     }
@@ -74,6 +74,18 @@
       if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
       return true;
     }
+    canStartServiceLot(lot){
+      return this.world.world.tool?.mode==='inspect'&&!!lot&&
+        this.guideHouseAccess(lot)===false&&this.roadGuideOptions(lot).length>0;
+    }
+    startServiceLot(lot,{keyboard=false}={}){
+      if(!this.canStartServiceLot(lot))return false;
+      this.world.select(lot.x,lot.y);
+      this.start({cityAlreadyOpen:true,guideLot:{...lot}});
+      this.centerGuideLot();
+      if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
+      return true;
+    }
     stop(){this.cancelStroke();this.world.setTool('inspect');this.render()}
     firstHouse(){
       if(!this.state?.r4Construction?.manualStart)return null;
@@ -83,15 +95,19 @@
     }
     guideHouseAccess(lot=this.guideLot){
       const t=lot&&this.world.tile(lot.x,lot.y);
-      return t?.buildingId==='house'&&t.placedAt===lot.placedAt
+      return t?.buildingId===(lot?.id||'house')&&t.placedAt===lot.placedAt
         ? this.world.adjacencyStatus?.(lot.x,lot.y)?.roadConnected : undefined;
     }
     roadGuideOptions(lot=this.guideLot){
       if(this.guideHouseAccess(lot)!==false)return [];
-      return this.world.neighbors(lot.x,lot.y).filter(({x,y})=>{
+      const cells=this.world.footprintCellsAt?.(lot.x,lot.y)?.cells||[{x:lot.x,y:lot.y}];
+      const seen=new Map();
+      for(const cell of cells)for(const {x,y} of this.world.neighbors(cell.x,cell.y)){
         const tile=this.world.tile(x,y);
-        return !tile?.buildingId&&!tile?.occupiedBy&&!tile?.road&&!this.world.decorationAt?.(x,y);
-      });
+        if(!tile?.buildingId&&!tile?.occupiedBy&&!tile?.road&&!this.world.decorationAt?.(x,y))
+          seen.set(x+','+y,{x,y});
+      }
+      return [...seen.values()];
     }
     // Project through the same inverse camera transform as actual touch input.
     // The cue must never intercept touch or suggest a tile under another HUD.
@@ -119,6 +135,11 @@
     }
     locateFirstHouse(){
       if(!this.active()||!this.guide.hidden||!this.roadGuideOptions().length)return;
+      this.centerGuideLot();
+      this.hud.querySelector('.p1-road-done').focus({preventScroll:true});
+    }
+    centerGuideLot(){
+      if(!this.active()||!this.guideLot)return;
       const s=this.scene,c=s.cameras?.main,lot=this.guideLot;
       const box=s.game?.canvas?.getBoundingClientRect(),hud=this.hud.getBoundingClientRect();
       if(!c||!box?.width||!box.height||!c.height)return;
@@ -134,7 +155,6 @@
       c.centerOn(p.x+(box.left+box.width/2-x)*c.width/(box.width*zoom),
         p.y+(box.top+box.height/2-y)*c.height/(box.height*zoom));
       s.syncCameraBounds?.();s.persistCamera?.();
-      this.hud.querySelector('.p1-road-done').focus({preventScroll:true});
     }
     showRoadGuide(value,hiddenTarget=false){
       if(!this.guide)return;
@@ -153,7 +173,10 @@
         if(!this.guide.hidden){this.guide.dataset.x=tile.x;this.guide.dataset.y=tile.y}
       }
       const connected=this.active()&&this.guideHouseAccess()===true;
-      const caption=connected?'Housing Block connected':'Tap the outlined tile to connect this Housing Block.';
+      const name=this.guideLot?.name||'Housing Block';
+      const caption=connected?name+' connected':'Tap the outlined tile to connect this '+name+'.';
+      const locator=this.guideLot?.name?'Show '+name:'Show my house';
+      if(this.locate.textContent!==locator)this.locate.textContent=locator;
       if(this.firstCopy.textContent!==caption)this.firstCopy.textContent=caption;
       const shown=connected||!this.guide.hidden;
       const locate=!shown&&(hiddenTarget||!!value);

@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Actual earned city: readable service needs and voluntary exact road plan."""
+import argparse, importlib.util, re
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+spec=importlib.util.spec_from_file_location('move',Path(__file__).with_name('move-integrity-acceptance.py'))
+move=importlib.util.module_from_spec(spec);spec.loader.exec_module(move)
+
+def capture(page,out,name):
+    if out: page.screenshot(path=str(out/name),timeout=10000)
+def model(page):
+    return page.evaluate("""()=>{const {world:w,state:s}=Codeopolis.game;return {summary:w.cityServiceSummary(),roads:w.roadTiles(),owned:s.buildings,money:s.money,resources:Codeopolis.ConceptResources.balances(s),placed:w.placedBuildings().map(b=>({x:b.x,y:b.y,id:b.id,placedAt:b.tile.placedAt})),tool:w.world.tool,selected:w.world.selected}}""")
+def wallet(x):return {k:x[k] for k in ('owned','money','resources','roads','placed')}
+def open_services(page):
+    manager=page.locator('#p1BuildingManager')
+    if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+    fab=page.locator('#p1ServicesFab')
+    if not fab.is_visible():page.locator('.hud-dock-more').tap()
+    expect(fab).to_be_visible(timeout=10000)
+    if page.evaluate('innerWidth < 900'):fab.tap()
+    else:fab.click()
+    panel=page.locator('#p1ServicesPanel');expect(panel).to_be_visible()
+    return panel
+def semantics(panel,s):
+    # Population is a live simulation. Compare each actual visible number and
+    # deficit to the canonical model in one browser evaluation, not a frozen
+    # earlier sample followed by separate assertions across population ticks.
+    result=panel.page.wait_for_function('''()=>{const s=Codeopolis.game.world.cityServiceSummary(),p=document.querySelector('#p1ServicesPanel');
+      if(!p||p.classList.contains('hidden'))return false;
+      const rows=[['power','Demand',s.powerDemand,'Supply',s.powerSupply],
+        ['workforce','Workers needed',s.workerDemand,'Workers available',s.workers],
+        ['housing','Residents',s.population,'Capacity',s.housingCapacity]];
+      return rows.every(([key,d,n,c,m])=>{const el=p.querySelector('[data-service-card="'+key+'"]'),diff=Math.round(m-n);
+        return !!el?.getClientRects().length&&el.textContent.includes(d+' '+Math.round(n))&&el.textContent.includes(c+' '+Math.round(m))&&
+          el.querySelector('.p1-service-difference')?.textContent===Math.abs(diff)+' '+(diff<0?'short':'available')})&&
+        p.textContent.includes('Road access '+(s.roadRequiredTotal-s.disconnected)+'/'+s.roadRequiredTotal);
+    }''',timeout=10000)
+    assert result.json_value()
+def route(browser,args):
+    with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
+        p=ctx.new_page();move.build_actual_park(p,args.url)
+        panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
+        capture(p,args.out,'services-initial.png')
+        semantics(panel,before['summary'])
+        assert before['summary']['disconnected']>0,before
+        housing=panel.get_by_role('button',name='Review Housing Block',exact=True)
+        if before['summary']['housingRatio']<.999:
+            expect(housing).to_be_visible();housing.scroll_into_view_if_needed()
+            quote_before=model(p);housing.tap()
+            catalog=p.locator('#p1BuildingCatalog');expect(catalog).to_be_visible()
+            expect(catalog.locator('[data-review-card]')).to_contain_text('Housing Block')
+            expect(catalog.locator('[data-review-card]')).to_contain_text('Build')
+            assert wallet(model(p))==wallet(quote_before)
+            catalog.get_by_role('button',name=re.compile('Close')).first.tap()
+            panel=open_services(p);semantics(panel,model(p)['summary'])
+            print('Housing pressure opens canonical Housing Block quote, no purchase: OK',flush=True)
+        before=model(p)
+        # use actual named lot from model; no state injection
+        lot=before['summary']['disconnectedBuildings'][0]
+        row=panel.locator(f'[data-service-lot="{lot["x"]},{lot["y"]}"]')
+        expect(row).to_contain_text(lot['name']);expect(row).to_contain_text(f'Tile {lot["x"]}, {lot["y"]}')
+        btn=row.get_by_role('button',name='Locate & plan road',exact=True)
+        expect(btn).to_be_visible();expect(btn).to_be_in_viewport(ratio=1)
+        rect=btn.bounding_box();assert rect['height']>=44
+        assert btn.evaluate('b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        old_button=btn.element_handle()
+        tick=p.evaluate('()=>Codeopolis.game.state.populationSimulation.lastAt')
+        p.wait_for_function('t=>Codeopolis.game.state.populationSimulation.lastAt>t',arg=tick,timeout=12000)
+        assert old_button.evaluate('b=>b.isConnected'), 'Natural population tick replaced an unchanged disconnected-lot action'
+        semantics(panel,model(p)['summary'])
+        before=model(p)
+        btn.tap()
+        expect(panel).to_be_hidden()
+        hud=p.locator('.p1-road-hud');expect(hud).to_be_visible();expect(hud).to_contain_text(lot['name'])
+        after=model(p);assert wallet(after)==wallet(before),(before,after)
+        assert after['tool']['mode']=='road' and after['selected']=={'x':lot['x'],'y':lot['y']},after
+        guide=p.locator('.p1-first-road-guide')
+        locate=hud.locator('.p1-road-locate')
+        if guide.is_hidden() and locate.is_visible():locate.tap()
+        expect(guide).to_be_visible(timeout=10000)
+        gx,gy=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
+        box=guide.bounding_box();p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        expect(hud).to_contain_text(lot['name']+' connected')
+        connected=model(p)
+        assert any(r['x']==gx and r['y']==gy for r in connected['roads'])
+        assert not any(x['x']==lot['x'] and x['y']==lot['y'] for x in connected['summary']['disconnectedBuildings'])
+        # same visible tile erases, then Undo restores real connection
+        p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        expect(guide).to_be_visible(timeout=10000)
+        assert any(x['x']==lot['x'] and x['y']==lot['y'] for x in model(p)['summary']['disconnectedBuildings'])
+        p.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
+        expect(hud).to_contain_text(lot['name']+' connected')
+        hud.get_by_role('button',name='Done').tap()
+        p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
+        panel=open_services(p);cold=model(p);semantics(panel,cold['summary'])
+        assert not any(x['x']==lot['x'] and x['y']==lot['y'] for x in cold['summary']['disconnectedBuildings'])
+        print('390×500 actual service demand/capacity and named road target, no auto edit, connect erase Undo reload: OK',flush=True)
+        # short phone: second actual disconnected lot where present; compact controls and keyboard
+        p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
+        semantics(panel,model(p)['summary'])
+        capture(p,args.out,'services-320.png')
+        short_before=model(p);assert short_before['summary']['disconnectedBuildings'],short_before
+        next_lot=short_before['summary']['disconnectedBuildings'][0]
+        target=panel.locator(f'[data-service-lot="{next_lot["x"]},{next_lot["y"]}"] button[data-service-plan]')
+        expect(target).to_be_in_viewport(ratio=1)
+        target.focus();p.keyboard.press('Enter')
+        expect(panel).to_be_hidden();expect(hud).to_be_visible()
+        short_plan=model(p);assert short_plan['tool']['mode']=='road' and short_plan['selected']=={'x':next_lot['x'],'y':next_lot['y']}
+        assert wallet(short_before)==wallet(short_plan)
+        if guide.is_hidden() and locate.is_visible():locate.tap()
+        expect(guide).to_be_visible(timeout=10000)
+        qx,qy=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
+        pos=guide.bounding_box();p.touchscreen.tap(pos['x']+pos['width']/2,pos['y']+pos['height']/2)
+        expect(hud).to_contain_text(next_lot['name']+' connected')
+        assert any(r['x']==qx and r['y']==qy for r in model(p)['roads'])
+        p.touchscreen.tap(pos['x']+pos['width']/2,pos['y']+pos['height']/2)
+        expect(guide).to_be_visible(timeout=10000)
+        assert any(x['x']==next_lot['x'] and x['y']==next_lot['y'] for x in model(p)['summary']['disconnectedBuildings'])
+        p.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
+        expect(hud).to_contain_text(next_lot['name']+' connected')
+        hud.get_by_role('button',name='Done').tap()
+        p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
+        panel=open_services(p);semantics(panel,model(p)['summary'])
+        assert not model(p)['summary']['disconnectedBuildings']
+        print('320×390 actual service panel, keyboard road action, connect erase Undo reload: OK',flush=True)
+        storage=ctx.storage_state()
+    with browser.new_context(viewport={'width':1280,'height':800},service_workers='block',reduced_motion='reduce',storage_state=storage) as desktop:
+        p=desktop.new_page();p.goto(args.url,wait_until='domcontentloaded');move.starter.R14.wait_city(p)
+        panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'services-desktop.png')
+        print('1280×800 desktop actual city service summary: OK',flush=True)
+
+if __name__=='__main__':
+    a=argparse.ArgumentParser();a.add_argument('--url',required=True);a.add_argument('--chromium-path');a.add_argument('--canvas-runtime',action='store_true');a.add_argument('--out',type=Path);args=a.parse_args()
+    if args.out:args.out.mkdir(parents=True,exist_ok=True)
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=args.chromium_path,args=['--no-sandbox']+(['--disable-gpu','--disable-webgl'] if args.canvas_runtime else ['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']))
+        route(browser,args);browser.close()
