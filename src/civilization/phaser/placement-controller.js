@@ -1,19 +1,21 @@
 (function(C){
   'use strict';
   const STARTER_CANCEL_NOTE='Cancel saves this building for later.';
+  const PAID_CANCEL_NOTE='Tap a green footprint. Cancel keeps your paid building.';
   class PlacementController{
     constructor(scene,world){this.scene=scene;this.world=world;this.iso=C.PixelWorldProjection;this.layout=scene.layout||this.iso.layout(world.world.width,world.world.height);this.preview=null;this.down=null;this.lastTile=null;this.hud=null;this.bind();this.installHud();this.syncTool()}
     bind(){const input=this.scene.input;input.on('pointerdown',p=>{this.down={id:p.id,x:p.x,y:p.y,moved:false}});input.on('pointermove',p=>{if(this.down&&this.down.id===p.id&&Math.abs(p.x-this.down.x)+Math.abs(p.y-this.down.y)>8)this.down.moved=true;this.updatePreview(p)});input.on('pointerup',p=>{const tap=this.down&&this.down.id===p.id&&!this.down.moved;this.down=null;if(tap)this.confirm(p)});C.events.on('world:tool',()=>this.syncTool());C.events.on('world:building-placed',()=>this.clearPreview());C.events.on('world:building-unplaced',()=>this.refreshPreview());C.events.on('placement:rejected',e=>this.setHudStatus(e.reason,false))}
     tool(){return this.world.world.tool||{mode:'inspect',buildingId:null}}
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
-    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status style="opacity:.75;margin-top:2px">Move over the map, then tap a green footprint.</div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=()=>this.cancel();this.hud=hud}
-    cancel(){const focusStarter=this.focusStarterOnCancel;const moved=this.world.ensureEditState?.()?.relocation;if(moved)this.world.cancelRelocation?.();else this.world.setTool('inspect');this.clearPreview();this.haptic();if(focusStarter){
+    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status style="opacity:.75;margin-top:2px">Move over the map, then tap a green footprint.</div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud}
+    cancel(keyboard=false){const focusStarter=this.focusStarterOnCancel,paid=this.hud?.classList.contains('p1-placement-hud--paid');const moved=this.world.ensureEditState?.()?.relocation;if(moved)this.world.cancelRelocation?.();else this.world.setTool('inspect');this.clearPreview();this.haptic();if(focusStarter){
       this.focusStarterOnCancel=false;
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(this.tool().mode==='inspect'&&C.ManualConstructionLoop?.currentView?.()==='city')
           C.phaserCity?.host?.querySelector('.r4-start-panel [data-r4-earn]')?.focus({preventScroll:true});
       }));
-    }try{typeof persist==='function'&&persist(false)}catch{}if(moved){this.scene.refresh?.();C.phaserCity?.catalog?.notify?.('↩️ Move cancelled · building restored')}}
+    }try{typeof persist==='function'&&persist(false)}catch{}if(moved){this.scene.refresh?.();C.phaserCity?.catalog?.notify?.('↩️ Move cancelled · building restored')}
+      else if(paid){C.phaserCity?.catalog?.notify?.('Paid building saved for later.');if(keyboard)requestAnimationFrame(()=>{if(this.tool().mode==='inspect')C.phaserCity?.catalog?.fab?.focus?.({preventScroll:true})})}}
     focusPaidStarterPrompt(){
       this.focusStarterOnCancel=true;
       const id=this.tool().buildingId;
@@ -35,13 +37,16 @@
       if(this.hud){
         this.hud.classList.toggle('p1-placement-hud--starter',starter);
         this.hud.classList.toggle('p1-placement-hud--move',moving);
+        const paid=!!(placing&&!moving&&!starter);
+        this.hud.classList.toggle('p1-placement-hud--paid',paid);
         this.hud.parentElement?.classList.toggle('p1-moving-building',moving);
+        this.hud.parentElement?.classList.toggle('p1-placing-paid-building',paid);
         this.hud.style.display=placing?'flex':'none';
       }
       if(!placing){this.clearPreview();return}
       const def=C.BuildingRegistry.definition(this.world,tool.buildingId),title=this.hud?.querySelector('[data-placement-title]');
       if(title)title.textContent=starter?`Tap an empty tile to place ${def.name}`:`${moving?'↔️ Move':'🏗️ Place'} ${def.name} · ${def.footprint.w}×${def.footprint.h}`;
-      this.setHudStatus(starter?STARTER_CANCEL_NOTE:moving?'Tap a green footprint. Cancel restores the original location.':'Move over the map, then tap a green footprint.',true);
+      this.setHudStatus(starter?STARTER_CANCEL_NOTE:moving?'Tap a green footprint. Cancel restores the original location.':PAID_CANCEL_NOTE,true);
       try{if(typeof switchTab==='function')switchTab('city')}catch{}
       requestAnimationFrame(()=>{const shell=document.querySelector('#codeopolisIonicShell');if(shell)shell.dataset.view='city'});
       this.refreshPreview();
