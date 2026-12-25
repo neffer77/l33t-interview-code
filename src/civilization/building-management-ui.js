@@ -81,7 +81,7 @@
       @media(max-width:899px){
         /* Like the Build sheet, own the foreground above the City HUD and its floating buttons. */
         .p1-manager:not(.p1-plot-peek){box-sizing:border-box;z-index:125;bottom:var(--p1-plot-bottom,8px);
-          max-height:var(--p1-preview-height,calc(100% - 16px))}
+          max-height:min(var(--p1-preview-height,calc(100% - 16px)),calc(100% - var(--p1-plot-bottom,8px) - 8px))}
         /* Construction and missing artwork also need a bounded sheet. Keep
            the header/Close reachable and scroll the details, not the map. */
         .p1-manager:not(.p1-plot-peek):not(.hidden){display:flex;flex-direction:column}
@@ -151,11 +151,18 @@
       const bottom=Math.min(viewBottom,tabs?.height&&tabs.top>0?tabs.top:viewBottom);
       const host=this.host.getBoundingClientRect();
       const offset=Math.max(8,Math.ceil(host.bottom-bottom+8));
-      this.el.style.setProperty('--p1-plot-bottom',offset+'px');
-      if(fittedSheet){
-        const top=Math.max(viewport?.offsetTop??0,host.top)+8;
-        this.el.style.setProperty('--p1-preview-height',Math.max(0,host.bottom-offset-top)+'px');
+      const top=Math.max(viewport?.offsetTop??0,host.top)+8;
+      const available=host.bottom-offset-top;
+      // Bonus construction can select a plot while Code hides the renderer.
+      // Never cache a zero-size measurement into the next visible City frame:
+      // the relative CSS fallback fits the host even before ResizeObserver.
+      if(host.width<=0||host.height<=0||available<=0){
+        this.el.style.removeProperty('--p1-plot-bottom');
+        this.el.style.removeProperty('--p1-preview-height');
+        return;
       }
+      this.el.style.setProperty('--p1-plot-bottom',offset+'px');
+      if(fittedSheet)this.el.style.setProperty('--p1-preview-height',available+'px');
     }
     togglePlotDetails(expanded=!this.el.classList.contains('p1-plot-expanded')){
       this.el.classList.toggle('p1-plot-expanded',expanded);

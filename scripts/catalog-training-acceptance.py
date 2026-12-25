@@ -162,9 +162,14 @@ def prepare_crisis(p):
     # Explicitly ordinary practice of the very same problem cannot silently
     # consume the saved city response or give a crisis banner.
     tab(p,'learning')
-    ordinary=p.get_by_role('button',name=title,exact=True).filter(visible=True)
-    if not ordinary.count():ordinary=p.get_by_role('button',name='Practice: '+title,exact=True).filter(visible=True)
-    press(p,ordinary.first)
+    # The shell's Learn view attribute precedes its first visible layout.
+    # Wait for either actual ordinary-practice label, never commit to an
+    # impossible fallback based on an immediate visibility count.
+    learn=p.locator('#learningTab')
+    ordinary=learn.get_by_role('button',name=title,exact=True).or_(
+        learn.get_by_role('button',name='Practice: '+title,exact=True)).filter(visible=True).first
+    expect(ordinary).to_be_visible(timeout=12000)
+    press(p,ordinary)
     expect(code.get_by_role('heading',name=title,exact=True)).to_be_visible()
     expect(ed).to_have_value(regular)
     expect(p.locator('#worldMissionContext')).to_be_hidden()
