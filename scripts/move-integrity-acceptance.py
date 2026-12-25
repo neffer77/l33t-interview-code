@@ -150,8 +150,11 @@ def build_actual_park(page,url):
     page.goto(url,wait_until='domcontentloaded')
     shell=page.locator('#codeopolisIonicShell')
     expect(shell).to_be_visible(timeout=30000)
+    expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
     welcome=page.get_by_role('button',name='Start building',exact=True)
-    if welcome.is_visible():welcome.tap()
+    if welcome.is_visible():
+        try:welcome.tap(timeout=6000)
+        except PlaywrightTimeout:expect(welcome).not_to_be_visible(timeout=5000)
     starter.R14.wait_city(page)
     # The native shadow anchor's slotted icon is a real hit target of the outer
     # Ionic tab. Target the host as the existing mobile startup test does.
@@ -178,7 +181,11 @@ def build_actual_park(page,url):
     def solve_and_return(code):
         expect(editor).to_be_visible(timeout=20000)
         editor.fill(code);expect(submit).to_be_enabled(timeout=45000);submit.tap()
-        reward.get_by_role('button',name='Back to your block →',exact=True).tap(timeout=25000)
+        try:
+            reward.get_by_role('button',name='Back to your block →',exact=True).tap(timeout=25000)
+        except PlaywrightTimeout:
+            print('Real neighborhood judge/return failed:',page.locator('body').inner_text()[:9000],flush=True)
+            raise
         expect(shell).to_have_attribute('data-view','city')
         expect(page.locator('#p1BuildingManager')).to_contain_text('Park route signs checked')
     solve_and_return(starter.SECOND_SOLUTION)

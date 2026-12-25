@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 24, 2026 | 3 | 3 | Crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
+| December 24, 2026 | 4 | 4 | Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
 | December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
 | December 20, 2026 | 8 | 8 | One retry for a missed Python stack operation; City-first preview shows loading and recovery; paid starter Build keeps keyboard focus; try the City-first preview without changing the default; Start the first road from the Housing Block receipt; Roads can find the first Housing Block again; Resume a paid first building straight from City; Start building stays reachable on short phones while City loads. |
@@ -24,7 +24,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 24, 2026 · 3 shipped · 3 weighted
+## December 24, 2026 · 4 shipped · 4 weighted
+
+### S · Record honest independent coding evidence in Skill Graph · PR #466
+
+**Release:** [PR #466](https://github.com/neffer77/l33t-interview-code/pull/466) was independently verified live at 4:25 p.m. Pacific on [Pages build e5fada4](https://github.com/neffer77/l33t-interview-code/actions/runs/51680145482).
+
+**Before:** Real accepted coding problems could leave every Skill Graph item Unseen; the phone Progress tab lacked the graph.
+
+**After:** The phone Progress and desktop Skills surfaces show distinct, dated independent accepted problem evidence. Assisted, copied, coached, hinted and recall practice are not independent proof, and older unclassified solutions remain in history. Replays do not duplicate evidence or claim knowledge retention.
+
+**Verification:** [Independent actual public gameplay](https://github.com/neffer77/l33t-interview-code/pull/466#issuecomment-8050753534) earned four unique judged solutions and six tagged skills on phone-sized and desktop browsers, survived reload and a judged repeat; fresh assisted/coached and recall work added no independent evidence. [Existing-save real review](https://github.com/neffer77/l33t-interview-code/issues/363#issuecomment-8050928632) also verified two tags after a new accepted review and +8 Trade. Protected hosted standard renderer passed; independent local software renderer used Canvas. No native iPhone or human transfer claim.
 
 ### S · Resolve city crises with the matching coding job · PR #465
 
