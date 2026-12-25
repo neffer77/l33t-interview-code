@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 25, 2026 | 1 | 1 | Paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
+| December 25, 2026 | 2 | 2 | Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
 | December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
@@ -25,7 +25,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 25, 2026 · 1 shipped · 1 weighted
+## December 25, 2026 · 2 shipped · 2 weighted
+
+### S · Hash Market research requirements are actionable · PR #476
+
+**Release:** [PR #476](https://github.com/neffer77/l33t-interview-code/pull/476) independently verified live at 3:45 a.m. Pacific on [Pages 6b5458b](https://github.com/neffer77/l33t-interview-code/actions/runs/51765570234).
+
+**Before:** The Hash Market quote did not show a usable path through both separate research gates.
+
+**After:** The short-phone catalog shows ordinary City Research and Concept Tech separately, actual unmet requirements, and a full-size Review Indexed Data action. Research is explicit, the original card is preserved, and no building is purchased automatically.
+
+**Verification:** [Independent public gameplay](https://github.com/neffer77/l33t-interview-code/pull/476#issuecomment-8065044493) confirmed actual 40/70 ordinary research purchases, honest concept count, both short phone layouts and genuine cold desktop. Protected startup and gameplay passed, with one independent desktop readiness race investigated; no native iPhone or learning-transfer claim.
 
 ### S · Cancel and resume paid nonstarter buildings · PR #468
 

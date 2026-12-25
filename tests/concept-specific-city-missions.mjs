@@ -129,3 +129,36 @@ assert.equal(L.returnWindFarm(wallet,world),false,'a consumed return cannot run 
 wallet.learningResources.balances.materials=5;
 assert.equal(L.catalogTraining(wallet,world,'solar'),null,'no Materials button when the wallet and earned gate are funded even if Research is locked');
 console.log('Wind Farm spendable gap, valid alternative, explicit same project return and funded state: OK');
+
+// Generic catalog jobs must use the real editor gate rather than the wider
+// recommendation pool; a pending crisis is not the building's job.
+const meeting={id:'meeting-rooms',title:'Meeting Rooms',district:'arrays'};
+const tower={def:{id:'foundry',name:'Algorithm Tower',district:'arrays'},locked:'Age 2',resourceGate:{missing:[{type:'earned',id:'materials',need:4,target:44}]}};
+const city={current:'valid',solved:[],attempts:{valid:'original',stock:'old crisis'},learningResources:{balances:{materials:40},capacity:{materials:250}},cityCrises:{active:{id:'crisis-1',challengeId:'stock',title:'Supply Chain Breakdown',icon:'⚠️',origin:{id:'house'}}},worldOriginMissions:{active:{source:'crisis',crisisId:'crisis-1',challengeId:'stock'}}};
+C.BuildingRegistry.status=()=>tower;context.CHALLENGES=[valid,stock,other,meeting];available=new Set(['stock','other']);choices=[meeting,stock,other];
+context.selectChallenge=id=>{city.current=id};
+assert.equal(L.catalogTraining(city,world,'foundry')?.challenge?.id,'stock','generic catalog offers an actually selectable alternative, not locked Meeting Rooms');
+assert.equal(L.trainCatalog(city,world,'foundry','meeting-rooms').ok,false,'stale/locked recommendation must not launch or mutate intent');
+assert.equal(city.current,'valid');assert.equal(city.learningCity,undefined);
+assert.equal(L.trainCatalog(city,world,'foundry','other',{x:3,y:4}).ok,true);
+assert.equal(city.current,'other');assert.equal(city.learningCity.active.buildingId,'foundry');
+assert.deepEqual(city.attempts,{valid:'original',stock:'old crisis'});
+assert.equal(city.worldOriginMissions.active.crisisId,'crisis-1');
+assert.equal(L.completeTraining(city,world,rewarded('stock')),null,'unrelated solve does not complete catalog intent');
+L.pauseCatalog(city);
+assert.equal(L.completeTraining(city,world,rewarded('other')),null,'ordinary same-ID solve after leaving training does not complete catalog intent');
+assert.equal(L.trainCatalog(city,world,'foundry','other',{x:3,y:4}).ok,true,'resume exact catalog draft');
+const catalogDone=L.completeTraining(city,world,rewarded('other'));
+assert.equal(catalogDone.returnPending,true);
+assert.equal(catalogDone.buildingId,'foundry');
+assert.equal(catalogDone.unlocked,false,'age gate remains even after completion');
+assert.equal(L.returnCatalog(city,world),true);
+assert.equal(reopened.options.reviewId,'foundry');
+assert.equal(reopened.tile.x,3);
+assert.equal(city.cityCrises.active.id,'crisis-1');
+console.log('Generic training: eligible exact task, separate crisis and practice, original card and remaining gates: OK');
+const oldCity={...city,current:'valid',learningCity:{active:{buildingId:'foundry',challengeId:'meeting-rooms'}},
+  worldOriginMissions:{active:{source:'crisis',crisisId:'crisis-1',challengeId:'stock'}}};
+assert.equal(L.catalogTraining(oldCity,world,'foundry')?.challenge?.id,'stock',
+  'old impossible training cannot block a real eligible project forever');
+console.log('Legacy inaccessible training is recoverable without touching the saved draft: OK');

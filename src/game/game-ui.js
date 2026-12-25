@@ -44,8 +44,8 @@
           const heading=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
           if(heading?.getClientRects().length){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
           return;
-        }if(e.target.closest('[data-reward-wind-farm]')){
-          C.LearningCityLoop?.returnWindFarm?.(C.game?.state||this.rewards?.state,this.world,()=>this.hideReward());
+        }if(e.target.closest('[data-reward-wind-farm],[data-reward-catalog]')){
+          C.LearningCityLoop?.returnCatalog?.(C.game?.state||this.rewards?.state,this.world,()=>this.hideReward());
           return;
         }if(e.target.closest('[data-starter-handoff-button]')){this.useStarterHandoff();return}if(e.target.closest('[data-reward-first-build]')){this.hideReward();if(C.ionicShell?.go)C.ionicShell.go('city');else if(typeof switchTab==='function')switchTab('city');C.phaserCity?.catalog?.open?.();return}if(e.target.closest('[data-reward-city]')){this.hideReward();C.CityPayoff?.show?.();return}if(e.target.closest('[data-reward-next]')){this.hideReward();if(typeof nextChallenge==='function')nextChallenge();return}if(e.target===overlay||e.target.closest('[data-close-reward]'))this.hideReward()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('show'))this.hideReward()});
       }
@@ -158,9 +158,9 @@
       const cold=this.starterHandoffActive();
       const chooseFirst=!!(starter?.manualStart&&starter.stage==='build'&&starter.starterSuppliesIssued&&this.world.placedBuildings?.().length===0);
       const block=this.neighborhoodReturn,place=block&&this.world.buildingDef(block.buildingId);
-      const wind=state?.learningCity?.pending;
-      const windBack=wind?.buildingId==='solar'&&wind.returnPending&&wind.challengeId===e.challenge.id
-        ?'<div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" data-reward-wind-farm>Review Wind Farm</button></div>':'';
+      const wind=e.catalogCompletion;
+      const windBack=wind?.buildingId&&wind.returnPending&&wind.challengeId===e.challenge.id
+        ?`<div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" ${wind.buildingId==='solar'?'data-reward-wind-farm':'data-reward-catalog'}>Review ${esc(wind.building?.name||wind.buildingId)}</button></div>`:'';
       this.campaignReturn=block?null:e.campaignCompletion||null;
       const campaign=this.campaignReturn,service=campaign&&C.InterviewCityCampaign?.serviceReceipt?.(state,this.world,campaign);
       this.campaignBonus=service&&C.CityPayoff?.campaignBonusPlot?.(this.world,campaign);

@@ -118,3 +118,56 @@ const visuals=fs.readFileSync('src/civilization/phaser/crisis-visuals.js','utf8'
 for(const f of['city-crisis-system.js','city-crisis-ui.js','crisis-visuals.js'])assert.match(svc,new RegExp(f.replace('.','\\.')));
 assert.match(adapter,/crisisSummary/);assert.match(adapter,/buildingCrisisStatus/);assert.match(phase7,/!C\.CityCrisisSystem/);assert.match(ui,/Resolve with coding/);assert.match(visuals,/city-crisis:resolved/);
 console.log('R11 crises and disasters: ok');
+// Clicking ordinary practice explicitly, even on the same problem, must not
+// silently resolve a previously opened crisis. The saved crisis and draft remain.
+const paused={money:300,current:other.id,attempts:{[challenge.id]:'my response draft'}};
+ctx.window.state=paused;const pausedWorld=new World(paused);
+const pa=R.trigger(paused,pausedWorld,'supply_breakdown',90,4000000);
+ctx.selectChallenge=id=>{paused.current=id};
+assert.equal(R.startResolution(paused,pausedWorld).ok,true);
+const actualId=paused.current,actualChallenge=tasks.find(t=>t.id===actualId);
+R.suspendResponse(paused);
+assert.equal(C.WorldOriginMissions.missionCard(paused),null);
+assert.equal(R.resolve(paused,pausedWorld,{normalized:{challenge:actualChallenge,correct:true,source:'judge'},progressionEligible:true}),null);
+assert.equal(paused.worldOriginMissions.active.crisisId,pa.id);
+assert.equal(R.startResolution(paused,pausedWorld).ok,true);
+assert.equal(C.WorldOriginMissions.missionCard(paused).objective,actualChallenge.title);
+assert.equal(paused.attempts[challenge.id],'my response draft');
+assert.equal(R.resolve(paused,pausedWorld,{normalized:{challenge:actualChallenge,correct:true,source:'judge'},progressionEligible:true}).id,pa.id);
+const damaged={current:other.id,cityCrises:{active:{id:'old',challengeId:challenge.id,icon:'⚠️',title:'Supply Chain Breakdown',origin:{id:'house'}}},worldOriginMissions:{active:{challengeId:other.id,buildingId:'house',origin:{placeName:'⚠️ Supply Chain Breakdown'}}}};
+assert.equal(C.WorldOriginMissions.missionCard(damaged),null,'legacy crisis context corrupted by catalog training must remain hidden');
+assert.equal(C.WorldOriginMissions.trainingStarted(damaged,{challenge}),null,'never retarget damaged crisis origin');
+console.log('Separate explicit crisis response intent and stale legacy context: OK');
+const drafts={money:300,current:challenge.id,attempts:{[challenge.id]:'regular draft'}};
+ctx.window.state=drafts;const dw=new World(drafts);
+ctx.selectChallenge=id=>{drafts.current=id};
+R.trigger(drafts,dw,'supply_breakdown',90,5000000);
+assert.equal(R.startResolution(drafts,dw).ok,true);
+const did=drafts.current,original=drafts.attempts[did];
+drafts.attempts[did]='private crisis response';
+R.suspendResponse(drafts);
+assert.equal(drafts.attempts[did],original,'ordinary same-ID editor recovers its own original draft');
+drafts.attempts[did]='updated ordinary practice';
+assert.equal(R.startResolution(drafts,dw).ok,true);
+assert.equal(drafts.attempts[did],'private crisis response','explicit response restores same-ID crisis draft');
+R.suspendResponse(drafts);
+assert.equal(drafts.attempts[did],'updated ordinary practice','subsequent ordinary edits stay intact');
+console.log('Crisis and ordinary drafts remain distinct even for the same problem: OK');
+// The phone Code screen opens before deferred City modules finish loading.
+// A deliberate ordinary selection must detach even in that startup window.
+const coldDrafts={current:'some',attempts:{some:'crisis code'},cityCrises:{active:{id:'cold-crisis'}},
+  worldOriginMissions:{active:{source:'crisis',crisisId:'cold-crisis',challengeId:'some',draftSlots:{regular:'ordinary code',response:'old response'}}},
+  learningCity:{active:{catalogReturn:true,challengeId:'some'}}};
+const coldCtx=vm.createContext({window:{Codeopolis:{}},state:coldDrafts,CHALLENGES:[{id:'some'}],unlocked:()=>true,persist(){},switchTab(){}});
+const selectSource=fs.readFileSync('app.js','utf8').split('function selectChallenge(id,origin){')[1].split('// These tabs already exist')[0];
+vm.runInContext('function selectChallenge(id,origin){'+selectSource,coldCtx);
+coldCtx.selectChallenge('some');
+assert.equal(coldDrafts.worldOriginMissions.active.suspended,true);
+assert.equal(coldDrafts.attempts.some,'ordinary code');
+assert.equal(coldDrafts.worldOriginMissions.active.draftSlots.response,'crisis code');
+assert.equal(coldDrafts.learningCity.active.paused,true);
+console.log('Cold Code selection before deferred City modules keeps both intents separate: OK');
+damaged.worldOriginMissions.active.buildingId='academy';
+damaged.worldOriginMissions.active.origin.placeId='house';
+assert.equal(C.WorldOriginMissions.missionCard(damaged),null,
+  'historically retargeted catalog building cannot disguise the original crisis banner');

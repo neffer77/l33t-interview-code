@@ -69,7 +69,7 @@
       const approachHint=latest.approachAssisted&&window.CodeopolisApproachPractice?.get(challenge.id)?.countsAsHint!==false;
       const solved={challenge,correct:true,firstSolve:first,repeat:review,hintsUsed:Math.max(approachHint?1:0,hints-prior.hints),attempts:Math.max(1,(mastery.attempts||1)-prior.attempts),streak:this.state.streak||0,source:'judge',assisted:event.assisted,x:event.x,y:event.y};
       mark[challenge.id]={attempts:mastery.attempts||0,hints};
-      const priorCampaign=this.state.interviewCityCampaign?.lastCompleted;
+      const priorCampaign=this.state.interviewCityCampaign?.lastCompleted,priorCatalog=this.state.learningCity?.pending;
       C.events.emit('learning:mastered',event);
       C.events.emit('challenge:solved',solved);
       // The synchronous campaign listener can complete a utility job during
@@ -77,6 +77,8 @@
       const completed=this.state.interviewCityCampaign?.lastCompleted;
       if(completed&&completed!==priorCampaign&&completed.challengeId===challenge.id
         &&['infrastructure','supply'].includes(completed.need?.kind))event.campaignCompletion=completed;
+      const catalog=this.state.learningCity?.pending;
+      if(catalog&&catalog!==priorCatalog&&catalog.returnPending&&catalog.challengeId===challenge.id)event.catalogCompletion=catalog;
       C.events.emit('reward:celebration',event);C.events.emit('reward:particles',{x:event.x,y:event.y,kind:breakthrough?'discovery':'reward',count:18+event.intensity*8});
       this.audio?.success(event.intensity);if(breakthrough)setTimeout(()=>this.audio?.discovery(),450);
       return event;
