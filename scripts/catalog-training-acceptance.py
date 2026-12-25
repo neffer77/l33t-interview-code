@@ -117,10 +117,19 @@ def complete(p,name,id,building,before,out,label,resource='materials',allow_bonu
     else:assert before['owned']==after['owned'] and before['placed']==after['placed']
     if before['crisis']:assert after['crisis']['id']==before['crisis']['id'] and after['worldJob']['crisisId']==before['crisis']['id']
     if out:crisis.capture(p,out,label+'-receipt.png')
+    structure_state=lambda:p.evaluate("""()=>Codeopolis.game.world.placedBuildings().map(b=>
+      [b.id,b.x,b.y,b.tile.placedAt,b.tile.level||1])""")
+    earned=structure_state()
     press(p,back)
     cat=p.locator('#p1BuildingCatalog:not(.hidden)')
     card=cat.locator(f'[data-review-card="{before["goal"]}"]')
     expect(card).to_be_visible(timeout=15000)
+    expect(p.locator('#p1BuildingManager')).to_be_hidden()
+    assert structure_state()==earned
+    close=cat.get_by_role('button',name='Close building catalog')
+    assert close.evaluate("""b=>{const r=b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}
+    """),'the explicitly selected catalog owns its foreground controls'
     actual_gate=p.evaluate("id=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,id).locked",before['goal'])
     assert actual_gate
     expect(card.locator('.p1-building-reason')).to_contain_text(actual_gate)

@@ -106,6 +106,13 @@
     }
     open(tile=null,{focusClose=false,reviewId=null,opener=null}={}){
       if(!this.panel)return;
+      // The player asked to browse/review a project. A solve can have selected
+      // an unrelated bonus plot while Code was visible; its inspector must not
+      // compete with this sheet. Keep the actual world selection and upgrade.
+      // Selecting a building on the map transfers ownership back to its
+      // inspector (BuildingManagementUI.onSelection closes this catalog).
+      const manager=C.phaserCity?.manager;
+      if(manager?.isOpen?.())manager.close();
       const pending=this.state?.learningCity?.pending;
       // Restore one saved return on the first ordinary Build open after reload.
       // Explicit destinations and empty-tile placement still take priority.

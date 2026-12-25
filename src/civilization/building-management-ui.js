@@ -80,8 +80,14 @@
       .p1-plot-actions,.p1-plot-details{display:contents}.p1-plot-details-toggle{display:none}
       @media(max-width:899px){
         /* Like the Build sheet, own the foreground above the City HUD and its floating buttons. */
-        .p1-manager-has-preview:not(.p1-plot-peek){z-index:125;bottom:var(--p1-plot-bottom,8px);
+        .p1-manager:not(.p1-plot-peek){box-sizing:border-box;z-index:125;bottom:var(--p1-plot-bottom,8px);
           max-height:var(--p1-preview-height,calc(100% - 16px))}
+        /* Construction and missing artwork also need a bounded sheet. Keep
+           the header/Close reachable and scroll the details, not the map. */
+        .p1-manager:not(.p1-plot-peek):not(.hidden){display:flex;flex-direction:column}
+        .p1-manager:not(.p1-plot-peek)>.p1-manager-head{flex:none}
+        .p1-manager:not(.p1-plot-peek) .p1-manager-close{min-width:44px;min-height:44px;touch-action:manipulation}
+        .p1-manager:not(.p1-plot-peek)>.p1-plot-details{display:block;min-height:0;overflow:auto;overscroll-behavior:contain}
         /* A floating City action can be above the dock while Code hands back
            the map. The open receipt owns touches above those actions (120),
            but remains below the ordinary Build sheet (125). */
@@ -137,16 +143,16 @@
         &&window.matchMedia('(max-width:899px)').matches);
     }
     fitPeek(){
-      const fittedPreview=this.isOpen()&&this.el.classList.contains('p1-manager-has-preview')
+      const fittedSheet=this.isOpen()&&!this.el.classList.contains('p1-plot-peek')
         &&window.matchMedia('(max-width:899px)').matches;
-      if(!this.hasOpenPeek()&&!fittedPreview)return;
+      if(!this.hasOpenPeek()&&!fittedSheet)return;
       const viewport=window.visualViewport,viewBottom=viewport?viewport.offsetTop+viewport.height:innerHeight;
       const tabs=document.querySelector('#codeopolisIonicShell ion-tab-bar')?.getBoundingClientRect();
       const bottom=Math.min(viewBottom,tabs?.height&&tabs.top>0?tabs.top:viewBottom);
       const host=this.host.getBoundingClientRect();
       const offset=Math.max(8,Math.ceil(host.bottom-bottom+8));
       this.el.style.setProperty('--p1-plot-bottom',offset+'px');
-      if(fittedPreview){
+      if(fittedSheet){
         const top=Math.max(viewport?.offsetTop??0,host.top)+8;
         this.el.style.setProperty('--p1-preview-height',Math.max(0,host.bottom-offset-top)+'px');
       }
