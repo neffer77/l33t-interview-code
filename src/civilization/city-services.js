@@ -19,9 +19,14 @@
       const powerDemand=profiles.reduce((s,v)=>s+v.powerDemand,0),dedicatedPower=profiles.reduce((s,v)=>s+v.powerSupply,0),powerSupply=Math.max(25,Number(state.energy)||0)+dedicatedPower;
       const workerDemand=profiles.reduce((s,v)=>s+v.workerDemand,0),workers=Math.max(12,Number(state.population)||0),housingCapacity=20+profiles.reduce((s,v)=>s+v.housingCapacity,0),population=Math.max(0,Number(state.population)||0);
       const powerRatio=powerDemand?Math.min(1,powerSupply/powerDemand):1,workerRatio=workerDemand?Math.min(1,workers/workerDemand):1,housingRatio=population?Math.min(1,housingCapacity/population):1;
-      let disconnected=0;for(const v of profiles){const a=this.adjacencyStatus?.(v.x,v.y);if(v.roadRequired&&!a?.roadConnected)disconnected++}
+      const roadRequired=profiles.filter(v=>v.roadRequired);
+      const disconnectedBuildings=roadRequired.filter(v=>!this.adjacencyStatus?.(v.x,v.y)?.roadConnected).map(v=>{
+        const t=this.tile(v.x,v.y),def=C.BuildingRegistry?.definition?.(this,v.id)||this.buildingDef(v.id)||{};
+        return{x:v.x,y:v.y,id:v.id,name:String(def.name||v.id),placedAt:t?.placedAt};
+      });
+      const disconnected=disconnectedBuildings.length;
       const issues=[];if(disconnected)issues.push(`${disconnected} disconnected`);if(powerRatio<.999)issues.push('power shortage');if(workerRatio<.999)issues.push('worker shortage');if(housingRatio<.999)issues.push('housing pressure');
-      return{powerSupply,powerDemand,powerRatio,workers,workerDemand,workerRatio,housingCapacity,population,housingRatio,disconnected,total:profiles.length,healthy:issues.length===0,issues};
+      return{powerSupply,powerDemand,powerRatio,workers,workerDemand,workerRatio,housingCapacity,population,housingRatio,disconnected,disconnectedBuildings,roadRequiredTotal:roadRequired.length,total:profiles.length,healthy:issues.length===0,issues};
     };
     p.buildingServiceStatus=function(x,y){const profile=this.serviceProfile(x,y);if(!profile)return null;const city=this.cityServiceSummary(),adj=this.adjacencyStatus?.(profile.x,profile.y),road=profile.roadRequired?!!adj?.roadConnected:true,roadFactor=road?1:.72,powerFactor=Math.max(.45,city.powerRatio),workerFactor=Math.max(.65,city.workerRatio),housingFactor=Math.max(.85,city.housingRatio),efficiency=Math.max(.35,Math.min(1,roadFactor*powerFactor*workerFactor*housingFactor));const issues=[];if(!road)issues.push('No road access');if(city.powerRatio<.999&&profile.powerDemand)issues.push('Power constrained');if(city.workerRatio<.999&&profile.workerDemand)issues.push('Worker constrained');if(city.housingRatio<.999)issues.push('Housing pressure');return{...profile,roadConnected:road,efficiency,issues,city};};
     p.buildingEffects=function(x,y){const fx=previousEffects?.call(this,x,y);if(!fx)return fx;const service=this.buildingServiceStatus(x,y),m=service?.efficiency||1;return{...fx,service,serviceMultiplier:m,happiness:Math.round((fx.happiness||0)*m),moneyRate:Number(((fx.moneyRate||0)*m).toFixed(1)),researchRate:Number(((fx.researchRate||0)*m).toFixed(1))};};

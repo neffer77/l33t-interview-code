@@ -1,13 +1,113 @@
 (function(C){
   'use strict';
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   class CityServicesUI{
     constructor(host,world){this.host=host;this.world=world;this.install();this.bind();this.render()}
-    install(){if(document.getElementById('p1ServicesFab'))return;const style=document.createElement('style');style.textContent=`.p1-services-fab{position:absolute;right:12px;bottom:162px;z-index:70;border:0;border-radius:999px;padding:11px 15px;background:#526c80;color:#fff;font-weight:900;box-shadow:0 5px 18px #0007;min-height:44px}.p1-services-fab.warn{background:#d98758}.p1-services{position:absolute;left:8px;right:8px;bottom:8px;z-index:88;background:#101b25f7;border:1px solid #496474;border-radius:15px;color:#eef5f3;padding:12px;box-shadow:0 10px 35px #000a}.p1-services.hidden{display:none}.p1-services-head{display:flex;justify-content:space-between;gap:8px}.p1-services-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}.p1-service-card{padding:9px;border-radius:10px;background:#172733;border:1px solid #314a57;font-size:11px}.p1-service-card b{display:block;font-size:13px}.p1-service-meter{height:6px;background:#273b46;border-radius:99px;overflow:hidden;margin-top:6px}.p1-service-meter i{display:block;height:100%;background:#66c98d}.p1-services-issues{margin-top:9px;font-size:11px;color:#ffd2a8}.p1-services-close{min-width:42px;min-height:42px;border:0;border-radius:9px;background:#263845;color:#fff}@media(max-width:600px){.p1-services-fab{right:10px;bottom:158px}.p1-services-grid{grid-template-columns:1fr}}`;document.head.appendChild(style);const fab=document.createElement('button');fab.id='p1ServicesFab';fab.className='p1-services-fab';fab.onclick=()=>this.toggle();this.host.appendChild(fab);this.fab=fab;const panel=document.createElement('section');panel.className='p1-services hidden';panel.id='p1ServicesPanel';this.host.appendChild(panel);this.panel=panel}
-    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished'])C.events.on(e,()=>this.render())}
-    toggle(){this.panel?.classList.toggle('hidden');this.render()}
-    close(){this.panel?.classList.add('hidden')}
+    install(){
+      if(document.getElementById('p1ServicesFab'))return;
+      const style=document.createElement('style');
+      style.textContent=`
+        .p1-services-fab{position:absolute;right:12px;bottom:162px;z-index:70;border:0;border-radius:999px;padding:11px 15px;background:#526c80;color:#fff;font-weight:900;box-shadow:0 5px 18px #0007;min-height:44px}
+        .p1-services-fab.warn{background:#a65d35;color:#fff}
+        .p1-services{position:absolute;left:8px;right:8px;bottom:8px;z-index:128;box-sizing:border-box;max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;background:#101b25;border:1px solid #496474;border-radius:15px;color:#eef5f3;padding:0 12px 12px;box-shadow:0 10px 35px #000a;font:13px/1.4 system-ui}
+        .p1-services.hidden{display:none}
+        .p1-services-head{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;background:#101b25;border-bottom:1px solid #35505a}
+        .p1-services-head h2{font-size:16px;margin:0}
+        .p1-services-head p{font-size:12px;color:#c9d5d7;margin:2px 0}
+        .p1-services-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+        .p1-service-card{padding:8px;border-radius:10px;background:#172733;border:1px solid #314a57;font-size:12px}
+        .p1-service-card b{display:block;font-size:13px}
+        .p1-service-numbers{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;margin-top:4px}
+        .p1-service-numbers strong{color:#fff}
+        .p1-service-meter{height:6px;background:#273b46;border-radius:99px;overflow:hidden;margin-top:6px}
+        .p1-service-meter i{display:block;height:100%;background:#66c98d}
+        .p1-service-card.short .p1-service-meter i{background:#efb073}
+        .p1-service-difference{color:#b9efcc;margin-top:3px;font-weight:700}
+        .p1-service-card.short .p1-service-difference{color:#ffcf9b}
+        .p1-services-issues{margin-top:10px;color:#e9f0eb}
+        .p1-services-issues h3{font-size:14px;margin:0 0 4px}
+        .p1-services-lot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px;background:#192b36;border:1px solid #39586a;border-radius:9px;margin-top:6px}
+        .p1-services-lot small{display:block;color:#c8d7dc}
+        .p1-services button{min-height:44px;min-width:44px;border:1px solid #587684;border-radius:8px;background:#294553;color:#fff;padding:5px 9px;font-weight:700;touch-action:manipulation}
+        .p1-services button:focus-visible{outline:2px solid #ffe6a0;outline-offset:2px}
+        .p1-services button[data-service-plan]{background:#f3d08a;color:#251e12}
+        .p1-services button:disabled{opacity:.65}
+        .p1-service-housing-action{display:grid;gap:4px;margin-top:8px;color:#ffd2a8}
+        .phaser-city-host:has(>.p1-services:not(.hidden))>.hud-dock,.phaser-city-host:has(>.p1-services:not(.hidden))>.r12-custom-fab{visibility:hidden}
+        @media(max-width:899px){.p1-services-fab{right:10px;bottom:158px}.p1-services-grid{grid-template-columns:1fr}.p1-service-card{padding:6px 8px}.p1-services{max-height:calc(100% - 16px)}}
+      `;
+      document.head.appendChild(style);
+      const fab=document.createElement('button');fab.id='p1ServicesFab';fab.className='p1-services-fab';fab.onclick=()=>this.toggle();fab.setAttribute('aria-expanded','false');fab.setAttribute('aria-controls','p1ServicesPanel');this.host.appendChild(fab);this.fab=fab;
+      const panel=document.createElement('section');panel.className='p1-services hidden';panel.id='p1ServicesPanel';panel.setAttribute('aria-label','City Services');this.host.appendChild(panel);this.panel=panel;
+    }
+    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','economy:updated','building:operations-updated'])C.events.on(e,()=>this.render())}
+    toggle(){if(this.panel?.classList.contains('hidden')){this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');this.render();this.panel.scrollTop=0;this.panel.querySelector('.p1-services-close')?.focus({preventScroll:true})}else this.close(true)}
+    close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore)this.fab?.focus({preventScroll:true})}
+    collapseDock(){const more=this.host.querySelector('.hud-dock-open .hud-dock-more');if(more)more.click()}
     meter(r){return Math.max(0,Math.min(100,Math.round((r||0)*100)))}
-    render(){const s=this.world.cityServiceSummary?.();if(!s)return;if(this.fab){this.fab.textContent=s.healthy?'⚡ Services':'⚠️ Services';this.fab.classList.toggle('warn',!s.healthy)}if(!this.panel||this.panel.classList.contains('hidden'))return;const card=(icon,name,used,cap,ratio)=>`<div class="p1-service-card"><b>${icon} ${name}</b><div>${Math.round(used)} / ${Math.round(cap)}</div><div class="p1-service-meter"><i style="width:${this.meter(ratio)}%"></i></div></div>`;this.panel.innerHTML=`<div class="p1-services-head"><div><b>🏙️ City Services</b><div style="font-size:11px;opacity:.72">Infrastructure determines how efficiently buildings operate.</div></div><button class="p1-services-close">×</button></div><div class="p1-services-grid">${card('⚡','Power',s.powerDemand,s.powerSupply,s.powerRatio)}${card('👷','Workforce',s.workerDemand,s.workers,s.workerRatio)}${card('🏠','Housing',s.population,s.housingCapacity,s.housingRatio)}</div><div class="p1-services-issues">${s.healthy?'✅ All city services are healthy.':`⚠️ ${s.issues.join(' · ')}`}${s.disconnected?` · Road access ${s.total-s.disconnected}/${s.total}`:''}</div>`;this.panel.querySelector('.p1-services-close').onclick=()=>this.close()}
+    card(key,icon,name,demand,capacity,ratio,dlabel,slabel){
+      const d=Math.round(demand),cap=Math.round(capacity),delta=Math.round(capacity-demand);
+      return `<div class="p1-service-card ${delta<0?'short':''}" data-service-card="${key}"><b>${icon} ${name}</b><div class="p1-service-numbers"><span>${dlabel} <strong>${d}</strong></span><span>${slabel} <strong>${cap}</strong></span></div><div class="p1-service-meter" aria-label="${this.meter(ratio)}% of demand covered"><i style="width:${this.meter(ratio)}%"></i></div><div class="p1-service-difference">${Math.abs(delta)} ${delta<0?'short':'available'}</div></div>`;
+    }
+    currentLot(x,y){return this.world.cityServiceSummary?.().disconnectedBuildings?.find(b=>b.x===x&&b.y===y)}
+    locate(lot,plan,keyboard=false){
+      const current=this.currentLot(lot.x,lot.y);
+      if(!current||current.id!==lot.id||current.placedAt!==lot.placedAt||this.world.world.tool?.mode!=='inspect'){this.render();return}
+      const roads=C.phaserCity?.roads;
+      if(plan&&!roads?.canStartServiceLot?.(current)){this.render();return}
+      this.close();this.collapseDock();
+      if(plan){
+        if(!roads.startServiceLot(current,{keyboard})){this.toggle();return}
+      }else{
+        this.world.select(current.x,current.y);
+        C.get?.('Phase44MobileCamera')?.focusSelection?.();
+      }
+    }
+    render(){
+      const s=this.world.cityServiceSummary?.();if(!s)return;
+      if(this.fab){this.fab.textContent=s.healthy?'⚡ Services':'⚠️ Services';this.fab.classList.toggle('warn',!s.healthy)}
+      if(!this.panel||this.panel.classList.contains('hidden'))return;
+      const road=C.phaserCity?.roads,inspect=this.world.world.tool?.mode==='inspect';
+      const lots=s.disconnectedBuildings||[],housing=s.housingRatio<.999&&!!C.phaserCity?.catalog,
+        gap='Housing pressure: '+Math.round(s.population-s.housingCapacity)+' more places needed.',
+        cards=this.card('power','⚡','Power',s.powerDemand,s.powerSupply,s.powerRatio,'Demand','Supply')+
+          this.card('workforce','👷','Workforce',s.workerDemand,s.workers,s.workerRatio,'Workers needed','Workers available')+
+          this.card('housing','🏠','Housing',s.population,s.housingCapacity,s.housingRatio,'Residents','Capacity'),
+        layoutKey=JSON.stringify([inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,s.healthy]);
+      // Population and economy ticks must not remove a button while a player
+      // scrolls, taps, or uses the keyboard. Update only the numeric cards
+      // unless the actual actionable lot identities/capabilities change.
+      if(this.layoutKey===layoutKey&&this.panel.querySelector('.p1-services-grid')){
+        if(this.cardMarkup!==cards){this.panel.querySelector('.p1-services-grid').innerHTML=cards;this.cardMarkup=cards}
+        const label=this.panel.querySelector('[data-service-housing-gap]');if(label&&label.textContent!==gap)label.textContent=gap;
+        return;
+      }
+      this.layoutKey=layoutKey;this.cardMarkup=cards;
+      const html=`<div class="p1-services-head"><div><h2>🏙️ City Services</h2><p>Citywide capacity and the roads buildings need.</p></div><button type="button" class="p1-services-close" aria-label="Close services">×</button></div>
+
+        <div class="p1-services-issues"><h3>Road access ${s.roadRequiredTotal-s.disconnected}/${s.roadRequiredTotal}</h3>
+        ${lots.length?'<p>Connect a building to improve its service. You choose where to build the road.</p>':'<p>All road-required buildings have road access.</p>'}
+        ${lots.map(b=>{const plan=!!road?.canStartServiceLot?.(b);return `<div class="p1-services-lot" data-service-lot="${b.x},${b.y}" data-service-instance="${esc(b.id)}:${esc(b.placedAt)}"><div id="p1-service-lot-${b.x}-${b.y}"><b>${esc(b.name)}</b><small>Tile ${b.x}, ${b.y} · No road access</small></div><button type="button" aria-describedby="p1-service-lot-${b.x}-${b.y}" ${plan?'data-service-plan':'data-service-locate'} ${inspect?'':'disabled'}>${plan?'Locate &amp; plan road':'Locate building'}</button></div>`}).join('')}
+        </div>
+        <div class="p1-services-grid">${cards}</div>
+        <div class="p1-services-issues">
+        ${housing?`<div class="p1-service-housing-action"><span data-service-housing-gap>${gap}</span><button type="button" data-service-housing ${inspect?'':'disabled'}>Review Housing Block</button></div>`:''}
+        ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div>`;
+      const active=document.activeElement,row=active?.closest?.('[data-service-lot]'),lotKey=row?.dataset.serviceLot;
+      const focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing');
+      const scroll=this.panel.scrollTop;
+      this.panel.innerHTML=html;this.panel.scrollTop=scroll;
+      this.panel.querySelector('.p1-services-close').onclick=()=>this.close(true);
+      this.panel.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();this.close(true)}};
+      for(const row of this.panel.querySelectorAll('[data-service-lot]')){
+        const lot=lots.find(b=>row.dataset.serviceLot===b.x+','+b.y),button=row.querySelector('button');
+        button.onclick=e=>this.locate(lot,button.hasAttribute('data-service-plan'),e.detail===0);
+      }
+      const house=this.panel.querySelector('[data-service-housing]');
+      if(house)house.onclick=()=>{if(this.world.world.tool?.mode!=='inspect')return;this.close();this.collapseDock();C.phaserCity.catalog.open(null,{reviewId:'house',opener:this.fab})};
+      const nextFocus=focusClose?this.panel.querySelector('.p1-services-close'):focusHousing?house:lotKey?[...this.panel.querySelectorAll('[data-service-lot]')].find(el=>el.dataset.serviceLot===lotKey)?.querySelector('button'):null;
+      nextFocus?.focus({preventScroll:true});
+    }
   }
   C.CityServicesUI=CityServicesUI;
 })(window.Codeopolis);
