@@ -458,19 +458,24 @@ def check_wind_training(page, _card, editor, out, ready=False):
         # An ordinary bonus Park may still be under construction. Its
         # inspector must fit even without upgrade art or a completed job.
         close_target=earlier_manager.get_by_role('button',name='Close',exact=True)
-        geometry=close_target.evaluate("""b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        geometry=earlier_manager.evaluate("""panel=>{
+          if(panel.classList.contains('hidden'))return {dismissed:true};
+          const b=panel.querySelector('.p1-manager-close'),r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
           return {width:r.width,height:r.height,top:r.top,bottom:r.bottom,
-            owned:b.contains(h),panel:b.closest('#p1BuildingManager').className}
+            owned:b.contains(h),panel:panel.className}
         }""")
-        assert geometry['width']>=44 and geometry['height']>=44 and geometry['owned'], (
-            'An ordinary earlier inspector Close must be reachable, including while constructing', geometry)
-        print('Earlier ordinary inspector Close is reachable:',geometry,flush=True)
-        try:
-            close_target.tap(timeout=3000)
-        except PlaywrightTimeout:
-            # Normal-motion payoff may already have dismissed this earlier
-            # selection. Only continue if it truly became hidden.
+        # The payoff itself may close the previous sheet between is_visible()
+        # and the geometry read. Only skip when it is actually hidden.
+        if geometry.get('dismissed'):
             expect(earlier_manager).to_be_hidden(timeout=3000)
+        else:
+            assert geometry['width']>=44 and geometry['height']>=44 and geometry['owned'], (
+                'An ordinary earlier inspector Close must be reachable, including while constructing', geometry)
+            print('Earlier ordinary inspector Close is reachable:',geometry,flush=True)
+            try:
+                close_target.tap(timeout=3000)
+            except PlaywrightTimeout:
+                expect(earlier_manager).to_be_hidden(timeout=3000)
     view_farm()
     page.wait_for_function("""()=>{const w=Codeopolis.game.world;
       return w.placedBuildings().some(b=>b.id==='park'&&!w.constructionJobAt(b.x,b.y))
