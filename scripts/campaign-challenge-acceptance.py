@@ -455,8 +455,18 @@ def check_wind_training(page, _card, editor, out, ready=False):
     # under test; close the previously inspected Park before opening Build.
     earlier_manager=page.locator('#p1BuildingManager')
     if earlier_manager.is_visible():
+        # An ordinary bonus Park may still be under construction. Its
+        # inspector must fit even without upgrade art or a completed job.
+        close_target=earlier_manager.get_by_role('button',name='Close',exact=True)
+        geometry=close_target.evaluate("""b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {width:r.width,height:r.height,top:r.top,bottom:r.bottom,
+            owned:b.contains(h),panel:b.closest('#p1BuildingManager').className}
+        }""")
+        assert geometry['width']>=44 and geometry['height']>=44 and geometry['owned'], (
+            'An ordinary earlier inspector Close must be reachable, including while constructing', geometry)
+        print('Earlier ordinary inspector Close is reachable:',geometry,flush=True)
         try:
-            earlier_manager.get_by_role('button',name='Close',exact=True).tap(timeout=3000)
+            close_target.tap(timeout=3000)
         except PlaywrightTimeout:
             # Normal-motion payoff may already have dismissed this earlier
             # selection. Only continue if it truly became hidden.
