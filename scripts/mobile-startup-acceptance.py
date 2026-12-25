@@ -11,6 +11,19 @@ LEGACY = 'main.app > .top'
 SHELL = '#codeopolisIonicShell'
 PHASER = re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$')
 
+def wait_for_held_renderer(page, renderer, label):
+    # The shell/welcome may be ready while sequential City dependencies are
+    # still being fetched. Wait for the actual intercepted Phaser request,
+    # not an elapsed delay. Keep it held until the original UI assertions pass.
+    for _ in range(100):
+        if renderer:
+            break
+        page.wait_for_timeout(100)
+    assert len(renderer)==1, (
+        f'{label}: expected exactly one held Phaser request; observed {len(renderer)}. '
+        f'Recent scripts: {page.evaluate("Array.from(document.scripts).map(s=>s.src).filter(Boolean).slice(-8)")}'
+    )
+
 def tap_tab(shell, name, view):
     expect(shell.get_by_role('tab', name=name, exact=True)).to_be_visible()
     # The visible slotted icon and label both belong to the outer native tab.
@@ -67,7 +80,7 @@ def slow_launch(browser, url, output):
         expect(start).to_be_visible(timeout=25000)
         start.tap()
         expect(welcome).not_to_be_visible()
-        assert len(renderer) == 1, 'expected a held City renderer on first visit'
+        wait_for_held_renderer(p,renderer,'First mobile visit')
         renderer.pop().continue_()
         print('Mobile startup 390x650: first-run welcome accepted real touch: OK', flush=True)
         editor = shell.locator('#editor')
@@ -106,14 +119,7 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         start = welcome.get_by_role('button', name='Start building', exact=True)
         expect(start).to_be_visible(timeout=15000)
         p.wait_for_function('document.fonts.status === "loaded"')
-        # Fonts may settle before the sequential City bootstrap requests
-        # Phaser on a public CDN. Wait for the intercepted request itself;
-        # never release it before proving the actual welcome action.
-        for _ in range(100):
-            if renderer:
-                break
-            p.wait_for_timeout(100)
-        assert len(renderer) == 1, 'City renderer must still be held'
+        wait_for_held_renderer(p,renderer,'Short welcome before City loads')
         hit = start.evaluate('''button => {
           const r = button.getBoundingClientRect(), v = visualViewport;
           return {inside: r.height >= 44 && r.top >= v.offsetTop &&
@@ -152,7 +158,7 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         print(f'Short mobile welcome {width}x{height}: actual {"keyboard" if keyboard else "touch"} before City loads, Code draft and reload: OK', flush=True)
 
 
-def city_preview(browser, url, width, height, keyboard=False):
+def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False):
     with browser.new_context(viewport={'width':width,'height':height}, is_mobile=True,
                              has_touch=True, service_workers='block', reduced_motion='reduce') as context:
         p=context.new_page()
@@ -161,6 +167,9 @@ def city_preview(browser, url, width, height, keyboard=False):
         # startup tests to prove the opt-in view even on a truly cold visit.
         renderer=[]
         p.route(PHASER,lambda route:renderer.append(route),times=1)
+        upstream=[]
+        if delay_bootstrap:
+            p.route(re.compile(r'/planning-overlay-ui\.js(?:\?.*)?$'),lambda route:upstream.append(route),times=1)
         p.goto(preview,wait_until='commit')
         shell=p.locator(SHELL)
         expect(shell).to_have_attribute('data-view','city',timeout=28000)
@@ -176,7 +185,14 @@ def city_preview(browser, url, width, height, keyboard=False):
             start.tap()
         expect(welcome).not_to_be_visible()
         expect(shell).to_have_attribute('data-view','city')
-        assert len(renderer)==1
+        if delay_bootstrap:
+            for _ in range(100):
+                if upstream:break
+                p.wait_for_timeout(100)
+            assert len(upstream)==1 and not renderer, 'Actual upstream dependency must be held before Phaser request'
+            upstream.pop().continue_()
+        wait_for_held_renderer(p,renderer,'Opt-in City preview')
+        if delay_bootstrap:print('Delayed upstream dependency: actual Phaser intercept arrived after welcome; still held',flush=True)
         loading=shell.locator('[data-city-preview-loading]')
         expect(loading, 'City preview should explain why the map is not visible yet').to_be_visible()
         expect(loading.get_by_role('status')).to_have_text('Loading your city map…')
@@ -229,7 +245,7 @@ def city_preview_failed_renderer(browser, url):
         p.locator('#qualityOnboarding').get_by_role('button',name='Start building',exact=True).tap(timeout=25000)
         card=shell.locator('[data-city-preview-loading]')
         expect(card.get_by_role('status')).to_have_text('Loading your city map…')
-        assert len(renderer)==1
+        wait_for_held_renderer(p,renderer,'City renderer failure preview')
         renderer.pop().abort()
         expect(card.get_by_role('status')).to_have_text('City couldn’t open.',timeout=25000)
         reload_button=card.get_by_role('button',name='Reload City',exact=True)
@@ -277,15 +293,20 @@ if __name__ == '__main__':
     parser.add_argument('--executable')
     parser.add_argument('--short-welcome-only', action='store_true')
     parser.add_argument('--city-preview-only', action='store_true')
+    parser.add_argument('--delay-preview-bootstrap', action='store_true')
     args = parser.parse_args()
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.executable)
+        if args.delay_preview_bootstrap:
+            city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
+            raise SystemExit
         if args.city_preview_only:
             city_preview(browser, args.url, 320, 390)
             city_preview(browser, args.url, 740, 390, keyboard=True)
             city_preview_failed_renderer(browser, args.url)
+            city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
             raise SystemExit
         short_welcome(browser, args.url, args.out, 320, 390)
         short_welcome(browser, args.url, args.out, 740, 320)
@@ -297,3 +318,4 @@ if __name__ == '__main__':
             city_preview(browser, args.url, 320, 390)
             city_preview(browser, args.url, 740, 390, keyboard=True)
             city_preview_failed_renderer(browser, args.url)
+            city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
