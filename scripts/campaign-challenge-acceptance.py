@@ -4,7 +4,7 @@ import argparse
 import importlib.util
 import re
 from pathlib import Path
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect, sync_playwright, TimeoutError as PlaywrightTimeout
 
 spec = importlib.util.spec_from_file_location('city_probe', Path(__file__).with_name('code-to-city-probe.py'))
 CITY = importlib.util.module_from_spec(spec)
@@ -391,6 +391,7 @@ def check_wind_training(page, _card, editor, out, ready=False):
     meter = wind.get_by_role('region', name='Wind Farm Materials progress', exact=True)
     tab_city = lambda: page.evaluate("() => Codeopolis.ionicShell.go('city')")  # Fixture navigation; the farm action itself uses a real tap.
     farm_name = 'Best Time to Buy and Sell Stock'
+    viewport=f"{page.viewport_size['width']}x{page.viewport_size['height']}"
 
     def view_farm(locked=True):
         page.locator('#p1BuildFab').tap()
@@ -450,7 +451,22 @@ def check_wind_training(page, _card, editor, out, ready=False):
     original = before()
     original_awards=awards()
     tab_city()
+    # Setup is an ordinary trip to Build, not the explicit post-solve return
+    # under test; close the previously inspected Park before opening Build.
+    earlier_manager=page.locator('#p1BuildingManager')
+    if earlier_manager.is_visible():
+        try:
+            earlier_manager.get_by_role('button',name='Close',exact=True).tap(timeout=3000)
+        except PlaywrightTimeout:
+            # Normal-motion payoff may already have dismissed this earlier
+            # selection. Only continue if it truly became hidden.
+            expect(earlier_manager).to_be_hidden(timeout=3000)
     view_farm()
+    page.wait_for_function("""()=>{const w=Codeopolis.game.world;
+      return w.placedBuildings().some(b=>b.id==='park'&&!w.constructionJobAt(b.x,b.y))
+    }""",timeout=45000)
+    initial_park=page.evaluate("""()=>Codeopolis.game.world.placedBuildings().filter(b=>b.id==='park')
+      .map(b=>({x:b.x,y:b.y,placedAt:b.tile.placedAt,level:b.tile.level||1}))""")
     action = wind.get_by_role('button',name='Practice for Materials: '+farm_name,exact=True)
     expect(action).to_be_visible()
     expect(wind).to_contain_text('No specific problem is required.')
@@ -510,10 +526,30 @@ def check_wind_training(page, _card, editor, out, ready=False):
     assert back.evaluate("""b=>{const r=b.getBoundingClientRect();
       return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }"""), 'explicit project return must be a real short-phone touch target'
+    manager=page.locator('#p1BuildingManager')
+    structures=lambda:page.evaluate("""()=>Codeopolis.game.world.placedBuildings().map(b=>({
+      id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt,level:b.tile.level||1}))""")
+    # The judged solve may upgrade a different building while Code is active.
+    # Its earned result must remain, but the explicit catalog return owns the
+    # next interaction, not the automatic selection's inspector.
+    earned_structures=structures()
+    selected=page.evaluate("()=>Codeopolis.game.world.world.selected")
+    bonus=page.evaluate("()=>state.simCityGrowth?.history?.at(-1)")
+    print('Actual catalog return bonus:',bonus,'structures:',earned_structures,flush=True)
+    assert bonus['kind']=='upgrade' and bonus['id']=='park', bonus
+    initial=next(b for b in initial_park if (b['x'],b['y'])==(bonus['x'],bonus['y']))
+    upgraded=next(b for b in earned_structures if (b['x'],b['y'])==(bonus['x'],bonus['y']))
+    assert upgraded['placedAt']==initial['placedAt'] and upgraded['level']==initial['level']+1
     back.tap()
     expect(receipt).to_have_count(0)
     expect(shell).to_have_attribute('data-view','city')
     expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
+    if out:
+        out.mkdir(parents=True,exist_ok=True)
+        page.screenshot(path=str(out/'wind-explicit-return.png'))
+    expect(manager).to_be_hidden(timeout=3000)
+    assert structures()==earned_structures, 'an explicit review must not alter the earned bonus or original plots'
+    assert page.evaluate("()=>Codeopolis.game.world.world.selected")==selected, 'closing the inspector must not erase the map selection'
     expect(wallet).to_have_text('Enough Materials to build')
     expect(wind.locator('[data-train-build-id="solar"]')).to_have_count(0)
     actual_build=wind.locator('[data-build-id="solar"]')
@@ -560,6 +596,27 @@ def check_wind_training(page, _card, editor, out, ready=False):
         }'''), 'short-phone Research remains an honest, reachable next step'
 
     assert_meter(reward['granted'])
+    if not ready:
+        # Actual Research navigation (not just an elementFromPoint assertion).
+        # Keep the same genuine project and bonus after a read-only round trip.
+        research=wind.get_by_role('button',name='Review Wind Farm research',exact=True)
+        research_balance=page.evaluate("()=>state.research")
+        if page.viewport_size['height']<=500:
+            research.focus();research.press('Enter')
+        else:
+            research.tap()
+        panel=page.locator('#researchTab')
+        expect(shell).to_have_attribute('data-view','research')
+        expect(panel.get_by_role('heading',name='Research for Wind Farm')).to_be_visible()
+        expect(panel.locator('[data-legacy-tech="arrays"]')).to_be_visible()
+        panel.get_by_role('button',name='Back to Wind Farm',exact=True).tap()
+        expect(shell).to_have_attribute('data-view','city')
+        expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
+        expect(manager).to_be_hidden()
+        assert structures()==earned_structures and before()==result
+        assert page.evaluate("()=>state.research")==research_balance
+        assert_meter(reward['granted'])
+        print(f"Explicit Wind Farm Research return {page.viewport_size}: true hit target, actual read-only Research and Back, exact upgraded Park retained: OK",flush=True)
     saved_receipt=page.evaluate("()=>JSON.stringify(state.learningCity.pending.windMaterials)")
     training_count=page.evaluate("()=>state.learningCity.history.length")
     page.reload(wait_until='domcontentloaded')
@@ -569,9 +626,11 @@ def check_wind_training(page, _card, editor, out, ready=False):
     view_farm(locked=not ready)
     expect(catalog.locator('[data-review-card="solar"]')).to_be_visible()
     assert before()==result, (before(),result)
+    assert structures()==earned_structures
+    expect(manager).to_be_hidden()
     assert_meter(reward['granted'])
-    print(f"Wind Farm resource job 390x550 ({'ready' if ready else 'Research locked'}): wallet gap, no example/wrong payout, explicit same blueprint return and no auto-spend: OK",flush=True)
-    print(f"Wind Farm goal receipt 390x550 ({'ready' if ready else 'Research locked'}): genuine Stock judge, correct reward and Build button, no auto-spending, reload retained receipt: OK",flush=True)
+    print(f"Wind Farm resource job {viewport} ({'ready' if ready else 'Research locked'}): wallet gap, no example/wrong payout, explicit same blueprint return and no auto-spend: OK",flush=True)
+    print(f"Wind Farm goal receipt {viewport} ({'ready' if ready else 'Research locked'}): genuine Stock judge, correct reward and Build button, no auto-spending, reload retained receipt: OK",flush=True)
     if ready: return
     catalog.get_by_role('button',name='Close building catalog').tap()
     tab('challenge')
@@ -592,8 +651,8 @@ def check_wind_training(page, _card, editor, out, ready=False):
     tab('city')
     view_farm()
     expect(meter).to_contain_text(f"Last farm job: +{reward['granted']} Materials")
-    print('Wind Farm Materials meter 390x550: actual award and separate threshold/wallet/research, real judge, focused exact card after reload, no duplicate training receipt on replay: OK',flush=True)
-    print('Wind Farm named Materials job 390x550: truthful locked prerequisite, exact draft and no launch reward, one real Stock pass, return to Wind Farm without buying Research or a farm: OK',flush=True)
+    print(f'Wind Farm Materials meter {viewport}: actual award and separate threshold/wallet/research, real judge, focused exact card after reload, no duplicate training receipt on replay: OK',flush=True)
+    print(f'Wind Farm named Materials job {viewport}: truthful locked prerequisite, exact draft and no launch reward, one real Stock pass, return to Wind Farm without buying Research or a farm: OK',flush=True)
 
 def check_supply(page, _placed, editor, out):
     shell = page.locator('#codeopolisIonicShell')
@@ -707,13 +766,15 @@ def main():
     ap.add_argument('--bonus-route',action='store_true')
     ap.add_argument('--wind-training',action='store_true')
     ap.add_argument('--wind-ready',action='store_true')
+    ap.add_argument('--wind-viewport',type=int,nargs=2,default=(390,550))
+    ap.add_argument('--wind-normal-motion',action='store_true')
     args=ap.parse_args()
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path=args.browser,args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         callback = (lambda page,card,editor:check_wind_training(page,card,editor,args.out,args.wind_ready)) if (args.wind_training or args.wind_ready) else (lambda page,card,editor:check(page,card,editor,args.out,args.bonus_route))
         if args.supply:
             callback = lambda page, card, editor:check_supply(page,card,editor,args.out)
-        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='reduce',viewport=(390,550) if (args.wind_training or args.wind_ready) else (390,500),after_first_placement=callback)
+        CITY.run(browser,args.url,None,None,'house',entry='code',reduced_motion='no-preference' if args.wind_normal_motion else 'reduce',viewport=tuple(args.wind_viewport) if (args.wind_training or args.wind_ready) else (390,500),after_first_placement=callback)
         browser.close()
 
 
