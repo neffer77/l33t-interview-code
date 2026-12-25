@@ -66,3 +66,10 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 #coldStarterHandoff p,.cold-starter-modal p{margin:0 0 6px}
 #coldStarterHandoff button,.cold-starter-modal button{min-height:44px;margin:0}
 .reward-cold-starter .reward-card{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+
+/* Celebration surfaces remain dark in either OS theme. Hidden receipts must
+   never paint through a newly opened City sheet or compete for keyboard focus. */
+.reward-card,.reward-grid b{color:#f4f3e5}
+.reward-overlay:not(.show){visibility:hidden;transition:none}
+.reward-close{min-width:44px;min-height:44px}
+.reward-overlay button:focus-visible,.reward-overlay summary:focus-visible{outline:2px solid #93d9ff;outline-offset:2px}

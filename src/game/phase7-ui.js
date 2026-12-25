@@ -11,7 +11,7 @@
       }
       const stats=document.querySelector('.top .stats');if(stats&&!document.getElementById('knowledgePill')){const pill=document.createElement('div');pill.id='knowledgePill';pill.className='pill knowledge-pill';stats.appendChild(pill)}
       const boss=document.getElementById('bossCard');if(boss&&!document.getElementById('crisisBanner')){const el=document.createElement('div');el.id='crisisBanner';el.className='crisis-banner hidden';boss.insertAdjacentElement('afterend',el)}
-      if(!document.getElementById('discoveryOverlay')){const o=document.createElement('div');o.id='discoveryOverlay';o.className='discovery-overlay';o.innerHTML='<div id="discoveryCard" class="discovery-card"></div>';document.body.appendChild(o);o.onclick=e=>{if(e.target===o||e.target.closest('[data-close-discovery]'))this.closeDiscovery()}}
+      if(!document.getElementById('discoveryOverlay')){const o=document.createElement('div');o.id='discoveryOverlay';o.className='discovery-overlay';o.inert=true;o.setAttribute('aria-hidden','true');o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-labelledby','discoveryHeading');o.innerHTML='<div id="discoveryCard" class="discovery-card"></div>';document.body.appendChild(o);o.onclick=e=>{if(e.target===o||e.target.closest('[data-close-discovery]'))this.closeDiscovery()};document.addEventListener('keydown',e=>{if(o.inert||!o.classList.contains('show'))return;if(e.key==='Escape'){e.preventDefault();this.closeDiscovery()}else C.get('GameUI')?.trapModalTab(e,o)})}
       this.refresh();
     }
     bind(){
@@ -48,9 +48,44 @@
       const root=document.getElementById('buildTab');if(!root)return;let banner=root.querySelector('.mastery-economy-note');if(!banner){banner=document.createElement('div');banner.className='mastery-economy-note';root.insertAdjacentElement('afterbegin',banner)}banner.innerHTML=`🧠 <b>Mastery Economy:</b> advanced infrastructure now requires maintained algorithm knowledge as well as credits and research. Current Knowledge Index: <b>${this.economy.knowledgeIndex()}</b>.`;
       const items=[...root.querySelectorAll('.shop-item')];items.forEach((item,i)=>{const b=BUILDINGS[i];if(!b)return;let gate=item.querySelector('.knowledge-gate');if(!gate){gate=document.createElement('div');gate.className='knowledge-gate';item.appendChild(gate)}const s=this.economy.gateStatus(b.id);gate.innerHTML=s.ok?'<span class="gate-ready">🧠 Knowledge gate satisfied</span>':`<span>🔒 ${s.reasons.join(' · ')}</span>`});
     }
-    enqueueDiscovery(e){this.discoveryQueue.push(e);if(this.discoveryQueue.length===1)this.showNextDiscovery()}
-    showNextDiscovery(){const e=this.discoveryQueue[0];if(!e)return;const o=document.getElementById('discoveryOverlay'),card=document.getElementById('discoveryCard'),d=e.definition;if(!o||!card)return;card.innerHTML=`<button class="reward-close" data-close-discovery>×</button><div class="discovery-kicker">NEW FIELD DISCOVERED</div><div class="discovery-big-icon">${d.icon}</div><h2>${d.name}</h2><p>${d.description}</p><div class="discovery-reward">🔬 +${e.researchBonus} research</div><button class="btn primary" data-close-discovery>Study discovery</button>`;o.classList.add('show');this.discoveries.markSeen(d.id);this.game.audio?.discovery?.()}
-    closeDiscovery(){document.getElementById('discoveryOverlay')?.classList.remove('show');this.discoveryQueue.shift();if(this.discoveryQueue.length)setTimeout(()=>this.showNextDiscovery(),180)}
+    restoreUnseen(){
+      for(const id of this.discoveries.meta.unlocked){
+        const definition=this.discoveries.get(id);
+        if(definition&&!this.discoveries.meta.seen.includes(id))this.enqueueDiscovery({definition,researchBonus:definition.reward});
+      }
+    }
+    enqueueDiscovery(e){
+      if(this.discoveryQueue.some(row=>row.definition.id===e.definition.id))return;
+      this.discoveryQueue.push(e);
+      if(this.discoveryQueue.length===1)this.showNextDiscovery();
+      else this.updateDiscoveryAction();
+    }
+    updateDiscoveryAction(){
+      const button=document.querySelector('#discoveryCard .btn.primary');
+      if(button)button.textContent=this.discoveryQueue.length>1?'Next discovery':'Continue';
+    }
+    showNextDiscovery(){
+      const e=this.discoveryQueue[0];if(!e)return;
+      const o=document.getElementById('discoveryOverlay'),card=document.getElementById('discoveryCard'),d=e.definition;if(!o||!card)return;
+      if(!o.classList.contains('show'))this.discoveryReturnFocus=document.activeElement;
+      this.game.ui?.suspendRewardForDiscovery?.();
+      card.innerHTML=`<button class="reward-close" aria-label="Close discovery" data-close-discovery>×</button><div class="discovery-kicker">NEW FIELD DISCOVERED</div><div class="discovery-big-icon">${d.icon}</div><h2 id="discoveryHeading">${d.name}</h2><p>${d.description}</p><div class="discovery-reward">🔬 +${e.researchBonus} Research (tech) earned</div><button class="btn primary" data-close-discovery>Continue</button>`;
+      this.updateDiscoveryAction();
+      o.inert=false;o.removeAttribute('aria-hidden');o.classList.add('show');
+      card.querySelector('.btn.primary')?.focus({preventScroll:true});
+      this.game.audio?.discovery?.();
+    }
+    closeDiscovery(){
+      const o=document.getElementById('discoveryOverlay'),e=this.discoveryQueue[0];
+      if(!o?.classList.contains('show')||!e)return;
+      this.discoveries.markSeen(e.definition.id);this.discoveryQueue.shift();
+      if(typeof persist==='function')persist(false);
+      if(this.discoveryQueue.length){this.showNextDiscovery();return}
+      if(o.contains(document.activeElement))document.activeElement?.blur?.();
+      o.inert=true;o.setAttribute('aria-hidden','true');o.classList.remove('show');
+      const prior=this.discoveryReturnFocus;this.discoveryReturnFocus=null;
+      if(!this.game.ui?.resumeRewardAfterDiscovery?.()&&prior?.isConnected&&!prior.closest('[inert]'))prior.focus?.({preventScroll:true});
+    }
   }
   C.register('Phase7UI',Phase7UI);
 })(window.Codeopolis);

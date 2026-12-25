@@ -32,6 +32,7 @@
 
     // Existing Phase 6 saves receive credit for mastery they already earned. New discoveries
     // are still presented because they represent newly available Phase 7 knowledge fields.
+    ui.restoreUnseen();
     discoveries.evaluate();
     quests.ensureDaily();persist(false);render();
     setInterval(()=>{quests.ensureDaily();ui.refresh();try{persist(false)}catch{}},60000);

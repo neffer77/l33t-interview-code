@@ -15,7 +15,7 @@
         const tip=document.createElement('div');tip.id='cityHoverTip';tip.className='city-hover-tip hidden';stage.appendChild(tip);
       }
       if(!document.getElementById('rewardOverlay')){
-        const overlay=document.createElement('div');overlay.id='rewardOverlay';overlay.className='reward-overlay';overlay.inert=true;overlay.setAttribute('aria-hidden','true');overlay.innerHTML='<div class="reward-card" id="rewardCard"></div>';document.body.appendChild(overlay);overlay.addEventListener('click',e=>{if(e.target.closest('[data-reward-neighborhood]')){
+        const overlay=document.createElement('div');overlay.id='rewardOverlay';overlay.className='reward-overlay';overlay.inert=true;overlay.setAttribute('aria-hidden','true');overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','rewardHeading');overlay.innerHTML='<div class="reward-card" id="rewardCard"></div>';document.body.appendChild(overlay);overlay.addEventListener('click',e=>{if(e.target.closest('[data-reward-neighborhood]')){
           const job=this.neighborhoodReturn;this.hideReward();
           const target=C.ManualConstructionLoop?.returnToNeighborhood?.(C.game?.state||this.rewards?.state,this.world,job,{focusReceipt:e.detail===0});
           if(target)this.toast(`✓ ${target.confirmation}`,'neighborhood');
@@ -47,7 +47,7 @@
         }if(e.target.closest('[data-reward-wind-farm],[data-reward-catalog]')){
           C.LearningCityLoop?.returnCatalog?.(C.game?.state||this.rewards?.state,this.world,()=>this.hideReward());
           return;
-        }if(e.target.closest('[data-starter-handoff-button]')){this.useStarterHandoff();return}if(e.target.closest('[data-reward-first-build]')){this.hideReward();if(C.ionicShell?.go)C.ionicShell.go('city');else if(typeof switchTab==='function')switchTab('city');C.phaserCity?.catalog?.open?.();return}if(e.target.closest('[data-reward-city]')){this.hideReward();C.CityPayoff?.show?.();return}if(e.target.closest('[data-reward-next]')){this.hideReward();if(typeof nextChallenge==='function')nextChallenge();return}if(e.target===overlay||e.target.closest('[data-close-reward]'))this.hideReward()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay.classList.contains('show'))this.hideReward()});
+        }if(e.target.closest('[data-starter-handoff-button]')){this.useStarterHandoff();return}if(e.target.closest('[data-reward-first-build]')){this.hideReward();if(C.ionicShell?.go)C.ionicShell.go('city');else if(typeof switchTab==='function')switchTab('city');C.phaserCity?.catalog?.open?.();return}if(e.target.closest('[data-reward-city]')){this.hideReward();C.CityPayoff?.show?.();return}if(e.target.closest('[data-reward-next]')){this.hideReward();if(typeof nextChallenge==='function')nextChallenge();return}if(e.target===overlay||e.target.closest('[data-close-reward]'))this.hideReward()});document.addEventListener('keydown',e=>{if(overlay.inert||!overlay.classList.contains('show'))return;if(e.key==='Escape'){e.preventDefault();this.hideReward()}else GameUI.trapModalTab(e,overlay)});
       }
       const stats=document.querySelector('.top .stats');if(stats&&!document.getElementById('momentumPill')){const pill=document.createElement('div');pill.id='momentumPill';pill.className='pill momentum-pill';stats.appendChild(pill)}
       this.camera.onTap=(tile)=>this.handleTileTap(tile);this.camera.onHover=(tile)=>this.handleHover(tile);this.refresh();
@@ -181,24 +181,51 @@
       overlay.classList.toggle('reward-local-return',!!(block||service||cold));
       overlay.classList.toggle('reward-cold-starter',cold);
       overlay.classList.toggle('reward-campaign-return',!!service);
-      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${windBack}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'research')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold||windBack?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
+      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'SPACED PRACTICE'}</div><div class="reward-title" id="rewardHeading">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${windBack}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'Research (tech)')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold||windBack?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
       /* No auto-dismiss. The card closed itself after seven seconds, often before the
          player had read it, and there is a choice to make here. */
-      overlay.inert=false;
-      overlay.removeAttribute('aria-hidden');
-      overlay.classList.add('show',`intensity-${Math.min(4,e.intensity)}`);if(!service&&Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
+      overlay.classList.add(`intensity-${Math.min(4,e.intensity)}`);
+      this.rewardPending=true;
+      if(!service&&Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
+      if(document.getElementById('discoveryOverlay')?.classList.contains('show'))this.suspendRewardForDiscovery();
+      else this.resumeRewardAfterDiscovery();
+      this.refreshStarterHandoff();
+    }
+    // A discovery can be earned synchronously before the solve's receipt is
+    // rendered. Keep its exact actions/state intact, but do not expose a
+    // second interactive or painted modal until the discovery queue is done.
+    suspendRewardForDiscovery(){
+      const overlay=document.getElementById('rewardOverlay');if(!overlay)return;
+      if(overlay.contains(document.activeElement))document.activeElement?.blur?.();
+      overlay.inert=true;overlay.setAttribute('aria-hidden','true');overlay.classList.remove('show');
+    }
+    resumeRewardAfterDiscovery(){
+      const overlay=document.getElementById('rewardOverlay'),card=document.getElementById('rewardCard');
+      if(!this.rewardPending||!overlay||!card)return false;
+      overlay.inert=false;overlay.removeAttribute('aria-hidden');overlay.classList.add('show');
       this.refreshStarterHandoff();
       requestAnimationFrame(()=>{
-        if(!overlay.inert)(card.querySelector('[data-reward-city],.reward-continue:not([disabled])')||card.querySelector('.reward-close'))?.focus?.({preventScroll:true});
+        if(!overlay.inert&&overlay.classList.contains('show'))(card.querySelector('[data-reward-city],.reward-continue:not([disabled])')||card.querySelector('.reward-close'))?.focus?.({preventScroll:true});
       });
+      return true;
+    }
+    static trapModalTab(event,overlay){
+      if(event.key!=='Tab')return;
+      const controls=[...overlay.querySelectorAll('button:not([disabled]),summary,a[href],input:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length&&!el.closest('[hidden],[inert]'));
+      if(!controls.length)return;
+      const first=controls[0],last=controls[controls.length-1],active=document.activeElement;
+      if(!overlay.contains(active)||(event.shiftKey&&active===first)||(!event.shiftKey&&active===last)){
+        event.preventDefault();(event.shiftKey?last:first).focus({preventScroll:true});
+      }
     }
     hideReward(){
+      this.rewardPending=false;
       this.neighborhoodReturn=null;this.campaignReturn=null;this.campaignBonus=null;
       const overlay=document.getElementById('rewardOverlay');
       if(overlay){
         const wasShown=overlay.classList.contains('show');
         if(overlay.contains(document.activeElement))document.activeElement?.blur?.();
-        // Keep the exit fade without leaving an invisible, focusable old receipt.
+        // Explicit navigation must not paint or focus an old receipt over the City.
         overlay.inert=true;
         overlay.setAttribute('aria-hidden','true');
         overlay.className='reward-overlay';
