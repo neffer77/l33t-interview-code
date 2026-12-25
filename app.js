@@ -277,6 +277,19 @@ function buildingLockedReason(b){if(b.requiresTech&&!state.tech.includes(b.requi
 function renderBuild(){buildTab.innerHTML='<div class="shop">'+BUILDINGS.map(b=>{const reason=buildingLockedReason(b);return `<div class="shop-item"><h4>${b.icon} ${b.name}</h4><div class="tag">${DISTRICTS[b.district].name}</div><div class="muted">${b.desc}</div><p>💰 ${b.cost}</p><button class="btn" ${reason?'disabled':''} onclick="buyBuilding('${b.id}')">${reason||'Build'}</button></div>`}).join('')+'</div>'}
 function buyBuilding(id){const b=BUILDINGS.find(x=>x.id===id);if(!b||buildingLockedReason(b))return;state.money-=b.cost;state.buildings.push(id);state.districtXP[b.district]=(state.districtXP[b.district]||0)+1;persist()}
 function techLockedReason(t){const missing=t.prereq.filter(id=>!state.tech.includes(id));if(state.tech.includes(t.id))return 'Researched';if(missing.length)return 'Requires '+missing.map(id=>TECH.find(x=>x.id===id)?.name||id).join(', ');if(state.research<t.cost)return 'Not enough research';return ''}
+// A read-only view of the canonical ordinary Research purchase path.
+function cityResearchPath(id){
+  const seen=new Set(),rows=[];
+  function visit(key){
+    if(seen.has(key))return;
+    const t=TECH.find(tech=>tech.id===key);if(!t)return;
+    seen.add(key);t.prereq.forEach(visit);
+    rows.push({id:t.id,name:t.name,cost:t.cost,balance:Math.floor(state.research),
+      unlocked:state.tech.includes(t.id),reason:techLockedReason(t),
+      missingPrerequisites:t.prereq.filter(p=>!state.tech.includes(p)).map(p=>TECH.find(x=>x.id===p)?.name||p)});
+  }
+  visit(id);return rows;
+}
 // This is the original City Research balance and TECH catalog, not the
 // advanced tree backed by concept resources.
 let windFarmResearchOpen=false;

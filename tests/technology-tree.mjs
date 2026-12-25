@@ -11,6 +11,27 @@ st=T.status(s,'indexed_data');ok(!st.researchable&&st.missing.some(m=>m.type==='
 T.install(s);let bs=C.BuildingRegistry.status({},s,'graph-lab');ok(bs.locked&&bs.requiredTechnology==='graph_traversal','advanced graph buildings should require graph technology');T.research(s,'graph_traversal');bs=C.BuildingRegistry.status({},s,'graph-lab');ok(!bs.locked,'graph building should unlock after technology research');
 let owned=fresh();owned.buildings=['systems-grid'];T.install(owned);let os=C.BuildingRegistry.status({},owned,'systems-grid');ok(os.owned>0&&!os.locked,'already-owned buildings must remain migration-safe');
 const snap=T.snapshot(s);ok(snap.unlocked.includes('graph_traversal')&&snap.nodes.length===T.TECHS.length,'snapshot should expose unlocked technologies and all nodes');
+// Both systems share the saved tech ID array; the tree must count only its own nodes.
+const mixed=fresh();mixed.tech=['arrays','maps','energy'];
+const initial=T.snapshot(mixed);
+ok(initial.unlocked.length===0&&initial.nodes.every(n=>!n.unlocked),'ordinary city research must not inflate concept-tree progress');
+mixed.learningResources.balances.trade=23;
+const indexed=T.status(mixed,'indexed_data');
+ok(indexed.requirements?.length===4,'Indexed Data must expose all four exact gate rows');
+ok(indexed.requirements?.some(r=>r.type==='age'&&r.have===1&&r.need===2&&!r.met),'age progress must be exact');
+ok(indexed.requirements?.some(r=>r.type==='mastery'&&r.have===2&&r.need===2&&r.met),'branch mastery must show fulfilled progress');
+ok(indexed.requirements?.some(r=>r.type==='resource'&&r.have===23&&r.need===24&&!r.met),'spendable Trade must use the actual wallet');
+ok(indexed.requirements?.some(r=>r.type==='tech'&&r.id==='foundational_engineering'&&!r.met),'actual prerequisite must be named');
+const originalTrade=mixed.learningResources.balances.trade;
+ok(!T.research(mixed,'indexed_data').ok&&mixed.learningResources.balances.trade===originalTrade,'locked purchase cannot charge');
+const material=mixed.learningResources.balances.materials;
+T.research(mixed,'foundational_engineering');T.research(mixed,'foundational_engineering');
+ok(mixed.learningResources.balances.materials===material-18,'repeat purchase only spends once');
+ok(T.snapshot(mixed).unlocked.join() === 'foundational_engineering','only actual concept technology appears in count');
+mixed.eraLevel=2;mixed.learningResources.balances.trade=24;
+ok(T.status(mixed,'indexed_data').researchable,'same genuine gate logic makes Indexed Data available');
+T.research(mixed,'indexed_data');T.research(mixed,'indexed_data');
+ok(mixed.learningResources.balances.trade===0&&T.snapshot(mixed).unlocked.length===2,'unlock spends Trade once and counts both concept nodes');
 if(fail.length){console.error('TECHNOLOGY TREE FAILED');for(const f of fail)console.error(' - '+f);process.exit(1)}console.log('Technology tree passed: graph integrity, prerequisites, ages, mastery/resources, research costs, building gates, migration, and snapshot verified.');
 // The original Research catalog and its purchase path fund the actual Wind Farm,
 // independently of the advanced concept-resource technology tree above.
@@ -21,6 +42,13 @@ vm.runInContext(app.slice(app.indexOf('const TECH='),app.indexOf('const EVENTS='
 const l=legacy.state;
 const run=s=>vm.runInContext(s,legacy);
 const read=()=>run('windFarmResearch()');
+const market=()=>run("cityResearchPath('maps')");
+const oldRead=JSON.stringify(l);
+const gates=market();
+if(gates.map(x=>x.id).join()!=='arrays,maps'||gates[0].balance!==10||gates[1].missingPrerequisites.join()!=='Array Engineering'||gates[1].unlocked)
+  throw Error('Hash Market must report the exact ordinary path, balance, and prerequisite');
+if(JSON.stringify(l)!==oldRead)throw Error('Opening city research must not mutate the save');
+
 if(read().step.id!=='arrays'||read().shortage!==30)throw Error('Wind Farm should first name 30 more Research for Array Engineering');
 run("buyTech('energy')");
 if(l.research!==10||l.tech.length)throw Error('The actual purchase must refuse skipping Array Engineering');

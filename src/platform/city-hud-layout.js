@@ -30,7 +30,6 @@
     ['r6-population-hud', 'tl'],
     ['p1-road-summary', 'tl'],
     ['r12-custom-summary', 'tl'],
-    ['phase44-tech-tree', 'tl'],
     ['phase44-adaptive', 'tl'],
     ['p1-overlay-ui', 'tl'],
     ['phase44-learning-intelligence', 'tr'],
@@ -44,7 +43,7 @@
   // Functional action buttons -> the mobile dock, in this left-to-right order
   // (primary actions first so they stay visible before the dock scrolls).
   const DOCK_ORDER = [
-    'p1-build-fab', 'p1-road-fab', 'r4-last-job-fab', 'phase44-town-fab', 'p2-district-fab', 'r8-zoning-fab',
+    'p1-build-fab', 'p1-road-fab', 'r4-last-job-fab', 'phase44-town-fab', 'phase44-tech-fab', 'p2-district-fab', 'r8-zoning-fab',
     'r13-campaign-fab', 'r9ef', 'p1-services-fab', 'p1-construction-fab',
     'p1f-spec-fab', 'p1-undo-fab', 'r11-crisis-fab',
     'phase44-diagnostics-button',
@@ -62,7 +61,7 @@
     { side: 'right', edge: 'top', base: 56, row: true,
       order: ['p1-construction-fab', 'p1f-spec-fab'] },
     { side: 'left', edge: 'top', base: 56, row: true,
-      order: ['r12-custom-fab', 'r11-crisis-fab', 'phase44-town-fab'] },
+      order: ['r12-custom-fab', 'r11-crisis-fab', 'phase44-town-fab', 'phase44-tech-fab'] },
   ];
 
   // Of those, the ones that stay on screen when the dock is collapsed. Thirteen
