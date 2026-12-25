@@ -121,4 +121,31 @@ if (process.argv[2] !== 'reward') {
   assert.equal(camera.centers.length,2,'the real comparison handler frames with the registered mobile camera');
   assert.ok(toScreen(195,199).x>20&&toScreen(195,199).x<370);
 }
+// A bonus building can select an ordinary inspector while Code owns the
+// viewport. A hidden renderer is not a valid phone fit measurement.
+{
+  const m=Object.create(C.BuildingManagementUI.prototype);
+  const vars=new Map();
+  m.el={classList:{contains:()=>false},style:{setProperty:(k,v)=>vars.set(k,v),removeProperty:k=>vars.delete(k)}};
+  let box={width:320,height:287,top:48,bottom:335};
+  m.host={getBoundingClientRect:()=>box};
+  window.visualViewport={offsetTop:0,height:390};
+  const priorQuery=doc.querySelector;
+  doc.querySelector=s=>s.includes('ion-tab-bar')?{getBoundingClientRect:()=>({top:335,height:55})}:priorQuery(s);
+  m.fitPeek();
+  assert.equal(vars.get('--p1-preview-height'),'271px');
+  assert.equal(vars.get('--p1-plot-bottom'),'8px');
+  // Leaving City or opening a bonus inspector behind Code yields no layout.
+  box={width:0,height:0,top:0,bottom:0};
+  m.fitPeek();
+  assert.equal(vars.has('--p1-preview-height'),false,'the zero-size hidden host must not clamp the next visible inspector to zero');
+  assert.equal(vars.has('--p1-plot-bottom'),false,'hidden host must not cache a stale dock offset');
+  // CSS has a valid relative fallback before the next real ResizeObserver.
+  box={width:390,height:447,top:48,bottom:495};
+  window.visualViewport.height=550;
+  doc.querySelector=s=>s.includes('ion-tab-bar')?{getBoundingClientRect:()=>({top:495,height:55})}:priorQuery(s);
+  m.fitPeek();
+  assert.equal(vars.get('--p1-preview-height'),'431px');
+  assert.equal(vars.get('--p1-plot-bottom'),'8px');
+}
 console.log('Earned reward dismissal and visible plot comparison: passed');

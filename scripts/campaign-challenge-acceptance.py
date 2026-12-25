@@ -450,6 +450,16 @@ def check_wind_training(page, _card, editor, out, ready=False):
     awards=lambda:page.evaluate("()=>[...state.learningResources.history]")
     original = before()
     original_awards=awards()
+    # A regular bonus inspector may be logically open behind Code, with the
+    # renderer's geometry absent. Do not cache 0px through the next City mount.
+    hidden_fit=page.evaluate("""()=>{
+      const p=document.getElementById('p1BuildingManager'),h=p?.parentElement?.getBoundingClientRect();
+      return {open:!!p&&!p.classList.contains('hidden'),ordinary:!!p&&!p.classList.contains('p1-plot-peek'),
+        hostWidth:h?.width,hostHeight:h?.height,preview:p?.style.getPropertyValue('--p1-preview-height')};
+    }""")
+    if hidden_fit['open'] and hidden_fit['ordinary'] and not hidden_fit['hostHeight']:
+        assert hidden_fit['preview']!='0px',('hidden host must not cache zero inspector height',hidden_fit)
+    print('Earlier inspector fit before City mount:',hidden_fit,flush=True)
     tab_city()
     # Setup is an ordinary trip to Build, not the explicit post-solve return
     # under test; close the previously inspected Park before opening Build.
