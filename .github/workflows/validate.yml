@@ -181,6 +181,11 @@ jobs:
         env:
           PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
         run: python scripts/interview-day-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/interview-day
+      - name: Practice the measured Interview Day round and require a real retest
+        if: ${{ matrix.shard == 'd' }}
+        env:
+          PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
+        run: python scripts/interview-remediation-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/interview-remediation
       - name: Earn first supplies from the City preview and ordinary City tab
         if: ${{ matrix.shard == 'e' }}
         run: |
