@@ -149,18 +149,19 @@
           max-height:calc(100% - 148px)
         }
       }
-      /* Keep the beginner's canvas clear during the first house connection.
-         More remains an explicit escape hatch; Done restores the usual dock. */
+      /* All road editing needs a clear touchable canvas, not just the first
+         house connection. More remains an explicit escape hatch; Done restores
+         normal city actions. Keep full size controls for placement and Undo. */
       @media (max-width:899px) and (max-height:550px){
-        .phaser-city-host.p1-first-road-mode>.hud-dock:not(.hud-dock-open)>*:not(.p1-road-fab):not(.p1-undo-fab):not(.hud-dock-more){
+        .phaser-city-host:has(>.p1-road-hud.show)>.hud-dock:not(.hud-dock-open)>*:not(.p1-road-fab):not(.p1-undo-fab):not(.hud-dock-more){
           display:none!important
         }
-        .phaser-city-host.p1-first-road-mode>.r12-custom-fab{display:none}
+        .phaser-city-host:has(>.p1-road-hud.show)>.r12-custom-fab{display:none}
       }
       @media (max-width:400px) and (max-height:420px){
-        .phaser-city-host.p1-first-road-mode>.p1-road-hud{padding:4px 8px;gap:6px}
-        .p1-first-road-mode .p1-road-help{display:none}
-        .p1-first-road-mode .p1-road-compact-copy{display:block}
+        .phaser-city-host:has(>.p1-road-hud.show)>.p1-road-hud{padding:4px 8px;gap:6px}
+        .phaser-city-host:has(>.p1-road-hud.show) .p1-road-help{display:none}
+        .phaser-city-host:has(>.p1-road-hud.show) .p1-road-compact-copy{display:block}
       }
       .hud-dock::-webkit-scrollbar{display:none}
       .hud-dock>*{position:static!important;inset:auto!important;top:auto!important;left:auto!important;
@@ -212,14 +213,14 @@
         .hud-dock>*{padding-left:9px!important;padding-right:9px!important}
       }
       @media (max-width:420px){
-        /* Once Find joins the collapsed dock, six ordinary controls must fit
-           without relying on browser/OS glyph widths. Use the existing DOM
-           order in two rows, let labels wrap, and preserve full touch targets.
-           Keep the expanded tray and the exceptional crisis layout unchanged. */
-        .hud-dock:not(.hud-dock-open):has(>.r4-last-job-fab:not([hidden])):not(:has(>.r11-crisis-fab.show)){
+        /* Five starter controls and later Find must fit in two rows, even
+           when browser/OS glyph widths differ. This reserves room for the
+           paid receipt above. Preserve full touch targets, expanded tray,
+           and exceptional crisis layout. */
+        .hud-dock:not(.hud-dock-open):not(:has(>.r11-crisis-fab.show)){
           display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch
         }
-        .hud-dock:not(.hud-dock-open):has(>.r4-last-job-fab:not([hidden])):not(:has(>.r11-crisis-fab.show))>button{
+        .hud-dock:not(.hud-dock-open):not(:has(>.r11-crisis-fab.show))>button{
           min-width:0;min-height:44px;padding:4px!important;white-space:normal;
           justify-content:center;text-align:center;font-size:12px;line-height:1.15
         }

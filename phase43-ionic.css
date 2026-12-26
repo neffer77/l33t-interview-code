@@ -115,3 +115,55 @@ body.codeopolis-ionic-mobile{overflow:hidden!important;background:#08111f}.codeo
 body.codeopolis-ionic-mobile:has(#codeopolisIonicShell[data-view]:not([data-view="city"])) .r4-start-panel {
   display:none!important;
 }
+
+/* The renderer is the map viewport, not a scroll container. Focusing a child
+   HUD must not shift the canvas/resource strip (Phaser owns map pan/zoom).
+   The dock and its own scroll surfaces keep their independent overflow. */
+.codeopolis-ionic-mobile #codeopolisIonicShell[data-view="city"] #phaserCityHost {
+  overflow: clip !important;
+}
+
+/* The paid receipt is constrained to the measured strip-to-dock interval.
+   Its descriptive text scrolls independently; the actions never shrink.
+   More is an explicit foreground action and always owns the dock immediately. */
+.codeopolis-ionic-mobile .r4-start-panel[data-starter-building] {
+  flex-direction:column;
+  overflow:hidden;
+}
+.codeopolis-ionic-mobile .r4-start-panel[data-starter-building] > [data-r4-title],
+.codeopolis-ionic-mobile .r4-start-panel[data-starter-building] > .r4-start-actions {
+  flex:none;
+}
+.codeopolis-ionic-mobile .r4-start-panel[data-starter-building] > [data-r4-copy] {
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.codeopolis-ionic-mobile:has(#phaserCityHost > .hud-dock-open) .r4-start-panel[data-starter-building] {
+  visibility:hidden;
+  pointer-events:none;
+}
+
+/* Keep both actual first-house actions above the City dock on short phones;
+   preserve the full job explanation and 44px targets without stacking two rows. */
+@media(max-width:400px) and (max-height:420px) {
+  .codeopolis-ionic-mobile .r4-start-panel[data-starter-building] {
+    padding: 6px 8px !important;
+    font-size: 11px !important;
+    line-height: 1.22;
+  }
+  .codeopolis-ionic-mobile .r4-start-actions.has-road-next {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:4px;
+  }
+  .codeopolis-ionic-mobile .r4-start-actions.has-road-next > button:not([hidden]) {
+    min-width:0;
+    min-height:44px !important;
+    margin-top:5px !important;
+    padding:4px 5px !important;
+    font-size:11px;
+    line-height:1.12;
+    white-space:normal;
+  }
+}

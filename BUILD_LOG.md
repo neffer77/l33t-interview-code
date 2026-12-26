@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 7 | 7 | Recall Drill explanations stay visible until Next; City Services shows measured crisis recovery and remaining road needs; Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 9 | 9 | City Services guides actual powered-road connections without blocking construction; Balanced Recall answer positions; Recall Drill explanations stay visible until Next; City Services shows measured crisis recovery and remaining road needs; Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,29 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 7 shipped · 7 weighted
+## December 26, 2026 · 9 shipped · 9 weighted
+
+### S · City Services guides actual powered-road connections without blocking construction · PR #506
+
+**Release:** [PR #504](https://github.com/neffer77/l33t-interview-code/pull/504) and its corrective [PR #506](https://github.com/neffer77/l33t-interview-code/pull/506) count as one feature, independently verified live at 1:35 p.m. Pacific on [Pages bf9ba2c](https://github.com/neffer77/l33t-interview-code/actions/runs/52008318819).
+
+**Before:** Nominal power supply looked sufficient even when buildings had no generator connection, and an earned mentor note could cover Road controls.
+
+**After:** City Services shows actual distributed power and names unpowered plots, links to the exact Wind Farm review or offers a voluntary manual road plan. Ambient mentor notes no longer interrupt construction; open them explicitly from Team notes. No automatic road placement or purchase.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/506#issuecomment-8103825747) used two genuinely earned Level 3 cities, reviewed a Wind Farm without spending, purchased one, manually connected it on 390×500 and 320×390, undid and reconnected, and verified cold persistence. A real delayed Maya note was saved exactly once and reopened without changing power. All protected checks and ten artifact IDs/digests passed. Browser interaction evidence, not native iPhone or human learning transfer.
+
+
+### S · Recall Drill balances answer positions · PR #503
+
+**Release:** [PR #503](https://github.com/neffer77/l33t-interview-code/pull/503) independently verified live at 11:12 a.m. Pacific on [Pages a128f7b](https://github.com/neffer77/l33t-interview-code/actions/runs/51991094423).
+
+**Before:** Picking the first option without reasoning could score 9/10 on the previous Recall sequence.
+
+**After:** Correct answers occupy varied positions, the same question retains its order through reload, and explanations and canonical scoring still apply. Quiz completion remains separate from independently judged Python mastery.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/503#issuecomment-8101080445) passed all nine fresh named-choice 320×390, 390×500 and 1280×800 cases after actual startup readiness; ten first-position guesses scored 2/10. Cold order was stable, no Python solve credit was issued, and all protected checks and artifact digests matched. This checks answer-position bias, not interview learning transfer.
+
 
 ### S · Recall Drill explanations stay visible until Next · PR #500
 

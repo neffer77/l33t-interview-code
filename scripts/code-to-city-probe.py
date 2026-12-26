@@ -2408,6 +2408,13 @@ def check_road_planner(page, plot, out, reduced):
     if plot['id']=='house':
         expect(connect).to_be_visible(timeout=4000)
         expect(job).to_be_visible()
+        # A new paid map receipt may be created before the mobile surface has
+        # settled. It must not be interactive while its resource strip is offscreen.
+        if page.viewport_size['width']<900:
+            assert receipt.evaluate('''el=>{
+              const box=el.getBoundingClientRect(),strip=document.querySelector('#p2ResourceHud')?.getBoundingClientRect(),map=document.querySelector('#phaserCityHost')?.getBoundingClientRect();
+              return document.querySelector('#phaserCityHost').scrollTop===0&&document.querySelector('#phaserCityHost').scrollLeft===0&&!!strip?.height&&!!map?.height&&strip.top>=Math.max(0,map.top)-1&&strip.bottom<=Math.min(innerHeight,map.bottom)+1&&box.top>=Math.max(0,map.top);
+            }'''),'An interactive first-house receipt must be anchored to the visible City'
         box=connect.bounding_box()
         assert box and box['height']>=44
         assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Connect your house'",box)
@@ -2436,22 +2443,59 @@ def check_road_planner(page, plot, out, reduced):
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
     guide = page.locator('.p1-first-road-guide')
-    expect(guide).to_be_visible()
+    locator=hud.get_by_role('button',name='Show my house',exact=True)
+    # A guide may briefly be hidden while Phaser delivers resize/camera frames.
+    # Sample a settled, correctly projected canvas-owned tile OR an actually
+    # reachable locate button in one browser evaluation, rather than checking
+    # CSS visibility of one and rechecking the other on a later frame.
+    sample_ready = """(allowLocate) => {
+      const r=Codeopolis.phaserCity.roads,s=r.scene,canvas=s.game.canvas;
+      const c=canvas.getBoundingClientRect(),b=s.scale.canvasBounds;
+      if(r.guideSettleFrames||Math.abs(c.width-b.width)>1||Math.abs(c.height-b.height)>1||
+          s.cameras.main.width!==s.scale.width||s.cameras.main.height!==s.scale.height)return null;
+      const e=r.guide;
+      if(e&&!e.hidden){
+        const q=e.getBoundingClientRect(),px=q.x+q.width/2,py=q.y+q.height/2;
+        if(px>=0&&px<innerWidth&&py>=0&&py<innerHeight&&document.elementFromPoint(px,py)===canvas){
+          const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));
+          const tile=s.fromWorld(p.x,p.y),x=Number(e.dataset.x),y=Number(e.dataset.y);
+          if(tile.x===x&&tile.y===y)return {kind:'guide',x,y,px,py};
+        }
+      }
+      const locate=r.locate;
+      if(allowLocate&&locate&&!locate.hidden&&locate.getClientRects().length){
+        const q=locate.getBoundingClientRect(),px=q.x+q.width/2,py=q.y+q.height/2;
+        if(q.height>=44&&document.elementFromPoint(px,py)?.closest('button')===locate)
+          return {kind:'locate',px,py};
+      }
+      return null;
+    }"""
+    def ready_house_guide():
+        cue=page.wait_for_function(sample_ready,arg=True,timeout=6000).json_value()
+        assert page.evaluate(road_state)==baseline
+        if cue['kind']=='locate':
+            before_locate=page.evaluate(get_camera)
+            page.touchscreen.tap(cue['px'],cue['py'])
+            cue=page.wait_for_function(sample_ready,arg=False,timeout=6000).json_value()
+            after_locate=page.evaluate(get_camera)
+            # The responsive fit can expose the very same legal tile between
+            # observing the locate button and dispatching the touch. In that
+            # case moving the camera again is unnecessary. The explicit
+            # genuinely offscreen locator case below still requires movement.
+            assert page.evaluate(road_state)==baseline,('Locator touch edited the city',before_locate,after_locate,cue)
+            print('First-road natural locate:',page.viewport_size,before_locate,after_locate,cue,flush=True)
+        return cue
+    ready_house_guide()
     expect(hud).to_contain_text('Tap the outlined tile')
-    before_guide = page.evaluate(road_state)
-    assert before_guide == baseline, before_guide
     if page.viewport_size['width'] < 900 and page.viewport_size['height'] <= 550:
         expect(page.locator('#p1BuildFab')).not_to_be_visible()
         expect(undo).to_be_visible()
         expect(more).to_be_visible()
-    # Ionic may finish shifting the scroll surface just after Roads enters.
-    # Sample a rendered center that is owned by the canvas and matches the
-    # actual pointer projection, not simply a CSS-visible (offscreen) marker.
     sample_touch = '''() => {
       const e=document.querySelector('.p1-first-road-guide:not([hidden])');
-      const s=Codeopolis.phaserCity.roads.scene;
-      if(!e)return null;
-      const r=e.getBoundingClientRect(),px=r.x+r.width/2,py=r.y+r.height/2;
+      const r=Codeopolis.phaserCity.roads,s=r.scene;
+      if(!e||r.guideSettleFrames)return null;
+      const box=e.getBoundingClientRect(),px=box.x+box.width/2,py=box.y+box.height/2;
       if(px<0||px>=innerWidth||py<0||py>=innerHeight||
           document.elementFromPoint(px,py)!==s.game.canvas)return null;
       const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));
@@ -2459,7 +2503,8 @@ def check_road_planner(page, plot, out, reduced):
       return tile.x===x&&tile.y===y ? {x,y,px,py} : null;
     }'''
     locate=hud.get_by_role('button',name='Show my house',exact=True)
-    if page.viewport_size=={'width':390,'height':500}:
+    explicit_offscreen=page.viewport_size in ({'width':390,'height':500},{'width':740,'height':390})
+    if explicit_offscreen:
         # A controlled saved-camera equivalent, not a seeded city. The House above
         # was earned, paid and placed through the real UI. Change only the viewport.
         done.tap()
@@ -2484,8 +2529,10 @@ def check_road_planner(page, plot, out, reduced):
         assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Show my house'",box)
         page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
         page.wait_for_function(sample_touch,timeout=6000)
-        assert page.evaluate(camera)!=away and page.evaluate(road_state)==baseline
+        located=page.evaluate(camera)
+        assert located!=away and page.evaluate(road_state)==baseline,('Explicit offscreen locator failed',page.viewport_size,away,located,page.evaluate(road_state),baseline)
         expect(locate).not_to_be_visible()
+        print('First-road explicit offscreen locate:',page.viewport_size,away,located,flush=True)
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
     start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
@@ -2516,8 +2563,8 @@ def check_road_planner(page, plot, out, reduced):
     expect(guide).to_be_visible()
     assert page.evaluate(road_state) == baseline
     expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
-    if page.viewport_size=={'width':390,'height':500}:
-        print('First-road locator 390x500: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
+    if explicit_offscreen:
+        print(f'First-road locator {page.viewport_size}: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
         # The rest of this existing test measures camera stability and ordinary
         # pan after a pinch. Restore its original camera precondition without
         # editing the city, after verifying the locator's own camera effect.
@@ -2532,6 +2579,30 @@ def check_road_planner(page, plot, out, reduced):
         expect(guide).not_to_be_visible()
         expect(page.locator('#p1BuildFab')).to_be_visible()
         assert page.evaluate(road_state)==baseline
+        # The paid receipt must fit the *actual* dock geometry after Road
+        # restores normal tools, not just be visible in the viewport.
+        inspect_gap = '''()=>{
+          const panel=document.querySelector('.r4-start-panel'),dock=document.querySelector('#phaserCityHost > .hud-dock'),strip=document.querySelector('#p2ResourceHud'),fab=document.querySelector('#p1BuildFab');
+          const rect=e=>e?.getBoundingClientRect().toJSON(),b=rect(fab),a=rect(panel),d=rect(dock),r=rect(strip);
+          const visible=panel?.getClientRects().length>0&&getComputedStyle(panel).visibility==='visible';
+          const hit=b?document.elementFromPoint(b.x+b.width/2,b.y+b.height/2):null;
+          const buttons=[...panel.querySelectorAll('button:not([hidden])')].map(e=>{const q=rect(e);return {text:e.textContent,rect:q,owns:document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)?.closest('button')===e}});
+          return {panel:a,dock:d,strip:r,visible,fab:b,owner:hit?.outerHTML.slice(0,240),owns:hit?.closest('button')===fab,buttons,
+            dockOpen:dock?.classList.contains('hud-dock-open'),font:getComputedStyle(panel).fontFamily};
+        }'''
+        gap=page.evaluate(inspect_gap)
+        print('Short phone Done restored dock geometry:',gap,flush=True)
+        assert gap['visible'] and gap['panel']['bottom']<=gap['dock']['top']-1 and gap['owns'] and all(b['owns'] and b['rect']['height']>=44 for b in gap['buttons']),('Paid receipt blocks ordinary dock or its own action',gap)
+        more.tap()
+        expect(more).to_have_attribute('aria-expanded','true')
+        expanded=page.evaluate(inspect_gap)
+        print('Short phone expanded dock geometry:',expanded,flush=True)
+        assert expanded['owns'] and (not expanded['visible'] or expanded['panel']['bottom']<=expanded['dock']['top']-1),('Paid receipt blocks expanded dock',expanded)
+        more.tap()
+        expect(more).to_have_attribute('aria-expanded','false')
+        expect(receipt).to_be_visible()
+        gap=page.evaluate(inspect_gap)
+        assert gap['owns'] and gap['panel']['bottom']<=gap['dock']['top']-1 and all(b['owns'] and b['rect']['height']>=44 for b in gap['buttons']),('Paid receipt not restored correctly',gap)
         page.locator('#p1BuildFab').tap()
         expect(page.locator('#p1BuildingCatalog')).to_be_visible()
         print("First-house road guide 320x390: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone, Done restores Build: OK", flush=True)

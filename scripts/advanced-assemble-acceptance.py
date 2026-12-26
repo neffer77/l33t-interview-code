@@ -957,9 +957,26 @@ def run(browser, url, id, out, configure=None):
             source.scroll_into_view_if_needed()
             page.screenshot(path=str(out/'assemble-live-preview-320x390.png'), animations='disabled')
 
+        page.evaluate('''()=>{
+          const trace=window.__writeReturnTrace=[];
+          const snap=(kind,e)=>{const tab=document.querySelector('#challengeTab'),ed=tab?.querySelector('#editor'),board=tab?.querySelector('[data-phone-practice]');
+            trace.push({kind,event:e&&[e.type,e.target?.outerHTML?.slice(0,180),e.isTrusted,e.pointerType],
+              active:document.activeElement?.outerHTML.slice(0,180),focused:ed===document.activeElement,boardHidden:board?.hidden,view:document.querySelector('#codeopolisIonicShell')?.dataset.view});
+            if(trace.length>50)trace.shift();};
+          const controller=new AbortController();for(const type of ['pointerdown','pointerup','click','focusin','focusout'])document.addEventListener(type,e=>snap(type,e),{capture:true,signal:controller.signal});
+          const observer=new MutationObserver(()=>snap('mutation'));observer.observe(document.querySelector('#challengeTab'),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class']});
+          window.__stopWriteReturnTrace=()=>{controller.abort();observer.disconnect()};
+        }''')
         panel.get_by_role('button', name='Write Python', exact=True).tap()
-        expect(editor).to_be_focused()
-        expect(editor).to_have_value(draft)
+        try:
+            expect(panel).not_to_be_visible()
+            expect(editor).to_be_focused()
+            expect(editor).to_have_value(draft)
+        except Exception:
+            print('Write Python focus diagnostic:',page.evaluate('()=>window.__writeReturnTrace'),flush=True)
+            raise
+        finally:
+            page.evaluate('()=>window.__stopWriteReturnTrace?.()')
         assemble.tap()
         expect(source).to_be_hidden()
         summary.tap()
