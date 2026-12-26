@@ -311,6 +311,11 @@ jobs:
       - name: Advance Age I through real new practice without waiting a day
         if: ${{ matrix.shard == 'e' }}
         run: python scripts/age-one-transfer-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/age-one-transfer
+      - name: Batch Age II city visuals without hiding the earned ceremony
+        if: ${{ matrix.shard == 'a' }}
+        env:
+          PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
+        run: python scripts/age-one-transfer-acceptance.py --url http://127.0.0.1:4173/ --same-session --measure-visual-burst
       - name: Keep the Knowledge Exchange art anchored on a short phone
         if: ${{ matrix.shard == 'f' }}
         run: python scripts/landmark-art-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local
