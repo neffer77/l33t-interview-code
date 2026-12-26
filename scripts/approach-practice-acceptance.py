@@ -1359,6 +1359,99 @@ def verify_three_sum(browser, args):
                 page.screenshot(path=str(args.out/f'three-sum-{width}-reward.png'))
             print(f'{width}x{height} 3Sum: current job vs mixed, five answer-first Python operations, cold retry, both drafts, no quiz reward, real Python 6/6 and coached credit: OK',flush=True)
 
+def verify_island_bfs(browser, args):
+    solution = """def num_islands(grid):
+    from collections import deque
+    if not grid or not grid[0]:
+        return 0
+    rows, cols = len(grid), len(grid[0])
+    seen = set()
+    count = 0
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] == '0' or (r,c) in seen:
+                continue
+            count += 1
+            q = deque([(r,c)])
+            seen.add((r,c))
+            while q:
+                a,b = q.popleft()
+                for nr,nc in [(a-1,b),(a+1,b),(a,b-1),(a,b+1)]:
+                    if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == '1' and (nr,nc) not in seen:
+                        seen.add((nr,nc))
+                        q.append((nr,nc))
+    return count
+"""
+    for width,height in [(390,500),(320,390),(1280,800)]:
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce') as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+                localStorage.setItem('codeopolis-save', JSON.stringify({current:'num-islands',quality:{onboardingDone:true}}));
+            }""")
+            if width < 900:
+                boot(page,args.url)
+            else:
+                page.goto(args.url,wait_until='domcontentloaded')
+                PHONE.show_challenge(page)
+                expect(page.locator('#challengeTab #editor')).to_be_visible(timeout=20000)
+            editor=page.locator('#challengeTab #editor')
+            panel=page.locator('[data-approach-practice]')
+            board=page.locator('[data-phone-practice]')
+            typed='def num_islands(grid):\n    # My alternate draft\n    pass\n'
+            editor.fill(typed); editor.blur()
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(typed)
+            def score():
+                return progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})")
+            base=score()
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="stop"]').tap()
+            expect(panel.get_by_role('button',name='Practice Python guards',exact=True)).to_be_visible()
+            panel.get_by_role('button',name='Practice alternate BFS',exact=True).tap(timeout=4000)
+            choice=panel.locator('[data-island-bfs-choice]')
+            trace=panel.locator('[data-island-bfs-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for i,key in enumerate(['init-queue','fifo','eligible','mark-enqueue','linear']):
+                expect(choice).to_have_count(0)
+                reveal.tap()
+                expect(choice).to_have_count(3)
+                assert choice.evaluate_all("bs=>bs.every(b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44})")
+                def tap_key(k):
+                    btn=panel.locator(f'[data-island-bfs-choice="{k}"]')
+                    btn.scroll_into_view_if_needed()
+                    assert btn.evaluate("b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}")
+                    btn.tap()
+                if i==3:
+                    tap_key('mark-late')
+                    expect(trace).to_contain_text('twice')
+                    page.reload(wait_until='domcontentloaded')
+                    PHONE.show_challenge(page)
+                    expect(trace).to_contain_text('twice',timeout=20000)
+                    panel.get_by_role('button',name='Try this step again',exact=True).tap()
+                tap_key(key)
+                expect(trace).to_be_visible()
+                if i<4: panel.get_by_role('button',name='Next operation',exact=True).tap()
+            assert score()==base
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(typed)
+            editor.fill(solution);editor.blur()
+            submit=page.get_by_role('button',name='Submit mission',exact=True)
+            expect(submit).to_be_enabled(timeout=60000);submit.tap()
+            expect(page.locator('#rewardOverlay.show .reward-kicker')).to_have_text('COACHED SOLVE',timeout=35000)
+            expect(page.locator('#challengeTab')).to_contain_text('Hidden test 5 passed')
+            expect(page.locator('#challengeTab')).to_contain_text('each cell')
+            expect(page.locator('#challengeTab')).to_contain_text('prior practice')
+            assert page.evaluate("() => state.history[0].id==='num-islands' && state.history[0].passed && state.history[0].approachAssisted===true")
+            assert score()[1]['solves']==base[1]['solves']+1
+            print(f'{width}x{height}: alternate BFS answer-first, retry, drafts, real Python 7/7, one coached reward: OK',flush=True)
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1372,6 +1465,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-queue', action='store_true')
     cli.add_argument('--only-recursion', action='store_true')
     cli.add_argument('--only-islands', action='store_true')
+    cli.add_argument('--only-island-bfs', action='store_true')
     cli.add_argument('--only-three-sum', action='store_true')
     cli.add_argument('--only-final-stack', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
@@ -1386,6 +1480,8 @@ if __name__ == '__main__':
             verify_dictionary_operations(browser, args)
         elif args.only_three_sum:
             verify_three_sum(browser, args)
+        elif args.only_island_bfs:
+            verify_island_bfs(browser, args)
         elif args.only_islands:
             verify_island_guards(browser, args)
         elif args.only_recursion:
@@ -1405,5 +1501,6 @@ if __name__ == '__main__':
                 verify_queue_operations(browser, args)
                 verify_recursion_operations(browser, args)
                 verify_island_guards(browser, args)
+                verify_island_bfs(browser, args)
                 verify_final_stack(browser, args)
                 verify_three_sum(browser, args)
