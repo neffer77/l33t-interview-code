@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 3 | 3 | City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 4 | 4 | Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 3 shipped · 3 weighted
+## December 26, 2026 · 4 shipped · 4 weighted
+
+### S · Age I advancement through genuinely judged new coding challenges · PR #494
+
+**Release:** [PR #494](https://github.com/neffer77/l33t-interview-code/pull/494) independently verified live at 7:41 a.m. Pacific on [Pages a1d4ea8](https://github.com/neffer77/l33t-interview-code/actions/runs/51966257453).
+
+**Before:** The first four coding jobs left a player facing mastery and district requirements without a clear path to new practice. The Next Mission action could point at an irrelevant Era Boss.
+
+**After:** Town Center directs players to genuinely new Group Anagrams and Search Insert Position practice for the existing Hash Map and Binary Search concepts, then Contains Duplicate for the actual remaining district gate. The player can explicitly advance to Age II, and Next Mission points to the true gate without implying assisted or repeated exposure is independent mastery.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/494#issuecomment-8096837334) passed fresh 390×500 and 320×390 Chromium touch routes: seven real independently judged problems, no reward or mastery from a failed attempt, two Practicing concepts and two districts, cold Town Center readiness, explicit advance and enter, then cold Longest Substring. All protected jobs and ten artifact digests matched exact SHA/tree. Browser compatibility evidence, not native iPhone or human retention.
+
 
 ### S · City Services explains population migration and the workforce floor · PR #489
 

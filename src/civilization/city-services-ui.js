@@ -45,7 +45,7 @@
       const fab=document.createElement('button');fab.id='p1ServicesFab';fab.className='p1-services-fab';fab.onclick=()=>this.toggle();fab.setAttribute('aria-expanded','false');fab.setAttribute('aria-controls','p1ServicesPanel');this.host.appendChild(fab);this.fab=fab;
       const panel=document.createElement('section');panel.className='p1-services hidden';panel.id='p1ServicesPanel';panel.setAttribute('aria-label','City Services');this.host.appendChild(panel);this.panel=panel;
     }
-    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated'])C.events.on(e,()=>this.render())}
+    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated','city-crisis:resolved','city-crisis:triggered'])C.events.on(e,()=>this.render())}
     toggle(){if(this.panel?.classList.contains('hidden')){this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');this.render();this.panel.scrollTop=0;this.panel.querySelector('.p1-services-close')?.focus({preventScroll:true})}else this.close(true)}
     close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore)this.fab?.focus({preventScroll:true})}
     collapseDock(){const more=this.host.querySelector('.hud-dock-open .hud-dock-more');if(more)more.click()}
@@ -72,6 +72,17 @@
         <small>${limit} Base ${targetBase} × desirability ${(f.desirability*100).toFixed(1)}% gives target ${m.targetPopulation}. Desirability reflects happiness, roads and power; crowding and employment affect happiness.</small>
         ${basePlaces?`<small>Service housing includes ${basePlaces} extra baseline places; migration uses building housing.</small>`:''}
         ${crisis}${workforce}`;
+    }
+    resolution(s,receipt){
+      if(!receipt)return '';
+      const warnings=[];
+      if(s.disconnected>0)warnings.push(s.disconnected+' building'+(s.disconnected===1?'':'s')+' without road access');
+      if(s.powerDemand>s.powerSupply)warnings.push('power shortfall '+Math.round(s.powerDemand-s.powerSupply));
+      if(s.workerDemand>s.workers)warnings.push('workforce shortfall '+Math.round(s.workerDemand-s.workers));
+      if(s.population>s.housingCapacity)warnings.push('housing shortfall '+Math.round(s.population-s.housingCapacity));
+      const spill=receipt.spilloverCount>0?'; citywide 10% penalty on '+receipt.spilloverCount+' other buildings also cleared':'';
+      const previous=receipt.affectedCount?receipt.lossPct+'% crisis penalty removed on '+receipt.affectedCount+' affected building'+(receipt.affectedCount===1?'':'s'):'No remaining placed building had the named crisis penalty';
+      return `<h3>✅ Last crisis resolved</h3><p><b>${esc(receipt.title)} · Level ${receipt.severity}</b></p><p>Judged Python: ${esc(receipt.challengeTitle)}</p><p>${esc(previous+spill)}.</p><small>${warnings.length?'Still needs attention: '+esc(warnings.join(' · ')):'No current road, power, workforce or housing shortage.'} The coding response removed the crisis modifier, not all underlying causes.</small>`;
     }
     currentLot(x,y){return this.world.cityServiceSummary?.().disconnectedBuildings?.find(b=>b.x===x&&b.y===y)}
     locate(lot,plan,keyboard=false){
@@ -101,21 +112,24 @@
         cards=this.card('power','⚡','Power',s.powerDemand,s.powerSupply,s.powerRatio,'Demand','Supply')+
           this.card('workforce','👷','Workforce',s.workerDemand,s.workers,s.workerRatio,'Workers needed','Workers available')+
           this.card('housing','🏠','Housing',s.population,s.housingCapacity,s.housingRatio,'Residents','Capacity'),
-        migration=this.migration(s),
-        layoutKey=JSON.stringify([inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,!!(build?.reduction>0),upgrade?.reduction>0&&[upgrade.x,upgrade.y,upgrade.placedAt,upgrade.level],s.healthy]);
+        migration=this.migration(s),receipt=C.CityCrisisSystem?.lastResolution?.(this.world.state||C.game?.state),
+        receiptMarkup=this.resolution(s,receipt),
+        layoutKey=JSON.stringify([receipt?.crisisId||null,inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,!!(build?.reduction>0),upgrade?.reduction>0&&[upgrade.x,upgrade.y,upgrade.placedAt,upgrade.level],s.healthy]);
       // Population and economy ticks must not remove a button while a player
       // scrolls, taps, or uses the keyboard. Update only the numeric cards
       // unless the actual actionable lot identities/capabilities change.
       if(this.layoutKey===layoutKey&&this.panel.querySelector('.p1-services-grid')){
         if(this.cardMarkup!==cards){this.panel.querySelector('.p1-services-grid').innerHTML=cards;this.cardMarkup=cards}
         const migrationEl=this.panel.querySelector('[data-service-migration]');if(migrationEl&&this.migrationMarkup!==migration){migrationEl.innerHTML=migration;this.migrationMarkup=migration}
+        const receiptEl=this.panel.querySelector('[data-service-crisis-receipt]');if(receiptEl&&this.receiptMarkup!==receiptMarkup){receiptEl.innerHTML=receiptMarkup;this.receiptMarkup=receiptMarkup}
         const label=this.panel.querySelector('[data-service-housing-gap]');if(label&&label.textContent!==gap)label.textContent=gap;
         for(const [selector,value] of [['[data-service-housing-preview]',buildText],['[data-service-housing-upgrade-preview]',upgradeText]]){const el=this.panel.querySelector(selector);if(el&&el.textContent!==value)el.textContent=value}
         return;
       }
-      this.layoutKey=layoutKey;this.cardMarkup=cards;this.migrationMarkup=migration;
+      this.layoutKey=layoutKey;this.cardMarkup=cards;this.migrationMarkup=migration;this.receiptMarkup=receiptMarkup;
       const html=`<div class="p1-services-head"><div><h2>🏙️ City Services</h2><p>Citywide capacity and the roads buildings need.</p></div><button type="button" class="p1-services-close" aria-label="Close services">×</button></div>
 
+        ${receipt?'<section class="p1-service-migration" data-service-crisis-receipt>'+receiptMarkup+'</section>':''}
         <div class="p1-services-issues"><h3>Road access ${s.roadRequiredTotal-s.disconnected}/${s.roadRequiredTotal}</h3>
         ${lots.length?'<p>Connect a building to improve its service. You choose where to build the road.</p>':'<p>All road-required buildings have road access.</p>'}
         ${lots.map(b=>{const plan=!!road?.canStartServiceLot?.(b);return `<div class="p1-services-lot" data-service-lot="${b.x},${b.y}" data-service-instance="${esc(b.id)}:${esc(b.placedAt)}"><div id="p1-service-lot-${b.x}-${b.y}"><b>${esc(b.name)}</b><small>Tile ${b.x}, ${b.y} · No road access</small></div><button type="button" aria-describedby="p1-service-lot-${b.x}-${b.y}" ${plan?'data-service-plan':'data-service-locate'} ${inspect?'':'disabled'}>${plan?'Locate &amp; plan road':'Locate building'}</button></div>`}).join('')}
