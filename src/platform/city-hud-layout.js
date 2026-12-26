@@ -149,18 +149,19 @@
           max-height:calc(100% - 148px)
         }
       }
-      /* Keep the beginner's canvas clear during the first house connection.
-         More remains an explicit escape hatch; Done restores the usual dock. */
+      /* All road editing needs a clear touchable canvas, not just the first
+         house connection. More remains an explicit escape hatch; Done restores
+         normal city actions. Keep full size controls for placement and Undo. */
       @media (max-width:899px) and (max-height:550px){
-        .phaser-city-host.p1-first-road-mode>.hud-dock:not(.hud-dock-open)>*:not(.p1-road-fab):not(.p1-undo-fab):not(.hud-dock-more){
+        .phaser-city-host:has(>.p1-road-hud.show)>.hud-dock:not(.hud-dock-open)>*:not(.p1-road-fab):not(.p1-undo-fab):not(.hud-dock-more){
           display:none!important
         }
-        .phaser-city-host.p1-first-road-mode>.r12-custom-fab{display:none}
+        .phaser-city-host:has(>.p1-road-hud.show)>.r12-custom-fab{display:none}
       }
       @media (max-width:400px) and (max-height:420px){
-        .phaser-city-host.p1-first-road-mode>.p1-road-hud{padding:4px 8px;gap:6px}
-        .p1-first-road-mode .p1-road-help{display:none}
-        .p1-first-road-mode .p1-road-compact-copy{display:block}
+        .phaser-city-host:has(>.p1-road-hud.show)>.p1-road-hud{padding:4px 8px;gap:6px}
+        .phaser-city-host:has(>.p1-road-hud.show) .p1-road-help{display:none}
+        .phaser-city-host:has(>.p1-road-hud.show) .p1-road-compact-copy{display:block}
       }
       .hud-dock::-webkit-scrollbar{display:none}
       .hud-dock>*{position:static!important;inset:auto!important;top:auto!important;left:auto!important;
