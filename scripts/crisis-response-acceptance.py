@@ -178,7 +178,9 @@ def play(page,url,out):
     def verify_receipt():
         manager=page.locator('#p1BuildingManager')
         if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
-        page.locator('#p1ServicesFab').tap()
+        fab=page.locator('#p1ServicesFab')
+        if not fab.is_visible():page.locator('.hud-dock-more').tap()
+        expect(fab).to_be_visible(timeout=10000);fab.tap()
         services=page.locator('#p1ServicesPanel');card=services.locator('[data-service-crisis-receipt]')
         expect(card).to_be_visible(timeout=15000)
         expect(card).to_contain_text(title)
