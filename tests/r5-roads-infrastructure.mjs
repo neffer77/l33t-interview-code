@@ -157,6 +157,12 @@ const physical=guidePlanner.guide.getBoundingClientRect();
 assert.ok(Math.abs(physical.x+physical.width/2-178)<0.01);
 assert.ok(Math.abs(physical.y+physical.height/2-191)<0.01);
 assert.equal(guidePlanner.guide.hidden,false);
+let tracked=0;
+guidePlanner.trackRoadGuide=()=>tracked++;
+guidePlanner.invalidateRoadGuide();
+assert.equal(guidePlanner.guide.hidden,true,'resize hides the previous visible cue synchronously');
+assert.equal(guidePlanner.guideSettleFrames,2,'the guide waits for fresh camera geometry');
+assert.equal(tracked,1,'active guide requests reprojection');
 console.log('First-house road outline maps to the same viewport point after a dock focus scroll: ok');
 
 guidePlanner.showRoadGuide(null,true);
@@ -185,3 +191,22 @@ connected=false;
 guidePlanner.world.decorationAt=()=>true;
 assert.equal(guidePlanner.canStartFirstHouse(source),false,'no legal adjacent tile means no road action');
 console.log('City receipt Roads: exact house identity, connection and legal adjacent tile required: ok');
+
+// Service guide uses the real road-component model, not nominal power.
+assert.ok(liveC.CityPowerGuide,'Power Services must provide an actionable read-only power plan');
+real.tiles={'1,1':{road:true},'3,1':{road:true}};
+const target={x:3,y:0,id:'house',placedAt:real.tile(3,0)?.placedAt};
+const prior=JSON.stringify(real.tiles);
+const plan=liveC.CityPowerGuide.plan(real,target);
+assert.equal(plan.kind,'connect');assert.equal(plan.generator.id,'solar');
+assert.deepEqual(Array.from(plan.steps,p=>[p.x,p.y]),[[2,1]]);
+assert.equal(JSON.stringify(real.tiles),prior,'planning must not paint roads');
+real.tiles['2,1']={road:true};assert.equal(liveC.CityPowerGuide.plan(real,target).kind,'connected');
+delete real.tiles['2,1'];real.decorationAt=(x,y)=>x===2&&y===1;
+const detour=liveC.CityPowerGuide.plan(real,target);assert.equal(detour.kind,'connect');
+assert.ok(detour.steps.length>1&&!detour.steps.some(p=>p.x===2&&p.y===1));
+delete real.decorationAt;
+const oldBuildings=real.buildings;real.buildings=real.buildings.filter(b=>b.id!=='solar');
+assert.equal(liveC.CityPowerGuide.plan(real,target).kind,'review-generator');
+real.buildings=oldBuildings;
+console.log('Power service plan: nominal supply versus actual network, shortest legal first road, no edits, actual generator preferred: OK');

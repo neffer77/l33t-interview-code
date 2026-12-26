@@ -156,6 +156,11 @@ jobs:
         env:
           PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
         run: python scripts/city-services-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/city-services
+      - name: Plan a real powered connection from City Services
+        if: ${{ matrix.shard == 'b' }}
+        env:
+          PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
+        run: python scripts/power-service-acceptance.py --url http://127.0.0.1:4173/
       - name: Show earned discoveries and rewards with readable exclusive foreground
         if: ${{ matrix.shard == 'e' }}
         env:

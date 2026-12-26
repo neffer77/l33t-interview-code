@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 6 | 6 | City Services shows measured crisis recovery and remaining road needs; Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 7 | 7 | Recall Drill explanations stay visible until Next; City Services shows measured crisis recovery and remaining road needs; Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 6 shipped · 6 weighted
+## December 26, 2026 · 7 shipped · 7 weighted
+
+### S · Recall Drill explanations stay visible until Next · PR #500
+
+**Release:** [PR #500](https://github.com/neffer77/l33t-interview-code/pull/500) independently verified live at 10:37 a.m. Pacific on [Pages 055b327](https://github.com/neffer77/l33t-interview-code/actions/runs/51987699657).
+
+**Before:** An explanation could disappear or advance when changing practice playlists or during a background Learn redraw, leaving the player without a chance to study the answer.
+
+**After:** The exact pending explanation and Next control survive playlist selection, background refresh, navigation and cold reload. Only an explicit Next advances the question. Detached answer/Next controls cannot grade twice. The optional Python pointer prediction stays separate from actual judged Python mastery.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/500#issuecomment-8100397761) passed nine fresh named-choice 320×390, 390×500 and 1280×800 contexts, and a real natural 30-second Learn redraw replaced the playlist while retaining the same connected focused Next, explanation and one score. All protected jobs and ten artifact IDs/digests matched exact SHA/tree. This is browser interaction evidence, not human recall transfer. The separate intermittent desktop approach acceptance issue remains tracked.
+
 
 ### S · City Services shows measured crisis recovery and remaining road needs · PR #499
 
