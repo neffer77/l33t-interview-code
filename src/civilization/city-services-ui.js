@@ -32,6 +32,11 @@
         .p1-services button:focus-visible{outline:2px solid #ffe6a0;outline-offset:2px}
         .p1-services button[data-service-plan]{background:#f3d08a;color:#251e12}
         .p1-services button:disabled{opacity:.65}
+        .p1-service-migration{margin-top:10px;padding:9px;background:#192b36;border:1px solid #39586a;border-radius:10px;color:#e9f0eb;overflow-wrap:anywhere}
+        .p1-service-migration h3{font-size:14px;margin:0 0 5px}
+        .p1-service-migration p{margin:4px 0}
+        .p1-service-migration small{display:block;color:#c8d7dc;margin-top:5px}
+        .p1-service-migration .migration-counts{display:flex;flex-wrap:wrap;gap:5px 14px}
         .p1-service-housing-action{display:grid;gap:4px;margin-top:8px;color:#ffd2a8}
         .phaser-city-host:has(>.p1-services:not(.hidden))>.hud-dock,.phaser-city-host:has(>.p1-services:not(.hidden))>.r12-custom-fab{visibility:hidden}
         @media(max-width:899px){.p1-services-fab{right:10px;bottom:158px}.p1-services-grid{grid-template-columns:1fr}.p1-service-card{padding:6px 8px}.p1-services{max-height:calc(100% - 16px)}}
@@ -40,7 +45,7 @@
       const fab=document.createElement('button');fab.id='p1ServicesFab';fab.className='p1-services-fab';fab.onclick=()=>this.toggle();fab.setAttribute('aria-expanded','false');fab.setAttribute('aria-controls','p1ServicesPanel');this.host.appendChild(fab);this.fab=fab;
       const panel=document.createElement('section');panel.className='p1-services hidden';panel.id='p1ServicesPanel';panel.setAttribute('aria-label','City Services');this.host.appendChild(panel);this.panel=panel;
     }
-    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','economy:updated','building:operations-updated'])C.events.on(e,()=>this.render())}
+    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated'])C.events.on(e,()=>this.render())}
     toggle(){if(this.panel?.classList.contains('hidden')){this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');this.render();this.panel.scrollTop=0;this.panel.querySelector('.p1-services-close')?.focus({preventScroll:true})}else this.close(true)}
     close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore)this.fab?.focus({preventScroll:true})}
     collapseDock(){const more=this.host.querySelector('.hud-dock-open .hud-dock-more');if(more)more.click()}
@@ -48,6 +53,25 @@
     card(key,icon,name,demand,capacity,ratio,dlabel,slabel){
       const d=Math.round(demand),cap=Math.round(capacity),delta=Math.round(capacity-demand);
       return `<div class="p1-service-card ${delta<0?'short':''}" data-service-card="${key}"><b>${icon} ${name}</b><div class="p1-service-numbers"><span>${dlabel} <strong>${d}</strong></span><span>${slabel} <strong>${cap}</strong></span></div><div class="p1-service-meter" aria-label="${this.meter(ratio)}% of demand covered"><i style="width:${this.meter(ratio)}%"></i></div><div class="p1-service-difference">${Math.abs(delta)} ${delta<0?'short':'available'}</div></div>`;
+    }
+    migration(s){
+      const state=this.world.state||C.game?.state;
+      const m=state&&C.PopulationSimulation?.summary?.(state,this.world);
+      const floor=Math.round(s.workforceFloor),extra=Math.round(s.workforceFloorContribution);
+      const workforce=`<small>Minimum workforce ${floor}: ${Math.round(s.workers)} workers available${extra>0?`, including ${extra} from the minimum`:''}. Workers are not a resident count.</small>`;
+      if(!m?.migration)return `<h3>Population &amp; migration</h3><p>Residents ${Math.round(s.population)} · Migration projection loading.</p>${workforce}`;
+      const f=m.migration,gap=m.netMigration,direction=gap>0?'Moving in':gap<0?'Moving out':'At target';
+      const targetBase=Math.round(f.baseCapacity*10)/10;
+      const limit=f.housing<=f.jobSupport?'Building housing limits the starting population.':f.noJobsFallback?'No non-housing jobs yet: migration starts from 25% of building housing.':'Non-housing jobs limit the starting population.';
+      const basePlaces=Math.max(0,Math.round(s.housingCapacity-m.housingCapacity));
+      const crisis=f.crisisAffected?`<small>${f.crisisAffected} crisis-affected building${f.crisisAffected===1?'':'s'}. Effective building capacities already include crisis effects.</small>`:'';
+      return `<h3>Population &amp; migration</h3>
+        <p class="migration-counts"><strong>Residents ${m.population}</strong><strong>Target ${m.targetPopulation}</strong></p>
+        <p><b>${direction}</b>${gap?` · ${Math.abs(gap)} ${gap>0?'below':'above'} target`:''}. This is the current pressure, not an instant move.</p>
+        <p>Building housing ${m.housingCapacity} · Jobs ${m.jobs} · Roads ${Math.round(m.roadCoverage*100)}% · Power ${Math.round(m.powerCoverage*100)}% · Modeled happiness ${m.happiness}%</p>
+        <small>${limit} Base ${targetBase} × desirability ${(f.desirability*100).toFixed(1)}% gives target ${m.targetPopulation}. Desirability reflects happiness, roads and power; crowding and employment affect happiness.</small>
+        ${basePlaces?`<small>Service housing includes ${basePlaces} extra baseline places; migration uses building housing.</small>`:''}
+        ${crisis}${workforce}`;
     }
     currentLot(x,y){return this.world.cityServiceSummary?.().disconnectedBuildings?.find(b=>b.x===x&&b.y===y)}
     locate(lot,plan,keyboard=false){
@@ -77,17 +101,19 @@
         cards=this.card('power','⚡','Power',s.powerDemand,s.powerSupply,s.powerRatio,'Demand','Supply')+
           this.card('workforce','👷','Workforce',s.workerDemand,s.workers,s.workerRatio,'Workers needed','Workers available')+
           this.card('housing','🏠','Housing',s.population,s.housingCapacity,s.housingRatio,'Residents','Capacity'),
+        migration=this.migration(s),
         layoutKey=JSON.stringify([inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,!!(build?.reduction>0),upgrade?.reduction>0&&[upgrade.x,upgrade.y,upgrade.placedAt,upgrade.level],s.healthy]);
       // Population and economy ticks must not remove a button while a player
       // scrolls, taps, or uses the keyboard. Update only the numeric cards
       // unless the actual actionable lot identities/capabilities change.
       if(this.layoutKey===layoutKey&&this.panel.querySelector('.p1-services-grid')){
         if(this.cardMarkup!==cards){this.panel.querySelector('.p1-services-grid').innerHTML=cards;this.cardMarkup=cards}
+        const migrationEl=this.panel.querySelector('[data-service-migration]');if(migrationEl&&this.migrationMarkup!==migration){migrationEl.innerHTML=migration;this.migrationMarkup=migration}
         const label=this.panel.querySelector('[data-service-housing-gap]');if(label&&label.textContent!==gap)label.textContent=gap;
         for(const [selector,value] of [['[data-service-housing-preview]',buildText],['[data-service-housing-upgrade-preview]',upgradeText]]){const el=this.panel.querySelector(selector);if(el&&el.textContent!==value)el.textContent=value}
         return;
       }
-      this.layoutKey=layoutKey;this.cardMarkup=cards;
+      this.layoutKey=layoutKey;this.cardMarkup=cards;this.migrationMarkup=migration;
       const html=`<div class="p1-services-head"><div><h2>🏙️ City Services</h2><p>Citywide capacity and the roads buildings need.</p></div><button type="button" class="p1-services-close" aria-label="Close services">×</button></div>
 
         <div class="p1-services-issues"><h3>Road access ${s.roadRequiredTotal-s.disconnected}/${s.roadRequiredTotal}</h3>
@@ -97,7 +123,7 @@
         <div class="p1-services-grid">${cards}</div>
         <div class="p1-services-issues">
         ${housing?`<div class="p1-service-housing-action"><span data-service-housing-gap>${gap}</span><span data-service-housing-preview>${esc(buildText)}</span><small>Buying alone adds no residents or housing. Finish construction; service, supply, crises and migration can change the estimate.</small>${build?.reduction>0?`<button type="button" data-service-housing ${inspect?'':'disabled'}>Review Housing Block</button>`:'<small>Do not buy a home just to fix this shortage until a useful plot is available.</small>'}${upgrade?.reduction>0?`<span data-service-housing-upgrade-preview>${esc(upgradeText)}</span><button type="button" data-service-housing-upgrade ${inspect?'':'disabled'}>Review house upgrade</button>`:''}</div>`:''}
-        ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div>`;
+        ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div><section class="p1-service-migration" data-service-migration>${migration}</section>`;
       const active=document.activeElement,row=active?.closest?.('[data-service-lot]'),lotKey=row?.dataset.serviceLot;
       const focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing'),focusUpgrade=active?.hasAttribute?.('data-service-housing-upgrade');
       const scroll=this.panel.scrollTop;

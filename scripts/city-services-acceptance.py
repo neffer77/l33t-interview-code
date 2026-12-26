@@ -36,12 +36,35 @@ def semantics(panel,s):
         p.textContent.includes('Road access '+(s.roadRequiredTotal-s.disconnected)+'/'+s.roadRequiredTotal);
     }''',timeout=10000)
     assert result.json_value()
+    # Numeric prediction uses the same simulation as the residents and is
+    # checked atomically during real ticks, not guessed from housing alone.
+    migration=panel.page.wait_for_function("""()=>{const C=Codeopolis,g=C.game,w=g.world,s=w.cityServiceSummary(),m=C.PopulationSimulation?.summary(g.state,w),el=document.querySelector('[data-service-migration]');
+      if(!m||!el)return false;
+      const direction=m.netMigration>0?'Moving in':m.netMigration<0?'Moving out':'At target';
+      return el.textContent.includes('Residents '+m.population)&&el.textContent.includes('Target '+m.targetPopulation)&&el.textContent.includes(direction)&&
+        el.textContent.includes('Building housing '+m.housingCapacity)&&el.textContent.includes('Jobs '+m.jobs)&&
+        el.textContent.includes('Roads '+Math.round(m.roadCoverage*100)+'%')&&el.textContent.includes('Power '+Math.round(m.powerCoverage*100)+'%')&&
+        el.textContent.includes('Minimum workforce '+s.workforceFloor)&&
+        (s.workforceFloorContribution===0||el.textContent.includes(s.workforceFloorContribution+' from the minimum'));
+    }""",timeout=10000)
+    assert migration.json_value()
+def migration_visible(panel,out,label):
+    card=panel.locator('[data-service-migration]')
+    heading=card.get_by_role('heading',name='Population & migration')
+    heading.scroll_into_view_if_needed()
+    expect(heading).to_be_in_viewport()
+    expect(panel.get_by_role('button',name='Close services')).to_be_in_viewport(ratio=1)
+    assert card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),'Migration card must not require horizontal scrolling'
+    capture(panel.page,out,label)
+    panel.evaluate('e=>e.scrollTop=0')
+    print(label,'actual migration text',card.inner_text(),flush=True)
+
 def route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
         p=ctx.new_page();move.build_actual_park(p,args.url)
         panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
         capture(p,args.out,'services-initial.png')
-        semantics(panel,before['summary'])
+        semantics(panel,before['summary']);migration_visible(panel,args.out,'migration-390.png')
         assert before['summary']['disconnected']>0,before
         housing=panel.get_by_role('button',name='Review Housing Block',exact=True)
         if before['summary']['housingRatio']<.999:
@@ -98,7 +121,7 @@ def route(browser,args):
         # short phone: second actual disconnected lot where present; compact controls and keyboard
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
         semantics(panel,model(p)['summary'])
-        capture(p,args.out,'services-320.png')
+        capture(p,args.out,'services-320.png');migration_visible(panel,args.out,'migration-320.png')
         short_before=model(p);assert short_before['summary']['disconnectedBuildings'],short_before
         next_lot=short_before['summary']['disconnectedBuildings'][0]
         target=panel.locator(f'[data-service-lot="{next_lot["x"]},{next_lot["y"]}"] button[data-service-plan]')
@@ -126,7 +149,7 @@ def route(browser,args):
         storage=ctx.storage_state()
     with browser.new_context(viewport={'width':1280,'height':800},service_workers='block',reduced_motion='reduce',storage_state=storage) as desktop:
         p=desktop.new_page();p.goto(args.url,wait_until='domcontentloaded');move.starter.R14.wait_city(p)
-        panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'services-desktop.png')
+        panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'services-desktop.png');migration_visible(panel,args.out,'migration-desktop.png')
         print('1280×800 desktop actual city service summary: OK',flush=True)
 
 def housing_route(browser,args):

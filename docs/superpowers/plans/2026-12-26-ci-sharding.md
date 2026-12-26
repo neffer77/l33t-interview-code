@@ -1,0 +1,16 @@
+# Parallel browser validation implementation plan
+
+**Goal:** Reduce per-release browser wait without weakening coverage or exact SHA/evidence gates.
+**Architecture:** Independent matrix jobs on six runners; aggregate keeps existing required check name and original artifact names, validating exact receipts. No runtime change.
+**Tech stack:** GitHub Actions, Python stdlib, existing Chromium and browser scripts.
+**Spec:** docs/superpowers/specs/2026-12-26-ci-sharding-design.md
+
+- [ ] Write red tests for missing/extra/revision-mismatched receipts, empty evidence, wrong shard, missing reframe, and successful exact evidence aggregation; test actual filesystem and CLI.
+- [ ] Implement scripts/collect-browser-evidence.py; require six named shards a-f, full commit and tree, exact receipts, local evidence and reframe owned by one shard. Reject missing/mismatched/extra receipts; keep each local tree in an isolated shard subdirectory. No merging on failed matrix.
+- [ ] Write workflow contract guards for matrix fail-fast=false, exact checkout, all named route steps assigned exactly once, aggregate condition and source identity, both evidence names, docs-only behavior.
+- [ ] Modify validate.yml only, preserving every existing command and env byte-for-byte; assign one shard to each step, test compare predecessor and new route multisets with exact normalized script and env. Run independent always-run checks on one shard, even on failure. Upload evidence from each, aggregate verify using checked-out exact revision.
+- [ ] Run local tests, unit regressions, R9/10, root log fixtures, syntax. Lint actual Actions YAML if available; test missing shard failures, verify command parity. Record actual predecessor timing and duration estimate, no claim of hosted speed until CI passes. Queue behind already-tested gameplay candidates and verify exact normal/protected results before merge and release.
+
+Local result: all 12 evidence and workflow contract tests pass (filesystem mismatches, empty/missing/extra artifacts, stale output, exact shard/reframe ownership, real Bash aggregate success/fail/cancelled/skipped gate); exact 55-route command/env parity confirmed by YAML parse. Existing 89 suites + R9 + R14 + 10 real-commit Build Log tests pass. Pinned actionlint 1.7.7 validates both workflows. No hosted run yet; candidate remains isolated behind earlier gameplay releases. Re-run exact parity and full checks on eventual predecessor and check all six shard job identities/receipts/artifact digests plus required aggregation in actual normal/protected runs.
+
+Recovery adaptation on exact #489: old serial job cancelled at the 110-minute limit; exact 53-route parity and both always-run routes retained. Rebalanced using actual durations including the 942s advanced Assemble step; no additional gameplay files. Re-test all 12 collector/contract tests, lint both workflows, full existing regression and Build Log fixtures. Update draft with expected-head fast-forward only after local gates. Require all six independent shard jobs, exact receipts/digests, original aggregate + all other required checks, prior #488 release gate, then normal protected Pages validation and independent exact public migration acceptance. The two following features' new routes will be individually assigned to a shard and independently validated; do not omit them.
