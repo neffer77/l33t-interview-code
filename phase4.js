@@ -67,7 +67,7 @@ const RECALL_QUESTIONS=[
 {pattern:'Union Find',q:'What does Union-Find maintain efficiently?',options:['Connectivity among dynamically joined components','Substring frequencies','Heap order','Matrix prefixes'],answer:0}
 ];
 
-state.learning=Object.assign({playlist:'adaptive',timerMinutes:30,timerActive:false,timerStartedAt:null,timerProblemId:null,recallCorrect:0,recallTotal:0,lastRecall:null,sessionSolved:0,sessionStartedAt:null},state.learning||{});
+state.learning=Object.assign({playlist:'adaptive',timerMinutes:30,timerActive:false,timerStartedAt:null,timerProblemId:null,recallCorrect:0,recallTotal:0,lastRecall:null,pendingRecall:null,sessionSolved:0,sessionStartedAt:null},state.learning||{});
 for(const c of CHALLENGES){const m=masteryFor(c.id);if(m.strength==null)m.strength=m.passes?Math.min(100,45+m.passes*12):0;if(m.intervalDays==null)m.intervalDays=1;if(m.nextReviewAt==null&&m.lastSolvedAt)m.nextReviewAt=new Date(new Date(m.lastSolvedAt).getTime()+86400000).toISOString();state.mastery[c.id]=m}
 persist(false);
 
@@ -176,23 +176,42 @@ function retryRecallPointerPrediction(button){
   prediction.querySelector('.recall-prediction-options button').focus({preventScroll:true});
   button.hidden=true;
 }
+function recallPending(){
+  const p=state.learning.pendingRecall;
+  const q=p&&RECALL_QUESTIONS.find(x=>x.q===p.question);
+  return q&&state.learning.lastRecall===q.q&&Number.isInteger(p.selected)&&p.selected>=0&&p.selected<q.options.length
+    ?{q,selected:p.selected,ok:p.selected===q.answer}:null;
+}
+function recallCardContent(q,pending){
+  if(!pending)return `<span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${q.options.map((o,i)=>`<button class="recall-option" data-recall-choice="${i}" onclick="answerRecall(${i},this)">${esc(o)}</button>`).join('')}`;
+  const example=recallPairExample(q.pattern);
+  return `<div class="feedback ${pending.ok?'pass':'fail'}"><b>${pending.ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div>${example?`<p id="recallPairExample">${example}</p>`:''}<button class="btn" data-recall-next${example?' aria-describedby="recallPairExample"':''} onclick="nextRecall(this)">Next recall</button>`;
+}
 function answerRecall(index,button){
-  const drill=$('#recallDrill');
-  // A replaced option cannot submit another answer for the next question.
-  if(!drill?.contains(button))return;
-  const q=recallQuestion();
+  const drill=$('#recallDrill'),card=drill?.closest('[data-recall-card]');
+  if(!drill?.contains(button)||recallPending()||!button.matches('[data-recall-choice]')||Number(button.dataset.recallChoice)!==Number(index))return;
+  const q=RECALL_QUESTIONS.find(item=>item.q===card?.dataset.recallQuestion);
+  if(!q||!Number.isInteger(Number(index))||index<0||index>=q.options.length)return;
   const ok=Number(index)===q.answer;
   state.learning.recallTotal++;
   if(ok){state.learning.recallCorrect++;state.research+=4}
   else state.happiness=Math.max(25,state.happiness-1);
   state.learning.lastRecall=q.q;
+  state.learning.pendingRecall={question:q.q,selected:Number(index)};
   persist(false);
-  const example=recallPairExample(q.pattern);
-  drill.innerHTML=`<div class="feedback ${ok?'pass':'fail'}"><b>${ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div>${example?`<p id="recallPairExample">${example}</p>`:''}<button class="btn"${example?' aria-describedby="recallPairExample"':''} onclick="renderLearning()">Next recall</button>`;
+  card.dataset.recallCard='feedback:'+q.q;
+  drill.innerHTML=recallCardContent(q,recallPending());
   const accuracy=$('#recallAccuracy');
   accuracy.textContent=recallAccuracy();
   if(q.pattern==='Two Pointers')accuracy.insertAdjacentHTML('afterend',renderRecallPointerPrediction());
   drill.querySelector('button').focus({preventScroll:true});
+}
+function nextRecall(button){
+  const drill=$('#recallDrill');
+  if(!recallPending()||!drill?.contains(button)||!button.matches('[data-recall-next]'))return;
+  state.learning.pendingRecall=null;
+  persist(false);
+  renderLearning();
 }
 
 function learningCityChoice(c,job,noteId){
@@ -286,13 +305,25 @@ function renderPlaylistChoices(){
   if(offered)bindLearningCityChoice(container,offered.c,offered.job,renderPlaylistChoices,'learningPlaylistStatus');
 }
 
-function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue=adaptiveQueue(8),playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;const q=recallQuestion();const playlistOptions=Object.entries(PRACTICE_PLAYLISTS).map(([key,p])=>`<option value="${key}" ${state.learning.playlist===key?'selected':''}>${esc(p.name)}</option>`).join('');tab.innerHTML=`
+function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue=adaptiveQueue(8),playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;const pending=recallPending(),q=pending?.q||recallQuestion();const playlistOptions=Object.entries(PRACTICE_PLAYLISTS).map(([key,p])=>`<option value="${key}" ${state.learning.playlist===key?'selected':''}>${esc(p.name)}</option>`).join('');const markup=`
 <div class="learning-grid">
   <section class="learning-card"><h3>🧭 Adaptive Coach</h3><p class="muted">Scores problems using mastery strength, time decay, failures, district weakness, and whether a problem is new.</p><div id="learningCoachChoice"></div><div id="learningCoachStatus" class="muted" role="status"></div><div class="adaptive-list">${queue.map((c,i)=>{const m=masteryFor(c.id);return `<button class="adaptive-row" onclick="selectChallenge('${c.id}')"><b>${i+1}. ${esc(c.title)}</b><span>${esc(c.pattern)} · strength ${effectiveStrength(c)}% ${dueForAdaptive(c)?'· REVIEW DUE':''}</span></button>`}).join('')}</div></section>
   <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div id="learningPlaylistChoices"></div><div id="learningPlaylistStatus" class="muted" role="status"></div></section>
   <section class="learning-card"><h3>⏱️ Interview Mode</h3><div id="interviewTimer"></div><p class="muted">Timer is deliberately client-side and does not auto-fail you. The goal is realistic pacing plus post-session reflection.</p></section>
-  <section class="learning-card"><h3>🧠 Recall Drill</h3><div id="recallDrill"><span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${q.options.map((o,i)=>`<button class="recall-option" onclick="answerRecall(${i},this)">${esc(o)}</button>`).join('')}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div></section>
-</div>`;renderAdaptiveCoachChoice(queue[0]);renderPlaylistChoices();renderTimer()}
+  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}</section>
+</div>`;
+  // Update the other Learn cards without ever detaching the same Recall
+  // card. This preserves focus, the pending explanation and optional retry.
+  const grid=tab.querySelector(':scope > .learning-grid');
+  const template=document.createElement('template');template.innerHTML=markup.trim();
+  const fresh=template.content.firstElementChild;
+  const existing=grid?.querySelector(':scope > [data-recall-card]'),next=fresh.querySelector('[data-recall-card]');
+  if(grid&&existing&&existing.dataset.recallCard===next.dataset.recallCard&&grid.children.length===fresh.children.length){
+    const previous=[...grid.children],incoming=[...fresh.children];
+    for(let i=0;i<previous.length;i++)if(previous[i]!==existing)previous[i].replaceWith(incoming[i]);
+  }else tab.innerHTML=markup;
+  renderAdaptiveCoachChoice(queue[0]);renderPlaylistChoices();renderTimer()
+}
 
 // Refresh on entry, including placement/removal that occurred while Learn was closed.
 const baseLearningSwitchTab=switchTab;

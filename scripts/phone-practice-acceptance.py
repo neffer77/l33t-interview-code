@@ -988,6 +988,13 @@ def run_recall_score(browser, url, pyodide_dir=None):
             expect(pair_example.locator('code')).to_have_text(['[8, 3, 1, 5]', 'seen = {}', 'target - 5'])
             expect(next_question).to_have_accessible_description(hash_example)
             expect(next_question).to_be_focused()
+            # A real playlist selection rerenders Learn; feedback and its
+            # exact Next button must remain connected, not silently advance.
+            pending_next=next_question.element_handle()
+            page.locator('#learningTab select.learning-select').select_option(label='Foundations Mix')
+            expect(next_question).to_be_visible()
+            expect(pair_example).to_have_text(hash_example)
+            assert pending_next.evaluate('el=>el.isConnected&&el===document.querySelector("#recallDrill button")')
             # Dispatch from the detached first option, modeling a late duplicate
             # event. It cannot grade the next question or change the ledger.
             stale.evaluate('button => button.click()')
@@ -1068,6 +1075,12 @@ def run_recall_score(browser, url, pyodide_dir=None):
                     left.evaluate('button => button.click()')
                     expect(response.locator('code')).to_have_count(0)
                     expect(retry).to_be_visible()
+                    retry_handle=retry.element_handle()
+                    page.locator('#learningTab select.learning-select').select_option(label='Adaptive Coach')
+                    expect(retry).to_be_visible()
+                    assert retry_handle.evaluate('el=>el.isConnected')
+                    expect(response).to_contain_text('cannot lower the sum')
+                    saved_learning=page.evaluate(unchanged_learning)
                     if touch:
                         assert min(retry.bounding_box()['width'], retry.bounding_box()['height']) >= 44
                     expect(next_question).to_be_enabled()
@@ -1116,6 +1129,14 @@ def run_recall_score(browser, url, pyodide_dir=None):
             page.reload(wait_until='domcontentloaded')
             open_learn()
             expect(score).to_have_text('Recall accuracy: 50% (1/2)')
+            if outcome != 'skip':
+                expect(pair_example).to_have_text(pointer_example)
+                expect(next_question).to_be_visible()
+                expect(prediction).not_to_have_attribute('open','')
+                old_next=next_question.element_handle()
+                activate(next_question)
+                old_next.evaluate('el=>el.click()')
+                expect(score).to_have_text('Recall accuracy: 50% (1/2)')
             expect(pair_example).to_have_count(0)
             activate(drill.get_by_role('button', name='The answer depends on a contiguous region whose validity can be updated incrementally', exact=True))
             expect(score).to_have_text('Recall accuracy: 67% (2/3)')
