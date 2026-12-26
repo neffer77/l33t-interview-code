@@ -461,7 +461,8 @@ function installUI(state,world){
     // A front-most catalog owns its controls; the starter card must not
     // intercept Close on a short phone. Restore it when back on the map.
     const catalogOpen=!!host.querySelector('#p1BuildingCatalog:not(.hidden)');
-    const visible=city&&inspection&&!catalogOpen;
+    const inspectorOpen=document.body.classList.contains('codeopolis-ionic-mobile')&&C.phaserCity?.manager?.isOpen?.();
+    const visible=city&&inspection&&!catalogOpen&&!inspectorOpen;
     panel.style.display=visible?'block':'none';
     highlight(visible?job:null);
     if(!visible)return;
@@ -471,6 +472,17 @@ function installUI(state,world){
     const mobile=document.body.classList.contains('codeopolis-ionic-mobile');
     const phoneMap=job&&mobile;
     const strip=phoneMap?host.querySelector('#p2ResourceHud')?.getBoundingClientRect():null;
+    // The mobile surface can still be scrolling/reparenting after a paid plot.
+    // Do not expose an interactive receipt anchored to a strip outside the
+    // visible City. Its negative offset would jump the controls under a tap.
+    if(phoneMap){
+      const map=host.getBoundingClientRect();
+      const header=document.querySelector('#codeopolisIonicShell > ion-header')?.getBoundingClientRect();
+      const minTop=Math.max(0,map.top,header?.bottom||0),maxBottom=Math.min(innerHeight,map.bottom);
+      if(!strip?.height||!map.width||!map.height||strip.top<minTop-1||strip.bottom>maxBottom+1||strip.bottom<=minTop){
+        panel.style.display='none';highlight(null);return;
+      }
+    }
     const top=strip?.height>0?`${Math.ceil(strip.bottom)+8}px`:'';
     if(panel.style.getPropertyValue('--r4-start-top')!==top)panel.style.setProperty('--r4-start-top',top);
     const tile=job&&world.tile?.(job.x,job.y);

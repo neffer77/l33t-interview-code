@@ -74,6 +74,11 @@
       }
       if(moving)this.world.finishRelocation?.();
       this.world.setTool('inspect');this.world.select(tile.x,tile.y);this.haptic(14);
+      // The first paid mobile plot already has its own actionable receipt.
+      // Do not open a competing inspector automatically; a later map tap
+      // still opens the player's requested building details.
+      if(firstPaid&&typeof document!=='undefined'&&document?.body?.classList?.contains('codeopolis-ionic-mobile'))
+        C.phaserCity?.manager?.close?.();
       campaign?.confirmPowerConnection?.(state,this.world,powerBefore,this.scene);
       // Use the confirmed placement, not the preview or delayed construction.
       if(firstPaid&&starter.currentView()==='city')state.r4Construction.resumeTab='city';

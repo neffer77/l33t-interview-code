@@ -2408,6 +2408,13 @@ def check_road_planner(page, plot, out, reduced):
     if plot['id']=='house':
         expect(connect).to_be_visible(timeout=4000)
         expect(job).to_be_visible()
+        # A new paid map receipt may be created before the mobile surface has
+        # settled. It must not be interactive while its resource strip is offscreen.
+        if page.viewport_size['width']<900:
+            assert receipt.evaluate('''el=>{
+              const box=el.getBoundingClientRect(),strip=document.querySelector('#p2ResourceHud')?.getBoundingClientRect(),map=document.querySelector('#phaserCityHost')?.getBoundingClientRect();
+              return document.querySelector('#phaserCityHost').scrollTop===0&&document.querySelector('#phaserCityHost').scrollLeft===0&&!!strip?.height&&!!map?.height&&strip.top>=Math.max(0,map.top)-1&&strip.bottom<=Math.min(innerHeight,map.bottom)+1&&box.top>=Math.max(0,map.top);
+            }'''),'An interactive first-house receipt must be anchored to the visible City'
         box=connect.bounding_box()
         assert box and box['height']>=44
         assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Connect your house'",box)
@@ -2436,10 +2443,21 @@ def check_road_planner(page, plot, out, reduced):
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
     guide = page.locator('.p1-first-road-guide')
-    expect(guide).to_be_visible()
-    expect(hud).to_contain_text('Tap the outlined tile')
+    locator=hud.get_by_role('button',name='Show my house',exact=True)
+    expect(guide.or_(locator).filter(visible=True).first).to_be_visible(timeout=6000)
     before_guide = page.evaluate(road_state)
     assert before_guide == baseline, before_guide
+    if guide.is_hidden():
+        # The map can be legitimately occluded at a short viewport. Require the
+        # player-owned locate action and no automatic reframe or road edit.
+        before_locate=page.evaluate(get_camera)
+        box=locator.bounding_box()
+        assert box and box['height']>=44
+        assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Show my house'",box)
+        locator.tap()
+        expect(guide).to_be_visible(timeout=6000)
+        assert page.evaluate(get_camera)!=before_locate and page.evaluate(road_state)==baseline
+    expect(hud).to_contain_text('Tap the outlined tile')
     if page.viewport_size['width'] < 900 and page.viewport_size['height'] <= 550:
         expect(page.locator('#p1BuildFab')).not_to_be_visible()
         expect(undo).to_be_visible()
