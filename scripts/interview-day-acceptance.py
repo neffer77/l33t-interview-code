@@ -20,9 +20,9 @@ def snap(page,out,name):
 def read_city(page):
     return page.evaluate("()=>({solved:[...state.solved],buildings:[...state.buildings],resources:Codeopolis.ConceptResources.balances(state),stage:state.r4Construction?.stage})")
 
-def round_two(page):
+def round_two(page,company='Vector Security'):
     panel=page.locator('#phase29InterviewDay')
-    expect(panel.get_by_role('heading',name='🎧 Vector Security Interview Day',exact=True)).to_be_visible(timeout=10000)
+    expect(panel.get_by_role('heading',name=f'🎧 {company} Interview Day',exact=True)).to_be_visible(timeout=10000)
     expect(panel).to_contain_text('Round 2/4')
     expect(panel.locator('.p29-rounds .done')).to_contain_text('100/100')
     expect(panel.locator('.p29-current')).to_contain_text('Technical Deep Dive')
@@ -41,7 +41,8 @@ def route(browser,args,width,height,place=False):
             except PlaywrightTimeout:expect(welcome).not_to_be_visible(timeout=5000)
         tab(page,'mock')
         panel=page.locator('#phase29InterviewDay')
-        card=panel.locator('.p29-card').filter(has=page.get_by_role('heading',name='Vector Security',exact=True))
+        company='Nova Robotics' if place else 'Vector Security'
+        card=panel.locator('.p29-card').filter(has=page.get_by_role('heading',name=company,exact=True))
         expect(card).to_be_visible(timeout=40000)
         card.get_by_role('button',name='Untimed practice',exact=True).tap()
         expect(panel).to_contain_text('Round 1/4')
@@ -80,18 +81,18 @@ def route(browser,args,width,height,place=False):
         snap(page,args.out,f'interview-{width}-resume.png')
         info=page.evaluate("""()=>({root:!!document.getElementById('phase29InterviewDay'),parent:document.getElementById('phase29InterviewDay')?.parentElement?.id,active:Codeopolis.game.phase29.day.current()?.round,stored:JSON.parse(localStorage.getItem('codeopolis-phase29-interview-day-v1')||'{}').active?.round,toasts:window.__interviewToastTexts})""")
         print('Post-grade Interview state:',info,flush=True)
-        panel=round_two(page)
+        panel=round_two(page,company)
         assert not any('Momentum undefined' in t for t in info['toasts']),info
         assert any('Coding: 100/100' in t for t in info['toasts']),info
         assert panel.locator('.p29-current .btn.primary').bounding_box()['height']>=44
         # Actual round navigation: the player can return to the next round,
         # without an automatic award, duplicate solve or code loss.
         tab(page,'challenge');expect(editor).to_have_value(SOLUTION)
-        tab(page,'mock');round_two(page)
+        tab(page,'mock');round_two(page,company)
         before_reload=read_city(page)
         page.reload(wait_until='domcontentloaded')
         expect(shell).to_be_visible(timeout=35000)
-        tab(page,'mock');panel=round_two(page)
+        tab(page,'mock');panel=round_two(page,company)
         assert read_city(page)==before_reload
         snap(page,args.out,f'interview-{width}-cold.png')
         saved=ctx.storage_state()
@@ -105,8 +106,41 @@ def route(browser,args,width,height,place=False):
         expect(page.locator('#codeopolisIonicTitle')).to_have_text('Technical round')
         expect(page.locator('#reasoningAnswer')).to_be_in_viewport()
         snap(page,args.out,f'interview-{width}-reasoning.png')
-        tab(page,'mock');expect(panel.get_by_role('button',name='Return to round',exact=True)).to_be_visible()
-        panel.get_by_role('button',name='End mock',exact=True).tap()
+        # The ordinary interviewer can be used separately and must not score this round.
+        focus=page.locator('#engineeringTab .p29-practice');expect(focus).to_contain_text('ROUND 2/4')
+        answer=page.locator('#reasoningAnswer');expect(answer).to_be_visible()
+        high='I use a hash map to store previous indices, iterate through input, and search for target minus the current value. Assume duplicate or negative numbers and empty input. The invariant always holds that the map contains prior indices only, so no reuse. As an edge case test duplicate 3 and 3. Time O(n), space O(n) memory; alternative nested search has quadratic time but less space, a tradeoff.'
+        focus.get_by_role('button',name='Open separate practice',exact=True).tap()
+        page.get_by_role('button',name='Interview current problem',exact=True).tap()
+        answer.fill(high);page.get_by_role('button',name='Submit reasoning',exact=True).tap()
+        tab(page,'mock');expect(panel).to_contain_text('Round 2/4');expect(panel.get_by_role('button',name='Return to round',exact=True)).to_be_visible()
+        panel.get_by_role('button',name='Return to round',exact=True).tap();expect(focus).to_be_visible()
+        # A genuine weak answer earns one follow-up, not an invented passing score.
+        answer.fill('Use a map.');focus.get_by_role('button',name='Submit reasoning',exact=True).tap();expect(focus).to_contain_text('One follow-up remains.')
+        expect(focus).to_contain_text('Response 1:');answer.fill(high)
+        snap(page,args.out,f'interview-{width}-partial.png')
+        tab(page,'mock');page.reload(wait_until='domcontentloaded');expect(shell).to_be_visible(timeout=35000);tab(page,'mock')
+        expect(panel).to_contain_text('Round 2/4');panel.get_by_role('button',name='Return to round',exact=True).tap()
+        expect(answer).to_have_value(high);expect(focus).to_contain_text('One follow-up remains.')
+        focus.get_by_role('button',name='Submit reasoning',exact=True).tap();expect(focus).to_contain_text('ROUND COMPLETE');expect(focus).to_contain_text('Response scores:')
+        snap(page,args.out,f'interview-{width}-deep-dive-complete.png');focus.get_by_role('button',name='Return to next round',exact=True).tap()
+        expect(panel).to_contain_text('Round 3/4');assert panel.locator('.p29-rounds .done').count()==2
+        if place:
+            # Real Nova architecture and behavioral graders, including partial design reload.
+            expect(panel.locator('.p29-current')).to_contain_text('System Design');panel.get_by_role('button',name='Begin round',exact=True).tap();expect(focus).to_contain_text('Design a Distributed Job Runner')
+            for component in ['Scheduler','Durable Queue','Worker Pool','Database','Dead Letter Queue','Metrics']:
+                focus.get_by_role('button',name=component,exact=True).tap()
+            design_text='Durable queue and retry with idempotent workers, backpressure, dead letter failures and metrics. Scheduler writes job state in database.'
+            page.locator('#designExplanation').fill(design_text);tab(page,'mock');page.reload(wait_until='domcontentloaded');expect(shell).to_be_visible(timeout=35000);tab(page,'mock');panel.get_by_role('button',name='Return to round',exact=True).tap()
+            expect(page.locator('#designExplanation')).to_have_value(design_text);expect(focus.locator('[aria-pressed="true"]')).to_have_count(6)
+            focus.get_by_role('button',name='Submit design',exact=True).tap();expect(focus).to_contain_text('System Design · 100/100');focus.get_by_role('button',name='Return to next round',exact=True).tap();expect(panel).to_contain_text('Round 4/4')
+            panel.get_by_role('button',name='Begin round',exact=True).tap();expect(focus).to_contain_text('technical disagreement');page.locator('#behavioralAnswer').fill('In a project team I was responsible for a goal. I proposed a test and I implemented the fix. The result reduced latency 35 percent. I learned next time to validate assumptions.')
+            focus.get_by_role('button',name='Score answer',exact=True).tap();expect(focus).to_contain_text('ROUND COMPLETE');focus.get_by_role('button',name='View calibration scorecard',exact=True).tap()
+            expect(panel).to_contain_text('Recent calibration');expect(panel.locator('.p29-history').first).to_be_in_viewport();expect(panel).to_contain_text('System Design 100/100');expect(panel).to_contain_text('Behavioral');snap(page,args.out,f'interview-{width}-scorecard.png')
+            page.reload(wait_until='domcontentloaded');expect(shell).to_be_visible(timeout=35000);tab(page,'mock');expect(panel).to_contain_text('System Design 100/100');expect(panel).to_contain_text('Recent calibration');expect(panel.locator('.p29-history').first).to_be_in_viewport();panel.get_by_role('button',name='Done reviewing scorecard',exact=True).tap()
+            print('Actual Nova reasoning, system design and behavioral scores completed and cold persisted; no duplicate round:',panel.locator('.p29-history').inner_text(),flush=True)
+        else:
+            expect(panel.locator('.p29-current')).to_contain_text('Debugging');panel.get_by_role('button',name='End mock',exact=True).tap()
         expect(panel.get_by_role('heading',name='🎧 Interview Day',exact=True)).to_be_visible()
         expect(page.locator('#timedMockContent')).to_be_visible()
         assert page.locator('#mockTab').evaluate("el=>el.firstElementChild.id")=='timedMockContent'

@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 25, 2026 | 5 | 5 | Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
+| December 25, 2026 | 6 | 6 | Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
 | December 21, 2026 | 6 | 6 | Adaptive Coach lets you choose regular practice or the matching city job; timed mocks show the actual eligible question count; Open Recovery Park upgrade details from the quote; desktop placement Cancel stays clear of camera controls; First accepted code says Mission Solved and replay says Review Complete; find the next-day stack and queue review directly in Think first. |
@@ -25,7 +25,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 25, 2026 · 5 shipped · 5 weighted
+## December 25, 2026 · 6 shipped · 6 weighted
+
+### S · Discoveries and rewards show one clear celebration at a time · PR #481
+
+**Release:** [PR #481](https://github.com/neffer77/l33t-interview-code/pull/481) independently verified live at 6:08 p.m. Pacific on [Pages 834c7ea](https://github.com/neffer77/l33t-interview-code/actions/runs/51869864601).
+
+**Before:** New discoveries and reward summaries could overlap, hide actions or be hard to read.
+
+**After:** Each real discovery and reward has readable contrast and a reachable phone action, returns cleanly to City and preserves reward integrity through reload.
+
+**Verification:** [Independent public acceptance](https://github.com/neffer77/l33t-interview-code/pull/481#issuecomment-8082086929) passed actual +115 conventional Research/+5 City Research, two distinct readable overlays at 390×500, 320×390 and desktop, 44px actions, cold persistence and genuine coached Islands +20 City Research without lingering overlays or duplicate grants. Protected checks passed; browser emulation, not native iPhone or measured learning transfer.
 
 ### S · Return to the exact Wind Farm project after earning Materials · PR #480
 
