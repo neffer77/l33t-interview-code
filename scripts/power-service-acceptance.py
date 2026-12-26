@@ -90,15 +90,41 @@ def route(browser,args):
           for(const name of ['touchstart','touchend','touchcancel'])document.addEventListener(name,e=>{snap(name);const t=e.changedTouches[0];trace.at(-1).actual=[t.clientX,t.clientY,e.target?.tagName,e.isTrusted]}, {capture:true,passive:true});
           C.events.on('road:planned',e=>{snap('road');trace.at(-1).road=e});C.events.on('world:road-changed',e=>{snap('world-road');trace.at(-1).road=e});
         }''')
+        # Browser set_viewport_size can return before its resize events reach the page.
+        # Sample a current, canvas-owned, correctly projected guide atomically for the
+        # requested viewport. The original resize audit remains an independent assertion.
+        sample_guide = """([width,height,allowLocate])=>{
+          const r=Codeopolis.phaserCity.roads,s=r.scene,cam=s.cameras.main,canvas=s.game.canvas;
+          const rect=canvas.getBoundingClientRect(),bounds=s.scale.canvasBounds;
+          if(innerWidth!==width||innerHeight!==height||r.guideSettleFrames||
+            Math.abs(bounds.width-rect.width)>1||Math.abs(bounds.height-rect.height)>1||
+            cam.width!==s.scale.width||cam.height!==s.scale.height)return null;
+          const e=r.guide,plan=r.powerPlan?.steps?.[0];
+          if(!e.hidden&&plan){
+            const box=e.getBoundingClientRect(),px=box.x+box.width/2,py=box.y+box.height/2;
+            const pt=cam.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY)),q=s.fromWorld(pt.x,pt.y);
+            if(document.elementFromPoint(px,py)===canvas&&q.x===plan.x&&q.y===plan.y&&
+              q.x===Number(e.dataset.x)&&q.y===Number(e.dataset.y))return {kind:'guide',x:q.x,y:q.y,px,py,box:box.toJSON()};
+          }
+          if(allowLocate&&r.locate&&!r.locate.hidden&&r.locate.getClientRects().length){
+            const b=r.locate.getBoundingClientRect(),px=b.x+b.width/2,py=b.y+b.height/2;
+            if(document.elementFromPoint(px,py)?.closest('button')===r.locate)return {kind:'locate',px,py};
+          }
+          return null;
+        }"""
+        def ready_guide():
+            v=page.viewport_size
+            sample=page.wait_for_function(sample_guide,arg=[v['width'],v['height'],True],timeout=10000).json_value()
+            if sample['kind']=='locate':
+                page.touchscreen.tap(sample['px'],sample['py'])
+                sample=page.wait_for_function(sample_guide,arg=[v['width'],v['height'],False],timeout=10000).json_value()
+            return sample
         for i in range(100):
             current=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
             if current['kind']=='connected':break
             if i==1:page.set_viewport_size({'width':320,'height':390})
-            expect(guide.or_(locate).filter(visible=True).first).to_be_visible(timeout=10000)
-            if guide.is_hidden() and locate.is_visible():locate.tap()
-            expect(guide).to_be_visible(timeout=10000)
-            step=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
-            box=guide.bounding_box();page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+            hint=ready_guide();step=[hint['x'],hint['y']]
+            box=hint['box'];page.touchscreen.tap(hint['px'],hint['py'])
             try:
                 page.wait_for_function("p=>Codeopolis.game.world.tile(...p)?.road===true",arg=step,timeout=10000)
             except Exception:
@@ -115,10 +141,7 @@ def route(browser,args):
         page.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
         assert not connected(),'Undo must remove actual power connection'
         expect(road).not_to_contain_text(target['name']+' powered')
-        page.wait_for_function("()=>!document.querySelector('.p1-first-road-guide').hidden||!document.querySelector('.p1-road-locate').hidden")
-        if guide.is_hidden() and locate.is_visible():locate.tap()
-        expect(guide).to_be_visible(timeout=10000)
-        box=guide.bounding_box();page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        hint=ready_guide();page.touchscreen.tap(hint['px'],hint['py'])
         expect(road).to_contain_text(target['name']+' powered');road.get_by_role('button',name='Done').tap()
         page.set_viewport_size({'width':320,'height':390});farm.cold(page)
         assert connected(); panel=svc.open_services(page)
