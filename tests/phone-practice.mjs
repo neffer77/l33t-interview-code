@@ -191,6 +191,48 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
+
+const threeSum = approach.getForChallenge('three-sum', null);
+assert.ok(threeSum, '3Sum Think first must open its own approach even without a City job');
+assert.equal(threeSum.title, '3Sum');
+assert.equal(threeSum.correct, 'fix-and-sweep');
+assert.match(threeSum.prompt, /three.*(zero|0)/i);
+const threeSave = {money:100,solved:[]};
+assert.equal(approach.seen(threeSave, 'three-sum'), false);
+assert.equal(approach.expose(threeSave, 'three-sum'), true);
+assert.equal(approach.choose(threeSave, 'three-sum', 'fix-and-sweep'), true);
+assert.equal(approach.choose(threeSave, 'three-sum', 'all-three'), false);
+assert.equal(threeSave.money, 100);
+assert.equal(threeSave.solved.length, 0);
+const threeOps = approach.threeSumOps;
+assert.ok(threeOps, '3Sum has Python operations');
+assert.deepEqual([...threeOps.steps.map(s=>s.correct)], ['sort-and-fix','raise-low','lower-high','take-and-skip','skip-anchor']);
+const threePick=(i,key)=>threeOps.steps[i].choices.find(c=>c[0]===key);
+const correctFragments=threeOps.steps.map((s,i)=>threePick(i,s.correct)[1]);
+const verifyFragments=spawnSync('python3',['-c',String.raw`
+import json,sys
+sort, low, high, hit, anchor = json.loads(sys.argv[1])
+ns={'nums':[2,-1,0,-1,-4,1], 'i':1}
+exec(sort,ns)
+assert ns['nums']==[-4,-1,-1,0,1,2] and (ns['lo'],ns['hi'])==(2,5)
+ns['lo'],ns['hi']=2,5
+exec(low,ns); assert (ns['lo'],ns['hi'])==(3,5)
+exec(high,ns); assert (ns['lo'],ns['hi'])==(3,4)
+ns={'nums':[-2,0,0,2,2], 'i':0,'a':-2,'lo':1,'hi':4,'out':[]}
+exec(hit,ns)
+assert ns['out']==[[-2,0,2]] and ns['lo']>=ns['hi']
+ns={'nums':[-2,-2,0,2], 'out':[]}
+exec('for i,a in enumerate(nums):\n'+'\n'.join('    '+l for l in anchor.splitlines())+'\n    out.append(i)',ns)
+assert ns['out']==[0,2,3]
+`,JSON.stringify(correctFragments)],{encoding:'utf8'});
+assert.equal(verifyFragments.status,0,verifyFragments.stderr);
+assert.deepEqual([...threeOps.retry(threeOps.record(['sort-and-fix'],1,'lower-high'),1)],['sort-and-fix']);
+assert.equal(threeOps.record(['sort-and-fix'],0,'sort-and-fix'),null);
+assert.equal(threeOps.record([],1,'raise-low'),null);
+assert.equal(threeOps.retry(['sort-and-fix','raise-low'],1),null);
+assert.match(readFileSync('src/game/game-ui.js','utf8'),/PRACTICE REVIEW/,'Normal repeat should not claim delayed spacing');
+assert.doesNotMatch(readFileSync('src/game/game-ui.js','utf8'),/SPACED PRACTICE/);
+assert.match(readFileSync('app.js','utf8'),/O\(n\) sort workspace/);
 const dispatch = approach.variants.find(s => s.id === 'dispatch-removal');
 assert.ok(dispatch, 'Mixed review must include an uncued dispatch output prediction');
 assert.equal(approach.variants.indexOf(dispatch), 3, 'Keep the three original scenarios in order');
