@@ -7,6 +7,12 @@ run('src/game/world.js');run('src/civilization/building-registry.js');run('src/c
 const State={money:1000,population:18,energy:4,buildings:['house','lab','grid'],world:{version:3,width:7,height:5,migrated:true,tiles:{},camera:{},stats:{}}};const W=new (C.get('WorldSystem'))(State);
 ok(W.placeBuilding('house',1,1,{construction:false}).ok,'house should place');ok(W.placeBuilding('lab',3,1,{construction:false}).ok,'lab should place');ok(W.placeBuilding('grid',5,1,{construction:false}).ok,'grid should place');
 let summary=W.cityServiceSummary();ok(summary.powerDemand>0&&summary.powerSupply>=25,'services should compute power supply and demand');ok(summary.workerDemand>0&&summary.workers===18,'services should compute workforce demand');ok(summary.housingCapacity>=50,'housing building should add capacity');ok(summary.disconnected>=2,'non-camp buildings without roads should be disconnected');
+State.population=1;
+const floor=W.cityServiceSummary();
+ok(floor.population===1&&floor.workers===12&&floor.workforceFloor===12&&floor.workforceFloorContribution===11,'show actual resident count separately from 12-worker minimum');
+State.population=18;
+summary=W.cityServiceSummary();
+ok(summary.workforceFloorContribution===0,'no artificial workforce contribution above floor');
 const initialState=JSON.stringify(State);
 ok(summary.roadRequiredTotal===3,'road denominator counts only road-required buildings');
 ok(summary.disconnectedBuildings?.length===3,'expose exact disconnected building records');

@@ -8,6 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
+| December 26, 2026 | 1 | 1 | 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -24,6 +25,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 11, 2026 | 26 | 28 | Phone bracket shortcuts and stack recall, City controls and map markers, starter and Build art previews, scratch practice and draft resume, four Tier I landmarks, and a Home Screen icon. |
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
+
+## December 26, 2026 · 1 shipped · 1 weighted
+
+### S · 3Sum Think first teaches actual pointer operations · PR #487
+
+**Release:** [PR #487](https://github.com/neffer77/l33t-interview-code/pull/487) independently verified live at 1:34 a.m. Pacific on [Pages 5f17719](https://github.com/neffer77/l33t-interview-code/actions/runs/51918303183).
+
+**Before:** The current 3Sum Think first opened unrelated mixed review; ordinary replays implied delayed spacing.
+
+**After:** Job-specific practice predicts sorting and fixed index, pointer direction, and bounds-aware duplicate guards in Python. Mixed review is optional, and assisted exposure remains coached evidence.
+
+**Verification:** [Independent public acceptance](https://github.com/neffer77/l33t-interview-code/pull/487#issuecomment-8089832154) used two copies of an actual seven-mission city and visible Learn selection at 390×500 and 320×390. Both drafts, cold retry, five predictions, no quiz reward, one real 6/6 coached replay (+4 Materials), unique solve and independent skill counts unchanged. Cold-only passive income was separated from quiz actions. All protected checks passed; browser emulation, not native iPhone or learning transfer.
 
 ## December 25, 2026 · 8 shipped · 8 weighted
 
