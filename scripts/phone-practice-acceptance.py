@@ -1153,6 +1153,49 @@ def run_recall_score(browser, url, pyodide_dir=None):
                   'Next exposes the example and stays focused, unrelated question unchanged: OK', flush=True)
 
 
+def run_recall_order(browser,url,pyodide_dir=None):
+    """Ten real first-position guesses, with stable order through reload."""
+    with mobile_context(browser,390,500,pyodide_dir,reduced_motion='reduce') as ctx:
+        page=ctx.new_page()
+        drill=page.locator('section.learning-card').filter(has=page.get_by_role('heading',name=re.compile(r'Recall Drill')))
+        score=drill.get_by_text(re.compile(r'^Recall accuracy:'))
+        options=drill.locator('.recall-option')
+        def open_learn():
+            page.goto(url,wait_until='domcontentloaded')
+            shell=page.locator('#codeopolisIonicShell');expect(shell).to_be_visible(timeout=35000)
+            start=page.get_by_role('button',name='Start building',exact=True)
+            if start.is_visible():
+                try:start.tap(timeout=5000)
+                except Exception:expect(start).not_to_be_visible(timeout=5000)
+            if not drill.is_visible():shell.locator('ion-tab-button[data-tab="learning"]').tap(timeout=15000)
+            expect(drill).to_be_visible()
+        open_learn();expect(score).to_have_text('Recall accuracy: 0% (0/0)')
+        positions=[];correct=0
+        before=page.evaluate("()=>({history:state.history.length,solved:[...state.solved],xp:state.xp})")
+        for i in range(10):
+            expect(options).to_have_count(4)
+            order=options.all_text_contents()
+            q=drill.locator('#recallDrill p').inner_text()
+            canonical=page.evaluate("name=>RECALL_QUESTIONS.find(q=>q.q===name).options[RECALL_QUESTIONS.find(q=>q.q===name).answer]",q)
+            positions.append(order.index(canonical))
+            if i==0:
+                open_learn();expect(options).to_have_text(order)
+                expect(drill.locator('#recallDrill p')).to_have_text(q)
+            options.first.tap()
+            is_correct=positions[-1]==0
+            correct+=int(is_correct)
+            expect(drill.locator('.feedback')).to_contain_text('Correct' if is_correct else 'Not quite')
+            if i==0:
+                open_learn();expect(drill.locator('.feedback')).to_contain_text('Correct' if is_correct else 'Not quite')
+                expect(options).to_have_count(0)
+            expect(score).to_have_text(re.compile(rf"Recall accuracy: \d+% \({correct}/{i+1}\)"))
+            drill.get_by_role('button',name='Next recall',exact=True).tap()
+        assert all(sorted(positions[i:i+4])==[0,1,2,3] for i in (0,4)),positions
+        assert 2<=correct<=3,(positions,correct)
+        assert page.evaluate("()=>({history:state.history.length,solved:[...state.solved],xp:state.xp})")==before
+        print(f'390×500 actual ten first-position guesses: {correct}/10, balanced positions {positions}; cold question and order stable, no Python solve: OK',flush=True)
+
+
 def run_desktop_starter(browser, url):
     """Desktop, real judge, and an independently loading City renderer."""
     pieces = ('seen = {}', 'for i, n in enumerate(nums):', 'need = target - n',
@@ -1269,6 +1312,7 @@ def main():
     parser.add_argument('--paired-keys', action='store_true')
     parser.add_argument('--quick-append', action='store_true')
     parser.add_argument('--recall-score', action='store_true')
+    parser.add_argument('--only-recall-order', action='store_true')
     parser.add_argument('--desktop-starter', action='store_true')
     parser.add_argument('--assemble-transfer', action='store_true')
     parser.add_argument('--width', type=int, choices=(320, 390, 430))
@@ -1283,8 +1327,11 @@ def main():
         browser = playwright.chromium.launch(executable_path=args.chromium_path, args=launch_args)
         if args.desktop_starter:
             run_desktop_starter(browser, args.url)
+        elif args.only_recall_order:
+            run_recall_order(browser,args.url,args.pyodide_dir)
         elif args.recall_score:
             run_recall_score(browser, args.url, args.pyodide_dir)
+            run_recall_order(browser,args.url,args.pyodide_dir)
         elif args.quick_append:
             run_quick_append(browser, args.url, args.out, args.pyodide_dir)
         elif args.assemble_transfer:
@@ -1297,6 +1344,7 @@ def main():
             if args.width is None:
                 run_desktop_starter(browser, args.url)
                 run_recall_score(browser, args.url, args.pyodide_dir)
+                run_recall_order(browser,args.url,args.pyodide_dir)
                 run_quick_append(browser, args.url, args.out, args.pyodide_dir)
                 run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
             for width, height in ((320, 568), (390, 844), (430, 932)):

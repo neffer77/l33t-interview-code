@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 5 | 5 | Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 6 | 6 | City Services shows measured crisis recovery and remaining road needs; Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 5 shipped · 5 weighted
+## December 26, 2026 · 6 shipped · 6 weighted
+
+### S · City Services shows measured crisis recovery and remaining road needs · PR #499
+
+**Release:** [PR #499](https://github.com/neffer77/l33t-interview-code/pull/499) independently verified live at 9:17 a.m. Pacific on [Pages bf9ae8f](https://github.com/neffer77/l33t-interview-code/actions/runs/51977115882).
+
+**Before:** Resolving a supply-chain crisis did not clearly show what the coding job fixed or distinguish its recovery from remaining city needs.
+
+**After:** City Services names the accepted crisis problem, the actual removed severity penalty and affected buildings, and the remaining disconnected buildings. The receipt survives a cold reload and does not imply that coding automatically builds roads or resolves the underlying causes.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/499#issuecomment-8098784172) completed a genuinely earned fresh 390×500 city, natural Level 3 crisis, two paid mitigations to Level 1, cold Group Anagrams draft, an unrelated real judge ignored, and one precise resolution. The visible receipt removed a 28% penalty from three affected buildings while four still lacked road access, persisted at cold 320×390. All protected checks and ten artifact IDs/digests matched exact SHA/tree. Browser compatibility and simulated outcomes, not human learning transfer.
+
 
 ### S · Interview Day practice targets the measured skill with scored retries · PR #498
 
