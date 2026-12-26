@@ -2550,6 +2550,30 @@ def check_road_planner(page, plot, out, reduced):
         expect(guide).not_to_be_visible()
         expect(page.locator('#p1BuildFab')).to_be_visible()
         assert page.evaluate(road_state)==baseline
+        # The paid receipt must fit the *actual* dock geometry after Road
+        # restores normal tools, not just be visible in the viewport.
+        inspect_gap = '''()=>{
+          const panel=document.querySelector('.r4-start-panel'),dock=document.querySelector('#phaserCityHost > .hud-dock'),strip=document.querySelector('#p2ResourceHud'),fab=document.querySelector('#p1BuildFab');
+          const rect=e=>e?.getBoundingClientRect().toJSON(),b=rect(fab),a=rect(panel),d=rect(dock),r=rect(strip);
+          const visible=panel?.getClientRects().length>0&&getComputedStyle(panel).visibility==='visible';
+          const hit=b?document.elementFromPoint(b.x+b.width/2,b.y+b.height/2):null;
+          const buttons=[...panel.querySelectorAll('button:not([hidden])')].map(e=>{const q=rect(e);return {text:e.textContent,rect:q,owns:document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)?.closest('button')===e}});
+          return {panel:a,dock:d,strip:r,visible,fab:b,owner:hit?.outerHTML.slice(0,240),owns:hit?.closest('button')===fab,buttons,
+            dockOpen:dock?.classList.contains('hud-dock-open'),font:getComputedStyle(panel).fontFamily};
+        }'''
+        gap=page.evaluate(inspect_gap)
+        print('Short phone Done restored dock geometry:',gap,flush=True)
+        assert gap['visible'] and gap['panel']['bottom']<=gap['dock']['top']-1 and gap['owns'] and all(b['owns'] and b['rect']['height']>=44 for b in gap['buttons']),('Paid receipt blocks ordinary dock or its own action',gap)
+        more.tap()
+        expect(more).to_have_attribute('aria-expanded','true')
+        expanded=page.evaluate(inspect_gap)
+        print('Short phone expanded dock geometry:',expanded,flush=True)
+        assert expanded['owns'] and (not expanded['visible'] or expanded['panel']['bottom']<=expanded['dock']['top']-1),('Paid receipt blocks expanded dock',expanded)
+        more.tap()
+        expect(more).to_have_attribute('aria-expanded','false')
+        expect(receipt).to_be_visible()
+        gap=page.evaluate(inspect_gap)
+        assert gap['owns'] and gap['panel']['bottom']<=gap['dock']['top']-1 and all(b['owns'] and b['rect']['height']>=44 for b in gap['buttons']),('Paid receipt not restored correctly',gap)
         page.locator('#p1BuildFab').tap()
         expect(page.locator('#p1BuildingCatalog')).to_be_visible()
         print("First-house road guide 320x390: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone, Done restores Build: OK", flush=True)

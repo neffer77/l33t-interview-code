@@ -436,6 +436,9 @@ function installUI(state,world){
   panel.appendChild(actions);actions.append(connect,b,compare);
 
   let visibilityTimer=null,marker=null,markerKey='',markerScene=null,removed=false,last='';
+  const geometryObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>render()):null;
+  const watchedGeometry=new WeakSet();
+  function watchGeometry(node){if(node&&geometryObserver&&!watchedGeometry.has(node)){watchedGeometry.add(node);geometryObserver.observe(node)}}
 
   function highlight(job){
     const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
@@ -450,6 +453,7 @@ function installUI(state,world){
   }
   function remove(){
     if(visibilityTimer)clearInterval(visibilityTimer);
+    geometryObserver?.disconnect();
     highlight(null);removed=true;panel.remove();
   }
   function render(){
@@ -463,15 +467,16 @@ function installUI(state,world){
     const catalogOpen=!!host.querySelector('#p1BuildingCatalog:not(.hidden)');
     const inspectorOpen=document.body.classList.contains('codeopolis-ionic-mobile')&&C.phaserCity?.manager?.isOpen?.();
     const visible=city&&inspection&&!catalogOpen&&!inspectorOpen;
-    panel.style.display=visible?'block':'none';
-    highlight(visible?job:null);
-    if(!visible)return;
+    const hide=()=>{if(panel.style.display!=='none')panel.style.display='none';highlight(null)};
+    if(!visible){hide();return;}
     // On the built phone map the restored job card and the resource strip
     // are both interactive. Use the strip's actual bottom (safe area and
     // current shell geometry included), not the unbuilt panel's fixed inset.
     const mobile=document.body.classList.contains('codeopolis-ionic-mobile');
     const phoneMap=job&&mobile;
-    const strip=phoneMap?host.querySelector('#p2ResourceHud')?.getBoundingClientRect():null;
+    const stripNode=phoneMap?host.querySelector('#p2ResourceHud'):null;
+    const strip=stripNode?.getBoundingClientRect();
+    let maxHeight='';
     // The mobile surface can still be scrolling/reparenting after a paid plot.
     // Do not expose an interactive receipt anchored to a strip outside the
     // visible City. Its negative offset would jump the controls under a tap.
@@ -480,11 +485,27 @@ function installUI(state,world){
       const header=document.querySelector('#codeopolisIonicShell > ion-header')?.getBoundingClientRect();
       const minTop=Math.max(0,map.top,header?.bottom||0),maxBottom=Math.min(innerHeight,map.bottom);
       if(!strip?.height||!map.width||!map.height||strip.top<minTop-1||strip.bottom>maxBottom+1||strip.bottom<=minTop){
-        panel.style.display='none';highlight(null);return;
+        hide();return;
       }
+      // The ordinary dock grows when Road closes or More is opened. Bound
+      // this fixed receipt by the real available map interval, rather than
+      // assuming a certain number of wrapped rows or system font metrics.
+      const dock=host.querySelector('.hud-dock');
+      watchGeometry(host);watchGeometry(stripNode);watchGeometry(dock);
+      const dockRect=dock?.getBoundingClientRect();
+      const bottom=dockRect?.height&&getComputedStyle(dock).visibility==='visible'?Math.min(maxBottom,dockRect.top):maxBottom;
+      const room=Math.floor(bottom-Math.ceil(strip.bottom)-16);
+      if(dock?.classList.contains('hud-dock-open')||room<76){
+        hide();return;
+      }
+      maxHeight=`${room}px`;
     }
     const top=strip?.height>0?`${Math.ceil(strip.bottom)+8}px`:'';
     if(panel.style.getPropertyValue('--r4-start-top')!==top)panel.style.setProperty('--r4-start-top',top);
+    if(panel.style.maxHeight!==maxHeight)panel.style.maxHeight=maxHeight;
+    const display=phoneMap?'flex':'block';
+    if(panel.style.display!==display)panel.style.display=display;
+    highlight(job);
     const tile=job&&world.tile?.(job.x,job.y);
     const ready=tile&&(tile.constructionStatus==='complete'||(!tile.constructionStatus&&!tile.constructionMs));
     const effect=ready?starterPlacementEffect(world,job.buildingId):null;
