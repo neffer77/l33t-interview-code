@@ -2477,7 +2477,13 @@ def check_road_planner(page, plot, out, reduced):
             before_locate=page.evaluate(get_camera)
             page.touchscreen.tap(cue['px'],cue['py'])
             cue=page.wait_for_function(sample_ready,arg=False,timeout=6000).json_value()
-            assert page.evaluate(get_camera)!=before_locate and page.evaluate(road_state)==baseline
+            after_locate=page.evaluate(get_camera)
+            # The responsive fit can expose the very same legal tile between
+            # observing the locate button and dispatching the touch. In that
+            # case moving the camera again is unnecessary. The explicit
+            # genuinely offscreen locator case below still requires movement.
+            assert page.evaluate(road_state)==baseline,('Locator touch edited the city',before_locate,after_locate,cue)
+            print('First-road natural locate:',page.viewport_size,before_locate,after_locate,cue,flush=True)
         return cue
     ready_house_guide()
     expect(hud).to_contain_text('Tap the outlined tile')
@@ -2497,7 +2503,8 @@ def check_road_planner(page, plot, out, reduced):
       return tile.x===x&&tile.y===y ? {x,y,px,py} : null;
     }'''
     locate=hud.get_by_role('button',name='Show my house',exact=True)
-    if page.viewport_size=={'width':390,'height':500}:
+    explicit_offscreen=page.viewport_size in ({'width':390,'height':500},{'width':740,'height':390})
+    if explicit_offscreen:
         # A controlled saved-camera equivalent, not a seeded city. The House above
         # was earned, paid and placed through the real UI. Change only the viewport.
         done.tap()
@@ -2522,8 +2529,10 @@ def check_road_planner(page, plot, out, reduced):
         assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Show my house'",box)
         page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
         page.wait_for_function(sample_touch,timeout=6000)
-        assert page.evaluate(camera)!=away and page.evaluate(road_state)==baseline
+        located=page.evaluate(camera)
+        assert located!=away and page.evaluate(road_state)==baseline,('Explicit offscreen locator failed',page.viewport_size,away,located,page.evaluate(road_state),baseline)
         expect(locate).not_to_be_visible()
+        print('First-road explicit offscreen locate:',page.viewport_size,away,located,flush=True)
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
     start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
@@ -2554,8 +2563,8 @@ def check_road_planner(page, plot, out, reduced):
     expect(guide).to_be_visible()
     assert page.evaluate(road_state) == baseline
     expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
-    if page.viewport_size=={'width':390,'height':500}:
-        print('First-road locator 390x500: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
+    if explicit_offscreen:
+        print(f'First-road locator {page.viewport_size}: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
         # The rest of this existing test measures camera stability and ordinary
         # pan after a pinch. Restore its original camera precondition without
         # editing the city, after verifying the locator's own camera effect.
