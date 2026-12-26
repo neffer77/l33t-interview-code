@@ -2444,32 +2444,52 @@ def check_road_planner(page, plot, out, reduced):
     expect(hud).to_contain_text('Undo removes')
     guide = page.locator('.p1-first-road-guide')
     locator=hud.get_by_role('button',name='Show my house',exact=True)
-    expect(guide.or_(locator).filter(visible=True).first).to_be_visible(timeout=6000)
-    before_guide = page.evaluate(road_state)
-    assert before_guide == baseline, before_guide
-    if guide.is_hidden():
-        # The map can be legitimately occluded at a short viewport. Require the
-        # player-owned locate action and no automatic reframe or road edit.
-        before_locate=page.evaluate(get_camera)
-        box=locator.bounding_box()
-        assert box and box['height']>=44
-        assert page.evaluate("(b)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')?.textContent==='Show my house'",box)
-        locator.tap()
-        expect(guide).to_be_visible(timeout=6000)
-        assert page.evaluate(get_camera)!=before_locate and page.evaluate(road_state)==baseline
+    # A guide may briefly be hidden while Phaser delivers resize/camera frames.
+    # Sample a settled, correctly projected canvas-owned tile OR an actually
+    # reachable locate button in one browser evaluation, rather than checking
+    # CSS visibility of one and rechecking the other on a later frame.
+    sample_ready = """(allowLocate) => {
+      const r=Codeopolis.phaserCity.roads,s=r.scene,canvas=s.game.canvas;
+      const c=canvas.getBoundingClientRect(),b=s.scale.canvasBounds;
+      if(r.guideSettleFrames||Math.abs(c.width-b.width)>1||Math.abs(c.height-b.height)>1||
+          s.cameras.main.width!==s.scale.width||s.cameras.main.height!==s.scale.height)return null;
+      const e=r.guide;
+      if(e&&!e.hidden){
+        const q=e.getBoundingClientRect(),px=q.x+q.width/2,py=q.y+q.height/2;
+        if(px>=0&&px<innerWidth&&py>=0&&py<innerHeight&&document.elementFromPoint(px,py)===canvas){
+          const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));
+          const tile=s.fromWorld(p.x,p.y),x=Number(e.dataset.x),y=Number(e.dataset.y);
+          if(tile.x===x&&tile.y===y)return {kind:'guide',x,y,px,py};
+        }
+      }
+      const locate=r.locate;
+      if(allowLocate&&locate&&!locate.hidden&&locate.getClientRects().length){
+        const q=locate.getBoundingClientRect(),px=q.x+q.width/2,py=q.y+q.height/2;
+        if(q.height>=44&&document.elementFromPoint(px,py)?.closest('button')===locate)
+          return {kind:'locate',px,py};
+      }
+      return null;
+    }"""
+    def ready_house_guide():
+        cue=page.wait_for_function(sample_ready,arg=True,timeout=6000).json_value()
+        assert page.evaluate(road_state)==baseline
+        if cue['kind']=='locate':
+            before_locate=page.evaluate(get_camera)
+            page.touchscreen.tap(cue['px'],cue['py'])
+            cue=page.wait_for_function(sample_ready,arg=False,timeout=6000).json_value()
+            assert page.evaluate(get_camera)!=before_locate and page.evaluate(road_state)==baseline
+        return cue
+    ready_house_guide()
     expect(hud).to_contain_text('Tap the outlined tile')
     if page.viewport_size['width'] < 900 and page.viewport_size['height'] <= 550:
         expect(page.locator('#p1BuildFab')).not_to_be_visible()
         expect(undo).to_be_visible()
         expect(more).to_be_visible()
-    # Ionic may finish shifting the scroll surface just after Roads enters.
-    # Sample a rendered center that is owned by the canvas and matches the
-    # actual pointer projection, not simply a CSS-visible (offscreen) marker.
     sample_touch = '''() => {
       const e=document.querySelector('.p1-first-road-guide:not([hidden])');
-      const s=Codeopolis.phaserCity.roads.scene;
-      if(!e)return null;
-      const r=e.getBoundingClientRect(),px=r.x+r.width/2,py=r.y+r.height/2;
+      const r=Codeopolis.phaserCity.roads,s=r.scene;
+      if(!e||r.guideSettleFrames)return null;
+      const box=e.getBoundingClientRect(),px=box.x+box.width/2,py=box.y+box.height/2;
       if(px<0||px>=innerWidth||py<0||py>=innerHeight||
           document.elementFromPoint(px,py)!==s.game.canvas)return null;
       const p=s.cameras.main.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY));

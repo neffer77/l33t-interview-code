@@ -1474,7 +1474,47 @@
     scheduled = true;
     queueMicrotask(mount);
   }
+  // Touch browsers can dispatch pointerdown/up on Write Python, then retarget
+  // their compatibility click after a scroll/layout shift (or a readiness
+  // redraw). Finish only that genuine, stationary gesture before the click;
+  // never let its late click hit a different action or overwrite a typed draft.
+  // Ordinary mouse and keyboard clicks continue through handleClick.
+  function bindWriteTouch() {
+    let press=null,completed=null;
+    const near=(a,e)=>Math.hypot(e.clientX-a.x,e.clientY-a.y)<=12;
+    document.addEventListener('pointerdown',e=>{
+      completed=null;press=null;
+      if(!e.isTrusted||e.pointerType!=='touch'||!e.isPrimary)return;
+      const button=e.target.closest?.('button[data-pp-action="write"]');
+      if(button&&!button.disabled&&active?.exercise&&active.panel.contains(button))
+        press={button,view:active,id:e.pointerId,x:e.clientX,y:e.clientY};
+    },true);
+    document.addEventListener('pointermove',e=>{
+      if(press?.id===e.pointerId&&!near(press,e))press=null;
+    },true);
+    document.addEventListener('pointercancel',e=>{if(press?.id===e.pointerId)press=null},true);
+    document.addEventListener('pointerup',e=>{
+      if(press?.id!==e.pointerId)return;
+      const p=press;press=null;
+      if(!e.isTrusted||!near(p,e)||e.target.closest?.('button')!==p.button||
+          p.view!==active||!p.view.exercise||p.view.panel.hidden||!p.view.editor.isConnected||
+          !p.button.isConnected||p.button.dataset.ppAction!=='write'||p.button.disabled)return;
+      completed={x:e.clientX,y:e.clientY,id:e.pointerId,at:performance.now()};
+      if(e.cancelable)e.preventDefault();
+      writePython(p.view);
+    },true);
+    document.addEventListener('click',e=>{
+      const p=completed;
+      if(!p||!e.isTrusted||!e.detail)return;
+      completed=null;
+      if(performance.now()-p.at<700&&(e.pointerId===p.id||near(p,e))){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true);
+  }
+
   function boot() {
+    bindWriteTouch();
     const render = window.renderChallenge;
     if (typeof render === 'function') {
       window.renderChallenge = function (...args) {

@@ -1416,7 +1416,25 @@ def verify_island_bfs(browser, args):
               window.__bfsViewStop=()=>{listeners.abort();observer.disconnect()};
               snap('before-write');
             }''')
+            if width >= 900:
+                # Simulate the observed lost compatibility click on desktop
+                # touch, not a fake Python answer/score: the real trusted press
+                # and release still land on Write Python. The added native
+                # click handler models a browser retarget outside that button.
+                page.evaluate('''()=>{
+                  document.addEventListener('click',event=>{
+                    if(event.isTrusted&&event.target.closest?.('button[data-pp-action="write"]')){
+                      event.preventDefault();event.stopImmediatePropagation();
+                    }
+                  },{once:true,capture:true});
+                }''')
             board.get_by_role('button',name='Write Python',exact=True).tap()
+            try:
+                expect(board).not_to_be_visible(timeout=3000)
+                expect(editor).to_be_visible()
+            except Exception:
+                print('Write Python touch retarget diagnostic:',width,height,page.evaluate('()=>window.__bfsViewTrace'),flush=True)
+                raise
             expect(editor).to_have_value(typed)
             def score():
                 return progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})")
