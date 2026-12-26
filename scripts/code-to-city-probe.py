@@ -2590,6 +2590,11 @@ def check_road_planner(page, plot, out, reduced):
           return {panel:a,dock:d,strip:r,visible,fab:b,owner:hit?.outerHTML.slice(0,240),owns:hit?.closest('button')===fab,buttons,
             dockOpen:dock?.classList.contains('hud-dock-open'),font:getComputedStyle(panel).fontFamily};
         }'''
+        # The receipt intentionally disappears in Road mode, then restores
+        # from the queued world:tool render. Build may become visible first.
+        # Wait for the receipt itself; the physical ownership assertions below
+        # still reject visible overlap and inaccessible buttons.
+        expect(receipt).to_be_visible(timeout=3000)
         gap=page.evaluate(inspect_gap)
         print('Short phone Done restored dock geometry:',gap,flush=True)
         assert gap['visible'] and gap['panel']['bottom']<=gap['dock']['top']-1 and gap['owns'] and all(b['owns'] and b['rect']['height']>=44 for b in gap['buttons']),('Paid receipt blocks ordinary dock or its own action',gap)
