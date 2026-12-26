@@ -129,9 +129,59 @@ def route(browser,args):
         panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'services-desktop.png')
         print('1280×800 desktop actual city service summary: OK',flush=True)
 
+def housing_route(browser,args):
+    with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
+        p=ctx.new_page();move.build_actual_park(p,args.url)
+        manager=p.locator('#p1BuildingManager')
+        if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+        p.wait_for_function('()=>Codeopolis.game.state.populationSimulation?.installed',timeout=30000)
+        def state():
+            return p.evaluate("""()=>{const w=Codeopolis.game.world,s=Codeopolis.game.state,q=w.cityServiceSummary();return {population:s.population,capacity:q.housingCapacity,shortage:Math.max(0,Math.round(q.population-q.housingCapacity)),floor:12+productionRates().popBonus,placed:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y})),owned:[...s.buildings],resources:Codeopolis.ConceptResources.balances(s)}}""")
+        before=state()
+        print('Actual earned city before Housing quote',before,flush=True)
+        p.get_by_role('button',name=re.compile('^🏗️ Build$')).tap()
+        catalog=p.locator('#p1BuildingCatalog')
+        card=catalog.locator('article:has([data-build-id="house"])')
+        expect(card.locator('[data-housing-preview]')).to_contain_text('Buying alone does not create residents')
+        expect(card.locator('[data-housing-preview]')).to_contain_text('shortage')
+        capture(p,args.out,'housing-quote.png')
+        assert state()['resources']==before['resources'] and state()['placed']==before['placed']
+        card.locator('[data-build-id="house"]').tap()
+        hud=p.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Housing Block')
+        paid=state();assert paid['owned'].count('house')==before['owned'].count('house')+1 and paid['placed']==before['placed']
+        assert paid['capacity']==before['capacity'] and paid['population']<=before['population']+2
+        assert paid['resources']['materials']==before['resources']['materials']-3 and paid['resources']['trade']==before['resources']['trade']-2
+        hud.get_by_role('button',name='Cancel',exact=True).tap()
+        p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
+        cold=state();print('Paid but unplaced home after cold',cold,flush=True)
+        assert cold['population']<=before['population']+2,('Owned inventory inflated residents after reload',before,cold)
+        assert cold['capacity']==before['capacity'] and cold['placed']==before['placed'] and cold['resources']==paid['resources']
+        if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+        p.get_by_role('button',name=re.compile('^🏗️ Build$')).tap()
+        action=catalog.locator('[data-build-id="house"]')
+        expect(action).to_contain_text('Place owned');action.tap();expect(hud).to_contain_text('Place Housing Block')
+        points=move.starter.R14.aimed_map_points(p)
+        assert points,'No legal visible lot'
+        point=points[0]
+        quote=p.evaluate("lot=>Codeopolis.MultiResourceEconomy.previewHousing(Codeopolis.game.world,lot).build",{'x':point['x'],'y':point['y']})
+        assert quote['paid'] and quote['x']==point['x'] and quote['y']==point['y'] and quote['delta']>0,quote
+        p.touchscreen.tap(point['px'],point['py']);expect(hud).to_be_hidden()
+        p.wait_for_function("lot=>!Codeopolis.game.world.constructionJobAt(lot.x,lot.y)",arg=point,timeout=50000)
+        after=state();print('Real completed Housing Block / projected current-condition capacity',after,quote,flush=True)
+        assert after['resources']==paid['resources'] and len(after['placed'])==len(before['placed'])+1
+        # Supply/maintenance can tick during construction. Compare using the
+        # same resident count and actual service profile; no future population
+        # guarantee. Before/after must improve capacity, not fake new residents.
+        assert after['capacity']>before['capacity'] and after['population']<=before['population']+2
+        p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
+        settled=state();assert settled['placed']==after['placed'] and settled['resources']==after['resources'] and settled['population']<=before['population']+2
+        panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'housing-cold-390.png')
+        p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p);semantics(panel,model(p)['summary']);capture(p,args.out,'housing-cold-320.png')
+        print('Real paid/unplaced, constructed and cold house: no legacy inventory resident jump, actual higher capacity and same resource debit; phone services agree: OK',flush=True)
+
 if __name__=='__main__':
     a=argparse.ArgumentParser();a.add_argument('--url',required=True);a.add_argument('--chromium-path');a.add_argument('--canvas-runtime',action='store_true');a.add_argument('--out',type=Path);args=a.parse_args()
     if args.out:args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=args.chromium_path,args=['--no-sandbox']+(['--disable-gpu','--disable-webgl'] if args.canvas_runtime else ['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']))
-        route(browser,args);browser.close()
+        route(browser,args);housing_route(browser,args);browser.close()

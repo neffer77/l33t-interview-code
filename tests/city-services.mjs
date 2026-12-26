@@ -82,3 +82,56 @@ for(const connected of [false,true]){
     throw new Error('The preview must not disappear or upgrade when the wallet is short');
 }
 console.log('Park upgrade model: disconnected and powered exact Happiness, read-only quote, actual charge and wallet shortfall: OK');
+
+// The real legacy offline producer must not override the modern resident simulation.
+const appSource=fs.readFileSync('app.js','utf8');
+const offlineSource=appSource.match(/function applyOfflineProduction\(\)\{[^\n]+\}/)[0];
+const offlineState={lastTick:1000,money:20,research:10,energy:5,population:14,happiness:72,streak:0,populationSimulation:{installed:true}};
+const offlineSandbox=vm.createContext({state:offlineState,Date:{now:()=>61000},Math,productionRates:()=>({moneyRate:2,researchRate:3,energyDelta:0,popBonus:50,happyBonus:0})});
+vm.runInContext(offlineSource+';applyOfflineProduction()',offlineSandbox);
+if(offlineState.population!==14)throw new Error('Modern population was overwritten by legacy owned-building floor: '+offlineState.population);
+if(offlineState.money!==22||offlineState.research!==13)throw new Error('Offline resource accrual must continue');
+delete offlineState.populationSimulation;offlineState.lastTick=1000;
+vm.runInContext('applyOfflineProduction()',offlineSandbox);
+if(offlineState.population!==62)throw new Error('Genuinely legacy city fallback changed');
+console.log('Population ownership: offline production cannot override modern migration; legacy fallback and money/research intact: OK');
+
+for(const connected of [false,true]){
+  const state={money:1000,population:120,energy:5,buildings:['house','grid'],world:{width:7,height:5,migrated:true}};
+  const world=new (C.get('WorldSystem'))(state);C.game={state,world};
+  C.ConceptResources.ensure(state).balances={materials:20,trade:20,stability:8};
+  world.placeBuilding('house',1,1,{construction:false});
+  world.placeBuilding('grid',5,1,{construction:false});
+  if(connected)for(let x=1;x<=5;x++)world.setRoad(x,2,true);
+  C.BuildingOperations.install(state,world);C.CitySupplyChain.install(state,world);
+  const before=JSON.stringify(state), events=[];C.events.emit=(name)=>events.push(name);
+  const quote=C.MultiResourceEconomy.previewHousing(world);
+  if(!quote||!quote.build||quote.build.delta<=0||quote.build.before.residents!==120||quote.build.after.residents!==120)throw new Error('Housing build must forecast net capacity at constant actual residents');
+  if(JSON.stringify(state)!==before||events.length)throw new Error('Housing quote mutated live state or emitted events');
+  const {x,y}=quote.build;
+  const paid=C.MultiResourceEconomy.purchaseBuilding(world,state,'house');if(!paid.ok)throw new Error('Real paid house required');
+  if(state.population!==120||world.cityServiceSummary().housingCapacity!==quote.build.before.capacity)throw new Error('Inventory purchase alone cannot change housing or residents');
+  if(!world.placeBuilding('house',x,y,{construction:false}).ok)throw new Error('Example lot is not legal');
+  const actual=world.cityServiceSummary();
+  if(actual.housingCapacity!==quote.build.after.capacity||Math.max(0,actual.population-actual.housingCapacity)!==quote.build.after.shortage)throw new Error('Completed actual building differs from projected model: '+JSON.stringify({quote,actual}));
+  const after=JSON.stringify(state);events.length=0;
+  const upgrade=C.MultiResourceEconomy.previewHousing(world).upgrade;
+  if(!upgrade||upgrade.delta<=0||upgrade.after.shortage>=upgrade.before.shortage||JSON.stringify(state)!==after||events.length)throw new Error('Real capacity-improving upgrade should be offered read-only');
+  if(!world.upgradeBuilding(upgrade.x,upgrade.y,state).ok||world.cityServiceSummary().housingCapacity!==upgrade.after.capacity)throw new Error('Actual upgrade must match its same-condition projection');
+}
+console.log('Housing net projection: actual new home and upgraded home match same-resident quote under connected/unconnected service, no state mutation or reward: OK');
+run('src/civilization/city-crisis-system.js');
+const crisisState={money:1000,population:120,energy:5,buildings:['house','grid'],world:{width:7,height:5,migrated:true}};
+const crisisWorld=new (C.get('WorldSystem'))(crisisState);C.game={state:crisisState,world:crisisWorld};
+C.ConceptResources.ensure(crisisState).balances={materials:20,trade:20,stability:8};
+crisisWorld.placeBuilding('house',1,1,{construction:false});crisisWorld.placeBuilding('grid',5,1,{construction:false});
+for(let x=1;x<=5;x++)crisisWorld.setRoad(x,2,true);
+C.BuildingOperations.install(crisisState,crisisWorld);C.CitySupplyChain.install(crisisState,crisisWorld);C.CityCrisisSystem.install(crisisState,crisisWorld);
+const normalHousing=crisisWorld.cityServiceSummary().housingCapacity;
+const event=C.CityCrisisSystem.trigger(crisisState,crisisWorld,'transit_gridlock',90);
+if(event.severity!==3||!event.affected.some(b=>b.id==='house')||crisisWorld.cityServiceSummary().housingCapacity>=normalHousing)throw new Error('Real crisis should reduce the affected house capacity');
+const crisisBefore=JSON.stringify(crisisState);
+const crisisQuote=C.MultiResourceEconomy.previewHousing(crisisWorld);
+if(JSON.stringify(crisisState)!==crisisBefore||!crisisQuote.build||crisisQuote.build.before.capacity>=normalHousing)throw new Error('Crisis housing projection must use the live crisis model without mutation');
+if(!C.MultiResourceEconomy.purchaseBuilding(crisisWorld,crisisState,'house').ok||!crisisWorld.placeBuilding('house',crisisQuote.build.x,crisisQuote.build.y,{construction:false}).ok||crisisWorld.cityServiceSummary().housingCapacity!==crisisQuote.build.after.capacity)throw new Error('Actual fully built house during crisis must match its same-condition preview');
+console.log('Active severity-3 crisis forecast: affected house capacity and real new purchase agree, quote read-only: OK');

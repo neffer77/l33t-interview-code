@@ -69,17 +69,22 @@
       if(!this.panel||this.panel.classList.contains('hidden'))return;
       const road=C.phaserCity?.roads,inspect=this.world.world.tool?.mode==='inspect';
       const lots=s.disconnectedBuildings||[],housing=s.housingRatio<.999&&!!C.phaserCity?.catalog,
+        quote=housing?C.MultiResourceEconomy?.previewHousing?.(this.world):null,
+        build=quote?.build,upgrade=quote?.upgrade,
+        buildText=build?`Example finished home at tile ${build.x}, ${build.y}: capacity ${build.before.capacity} → ${build.after.capacity}; shortage ${build.before.shortage} → ${build.after.shortage} at today's ${build.before.residents} residents.`: 'No legal Housing Block estimate is available yet.',
+        upgradeText=upgrade?`Upgrade House at tile ${upgrade.x}, ${upgrade.y} (Level ${upgrade.level} → ${upgrade.nextLevel}): capacity +${upgrade.delta}; shortage ${upgrade.before.shortage} → ${upgrade.after.shortage}. Cost: ${C.MultiResourceEconomy.format(upgrade.cost)}.`:'',
         gap='Housing pressure: '+Math.round(s.population-s.housingCapacity)+' more places needed.',
         cards=this.card('power','⚡','Power',s.powerDemand,s.powerSupply,s.powerRatio,'Demand','Supply')+
           this.card('workforce','👷','Workforce',s.workerDemand,s.workers,s.workerRatio,'Workers needed','Workers available')+
           this.card('housing','🏠','Housing',s.population,s.housingCapacity,s.housingRatio,'Residents','Capacity'),
-        layoutKey=JSON.stringify([inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,s.healthy]);
+        layoutKey=JSON.stringify([inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,!!(build?.reduction>0),upgrade?.reduction>0&&[upgrade.x,upgrade.y,upgrade.placedAt,upgrade.level],s.healthy]);
       // Population and economy ticks must not remove a button while a player
       // scrolls, taps, or uses the keyboard. Update only the numeric cards
       // unless the actual actionable lot identities/capabilities change.
       if(this.layoutKey===layoutKey&&this.panel.querySelector('.p1-services-grid')){
         if(this.cardMarkup!==cards){this.panel.querySelector('.p1-services-grid').innerHTML=cards;this.cardMarkup=cards}
         const label=this.panel.querySelector('[data-service-housing-gap]');if(label&&label.textContent!==gap)label.textContent=gap;
+        for(const [selector,value] of [['[data-service-housing-preview]',buildText],['[data-service-housing-upgrade-preview]',upgradeText]]){const el=this.panel.querySelector(selector);if(el&&el.textContent!==value)el.textContent=value}
         return;
       }
       this.layoutKey=layoutKey;this.cardMarkup=cards;
@@ -91,10 +96,10 @@
         </div>
         <div class="p1-services-grid">${cards}</div>
         <div class="p1-services-issues">
-        ${housing?`<div class="p1-service-housing-action"><span data-service-housing-gap>${gap}</span><button type="button" data-service-housing ${inspect?'':'disabled'}>Review Housing Block</button></div>`:''}
+        ${housing?`<div class="p1-service-housing-action"><span data-service-housing-gap>${gap}</span><span data-service-housing-preview>${esc(buildText)}</span><small>Buying alone adds no residents or housing. Finish construction; service, supply, crises and migration can change the estimate.</small>${build?.reduction>0?`<button type="button" data-service-housing ${inspect?'':'disabled'}>Review Housing Block</button>`:'<small>Do not buy a home just to fix this shortage until a useful plot is available.</small>'}${upgrade?.reduction>0?`<span data-service-housing-upgrade-preview>${esc(upgradeText)}</span><button type="button" data-service-housing-upgrade ${inspect?'':'disabled'}>Review house upgrade</button>`:''}</div>`:''}
         ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div>`;
       const active=document.activeElement,row=active?.closest?.('[data-service-lot]'),lotKey=row?.dataset.serviceLot;
-      const focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing');
+      const focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing'),focusUpgrade=active?.hasAttribute?.('data-service-housing-upgrade');
       const scroll=this.panel.scrollTop;
       this.panel.innerHTML=html;this.panel.scrollTop=scroll;
       this.panel.querySelector('.p1-services-close').onclick=()=>this.close(true);
@@ -104,8 +109,17 @@
         button.onclick=e=>this.locate(lot,button.hasAttribute('data-service-plan'),e.detail===0);
       }
       const house=this.panel.querySelector('[data-service-housing]');
-      if(house)house.onclick=()=>{if(this.world.world.tool?.mode!=='inspect')return;this.close();this.collapseDock();C.phaserCity.catalog.open(null,{reviewId:'house',opener:this.fab})};
-      const nextFocus=focusClose?this.panel.querySelector('.p1-services-close'):focusHousing?house:lotKey?[...this.panel.querySelectorAll('[data-service-lot]')].find(el=>el.dataset.serviceLot===lotKey)?.querySelector('button'):null;
+      if(house)house.onclick=()=>{if(this.world.world.tool?.mode!=='inspect'||!(C.MultiResourceEconomy?.previewHousing?.(this.world)?.build?.reduction>0)){this.render();return}this.close();this.collapseDock();C.phaserCity.catalog.open(null,{reviewId:'house',opener:this.fab})};
+      const upgradeButton=this.panel.querySelector('[data-service-housing-upgrade]');
+      if(upgradeButton)upgradeButton.onclick=()=>{
+        const latest=C.MultiResourceEconomy?.previewHousing?.(this.world)?.upgrade;
+        if(this.world.world.tool?.mode!=='inspect'||!latest||latest.reduction<=0||latest.x!==upgrade.x||latest.y!==upgrade.y||latest.placedAt!==upgrade.placedAt||latest.level!==upgrade.level){this.render();return}
+        this.close();this.collapseDock();this.world.select(latest.x,latest.y);
+        C.get?.('Phase44MobileCamera')?.focusSelection?.();
+        const manager=C.phaserCity?.manager;
+        if(manager?.hasOpenPeek?.())manager.togglePlotDetails?.(true);
+      };
+      const nextFocus=focusClose?this.panel.querySelector('.p1-services-close'):focusHousing?house:focusUpgrade?upgradeButton:lotKey?[...this.panel.querySelectorAll('[data-service-lot]')].find(el=>el.dataset.serviceLot===lotKey)?.querySelector('button'):null;
       nextFocus?.focus({preventScroll:true});
     }
   }
