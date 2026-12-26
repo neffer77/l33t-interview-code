@@ -32,5 +32,53 @@
     p.buildingEffects=function(x,y){const fx=previousEffects?.call(this,x,y);if(!fx)return fx;const service=this.buildingServiceStatus(x,y),m=service?.efficiency||1;return{...fx,service,serviceMultiplier:m,happiness:Math.round((fx.happiness||0)*m),moneyRate:Number(((fx.moneyRate||0)*m).toFixed(1)),researchRate:Number(((fx.researchRate||0)*m).toFixed(1))};};
     return true;
   }
+  // Read the actual road components, not the nominal city capacity metric.
+  const key=p=>p.x+','+p.y;
+  function powerOverview(world){
+    const net=world?.infrastructureNetwork?.();
+    const lot=b=>({...b,name:String(world.buildingDef?.(b.id)?.name||b.id),placedAt:world.tile(b.x,b.y)?.placedAt});
+    const consumers=(net?.buildings||[]).filter(b=>(b.profile?.powerDemand||0)>0).map(lot);
+    const generators=(net?.buildings||[]).filter(b=>(b.profile?.powerSupply||0)>0).map(lot);
+    return {net,consumers,generators,unpowered:consumers.filter(b=>!b.powerConnected)};
+  }
+  function shortestRoad(world,net,from,to){
+    const legal=p=>{const t=world.tile(p.x,p.y);return !t?.buildingId&&!t?.occupiedBy&&(t?.road||!world.decorationAt?.(p.x,p.y))};
+    const entry=b=>{
+      const cells=net.components.find(c=>c.id===b.component)?.cells;
+      if(cells?.length)return cells;
+      const footprint=world.footprintCellsAt?.(b.x,b.y)?.cells||[b];
+      return [...new Map(footprint.flatMap(p=>world.neighbors(p.x,p.y)).filter(legal).map(p=>[key(p),p])).values()];
+    };
+    const goals=new Set(entry(to).map(key)),queue=[],dist=new Map(),prev=new Map(),cells=new Map();
+    const cost=p=>world.tile(p.x,p.y)?.road?0:1;
+    for(const p of entry(from)){const k=key(p),n=cost(p);if(dist.has(k))continue;dist.set(k,n);cells.set(k,p);prev.set(k,null);n?queue.push([k,n]):queue.unshift([k,n])}
+    while(queue.length){
+      const [k,d]=queue.shift();if(dist.get(k)!==d)continue;
+      if(goals.has(k)){const path=[];for(let cur=k;cur!==null;cur=prev.get(cur))path.push(cells.get(cur));return path.reverse().filter(p=>cost(p)===1)}
+      const p=cells.get(k);
+      for(const n of world.neighbors(p.x,p.y).filter(legal)){const nk=key(n),c=cost(n),next=d+c;if(dist.has(nk)&&dist.get(nk)<=next)continue;dist.set(nk,next);prev.set(nk,k);cells.set(nk,n);c?queue.push([nk,next]):queue.unshift([nk,next])}
+    }
+    return null;
+  }
+  function powerPlan(world,target){
+    const {net,consumers,generators}=powerOverview(world);
+    const from=consumers.find(b=>b.x===target?.x&&b.y===target?.y&&b.id===target?.id&&
+      (target.placedAt==null||b.placedAt===target.placedAt));
+    if(!from)return {kind:'unavailable'};
+    if(from.powerConnected)return {kind:'connected',target:from,steps:[]};
+    if(!generators.length)return {kind:'review-generator',target:from};
+    const choices=generators.filter(g=>g.x!==from.x||g.y!==from.y).map(g=>({generator:g,steps:shortestRoad(world,net,from,g)})).filter(p=>p.steps?.length);
+    choices.sort((a,b)=>a.steps.length-b.steps.length||a.generator.y-b.generator.y||a.generator.x-b.generator.x);
+    if(choices.length)return {kind:'connect',target:from,...choices[0]};
+    // A generator can itself be the first unpowered consumer. Attach its
+    // nearest legal road, then the remaining consumer can join that component.
+    if(generators.some(g=>g.x===from.x&&g.y===from.y)&&from.component===null){
+      const fp=world.footprintCellsAt?.(from.x,from.y)?.cells||[from];
+      const first=fp.flatMap(p=>world.neighbors(p.x,p.y)).find(p=>{const t=world.tile(p.x,p.y);return !t?.buildingId&&!t?.occupiedBy&&!t?.road&&!world.decorationAt?.(p.x,p.y)});
+      if(first)return {kind:'connect',target:from,generator:from,steps:[first]};
+    }
+    return {kind:'blocked',target:from};
+  }
+  C.CityPowerGuide={overview:powerOverview,plan:powerPlan};
   C.register('CityServices',{install});
 })(window.Codeopolis);

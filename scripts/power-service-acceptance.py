@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Actual earned Wind Farm, optional powered road guidance and real connection."""
+import argparse,importlib.util,re
+from pathlib import Path
+from playwright.sync_api import expect,sync_playwright
+def load(name):
+    s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
+svc=load('city-services-acceptance');farm=load('nonstarter-placement-acceptance')
+def power(page):
+    return page.evaluate("""()=>{const w=Codeopolis.game.world,o=Codeopolis.CityPowerGuide.overview(w),s=w.cityServiceSummary();return {nominal:s.powerSupply,demand:s.powerDemand,consumers:o.consumers.map(b=>({x:b.x,y:b.y,id:b.id,name:b.name,placedAt:b.placedAt,powered:b.powerConnected})),generators:o.generators.map(b=>({x:b.x,y:b.y,id:b.id})),roads:w.roadTiles()}}""")
+def route(browser,args):
+    with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
+        page=ctx.new_page();svc.move.build_actual_park(page,args.url)
+        panel=svc.open_services(page);card=panel.locator('[data-service-power]')
+        initial=power(page);assert initial['nominal']>=initial['demand'] and initial['consumers'] and not initial['generators'],initial
+        expect(card).to_contain_text('No generator is placed')
+        expect(card).to_contain_text('Powered road connection 0/')
+        before=svc.model(page);card.get_by_role('button',name='Review Wind Farm',exact=True).tap()
+        catalog=page.locator('#p1BuildingCatalog');expect(catalog).to_be_visible()
+        expect(catalog.locator('[data-review-card="solar"]')).to_contain_text('Wind Farm')
+        expect(catalog.locator('[data-review-card="solar"]')).to_contain_text('Research')
+        assert svc.wallet(svc.model(page))==svc.wallet(before),'review must not spend or place'
+        catalog.get_by_role('button',name=re.compile('Close')).first.tap()
+        print('390×500 nominal capacity versus zero distributed power; exact Wind Farm review no spend:',initial,flush=True)
+        paid=farm.buy_ready_farm(page);farm.R14.wait_city(page)
+        hud=page.locator('.p1-placement-hud');points=farm.R14.aimed_map_points(page);assert points
+        desired=initial['consumers'][0];site=min(points,key=lambda p:abs(p['x']-desired['x'])+abs(p['y']-desired['y']))
+        page.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+        page.wait_for_function("()=>Codeopolis.CityPowerGuide.overview(Codeopolis.game.world).generators.some(b=>b.id==='solar')",timeout=45000)
+        panel=svc.open_services(page);card=panel.locator('[data-service-power]')
+        expect(card).to_contain_text('Connect the existing Wind Farm')
+        expect(card.get_by_role('button',name='Review Wind Farm')).to_have_count(0)
+        b=card.get_by_role('button',name='Locate & plan powered connection',exact=True)
+        expect(b).to_be_visible();before=svc.model(page);b.tap()
+        expect(panel).to_be_hidden();road=page.locator('.p1-road-hud');expect(road).to_be_visible()
+        assert svc.wallet(svc.model(page))==svc.wallet(before),'planning must not edit or spend'
+        target=page.evaluate("()=>Codeopolis.phaserCity.roads.powerLot")
+        guide=page.locator('.p1-first-road-guide');locate=road.locator('.p1-road-locate')
+        plan=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
+        assert plan['kind']=='connect' and plan['generator']['id']=='solar',plan
+        for i in range(100):
+            current=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
+            if current['kind']=='connected':break
+            if i==1:page.set_viewport_size({'width':320,'height':390})
+            if guide.is_hidden() and locate.is_visible():locate.tap()
+            expect(guide).to_be_visible(timeout=10000)
+            step=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
+            box=guide.bounding_box();page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+            page.wait_for_function("p=>Codeopolis.game.world.tile(...p)?.road===true",arg=step,timeout=10000)
+        else:raise AssertionError('never connected target')
+        expect(road).to_contain_text(target['name']+' powered')
+        def connected():return page.evaluate("p=>Codeopolis.game.world.infrastructureStatus(p.x,p.y).powerConnected",target)
+        assert connected()
+        page.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
+        assert not connected(),'Undo must remove actual power connection'
+        if guide.is_hidden() and locate.is_visible():locate.tap()
+        expect(guide).to_be_visible(timeout=10000)
+        box=guide.bounding_box();page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        expect(road).to_contain_text(target['name']+' powered');road.get_by_role('button',name='Done').tap()
+        page.set_viewport_size({'width':320,'height':390});farm.cold(page)
+        assert connected(); panel=svc.open_services(page)
+        expect(panel.locator('[data-service-power]')).to_contain_text('Connected generators supply')
+        assert power(page)['generators'][0]['id']=='solar'
+        print('Actual paid Wind Farm, no auto edit, guided manual powered road, Undo/reconnect and 320×390 cold save: OK',flush=True)
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--url',required=True);p.add_argument('--chromium-path');args=p.parse_args()
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(executable_path=args.chromium_path,args=['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        route(b,args);b.close()

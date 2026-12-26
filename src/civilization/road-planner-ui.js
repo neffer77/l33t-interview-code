@@ -56,8 +56,9 @@
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
     active(){return this.world.world.tool?.mode==='road'}
     toggle(){this.active()?this.stop():this.start()}
-    start({cityAlreadyOpen=false,guideLot}={}){
+    start({cityAlreadyOpen=false,guideLot,powerLot=null}={}){
       C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();
+      this.powerLot=powerLot;this.powerPlan=powerLot?C.CityPowerGuide?.plan(this.world,powerLot):null;
       this.guideLot=guideLot===undefined?this.firstHouse():guideLot;this.world.setTool('road');
       if(!cityAlreadyOpen)try{if(typeof switchTab==='function')switchTab('city')}catch{}
       this.render();
@@ -86,6 +87,15 @@
       if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
       return true;
     }
+    startPowerConnection(lot,{keyboard=false}={}){
+      const plan=C.CityPowerGuide?.plan(this.world,lot);
+      if(this.world.world.tool?.mode!=='inspect'||plan?.kind!=='connect')return false;
+      this.world.select(lot.x,lot.y);
+      this.start({cityAlreadyOpen:true,guideLot:lot,powerLot:lot});
+      this.centerGuideLot();
+      if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
+      return true;
+    }
     stop(){this.cancelStroke();this.world.setTool('inspect');this.render()}
     firstHouse(){
       if(!this.state?.r4Construction?.manualStart)return null;
@@ -99,6 +109,7 @@
         ? this.world.adjacencyStatus?.(lot.x,lot.y)?.roadConnected : undefined;
     }
     roadGuideOptions(lot=this.guideLot){
+      if(this.powerLot)return this.powerPlan?.kind==='connect'?this.powerPlan.steps.slice(0,1):[];
       if(this.guideHouseAccess(lot)!==false)return [];
       const cells=this.world.footprintCellsAt?.(lot.x,lot.y)?.cells||[{x:lot.x,y:lot.y}];
       const seen=new Map();
@@ -140,7 +151,7 @@
     }
     centerGuideLot(){
       if(!this.active()||!this.guideLot)return;
-      const s=this.scene,c=s.cameras?.main,lot=this.guideLot;
+      const s=this.scene,c=s.cameras?.main,lot=this.powerPlan?.steps?.[0]||this.guideLot;
       const box=s.game?.canvas?.getBoundingClientRect(),hud=this.hud.getBoundingClientRect();
       if(!c||!box?.width||!box.height||!c.height)return;
       const left=Math.max(0,box.left),right=Math.min(innerWidth,box.right);
@@ -172,10 +183,10 @@
           Math.abs(drawn.y+drawn.height/2-p.y)>1;
         if(!this.guide.hidden){this.guide.dataset.x=tile.x;this.guide.dataset.y=tile.y}
       }
-      const connected=this.active()&&this.guideHouseAccess()===true;
+      const connected=this.active()&&(this.powerLot?this.powerPlan?.kind==='connected':this.guideHouseAccess()===true);
       const name=this.guideLot?.name||'Housing Block';
-      const caption=connected?name+' connected':'Tap the outlined tile to connect this '+name+'.';
-      const locator=this.guideLot?.name?'Show '+name:'Show my house';
+      const caption=this.powerLot?(connected?name+' powered':'Tap outlined road toward '+(this.powerPlan?.generator?.name||'the generator')+'. '+(this.powerPlan?.steps?.length||0)+' road tiles remain.'):connected?name+' connected':'Tap the outlined tile to connect this '+name+'.';
+      const locator=this.powerLot?'Show next road':this.guideLot?.name?'Show '+name:'Show my house';
       if(this.locate.textContent!==locator)this.locate.textContent=locator;
       if(this.firstCopy.textContent!==caption)this.firstCopy.textContent=caption;
       const shown=connected||!this.guide.hidden;
@@ -262,7 +273,7 @@
       try{typeof persist==='function'&&persist(false)}catch{}
       C.events.emit('road:planned',{x,y,value:next});
     }
-    render(){const active=this.active();if(!active){this.setBoundaryHint(false);this.guideLot=null;if(this.guideFrame)cancelAnimationFrame(this.guideFrame);this.guideFrame=0;this.showRoadGuide(null)}this.host.classList.toggle('p1-first-road-mode',active&&!!this.guideLot);if(active&&this.guideLot)this.trackRoadGuide();this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
+    render(){const active=this.active();if(!active){this.setBoundaryHint(false);this.guideLot=null;this.powerLot=null;this.powerPlan=null;if(this.guideFrame)cancelAnimationFrame(this.guideFrame);this.guideFrame=0;this.showRoadGuide(null)}if(active&&this.powerLot)this.powerPlan=C.CityPowerGuide?.plan(this.world,this.powerLot);this.host.classList.toggle('p1-first-road-mode',active&&!!this.guideLot);if(active&&this.guideLot)this.trackRoadGuide();this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
   }
   C.RoadPlannerUI=RoadPlannerUI;
 })(window.Codeopolis);
