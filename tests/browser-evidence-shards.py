@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Evidence collection rejects incomplete/mixed-revision browser runs."""
+import json
+import re
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+SHA='1'*40
+TREE='2'*40
+SHARDS='abcdef'
+
+class BrowserEvidence(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.root=Path(self.tmp.name)
+        self.input=self.root/'download'
+        self.output=self.root/'output'
+        for shard in SHARDS:
+            folder=self.input/f'r14-shard-{shard}'
+            (folder/'local').mkdir(parents=True)
+            (folder/'local'/'screen.png').write_bytes(f'local-{shard}'.encode())
+            (folder/'receipt.json').write_text(json.dumps({'shard':shard,'sha':SHA,'tree':TREE}))
+            if shard=='f':
+                (folder/'reframe').mkdir()
+                (folder/'reframe'/'tab.png').write_bytes(b'reframe')
+    def tearDown(self):
+        self.tmp.cleanup()
+    def collect(self):
+        return subprocess.run([sys.executable,str(ROOT/'scripts/collect-browser-evidence.py'),'--download',str(self.input),'--output',str(self.output),'--sha',SHA,'--tree',TREE],capture_output=True,text=True)
+    def reject(self,phrase):
+        r=self.collect()
+        self.assertNotEqual(r.returncode,0,r.stdout)
+        self.assertIn(phrase,r.stderr)
+    def test_exact(self):
+        r=self.collect()
+        self.assertEqual(r.returncode,0,r.stderr)
+        for shard in SHARDS:
+            self.assertEqual((self.output/'r14-clean-local'/shard/'screen.png').read_bytes(),f'local-{shard}'.encode())
+            self.assertEqual(json.loads((self.output/'r14-clean-local'/shard/'receipt.json').read_text())['sha'],SHA)
+        self.assertEqual((self.output/'r14-live-reframe'/'tab.png').read_bytes(),b'reframe')
+    def test_missing_shard(self):
+        (self.input/'r14-shard-c').rename(self.root/'absent')
+        self.reject('shard directories')
+    def test_extra_shard(self):
+        (self.input/'r14-shard-z').mkdir()
+        self.reject('shard directories')
+    def test_wrong_revision(self):
+        p=self.input/'r14-shard-a'/'receipt.json'
+        p.write_text(json.dumps({'shard':'a','sha':'3'*40,'tree':TREE}))
+        self.reject('receipt mismatch')
+    def test_wrong_tree(self):
+        p=self.input/'r14-shard-a'/'receipt.json'
+        p.write_text(json.dumps({'shard':'a','sha':SHA,'tree':'4'*40}))
+        self.reject('receipt mismatch')
+    def test_wrong_shard(self):
+        p=self.input/'r14-shard-a'/'receipt.json'
+        p.write_text(json.dumps({'shard':'b','sha':SHA,'tree':TREE}))
+        self.reject('receipt mismatch')
+    def test_invalid_receipt(self):
+        (self.input/'r14-shard-a'/'receipt.json').write_text('not JSON')
+        self.reject('missing or invalid receipt')
+    def test_existing_output_rejected(self):
+        (self.output/'r14-clean-local').mkdir(parents=True)
+        self.reject('existing aggregate')
+    def test_empty_evidence(self):
+        (self.input/'r14-shard-b'/'local'/'screen.png').unlink()
+        self.reject('local evidence')
+    def test_missing_reframe(self):
+        (self.input/'r14-shard-f'/'reframe'/'tab.png').unlink()
+        self.reject('reframe evidence')
+    def test_unexpected_reframe(self):
+        (self.input/'r14-shard-b'/'reframe').mkdir()
+        (self.input/'r14-shard-b'/'reframe'/'x.png').write_bytes(b'wrong')
+        self.reject('unexpected reframe')
+class WorkflowContract(unittest.TestCase):
+    def test_full_aggregate_and_route_ownership(self):
+        source=(ROOT/'.github/workflows/validate.yml').read_text()
+        self.assertIn('  r14-browser-shards:',source)
+        matrix,aggregate=source.split('  r14-browser-shards:',1)[1].split('  r14-player-acceptance:',1)
+        self.assertIn('fail-fast: false',matrix)
+        self.assertIn('shard: [a, b, c, d, e, f]',matrix)
+        self.assertIn("needs.root-log.outputs.mode != 'docs'",matrix)
+        self.assertIn('ref: ${{ inputs.runtime_sha || github.sha }}',matrix)
+        candidates=matrix.split('      - name: Start local production server',1)[1]
+        routes=candidates.split('      - name: Prepare browser shard evidence',1)[0].split('      - name: ')[1:]
+        self.assertGreaterEqual(len(routes),50)
+        names=set();owners=set()
+        for route in routes:
+            name=route.splitlines()[0]
+            self.assertNotIn(name,names)
+            names.add(name)
+            self.assertIn('        run: ',route)
+            condition=re.findall(r"        if: (.*)",route)
+            self.assertEqual(len(condition),1,name)
+            owner=re.search(r"matrix.shard == '([a-f])'",condition[0])
+            self.assertIsNotNone(owner,name)
+            owners.add(owner.group(1))
+            expected_condition = "matrix.shard == '" + owner.group(1) + "'"
+            if name in ('Exercise same-session browser reframing','Exercise all primary tab surfaces'):
+                self.assertEqual(owner.group(1),'f')
+                expected_condition = 'always() && ' + expected_condition
+            self.assertEqual(condition[0],'${{ '+expected_condition+' }}',name)
+            self.assertNotIn('continue-on-error:',route)
+        self.assertEqual(owners,set(SHARDS))
+        self.assertIn('needs: [root-log, r14-browser-shards]',aggregate)
+        self.assertIn("needs.root-log.outputs.mode != 'docs'",aggregate)
+        self.assertIn("always()",aggregate)
+        self.assertIn("'R14 browser player acceptance'",aggregate)
+        self.assertIn("'Build Log only (browser not run)'",aggregate)
+        self.assertIn('if [ "$SHARD_RESULT" != success ]',aggregate)
+        self.assertIn("SHARD_RESULT: ${{ needs.r14-browser-shards.result }}",aggregate)
+        self.assertIn('ref: ${{ inputs.runtime_sha || github.sha }}',aggregate)
+        self.assertIn('scripts/collect-browser-evidence.py',aggregate)
+        self.assertIn('name: r14-clean-local-player-evidence',aggregate)
+        self.assertIn('name: r14-live-reframe-evidence',aggregate)
+        self.assertIn('if-no-files-found: error',aggregate)
+        guard=aggregate.split('      - name: Require every browser shard to succeed',1)[1].split('      - uses:',1)[0].split('        run: |\n',1)[1]
+        script='\n'.join(line[10:] for line in guard.splitlines())
+        for result in ['success','failure','cancelled','skipped','']:
+            p=subprocess.run(['bash','-e','-c',script],env={**os.environ,'SHARD_RESULT':result},capture_output=True,text=True)
+            self.assertEqual(p.returncode==0,result=='success',result)
+        self.assertNotIn('actions: read',aggregate,'same-run artifact download must not elevate Pages caller permissions')
+        self.assertIn('overwrite: true',matrix,'retry must replace that shard artifact rather than fail on same-run name collision')
+        self.assertIn('merge-multiple: false',aggregate,'receipts must be separated by shard')
+
+if __name__=='__main__': unittest.main()
