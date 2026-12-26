@@ -161,15 +161,44 @@ def play(page,url,out):
     tab(page,'City');expect(fab).to_be_visible(timeout=30000)
     fab.tap();panel.get_by_role('button',name='Resolve with coding',exact=True).tap()
     expect(heading).to_be_visible();expect(editor).to_have_value(draft)
+    before_resolution=page.evaluate("""()=>{const w=Codeopolis.game.world,a=state.cityCrises.active;
+      const affected=w.placedBuildings().filter(b=>w.buildingCrisisStatus(b.x,b.y)?.affected);
+      return {severity:a.severity,count:affected.filter(b=>a.affected.some(x=>x.x===b.x&&x.y===b.y)).length,
+        spillover:affected.filter(b=>!a.affected.some(x=>x.x===b.x&&x.y===b.y)).length};}""")
     submit(page,draft)
     tab(page,'City');expect(fab).to_be_hidden(timeout=30000)
     done=crisis_state(page)
     assert done['active'] is None and done['job'] is None
     assert sum(x['id']==active['active']['id'] and x['status']=='resolved' for x in done['history'])==1
     assert sum(x.get('crisisId')==active['active']['id'] for x in done['worldHistory'])==1
+    receipt=done['history'][0]['receipt']
+    assert receipt['crisisId']==active['active']['id'] and receipt['challengeTitle']==title,receipt
+    assert receipt['severity']==before_resolution['severity'] and receipt['lossPct']=={1:28,2:50,3:68}[receipt['severity']],receipt
+    assert receipt['affectedCount']==before_resolution['count'] and receipt['spilloverCount']==before_resolution['spillover'],receipt
+    def verify_receipt():
+        manager=page.locator('#p1BuildingManager')
+        if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+        fab=page.locator('#p1ServicesFab')
+        if not fab.is_visible():page.locator('.hud-dock-more').tap()
+        expect(fab).to_be_visible(timeout=10000);fab.tap()
+        services=page.locator('#p1ServicesPanel');card=services.locator('[data-service-crisis-receipt]')
+        expect(card).to_be_visible(timeout=15000)
+        expect(card).to_contain_text(title)
+        expect(card).to_contain_text(f"Level {receipt['severity']}")
+        expect(card).to_contain_text(f"{receipt['lossPct']}% crisis penalty removed on {receipt['affectedCount']} affected building")
+        disconnected=page.evaluate("()=>Codeopolis.game.world.cityServiceSummary().disconnected")
+        if disconnected:expect(card).to_contain_text(f"{disconnected} building"+('' if disconnected==1 else 's')+' without road access')
+        expect(card).to_contain_text('not all underlying causes')
+        services.get_by_role('button',name='Close services').tap()
+        return disconnected
+    disconnected=verify_receipt()
+    page.set_viewport_size({'width':320,'height':390})
     page.reload(wait_until='domcontentloaded');R14.wait_city(page)
     expect(fab).to_be_hidden()
+    verify_receipt()
     cold=crisis_state(page);assert cold['history'][0]['id']==active['active']['id'] and cold['job'] is None
+    assert cold['history'][0]['receipt']==receipt, cold
+    print('Actual crisis penalty removed; judged problem, exact affected count and remaining roads persist on 390x500 and cold 320x390:',receipt,disconnected,flush=True)
     print('Real crisis response: exact named Python/draft after reload, unrelated judge ignored, exact independent judge resolves once; two mitigations reach L1, no further payment: OK',flush=True)
     capture(page,out,'crisis-resolved.png')
 

@@ -31,7 +31,7 @@ The alert panel exposes **Resolve with coding**. R11 uses the existing adaptive 
 3. The full coding workspace opens.
 4. Only a correct, progression-eligible solve resolves the incident.
 5. The player returns to the City view at the affected location.
-6. Crisis overlays disappear and normal throughput is restored.
+6. Crisis overlays disappear and the exact crisis penalty is removed. City Services keeps a receipt with the judged problem, prior severity, affected placed assets and current service warnings. It does not promise roads, power, housing or production are fully restored. Old saves without a measured receipt do not fabricate quantities; a new active crisis takes priority.
 
 The player can also spend city money on **Emergency stabilize**. This can reduce severity and delay escalation, but it does not count as the technical resolution and does not erase the underlying city-planning problem.
 

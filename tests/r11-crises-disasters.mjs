@@ -99,6 +99,16 @@ assert.equal(result.id,crisis.id);assert.equal(cold.worldOriginMissions.active,n
 assert.equal(cold.worldOriginMissions.history.at(-1).crisisId,crisis.id);
 assert.equal(R.resolve(cold,coldWorld,{normalized:{challenge,correct:true,source:'judge'},progressionEligible:true}),null);
 assert.equal(cold.cityCrises.history.length,1);
+const receipt=R.lastResolution(cold);
+assert.equal(receipt.crisisId,crisis.id);assert.equal(receipt.challengeId,challenge.id);
+assert.equal(receipt.challengeTitle,challenge.title);assert.equal(receipt.severity,1);
+assert.equal(receipt.lossPct,28);assert.equal(receipt.affectedCount,4);
+assert.equal(receipt.spilloverCount,0);
+assert.deepEqual(JSON.parse(JSON.stringify(receipt)),JSON.parse(JSON.stringify(R.lastResolution(JSON.parse(JSON.stringify(cold))))));
+assert.equal(R.lastResolution({cityCrises:{history:[{status:'legacy-retired'}]}}),null);
+assert.equal(R.lastResolution({cityCrises:{active:{id:'new'},history:cold.cityCrises.history}}),null);
+const readOnly=JSON.stringify(cold);R.lastResolution(cold);assert.equal(JSON.stringify(cold),readOnly);
+
 const unrelated={money:300,current:other.id,learningCity:{active:{buildingId:'lab',challengeId:other.id}}};
 ctx.window.state=unrelated;const unrelatedWorld=new World(unrelated);R.trigger(unrelated,unrelatedWorld,'supply_breakdown',80,3000000);
 const priorSelection=selections;assert.equal(R.startResolution(unrelated,unrelatedWorld).ok,false);

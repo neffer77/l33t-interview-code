@@ -171,7 +171,15 @@
     if(!a||!id||id!==a.challengeId||state.current!==id||!ownsWorldJob(a,job)||job.suspended||job.challengeId!==id
       ||n?.correct!==true||n.source!=='judge'||n.assisted===true||payload.progressionEligible===false
       ||payload.antiGrind?.progressionBlocked||otherCityJob(state,a))return null;
-    const record={...a,status:'resolved',resolvedAt:Date.now(),resolution:'coding'};
+    // Capture the penalty on the actual placed assets at the moment the
+    // exact judged response clears it, not a promise that other services recover.
+    const named=new Set((a.affected||[]).map(b=>b.x+','+b.y));
+    const penalized=(world?.placedBuildings?.()||[]).filter(b=>crisisMultiplier(a,b.x,b.y)<1);
+    const affectedCount=penalized.filter(b=>named.has(b.x+','+b.y)).length;
+    const receipt={crisisId:a.id,title:a.title,challengeId:id,challengeTitle:n.challenge?.title||editorChallenge(id)?.title||id,
+      severity:a.severity,lossPct:Math.round((1-([1,.72,.5,.32][a.severity]||.72))*100),
+      affectedCount,spilloverCount:penalized.length-affectedCount};
+    const record={...a,receipt,status:'resolved',resolvedAt:Date.now(),resolution:'coding'};
     data.history.unshift(record);data.history=data.history.slice(0,30);data.active=null;data.lastResolvedAt=record.resolvedAt;
     for(const id2 of ORDER)data.pressureStreak[id2]=0;
     if(job.draftSlots)job.draftSlots.response=savedDraft(state,id);
@@ -179,8 +187,15 @@
     if(job.draftSlots)writeDraft(state,id,job.draftSlots.regular);
     if(a.origin)world?.select?.(a.origin.x,a.origin.y);
     save();C.events?.emit?.('city-crisis:resolved',{crisis:record,challengeId:id});switchView('city');
-    C.phaserCity?.catalog?.notify?.(`✅ ${a.title} resolved. City throughput restored.`);
+    C.phaserCity?.catalog?.notify?.(`✅ ${a.title} resolved. Crisis penalty removed. See City Services for remaining needs.`);
     return record;
+  }
+  function lastResolution(state){
+    const data=state?.cityCrises;
+    if(data?.active||!Array.isArray(data?.history))return null;
+    const row=data.history.find(r=>r.status==='resolved'&&r.resolution==='coding');
+    const receipt=row?.receipt;
+    return receipt&&receipt.crisisId===row.id&&receipt.challengeId===row.challengeId?{...receipt}:null;
   }
   function stabilizationCost(active){return active&&active.severity>1?40+active.severity*35:0}
   function stabilizationOffer(active){
@@ -204,5 +219,5 @@
     C.events?.emit?.('r11:city-crisis-ready',summary(state,world));return true;
   }
   function audit(state,world){return{version:VERSION,ready:true,definitions:Object.keys(DEFINITIONS),summary:summary(state,world),learningProgressDestructive:false}}
-  C.CityCrisisSystem={VERSION,SCAN_SECONDS,ESCALATE_SECONDS,COOLDOWN_MS,DEFINITIONS,ORDER,ensure,summaries,pressure,chooseChallenge,resolutionOffer,ownsWorldJob,legacyWorldJob,suspendResponse,otherCityJob,affectedBuildings,severityFor,crisisMultiplier,trigger,scan,escalate,startResolution,resolve,stabilizationCost,stabilizationOffer,stabilize,summary,install,audit};
+  C.CityCrisisSystem={VERSION,SCAN_SECONDS,ESCALATE_SECONDS,COOLDOWN_MS,DEFINITIONS,ORDER,ensure,summaries,pressure,chooseChallenge,resolutionOffer,ownsWorldJob,legacyWorldJob,suspendResponse,otherCityJob,affectedBuildings,severityFor,crisisMultiplier,trigger,scan,escalate,startResolution,resolve,lastResolution,stabilizationCost,stabilizationOffer,stabilize,summary,install,audit};
 })(window.Codeopolis);
