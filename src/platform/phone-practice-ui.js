@@ -16,6 +16,7 @@
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
     threeSum: { id: 'three-sum', label: 'Pointer operations', choices: 'threeSumChoice', trace: 'threeSumTrace', model: A?.threeSumOps, codingNav: true, leadRetry: true, revealFirst: true },
     island: { id: 'num-islands', label: 'Python guards', practiceLabel: 'Practice Python guards', choices: 'islandChoice', trace: 'islandTrace', model: A?.islandOps, codingNav: true, leadRetry: true },
+    islandBfs: { id: 'num-islands', label: 'Alternate BFS', practiceLabel: 'Practice alternate BFS', choices: 'islandBfsChoice', trace: 'islandBfsTrace', model: A?.islandBfsOps, codingNav: true, leadRetry: true, revealFirst: true },
   };
   if (!M) return;
 

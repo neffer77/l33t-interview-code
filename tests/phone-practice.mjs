@@ -376,6 +376,40 @@ assert ns['seen'] == {(0, 0), (0, 1)}
 `, JSON.stringify([islandPick(0, 'bounds')[1], islandPick(1, 'water-or-seen')[1], islandPick(2, 'mark-first')[1]])], { encoding: 'utf8' });
 assert.equal(runIslandFragments.status, 0, runIslandFragments.stderr);
 
+const bfs = approach.islandBfsOps;
+assert.ok(bfs, 'Number of Islands needs optional alternate BFS practice');
+assert.deepEqual([...bfs.steps.map(step => step.correct)], ['init-queue','fifo','eligible','mark-enqueue','linear']);
+const bfsPick = (step, key) => bfs.steps[step].choices.find(choice => choice[0] === key);
+assert.match(bfsPick(3, 'mark-late')[3], /twice/);
+assert.deepEqual([...bfs.retry(bfs.record(['init-queue','fifo','eligible'],3,'mark-late'),3)], ['init-queue','fifo','eligible']);
+const bfsPython = spawnSync('python3', ['-c', String.raw`
+import sys,json
+init, pop, eligible, mark = json.loads(sys.argv[1])
+ns = dict(grid=[['1','1'],['1','1']], rows=2, cols=2, r=0,c=0,seen=set())
+exec(init, ns)
+assert set(ns['seen']) == {(0,0)} and list(ns['q']) == [(0,0)]
+counts = {}
+while ns['q']:
+    exec(pop, ns)
+    r,c = ns['r'],ns['c']
+    counts[(r,c)] = counts.get((r,c),0)+1
+    for nr,nc in [(r-1,c),(r+1,c),(r,c-1),(r,c+1)]:
+        ns.update(nr=nr,nc=nc)
+        exec('def eligible():\n'+'\n'.join('    '+x for x in eligible.splitlines())+'\n    return False',ns)
+        if ns['eligible']():
+            exec(mark,ns)
+assert counts == {(0,0):1,(1,0):1,(0,1):1,(1,1):1}
+assert len(ns['seen']) == 4
+`, JSON.stringify(bfs.steps.slice(0,4).map(step => step.choices.find(c => c[0]===step.correct)[1]))], {encoding:'utf8'});
+assert.equal(bfsPython.status,0,bfsPython.stderr);
+const coachSource = readFileSync('app.js','utf8').match(/function complexityCoach\(c,code\)\{[^\n]+/)[0];
+const coach = vm.runInNewContext(coachSource+'; complexityCoach');
+const explanation = coach({id:'num-islands',pattern:'DFS / BFS',complexity:'O(rows × cols) time · O(rows × cols) worst-case space'},'for r in rows:\n    for c in cols:\n        while q: pass');
+assert.match(explanation,/each cell/i);
+assert.match(explanation,/four/i);
+assert.match(explanation,/worst.case/i);
+assert.doesNotMatch(explanation,/Detected .* loop/);
+
 const setOps = approach.setOps;
 assert.ok(setOps, 'Contains Duplicate offers Python set practice');
 assert.deepEqual([...setOps.steps.map(s => s.correct)], ['set', 'membership', 'check-first']);

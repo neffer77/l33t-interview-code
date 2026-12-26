@@ -455,6 +455,61 @@
     },
   ], true);
 
+  // Same island, alternative traversal. Predict the operations rather than
+  // treating a recognized DFS solution as independent BFS evidence.
+  const islandBfsOps = operations([
+    {
+      id: 'queue', title: 'Start a FIFO frontier',
+      question: 'DFS uses recursive calls. For BFS, keep a FIFO queue of discovered land. Which Python block starts at (0, 0) and marks it immediately?',
+      before: "grid = [['1', '1'], ['1', '1']]\nr, c = 0, 0\nseen = set()", correct: 'init-queue',
+      choices: [
+        ['unmarked', 'from collections import deque\nq = deque([(r, c)])', 'The queue is ready, but the seed must already be marked so its neighbors cannot enqueue it again.', 'q = [(0, 0)]; seen = set()'],
+        ['init-queue', 'from collections import deque\nq = deque([(r, c)])\nseen.add((r, c))', 'Yes. A deque gives fast FIFO removal. Mark when you discover land, including the first cell.', 'q = [(0, 0)]; seen = {(0, 0)}'],
+        ['flat', 'from collections import deque\nq = deque((r, c))\nseen.add((r, c))', 'The queue needs one coordinate pair, not two separate numbers.', 'q = [0, 0]; unpacking the first number fails'],
+      ],
+    },
+    {
+      id: 'fifo', title: 'Remove the oldest discovered cell',
+      question: 'Which Python operation removes the oldest pair, rather than using a stack?',
+      before: 'q = deque([(1, 0), (0, 1)])', correct: 'fifo',
+      choices: [
+        ['lifo', 'r, c = q.pop()', 'pop takes the newest item. A stack can also traverse an island, but this is not FIFO BFS.', 'r, c = (0, 1); q = [(1, 0)]'],
+        ['list-pop', 'r, c = q.pop(0)', 'This is list syntax; deque.pop does not accept an index.', 'TypeError: deque.pop takes no arguments'],
+        ['fifo', 'r, c = q.popleft()', 'Yes. popleft takes the oldest entry in constant time.', 'r, c = (1, 0); q = [(0, 1)]'],
+      ],
+    },
+    {
+      id: 'eligible', title: 'Find eligible land safely',
+      question: 'Inside a helper for a neighboring cell, which Python guard accepts only in-bounds fresh land?',
+      before: "rows, cols = 2, 2\ngrid = [['1', '1'], ['1', '0']]\nseen = {(0, 0)}\ncheck (-1, 0), (0, 0), (1, 1), (0, 1)", correct: 'eligible',
+      choices: [
+        ['index-first', "if grid[nr][nc] == '1' and (nr, nc) not in seen:\n    return True", 'Indexing before bounds checks can wrap negative indices or raise IndexError.', '(-1, 0) reads the last row instead of rejecting'],
+        ['eligible', "if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == '1' and (nr, nc) not in seen:\n    return True", 'Yes. Python short-circuits the bounds checks before indexing; only fresh land can enter the queue.', 'Only (0, 1) is eligible.'],
+        ['seen-only', 'if (nr, nc) not in seen:\n    return True', 'Unseen water and out-of-bounds coordinates are also absent from seen.', '(-1, 0), (1, 1), and (0, 1) all enter'],
+      ],
+    },
+    {
+      id: 'mark', title: 'Mark before enqueueing',
+      question: 'Both (1, 0) and (0, 1) border (1, 1) in this square of land. Which block runs as soon as a neighbor qualifies, so it enters the queue only once?',
+      before: "grid = [['1', '1'], ['1', '1']]\nq = deque([(0, 1)])\nseen = {(0, 0), (1, 0), (0, 1)}\nnr, nc = 1, 1", correct: 'mark-enqueue',
+      choices: [
+        ['mark-late', 'q.append((nr, nc))  # mark only when removed', 'When the other parent is removed, (1, 1) is still unmarked. It can enqueue the same cell again.', '(1, 1) enters the queue twice, wasting work.'],
+        ['wrong-cell', 'seen.add((r, c))\nq.append((nr, nc))', 'The current cell is already marked. Mark the newly discovered neighbor, not its parent.', '(1, 1) remains unseen and can enter again.'],
+        ['mark-enqueue', 'seen.add((nr, nc))\nq.append((nr, nc))', 'Yes. Marking on discovery means both parents can see that the cell has already been queued.', '(1, 1) enters once; the other parent skips it.'],
+      ],
+    },
+    {
+      id: 'cost', title: 'Explain the cost, not the loop count',
+      question: 'The outer grid scan and the queue loop look nested. Why is this BFS still O(rows × cols) time?',
+      before: 'Example: a 2 × 2 island\n4 cells discovered once, at most 4 neighbor checks per cell', correct: 'linear',
+      choices: [
+        ['quadratic', 'Every nested loop multiplies the cost', 'The queue is not rebuilt for every grid cell. Already marked cells are skipped.', '4 queue removals total, not 4 × 4.'],
+        ['linear', 'Scan each cell; enqueue each land cell once', 'Yes. Each cell is scanned once and each visited land cell checks at most four directions. Seen and the queue need at most grid-size space; recursive DFS also has grid-size worst-case stack space.', '4 scans + 4 removals + at most 16 neighbor checks = O(rows × cols).'],
+        ['constant', 'The queue makes the whole algorithm O(1)', 'Each deque operation is constant-time, not the whole traversal. More land means more operations.', 'A larger grid increases both the scan and the traversal.'],
+      ],
+    },
+  ], true);
+
   const threeSumBrief = {
     id: 'three-sum', title: '3Sum',
     prompt: 'Find three values that sum to zero, with no repeated triplets. How can you narrow the search without trying every possible triple?',
@@ -829,5 +884,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, threeSumOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, scratch, dispatchTransfer };
 })();
