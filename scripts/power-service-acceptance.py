@@ -53,6 +53,8 @@ def route(browser,args):
         assert connected()
         page.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
         assert not connected(),'Undo must remove actual power connection'
+        expect(road).not_to_contain_text(target['name']+' powered')
+        page.wait_for_function("()=>!document.querySelector('.p1-first-road-guide').hidden||!document.querySelector('.p1-road-locate').hidden")
         if guide.is_hidden() and locate.is_visible():locate.tap()
         expect(guide).to_be_visible(timeout=10000)
         box=guide.bounding_box();page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
