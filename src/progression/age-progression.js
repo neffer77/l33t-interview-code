@@ -68,7 +68,17 @@
       const district=status.readiness.districts.rows.filter(d=>d.maturity.level<districts.level)
         .sort((a,b)=>b.maturity.score-a.maturity.score)[0];
       const targetLevel=C.CurriculumDistricts?.LEVELS?.find(level=>level.level===districts.level);
-      if(district&&targetLevel)return {kind:'districts',district,points:targetLevel.earned-district.maturity.score,level:districts.level};
+      if(district&&targetLevel){
+        const solved=new Set(state.solved||[]);
+        const preview={...state,ageProgression:{...state.ageProgression},antiGrind:{...state.antiGrind}};
+        const districtChallenge=Array.isArray(challenges)&&typeof isUnlocked==='function'&&C.AntiGrind?.evaluate
+          ?challenges.find(c=>c?.id&&c.title&&c.fn&&Array.isArray(c.public)
+            &&!solved.has(c.id)&&isUnlocked(c)
+            &&C.ConceptResources?.conceptKey?.({challenge:c})===district.resourceId
+            &&!C.AntiGrind.evaluate(preview,{challenge:c}).progressionBlocked):null;
+        return {kind:'districts',district,points:targetLevel.earned-district.maturity.score,level:districts.level,
+          ...(districtChallenge?{districtChallenge}:{})};
+      }
     }
     return practicing.have<practicing.need?{kind:'review'}:null;
   }

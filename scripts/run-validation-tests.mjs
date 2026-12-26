@@ -22,6 +22,7 @@ const suites = [
   ['concept mastery', 'tests/concept-mastery.mjs'],
   ['age progression', 'tests/age-progression.mjs'],
   ['Learn playlist unlock requirements', 'tests/learn-playlist-unlock.mjs'],
+  ['Age I novel transfer practice', 'tests/age-one-transfer.mjs'],
   ['P4-A age curriculum pools', 'tests/age-curriculum-pools.mjs'],
   ['P4-B Town Center advancement', 'tests/town-center-advancement.mjs'],
   ['P4-C age visual evolution', 'tests/age-visual-evolution.mjs'],

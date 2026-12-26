@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 1 | 1 | 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 2 | 2 | Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 1 shipped · 1 weighted
+## December 26, 2026 · 2 shipped · 2 weighted
+
+### S · Number of Islands teaches alternate BFS operations · PR #488
+
+**Release:** [PR #488](https://github.com/neffer77/l33t-interview-code/pull/488) independently verified live at 3:34 a.m. Pacific on [Pages 7d8b536](https://github.com/neffer77/l33t-interview-code/actions/runs/51929023619) (attempt 2).
+
+**Before:** Think first taught the recursive DFS path but not queue-based traversal.
+
+**After:** The current Islands job offers an optional five-step answer-first BFS practice: deque seed, FIFO removal, eligibility guards, marking before enqueue, and complexity. A missed step can be retried after reload; both code drafts persist. Only a genuine judged Python solution earns a coached reward.
+
+**Verification:** [Independent exact public feature test](https://github.com/neffer77/l33t-interview-code/pull/488#issuecomment-8091960267) passed real Python 7/7 at 390×500, 320×390 and desktop, with no history, reward, unique solve or independent skill credit during quizzes. Real coached first solve earned one reward and no false independent evidence. Protected checks passed. The independent late-game QA used the repository's minimal test fixture after fresh actual player progression hit the separate [Age I gate issue #490](https://github.com/neffer77/l33t-interview-code/issues/490); no earned-city or native iPhone or learning-transfer claim.
 
 ### S · 3Sum Think first teaches actual pointer operations · PR #487
 

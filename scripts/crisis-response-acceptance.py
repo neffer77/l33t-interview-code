@@ -19,6 +19,30 @@ SOLUTIONS={
         best=max(best,n-low)
         low=min(low,n)
     return best
+""",
+    'Group Anagrams':"""def group_anagrams(strs):
+    groups={}
+    for s in strs:
+        key=''.join(sorted(s))
+        groups.setdefault(key,[]).append(s)
+    return list(groups.values())
+""",
+ 'Search Insert Position':"""def search_insert(nums,target):
+    lo,hi=0,len(nums)
+    while lo<hi:
+        mid=(lo+hi)//2
+        if nums[mid]<target:
+            lo=mid+1
+        else:
+            hi=mid
+    return lo
+""",
+    'Contains Duplicate':"""def contains_duplicate(nums):
+    seen=set()
+    for n in nums:
+        if n in seen: return True
+        seen.add(n)
+    return False
 """
 }
 
@@ -47,7 +71,12 @@ def submit(page,text):
     editor.fill(text);editor.blur()
     submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
     expect(submit).to_be_enabled(timeout=60000);submit.tap()
-    reward=page.locator('#rewardOverlay.show');expect(reward).to_be_visible(timeout=35000)
+    reward=page.locator('#rewardOverlay.show')
+    discovery=page.locator('#discoveryOverlay.show')
+    expect(reward.or_(discovery).first).to_be_visible(timeout=35000)
+    # A newly eligible problem may genuinely earn a discovery before the reward.
+    while discovery.is_visible():discovery.locator('button.btn.primary').tap()
+    expect(reward).to_be_visible(timeout=35000)
     expect(reward).to_contain_text(re.compile('REVIEW COMPLETE|MISSION SOLVED'))
     reward.get_by_role('button',name='Close',exact=True).tap()
 
