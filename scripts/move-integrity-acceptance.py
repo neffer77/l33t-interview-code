@@ -139,7 +139,12 @@ def move_checks(page,site,out):
     valid=[p for p in starter.R14.aimed_map_points(page) if (p['x'],p['y'])!=(site['x'],site['y'])]
     assert valid
     dest=valid[0];page.mouse.click(dest['px'],dest['py']);expect(hud).to_be_hidden()
-    cold();same(status(page,dest),base)
+    cold()
+    try:
+        same(status(page,dest),base)
+    except AssertionError:
+        print('Desktop move destination diagnostics',dest,starter.R14.placement_geometry(page),flush=True)
+        raise
     inspect()
     assert status(page,dest)['receipt']['x']==dest['x'] and status(page,dest)['receipt']['y']==dest['y']
     capture(page,out,'moved-desktop-cold.png')
