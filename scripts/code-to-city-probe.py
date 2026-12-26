@@ -3087,7 +3087,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     choices = catalog.get_by_role('region', name='First building options', exact=True)
     expect(catalog.locator('#p1CatalogTile')).to_contain_text('Starter supplies cover either build')
     expect(choices.locator('[data-build-id]')).to_have_count(2)
-    expect(choices).to_contain_text('+25 population')
+    expect(choices).to_contain_text('+25 base housing capacity')
     expect(choices).to_contain_text('-1 energy')
     expect(choices).to_contain_text('+8 happiness')
     expect(catalog.locator('#p1CatalogTile')).to_contain_text('Both lead to Valid Parentheses.')

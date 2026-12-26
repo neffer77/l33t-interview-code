@@ -21,7 +21,7 @@ dp:{name:'Dynamic Planning Bureau',icon:'🧠',desc:'Optimization and repeated s
 };
 
 const BUILDINGS=[
-{id:'house',name:'Housing Block',icon:'🏠',cost:180,district:'core',population:25,energy:-1,happiness:1,desc:'+25 population · -1 energy'},
+{id:'house',name:'Housing Block',icon:'🏠',cost:180,district:'core',population:25,energy:-1,happiness:1,desc:'+25 base housing capacity · -1 energy'},
 {id:'market',name:'Hash Market',icon:'🏪',cost:320,district:'hash',moneyRate:8,energy:-1,requiresTech:'maps',desc:'+8 money/min · -1 energy'},
 {id:'foundry',name:'Array Foundry',icon:'🏭',cost:420,district:'arrays',moneyRate:10,energy:-2,requiresTech:'arrays',desc:'+10 money/min · -2 energy'},
 {id:'observatory',name:'Search Observatory',icon:'🔭',cost:460,district:'search',researchRate:4,energy:-1,requiresTech:'search',desc:'+4 research/min · -1 energy'},
@@ -82,7 +82,7 @@ async function initPython(){try{pyStatus='loading';renderPythonStatus();pyodide=
 function renderPythonStatus(){const el=$('#pythonStatus');if(!el)return;el.className='tag '+(pyStatus==='ready'?'ready':pyStatus==='error'?'error':'loading');el.textContent=pyStatus==='ready'?'Python ready':pyStatus==='error'?'Python unavailable':'Loading Python…'}
 
 function productionRates(){let moneyRate=0,researchRate=0,energyDelta=0,popBonus=0,happyBonus=0;for(const id of state.buildings){const b=BUILDINGS.find(x=>x.id===id);if(!b)continue;moneyRate+=b.moneyRate||0;researchRate+=b.researchRate||0;energyDelta+=b.energy||0;popBonus+=b.population||0;happyBonus+=b.happiness||0}const auto=state.tech.includes('automation')?1.25:1;const happinessMod=.5+Math.max(25,state.happiness)/200;const powerMod=state.energy<0?.35:1;return{moneyRate:moneyRate*auto*happinessMod*powerMod,researchRate:researchRate*auto*happinessMod*powerMod,energyDelta,popBonus,happyBonus}}
-function applyOfflineProduction(){const now=Date.now(),elapsed=Math.min(now-(state.lastTick||now),6*60*60*1000),mins=elapsed/60000;if(mins<=0)return;const r=productionRates();state.money+=r.moneyRate*mins;state.research+=r.researchRate*mins;state.lastTick=now;state.energy=5+r.energyDelta;state.population=Math.max(state.population,12+r.popBonus);state.happiness=Math.max(25,Math.min(100,72+r.happyBonus+(state.streak>2?3:0)));}
+function applyOfflineProduction(){const now=Date.now(),elapsed=Math.min(now-(state.lastTick||now),6*60*60*1000),mins=elapsed/60000;if(mins<=0)return;const r=productionRates();state.money+=r.moneyRate*mins;state.research+=r.researchRate*mins;state.lastTick=now;state.energy=5+r.energyDelta;/* The modern simulation owns residents once installed; inventory cannot create people. */if(!state.populationSimulation?.installed)state.population=Math.max(state.population,12+r.popBonus);state.happiness=Math.max(25,Math.min(100,72+r.happyBonus+(state.streak>2?3:0)));}
 function maybeEvent(){const now=Date.now();if(state.activeEvent)return;if(now-(state.lastEventAt||0)<8*60*1000)return;if(Math.random()<.35){state.activeEvent=EVENTS[Math.floor(Math.random()*EVENTS.length)].id;state.lastEventAt=now}}
 function ensureDaily(){const today=new Date().toISOString().slice(0,10);if(state.daily.date!==today)state.daily={date:today,completed:false,target:2,progress:0}}
 
