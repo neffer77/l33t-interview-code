@@ -10,6 +10,24 @@ def power(page):
     return page.evaluate("""()=>{const w=Codeopolis.game.world,o=Codeopolis.CityPowerGuide.overview(w),s=w.cityServiceSummary();return {nominal:s.powerSupply,demand:s.powerDemand,consumers:o.consumers.map(b=>({x:b.x,y:b.y,id:b.id,name:b.name,placedAt:b.placedAt,powered:b.powerConnected})),generators:o.generators.map(b=>({x:b.x,y:b.y,id:b.id})),roads:w.roadTiles()}}""")
 def route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
+        if getattr(args,'hold_story',False):
+            # Delay only the actual narrative evaluation, not the initialization of dependent modules.
+            # The real earned story condition still runs on the player's genuinely solved problems.
+            def defer_story(route):
+                response=route.fetch()
+                source=response.text()
+                def deferred(body):
+                    assert body.count('evaluate(){')==1
+                    return body.replace('evaluate(){','evaluate(){if(!window.__codeopolisTestStoryReleased)return;',1)
+                if 'codeopolis-runtime.js' in route.request.url:
+                    pattern=r'(/\* @codeopolis-source src/story/narrative\.js \*/)(.*?)(?=/\* @codeopolis-source |\Z)'
+                    source,count=re.subn(pattern,lambda m:m.group(1)+deferred(m.group(2)),source,flags=re.S)
+                    assert count==1,'exact narrative source not found in bundle'
+                else:
+                    source=deferred(source)
+                route.fulfill(response=response,body=source)
+            ctx.route('**/src/story/narrative.js*',defer_story)
+            ctx.route('**/codeopolis-runtime.js*',defer_story)
         page=ctx.new_page();svc.move.build_actual_park(page,args.url)
         panel=svc.open_services(page);card=panel.locator('[data-service-power]')
         initial=power(page);assert initial['nominal']>=initial['demand'] and initial['consumers'] and not initial['generators'],initial
@@ -38,6 +56,14 @@ def route(browser,args):
         guide=page.locator('.p1-first-road-guide');locate=road.locator('.p1-road-locate')
         plan=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
         assert plan['kind']=='connect' and plan['generator']['id']=='solar',plan
+        if getattr(args,'hold_story',False):
+            assert page.evaluate("()=>!!Codeopolis.game.phase8 && state.solved.length>=3 && !Codeopolis.game.phase8.narrative.data.feed.some(b=>b.title==='Maya checks in')")
+            # Real story initialization evaluates the genuinely solved problems.
+            page.evaluate("()=>{window.__codeopolisTestStoryReleased=true;Codeopolis.game.phase8.narrative.evaluate()}")
+            page.wait_for_function("()=>Codeopolis.game.phase8?.narrative.data.feed.some(b=>b.title==='Maya checks in')")
+            # The naturally earned note survives; automatic story UI must not block Road actions.
+            expect(page.locator('#storyOverlay')).not_to_have_class(re.compile(r'\bshow\b'))
+            assert page.evaluate("()=>Codeopolis.phaserCity.roads.active()")
         # A visible destination cue must never indicate a different tile on
         # the first frame of an actual phone resize. Observe the real geometry
         # and input transform after the game's resize handlers, without editing.
@@ -98,9 +124,23 @@ def route(browser,args):
         assert connected(); panel=svc.open_services(page)
         expect(panel.locator('[data-service-power]')).to_contain_text('Connected generators supply')
         assert power(page)['generators'][0]['id']=='solar'
+        if getattr(args,'hold_story',False):
+            assert page.evaluate("()=>Codeopolis.game.phase8.narrative.data.feed.filter(b=>b.title==='Maya checks in').length===1")
+            panel.get_by_role('button',name='Close services').tap()
+            page.locator('#codeopolisMoreButton').tap()
+            page.locator('#codeopolisMoreList ion-item').filter(has_text='Team notes').tap(timeout=10000)
+            feed=page.locator('#storyOverlayCard')
+            expect(feed.get_by_role('heading',name='Team notes')).to_be_visible()
+            note=feed.get_by_role('button',name=re.compile('Maya checks in'))
+            expect(note).to_be_visible();note.tap()
+            expect(feed.get_by_role('heading',name='Maya checks in')).to_be_visible()
+            feed.locator('[data-story-close]').tap()
+            expect(page.locator('#storyOverlay')).not_to_have_class(re.compile(r'\bshow\b'))
+            assert connected()
+            print('Genuine delayed mentor note preserved cold, explicit More → Team notes opens it, power connection unchanged: OK',flush=True)
         print('Actual paid Wind Farm, no auto edit, guided manual powered road, Undo/reconnect and 320×390 cold save: OK',flush=True)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--url',required=True);p.add_argument('--chromium-path');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--url',required=True);p.add_argument('--chromium-path');p.add_argument('--hold-story',action='store_true');args=p.parse_args()
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=args.chromium_path,args=['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         route(b,args);b.close()
