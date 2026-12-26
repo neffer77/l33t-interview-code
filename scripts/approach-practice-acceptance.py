@@ -1403,12 +1403,32 @@ def verify_island_bfs(browser, args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            page.evaluate('''()=>{
+              const trace=window.__bfsViewTrace=[];
+              const snap=(kind,e)=>{const tab=document.querySelector('#challengeTab'),s=tab?.querySelector('.pp-switch'),p=tab?.querySelector('[data-phone-practice]'),a=tab?.querySelector('[data-approach-practice]'),editor=tab?.querySelector('#editor');
+                const row={kind,t:performance.now(),current:state.current,view:document.querySelector('#codeopolisIonicShell')?.dataset.view,card:editor?.closest('.challenge')?.className,
+                  switcher:s&&[s.hidden,s.isConnected,s.innerText],board:p&&[p.hidden,p.isConnected],approach:a&&[a.hidden,a.innerText.slice(0,150)],active:document.activeElement?.outerHTML.slice(0,200),event:e&&[e.type,e.target?.outerHTML?.slice(0,250),e.isTrusted]};
+                trace.push(row);if(trace.length>50)trace.shift();
+              };
+              const listeners=new AbortController();
+              for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>snap(type,e),{capture:true,signal:listeners.signal});
+              const observer=new MutationObserver(()=>snap('mutation'));observer.observe(document.querySelector('#challengeTab'),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class']});
+              window.__bfsViewStop=()=>{listeners.abort();observer.disconnect()};
+              snap('before-write');
+            }''')
             board.get_by_role('button',name='Write Python',exact=True).tap()
             expect(editor).to_have_value(typed)
             def score():
                 return progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})")
             base=score()
-            page.get_by_role('button',name='Think first',exact=True).tap()
+            try:
+                page.get_by_role('button',name='Think first',exact=True).tap()
+            except Exception:
+                print('BFS Think first entry missing:',width,height,page.evaluate('()=>window.__bfsViewTrace'),flush=True)
+                print('BFS visible snapshot:',page.locator('#challengeTab').aria_snapshot(),flush=True)
+                raise
+            finally:
+                page.evaluate('()=>window.__bfsViewStop?.()')
             try:
                 panel.get_by_role('button',name='Show choices',exact=True).tap()
             except Exception:
