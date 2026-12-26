@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 2 | 2 | Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 3 | 3 | City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,17 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 2 shipped · 2 weighted
+## December 26, 2026 · 3 shipped · 3 weighted
+
+### S · City Services explains population migration and the workforce floor · PR #489
+
+**Release:** [PR #489](https://github.com/neffer77/l33t-interview-code/pull/489) independently verified live at 6:40 a.m. Pacific on [Pages 5874165](https://github.com/neffer77/l33t-interview-code/actions/runs/51958104167).
+
+**Before:** Residents could fall despite available housing, and a green workforce meter did not explain why: the workforce minimum is distinct from people living in the city.
+
+**After:** City Services shows the actual residents, modeled migration target and direction, building housing versus baseline capacity, jobs, road and powered coverage, modeled happiness/desirability, and the minimum workforce contribution. The player can connect named disconnected plots or review housing without automatic purchase or placement. The migration formula and timing are unchanged.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/489#issuecomment-8095603556) passed 390×500 and 320×390 road actions, Undo and cold reload, desktop 1280×800, and an actual extra paid House: unplaced capacity 33, constructed 46, single Materials and Trade debit preserved after cold restore. Public build-info matched before and after; first independent cold-renderer failure was followed by an unchanged full successful run. Six-shard browser CI maintenance is not another shipped gameplay feature.
 
 ### S · Number of Islands teaches alternate BFS operations · PR #488
 
