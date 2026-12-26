@@ -459,6 +459,7 @@ function selectChallenge(id,origin){
 const resumeTabs=new Set([...document.querySelectorAll('.tabs button[data-tab]')].map(b=>b.dataset.tab));
 function leaveCityPreview(){
   delete document.documentElement.dataset.cityPreviewEntry;
+  delete document.documentElement.dataset.codeEntry;
   const url=new URL(location.href);
   // Preserve other entry context (such as launcher source) and any hash.
   url.searchParams.delete('start');
@@ -469,11 +470,18 @@ function switchTab(name){
   document.querySelectorAll('[id$="Tab"]').forEach(x=>x.classList.add('hidden'));
   const target=document.getElementById(name+'Tab');
   if(target)target.classList.remove('hidden');
-  if(target&&name!=='city'&&document.documentElement.dataset.cityPreviewEntry)leaveCityPreview();
+  if(target&&((name!=='city'&&document.documentElement.dataset.cityPreviewEntry)
+    ||(name!=='challenge'&&document.documentElement.dataset.codeEntry)))leaveCityPreview();
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
   const session=state.r4Construction,next=resumeTabs.has(name)?name:'challenge';
-  // Only saves with a genuine first placement have a remembered tab.
-  if(target&&session?.resumeTab&&session.resumeTab!==next){session.resumeTab=next;persist(false)}
+  // Keep existing post-placement resume behavior. New mobile home players
+  // also remember a real tab before first placement, so entering Code or
+  // cancelling a paid building never loses the intended place on reload.
+  let changed=false;
+  if(target&&session?.resumeTab&&session.resumeTab!==next){session.resumeTab=next;changed=true}
+  if(target&&matchMedia('(max-width: 899px)').matches&&state.mobileHomeV1&&resumeTabs.has(name)
+    &&state.mobileHomeV1.tab!==name){state.mobileHomeV1.tab=name;changed=true}
+  if(changed)persist(false);
   // The primary owner sets native hidden/aria-hidden, not just CSS classes.
   // Commit the selected legacy tab, mobile shell and panel owner in the same
   // player action. A deferred frame must not leave the judge controls hidden.
@@ -486,12 +494,29 @@ function switchTab(name){
 function exportSave(){prompt('Copy your Codeopolis save JSON:',JSON.stringify(state))}
 function resetGame(){if(confirm('Reset the entire civilization and coding history?')){state=fresh();persist()}}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
-if(resumeTabs.has(state.r4Construction?.resumeTab))switchTab(state.r4Construction.resumeTab);
-else if(matchMedia('(max-width: 899px)').matches){
-  const preview=new URLSearchParams(location.search).getAll('start');
-  if(preview.length===1&&preview[0]==='city'){
-    document.documentElement.dataset.cityPreviewEntry='true';
-    switchTab('city');
+const mobileStartup=matchMedia('(max-width: 899px)').matches;
+const startParams=new URLSearchParams(location.search).getAll('start');
+const explicitStart=startParams.length===1?startParams[0]:null;
+const starterSession=state.r4Construction;
+let initialTab=null;
+if(mobileStartup&&explicitStart==='code'){
+  document.documentElement.dataset.codeEntry='true';
+  initialTab='challenge';
+}
+else if(resumeTabs.has(starterSession?.resumeTab))initialTab=starterSession.resumeTab;
+else if(mobileStartup){
+  if(explicitStart==='city')initialTab='city';
+  else if(resumeTabs.has(state.mobileHomeV1?.tab))initialTab=state.mobileHomeV1.tab;
+  else if(!startParams.length&&state.current==='two-sum'&&!state.xp&&!state.solved.length&&!state.history.length
+    &&!Object.keys(state.attempts||{}).length&&!starterSession?.pendingMission&&!starterSession?.resourceEarned
+    &&(!starterSession?.initialized||starterSession.stage==='earn')){
+    // A genuinely new phone player lands on the city. Existing progress,
+    // direct Code visits and pre-existing drafts keep their prior behavior.
+    state.mobileHomeV1={tab:'city'};
+    persist(false);
+    initialTab='city';
   }
 }
+if(mobileStartup&&initialTab==='city')document.documentElement.dataset.cityPreviewEntry='true';
+if(initialTab)switchTab(initialTab);
 render();initPython();setInterval(()=>{applyOfflineProduction();maybeEvent();render()},30000);

@@ -26,7 +26,7 @@ def run(browser, url, mode):
         held = []
         ctx.route(PHASER, lambda req: held.append(req), times=1)
         page = ctx.new_page()
-        page.goto(url,wait_until='domcontentloaded')
+        page.goto(url+('&' if '?' in url else '?')+'start=code',wait_until='domcontentloaded')
         shell = page.locator('#codeopolisIonicShell')
         expect(shell).to_be_visible(timeout=25000)
         editor = page.locator('#challengeTab #editor')

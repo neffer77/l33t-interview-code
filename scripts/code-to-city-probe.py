@@ -2975,6 +2975,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
       }
     }""")
     page = context.new_page()
+    # Code/Assemble-specific journeys explicitly enter Code; the map-entry
+    # route deliberately leaves the default unqualified.
+    if entry != 'map' and 'start' not in parse_qs(urlparse(url).query):
+        url += ('&' if '?' in url else '?') + 'start=code'
     page.goto(url + ('&' if '?' in url else '?') + 'r14qa=1', wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     preview_entry=map_entry_check and parse_qs(urlparse(url).query).get('start')==['city']
@@ -2985,9 +2989,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             expect(page.locator('main.app > .top')).not_to_be_visible()
             print(f'Opt-in City starts on the real mobile map {viewport[0]}x{viewport[1]}: OK',flush=True)
         else:
-            expect(shell).to_have_attribute('data-view', 'challenge')
-            shell.locator('ion-tab-button[data-tab="city"]').tap()
             expect(shell).to_have_attribute('data-view', 'city')
+            expect(page.locator('main.app > .top')).not_to_be_visible()
+            print(f'Default City starts on the real mobile map {viewport[0]}x{viewport[1]}: OK',flush=True)
     R14.wait_city(page)
     before = snapshot(page)
     assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before

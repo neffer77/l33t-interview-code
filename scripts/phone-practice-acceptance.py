@@ -734,12 +734,12 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
     """A fresh player can opt into one press per Two Sum piece."""
     with mobile_context(browser, 390, 500, pyodide_dir) as context:
         page = context.new_page()
-        page.goto(url, wait_until='domcontentloaded')
+        page.goto(url+('&' if '?' in url else '?')+'start=code', wait_until='domcontentloaded')
         page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
         start = page.get_by_role('button', name='Start building', exact=True)
         if start.is_visible():
             start.tap()
-        # Fresh launch already opens Code. Wait for the actual editor control
+        # The explicit Code link opens the coding-first path. Wait for the actual editor control
         # instead of trying to activate an already-selected Ionic tab.
         tab = page.locator('#challengeTab')
         assemble = tab.get_by_role('button', name='Assemble', exact=True)
