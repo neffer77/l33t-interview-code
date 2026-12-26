@@ -157,6 +157,12 @@ const physical=guidePlanner.guide.getBoundingClientRect();
 assert.ok(Math.abs(physical.x+physical.width/2-178)<0.01);
 assert.ok(Math.abs(physical.y+physical.height/2-191)<0.01);
 assert.equal(guidePlanner.guide.hidden,false);
+let tracked=0;
+guidePlanner.trackRoadGuide=()=>tracked++;
+guidePlanner.invalidateRoadGuide();
+assert.equal(guidePlanner.guide.hidden,true,'resize hides the previous visible cue synchronously');
+assert.equal(guidePlanner.guideSettleFrames,2,'the guide waits for fresh camera geometry');
+assert.equal(tracked,1,'active guide requests reprojection');
 console.log('First-house road outline maps to the same viewport point after a dock focus scroll: ok');
 
 guidePlanner.showRoadGuide(null,true);

@@ -38,16 +38,32 @@ def route(browser,args):
         guide=page.locator('.p1-first-road-guide');locate=road.locator('.p1-road-locate')
         plan=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
         assert plan['kind']=='connect' and plan['generator']['id']=='solar',plan
+        # A visible destination cue must never indicate a different tile on
+        # the first frame of an actual phone resize. Observe the real geometry
+        # and input transform after the game's resize handlers, without editing.
+        page.evaluate('''()=>{const C=Codeopolis,r=C.phaserCity.roads,s=r.scene;
+          const issues=window.__powerResizeGuideIssues=[];
+          const audit=()=>{if(r.guide.hidden)return;const b=r.guide.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2,
+            pt=s.cameras.main.getWorldPoint(s.scale.transformX(x+scrollX),s.scale.transformY(y+scrollY)),tile=s.fromWorld(pt.x,pt.y),
+            expected={x:Number(r.guide.dataset.x),y:Number(r.guide.dataset.y)};
+            if(tile.x!==expected.x||tile.y!==expected.y||document.elementFromPoint(x,y)!==s.game.canvas)
+              issues.push({expected,tile,viewport:[innerWidth,innerHeight],owner:document.elementFromPoint(x,y)?.tagName});
+          };
+          s.scale.on('resize',audit);window.addEventListener('resize',audit);window.visualViewport?.addEventListener('resize',audit);
+        }''')
         for i in range(100):
             current=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
             if current['kind']=='connected':break
             if i==1:page.set_viewport_size({'width':320,'height':390})
+            expect(guide.or_(locate).filter(visible=True).first).to_be_visible(timeout=10000)
             if guide.is_hidden() and locate.is_visible():locate.tap()
             expect(guide).to_be_visible(timeout=10000)
             step=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
             box=guide.bounding_box();page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
             page.wait_for_function("p=>Codeopolis.game.world.tile(...p)?.road===true",arg=step,timeout=10000)
         else:raise AssertionError('never connected target')
+        resize_issues=page.evaluate('()=>window.__powerResizeGuideIssues')
+        assert not resize_issues,('A visible guide mapped to the wrong tile during resize',resize_issues)
         expect(road).to_contain_text(target['name']+' powered')
         def connected():return page.evaluate("p=>Codeopolis.game.world.infrastructureStatus(p.x,p.y).powerConnected",target)
         assert connected()

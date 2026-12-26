@@ -5,6 +5,13 @@
     install(){if(document.getElementById('p1RoadFab'))return;const style=document.createElement('style');style.textContent=`.p1-road-fab{position:absolute;right:12px;bottom:112px;z-index:70;border:0;border-radius:999px;padding:11px 15px;background:#6b7c89;color:#fff;font-weight:900;box-shadow:0 5px 18px #0007;min-height:44px}.p1-road-fab.active{background:#69c58b;color:#10231a}.p1-road-hud{position:absolute;left:0;right:0;margin-inline:auto;width:min(460px,calc(100% - 20px));box-sizing:border-box;bottom:10px;z-index:84;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:#101d26f2;border:1px solid #4f6873;border-radius:11px;color:#fff;font:12px system-ui}.p1-road-hud.show{display:flex}.p1-road-copy{display:grid;margin-top:2px}.p1-road-copy>*{grid-area:1/1}.p1-road-help{opacity:.72}.p1-road-edge{color:#ffdfa7}.p1-road-copy.has-edge .p1-road-help,.p1-road-copy.has-edge .p1-road-first-copy,.p1-road-copy.has-edge .p1-road-compact-copy,.p1-road-copy.has-guide .p1-road-compact-copy,.p1-road-copy.has-guide .p1-road-help{visibility:hidden}.p1-road-first-copy{color:#ffe18c}.p1-road-compact-copy{display:none}.p1-first-road-guide{position:absolute;z-index:37;pointer-events:none;transform:translate(-50%,-50%);overflow:visible}.p1-road-hud button{flex:none;min-width:74px;min-height:44px;border:0;border-radius:8px;background:#304753;color:#fff;font-weight:900}.p1-road-hud .p1-road-done{order:1}.p1-road-hud .p1-road-locate{padding:0 10px;background:#ffe18c;color:#19232c}.p1-road-hud .p1-road-locate[hidden]{display:none}.p1-road-copy.has-locator .p1-road-help,.p1-road-copy.has-locator .p1-road-compact-copy{visibility:hidden}.p1-road-copy.has-locator{font-size:11px}.p1-road-summary{position:absolute;left:10px;top:10px;z-index:38;padding:6px 9px;border-radius:9px;background:#12212ae8;color:#d9efea;font:11px system-ui;border:1px solid #3c5964;pointer-events:none}@media(max-width:600px){.p1-road-fab{right:10px;bottom:108px}}`;document.head.appendChild(style);this.host.style.position='relative';const fab=document.createElement('button');fab.id='p1RoadFab';fab.className='p1-road-fab';fab.textContent='🛣️ Roads';fab.onclick=()=>this.toggle();this.host.appendChild(fab);this.fab=fab;const hud=document.createElement('div');hud.className='p1-road-hud';hud.innerHTML='<div><b>🛣️ Road planner</b><div class="p1-road-copy"><span class="p1-road-help">Tap to toggle. Drag to paint. Undo removes a full stroke. Tap Done to pan.</span><span class="p1-road-compact-copy">Tap or drag to paint.</span><span class="p1-road-first-copy" aria-live="polite" hidden>Tap the outlined tile to connect this Housing Block.</span><span class="p1-road-edge" role="status"></span></div></div><button type="button" class="p1-road-done">Done</button><button type="button" class="p1-road-locate" hidden>Show my house</button>';hud.querySelector('.p1-road-done').onclick=()=>{this.stop();this.fab.focus({preventScroll:true})};this.host.appendChild(hud);this.hud=hud;this.edgeHint=hud.querySelector('.p1-road-edge');this.firstCopy=hud.querySelector('.p1-road-first-copy');this.locate=hud.querySelector('.p1-road-locate');this.locate.onclick=()=>this.locateFirstHouse();const guide=document.createElement('div');guide.className='p1-first-road-guide';guide.hidden=true;guide.setAttribute('aria-hidden','true');guide.innerHTML='<svg width="100%" height="100%" viewBox="0 0 64 32" preserveAspectRatio="none" style="overflow:visible"><path d="M32 1 62 16 32 31 2 16Z" fill="#ffdb7158" stroke="#33261b" stroke-width="5"/><path d="M32 1 62 16 32 31 2 16Z" fill="none" stroke="#ffe18c" stroke-width="2.5"/><path d="M26 16h12M32 11v10" stroke="#fff4ce" stroke-width="2"/></svg>';this.host.appendChild(guide);this.guide=guide;const summary=document.createElement('div');summary.className='p1-road-summary';this.host.appendChild(summary);this.summary=summary}
     bind(){
       for(const evt of ['world:tool','world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:city-restored','world:construction-complete','city-crisis:resolved','city-crisis:triggered'])C.events.on(evt,()=>this.render());
+      // Screen and Phaser geometry do not update atomically on a phone
+      // resize. A previously valid overlay must not remain visible while
+      // its old pixel center maps to another road tile.
+      const invalidate=()=>this.invalidateRoadGuide();
+      this.scene.scale?.on?.('resize',invalidate);
+      window.addEventListener('resize',invalidate);
+      window.visualViewport?.addEventListener('resize',invalidate);
       const input=this.scene.input;
       input.on('pointerdown',p=>{
         if(!this.active())return;
@@ -196,12 +203,21 @@
       this.firstCopy.parentElement.classList.toggle('has-guide',shown);
       this.firstCopy.parentElement.classList.toggle('has-locator',locate);
     }
+    invalidateRoadGuide(){
+      if(!this.active()||!this.guideLot||!this.guide)return;
+      this.guide.hidden=true;
+      // Keep the current instruction/Done in place; don't reflow the HUD
+      // during resize. Re-evaluate the target after two camera/scale frames.
+      this.guideSettleFrames=2;
+      this.trackRoadGuide();
+    }
     trackRoadGuide(){
       if(this.guideFrame)return;
       const frame=()=>{
         this.guideFrame=0;
-        if(!this.active()||!this.guideLot){this.showRoadGuide(null);return}
-        this.placeRoadGuide();
+        if(!this.active()||!this.guideLot){this.guideSettleFrames=0;this.showRoadGuide(null);return}
+        if(this.guideSettleFrames>0)this.guideSettleFrames--;
+        else this.placeRoadGuide();
         this.guideFrame=requestAnimationFrame(frame);
       };
       this.guideFrame=requestAnimationFrame(frame);
@@ -273,7 +289,7 @@
       try{typeof persist==='function'&&persist(false)}catch{}
       C.events.emit('road:planned',{x,y,value:next});
     }
-    render(){const active=this.active();if(!active){this.setBoundaryHint(false);this.guideLot=null;this.powerLot=null;this.powerPlan=null;if(this.guideFrame)cancelAnimationFrame(this.guideFrame);this.guideFrame=0;this.showRoadGuide(null)}if(active&&this.powerLot)this.powerPlan=C.CityPowerGuide?.plan(this.world,this.powerLot);this.host.classList.toggle('p1-first-road-mode',active&&!!this.guideLot);if(active&&this.guideLot)this.trackRoadGuide();this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
+    render(){const active=this.active();if(!active){this.setBoundaryHint(false);this.guideLot=null;this.powerLot=null;this.powerPlan=null;if(this.guideFrame)cancelAnimationFrame(this.guideFrame);this.guideFrame=0;this.guideSettleFrames=0;this.showRoadGuide(null)}if(active&&this.powerLot)this.powerPlan=C.CityPowerGuide?.plan(this.world,this.powerLot);this.host.classList.toggle('p1-first-road-mode',active&&!!this.guideLot);if(active&&this.guideLot)this.trackRoadGuide();this.fab?.classList.toggle('active',active);if(this.fab)this.fab.textContent=active?'✓ Road mode':'🛣️ Roads';this.hud?.classList.toggle('show',active);const s=this.world.cityAdjacencySummary?.()||{total:0,connected:0,clustered:0,roadCoverage:0};if(this.summary)this.summary.textContent=`Road access ${s.connected}/${s.total} · District clusters ${s.clustered} · ${Math.round((s.roadCoverage||0)*100)}% coverage`}
   }
   C.RoadPlannerUI=RoadPlannerUI;
 })(window.Codeopolis);
