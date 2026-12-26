@@ -1422,7 +1422,7 @@ def verify_island_bfs(browser, args):
                 # and release still land on Write Python. The added native
                 # click handler models a browser retarget outside that button.
                 page.evaluate('''()=>{
-                  document.addEventListener('click',event=>{
+                  window.addEventListener('click',event=>{
                     if(event.isTrusted&&event.target.closest?.('button[data-pp-action="write"]')){
                       event.preventDefault();event.stopImmediatePropagation();
                     }
@@ -1432,6 +1432,7 @@ def verify_island_bfs(browser, args):
             try:
                 expect(board).not_to_be_visible(timeout=3000)
                 expect(editor).to_be_visible()
+                expect(editor).to_be_focused()
             except Exception:
                 print('Write Python touch retarget diagnostic:',width,height,page.evaluate('()=>window.__bfsViewTrace'),flush=True)
                 raise

@@ -46,7 +46,7 @@
   const followReady = view => !sameMission(view) && !!view.exercise?.followUp && (view.passed || (sameStarter(view) && earnedWithTiles()));
   let active;
   let scheduled = false;
-  let returnFocusMission = null;
+  let returnFocus = null;
   let cityBootFailed = false;
   // The page may redraw the editor while Write Python is open. Hold only
   // this session's bounded history, never write it into the saved draft.
@@ -1382,8 +1382,8 @@
 
   function mount() {
     scheduled = false;
-    const restoreFocus = returnFocusMission;
-    returnFocusMission = null;
+    const restoreFocus = returnFocus;
+    returnFocus = null;
     const editor = document.querySelector('#challengeTab #editor');
     const card = editor?.closest('.challenge');
     const parent = liveChallenge();
@@ -1463,9 +1463,9 @@
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
       else if (route.exercise) start(view, M.get(route.exercise), route.library);
     }
-    if (restoreFocus === parent.id && document.activeElement === document.body && !switcher.hidden) {
-      const entry = switcher.querySelector('[data-pp-action="think-open"]');
-      if (entry?.getClientRects().length) entry.focus({ preventScroll: true });
+    if (restoreFocus?.mission === parent.id && document.activeElement === document.body && !switcher.hidden) {
+      const target = restoreFocus.kind === 'editor' ? editor : switcher.querySelector('[data-pp-action="think-open"]');
+      if (target?.getClientRects().length && getComputedStyle(target).visibility==='visible') target.focus({ preventScroll: true });
     }
   }
 
@@ -1474,16 +1474,25 @@
     scheduled = true;
     queueMicrotask(mount);
   }
-  // Touch browsers can dispatch pointerdown/up on Write Python, then retarget
-  // their compatibility click after a scroll/layout shift (or a readiness
-  // redraw). Finish only that genuine, stationary gesture before the click;
-  // never let its late click hit a different action or overwrite a typed draft.
-  // Ordinary mouse and keyboard clicks continue through handleClick.
+  // Touch browsers may release on Write Python but retarget their subsequent
+  // compatibility click. Keep the genuine press/release identity, finishing at
+  // native click time (so the new editor retains focus after native mouse
+  // focus handling). If no click arrives, finish once after a short grace.
+  // Mouse and keyboard activation still use the usual delegated click path.
   function bindWriteTouch() {
-    let press=null,completed=null;
+    let press=null,released=null,completed=null,wait=null;
     const near=(a,e)=>Math.hypot(e.clientX-a.x,e.clientY-a.y)<=12;
+    function clearRelease(){clearTimeout(wait);wait=null;released=null;}
+    function finish(p){
+      clearRelease();
+      if(p.view!==active||!p.view.exercise||p.view.panel.hidden||
+          p.view.parent.id!==liveChallenge()?.id||!p.view.editor.isConnected)return false;
+      completed={x:p.x,y:p.y,id:p.id,at:performance.now()};
+      writePython(p.view);
+      return true;
+    }
     document.addEventListener('pointerdown',e=>{
-      completed=null;press=null;
+      clearRelease();completed=null;press=null;
       if(!e.isTrusted||e.pointerType!=='touch'||!e.isPrimary)return;
       const button=e.target.closest?.('button[data-pp-action="write"]');
       if(button&&!button.disabled&&active?.exercise&&active.panel.contains(button))
@@ -1499,17 +1508,17 @@
       if(!e.isTrusted||!near(p,e)||e.target.closest?.('button')!==p.button||
           p.view!==active||!p.view.exercise||p.view.panel.hidden||!p.view.editor.isConnected||
           !p.button.isConnected||p.button.dataset.ppAction!=='write'||p.button.disabled)return;
-      completed={x:e.clientX,y:e.clientY,id:e.pointerId,at:performance.now()};
-      if(e.cancelable)e.preventDefault();
-      writePython(p.view);
+      released={view:p.view,x:e.clientX,y:e.clientY,id:e.pointerId,at:performance.now()};
+      const token=released;
+      wait=setTimeout(()=>{if(released===token)finish(token)},100);
     },true);
     document.addEventListener('click',e=>{
-      const p=completed;
-      if(!p||!e.isTrusted||!e.detail)return;
+      if(!e.isTrusted||!e.detail)return;
+      const p=released||completed;
+      if(!p||performance.now()-p.at>=700||!(e.pointerId===p.id||near(p,e)))return;
+      if(released&&!finish(p))return;
       completed=null;
-      if(performance.now()-p.at<700&&(e.pointerId===p.id||near(p,e))){
-        e.preventDefault();e.stopImmediatePropagation();
-      }
+      e.preventDefault();e.stopImmediatePropagation();
     },true);
   }
 
@@ -1526,13 +1535,17 @@
           active.transferFocus = active.panel.contains(focused) && (action === 'cancel-transfer' || action === 'transfer')
             ? action : null;
         }
-        // Python readiness can replace the entire card just after Back has
-        // returned focus to Think first. Capture that exact control before
-        // the browser drops focus, but never carry it to another mission.
-        const wasFocused = entry && document.activeElement === entry && active.parent.id === parentId;
-        if (returnFocusMission !== parentId) returnFocusMission = null;
+        // Same-mission readiness can replace the whole card just after a
+        // deliberate return to Think first or Write Python. Preserve the
+        // exact focused control, not focus on an unrelated mission/tab.
+        const editor = active?.editor;
+        const focused = document.activeElement;
+        const kind = active?.parent.id===parentId ? focused===editor ? 'editor'
+          : focused===entry ? 'think' : null : null;
+        const target = kind==='editor' ? editor : entry;
+        if (returnFocus?.mission !== parentId) returnFocus = null;
         const result = render.apply(this, args);
-        if (wasFocused && !entry.isConnected) returnFocusMission = parentId;
+        if (kind && target && !target.isConnected) returnFocus = {mission:parentId,kind};
         return result;
       };
     }
