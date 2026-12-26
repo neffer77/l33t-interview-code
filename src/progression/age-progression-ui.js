@@ -78,12 +78,12 @@
         .township-preview img{image-rendering:pixelated;width:66px;height:auto;flex:none;border-radius:5px;border:1px solid #547469}
         .township-preview strong{color:#f7e4b6;font-size:13px}
         .algorithms-preview svg{width:50px;height:56px;flex:none;background:#21383a;border:1px solid #547469;border-radius:5px}
-        .phase44-town-panel :is([data-town-practice],[data-town-next]){display:block;width:100%;margin-top:6px;text-align:left;
+        .phase44-town-panel :is([data-town-practice],[data-town-next],[data-town-district-practice]){display:block;width:100%;margin-top:6px;text-align:left;
           background:#285044;border:1px solid #578070;color:#e9f6e7;overflow-wrap:anywhere}
         .phase44-town-panel [data-town-next-note]{margin:6px 0 0;color:#dbe8d3}
         .phase44-town-panel [data-town-practice-receipt]{margin:6px 0 0;font-size:12px;line-height:1.35;color:#cedad6}
         .phase44-town-panel [data-town-practice-receipt][data-credit="introduced"]{color:#b8e9af}
-        .phase44-town-panel :is([data-town-practice],[data-town-next]):focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
+        .phase44-town-panel :is([data-town-practice],[data-town-next],[data-town-district-practice]):focus-visible{outline:2px solid #f4d88e;outline-offset:2px}
       `;
       document.head.appendChild(style);
       this.host.append(fab,panel);
@@ -99,6 +99,15 @@
           if(!candidate||candidate.id!==practice.dataset.townPractice){this.render();return}
           panel.close();
           selectChallenge(candidate.id,'town-center');
+          C.ionicShell?.sync?.();
+          return;
+        }
+        const districtJob=event.target.closest('[data-town-district-practice]');
+        if(districtJob){
+          const offer=this.nextGateOffer(this.status());
+          if(offer?.kind!=='districts'||offer.districtChallenge?.id!==districtJob.dataset.townDistrictPractice){this.render();return}
+          panel.close();
+          selectChallenge(offer.districtChallenge.id,'town-center-next');
           C.ionicShell?.sync?.();
           return;
         }
@@ -179,16 +188,23 @@
         const label=offer.kind==='practicing'?`${offer.repeat?'Replay':'Practice'}: ${offer.challenge.title}`
           :offer.kind==='districts'?'Open Districts':'Open Learn';
         const showButton=offer.kind!=='districts'||!!C.phaserCity?.districts?.open;
-        const key=JSON.stringify([offer.kind,id,note,label,showButton]);
+        const districtJob=offer.kind==='districts'?offer.districtChallenge:null;
+        const key=JSON.stringify([offer.kind,id,note,label,showButton,districtJob?.id]);
         if(slot.dataset.townNextKey===key&&slot.firstChild)continue;
         slot.dataset.townNextKey=key;
         const text=document.createElement('small');
         text.dataset.townNextNote='';text.textContent=note;
         slot.replaceChildren(text);
-        if(!showButton)continue;
-        const button=document.createElement('button');
-        button.type='button';button.dataset.townNext=offer.kind;button.dataset.townTarget=id;
-        button.textContent=label;slot.append(button);
+        if(districtJob){
+          const practice=document.createElement('button');
+          practice.type='button';practice.dataset.townDistrictPractice=districtJob.id;
+          practice.textContent='Practice: '+districtJob.title;slot.append(practice);
+        }
+        if(showButton){
+          const button=document.createElement('button');
+          button.type='button';button.dataset.townNext=offer.kind;button.dataset.townTarget=id;
+          button.textContent=label;slot.append(button);
+        }
       }
     }
     renderPracticeReceipt(status){

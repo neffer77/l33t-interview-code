@@ -64,17 +64,22 @@ function persist(renderToo=true){localStorage.setItem('codeopolis-save',JSON.str
 function current(){return CHALLENGES.find(x=>x.id===state.current)||CHALLENGES[0]}
 function currentBoss(){return BOSSES.find(b=>b.era===state.eraLevel&&!state.bossesPassed.includes(b.id))||null}
 function masteryFor(id){return state.mastery[id]||{attempts:0,passes:0,lastSolvedAt:null,bestMs:null}}
+function isEarlyAgeTransfer(id){return ['group-anagrams','search-insert','contains-duplicate'].includes(id)}
 function challengeUnlockRequirements(c){
   const i=CHALLENGES.indexOf(c);
   if(i<0)return null;
-  if(c.phase4)return {age:3,previous:null};
-  return {age:i>=7?3:i>=4?2:1,previous:CHALLENGES[i-1]||null};
+  const legacy=c.phase4?{age:3,previous:null}:{age:i>=7?3:i>=4?2:1,previous:CHALLENGES[i-1]||null};
+  // Add the optional early path rather than replacing the established unlock
+  // for advanced players or migrated saves. Either real route is sufficient.
+  if(isEarlyAgeTransfer(c.id))
+    return {age:1,previous:CHALLENGES.find(x=>x.id==='binary-search'),legacy};
+  return legacy;
 }
 function unlocked(c){
   const gate=challengeUnlockRequirements(c);
-  if(!gate||(gate.age>1&&state.eraLevel<gate.age))return false;
-  return !gate.previous||state.solved.includes(gate.previous.id)
-    ||!!(c.id==='valid-parens'&&state.r4Construction?.starterSuppliesIssued&&state.r4Construction?.starterAssisted);
+  const meets=g=>!!g&&!(g.age>1&&state.eraLevel<g.age)&&(!g.previous||state.solved.includes(g.previous.id)
+    ||!!(c.id==='valid-parens'&&state.r4Construction?.starterSuppliesIssued&&state.r4Construction?.starterAssisted));
+  return meets(gate)||meets(gate?.legacy);
 }
 function eraName(){return state.eraLevel===1?'Settlement Era':state.eraLevel===2?'Industrial Algorithm Era':'Metropolitan AI Era'}
 
@@ -271,7 +276,45 @@ function showHint(){
   if(id){const h=state.hintsByChallenge||(state.hintsByChallenge={});h[id]=(h[id]||0)+1}
   persist(false);$('#feedback').innerHTML='💡 '+esc(current().hint)
 }
-function nextChallenge(){const i=CHALLENGES.findIndex(x=>x.id===state.current),c=CHALLENGES[(i+1)%CHALLENGES.length];if(!unlocked(c)){const f=$('#feedback');if(f)f.innerHTML='🔒 This mission is gated by the previous problem or your current civilization era. Beat the era boss if needed.';return}selectChallenge(c.id)}
+function showLockedNextMission(c){
+  const f=$('#feedback'),gate=challengeUnlockRequirements(c);
+  if(!f||!gate)return;
+  const age=Number(state.eraLevel)||1, ageLabel='Age '+(['I','II','III','IV','V','VI'][gate.age-1]||gate.age);
+  const action=(label,fn)=>{
+    const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;
+    b.style.minHeight='44px';b.style.marginTop='8px';b.addEventListener('click',fn);f.append(document.createElement('br'),b);
+  };
+  if(age<gate.age){
+    f.textContent='🔒 '+c.title+' opens at '+ageLabel+'. Check Town Center for the learning and district requirements.';
+    action('See Town Center requirements',()=>{
+      const C=window.Codeopolis,town=C?.phaserCity?.ages;
+      const goCity=()=>{if(C?.ionicShell?.go)C.ionicShell.go('city');else switchTab('city')};
+      if(C?.R14PlayerAcceptance?.firstRun?.()){goCity();return}
+      if(!town?.open){
+        const msg=document.createElement('p');msg.textContent='The city is still opening. Try again in a moment.';
+        if(!f.querySelector('[data-next-city-loading]')){msg.dataset.nextCityLoading='';f.append(msg)}
+        return;
+      }
+      goCity();town.open();
+    });
+    return;
+  }
+  if(gate.previous&&!state.solved.includes(gate.previous.id)){
+    f.textContent='🔒 Solve '+gate.previous.title+' to open '+c.title+'.';
+    if(unlocked(gate.previous))action('Open '+gate.previous.title,()=>selectChallenge(gate.previous.id));
+    else action('See open practice jobs',()=>switchTab('learning'));
+  }else f.textContent='🔒 '+c.title+' is not available yet. Check Learn for open practice jobs.';
+}
+function nextChallenge(){
+  const i=CHALLENGES.findIndex(x=>x.id===state.current);
+  // The optional foundation transfer jobs live later in the problem bank,
+  // not in the main story sequence. Return to its actual next age gate.
+  const c=state.eraLevel===1&&isEarlyAgeTransfer(state.current)
+    ?CHALLENGES.find(x=>x.id==='longest-substring')
+    :CHALLENGES[(i+1)%CHALLENGES.length];
+  if(!unlocked(c)){showLockedNextMission(c);return}
+  selectChallenge(c.id);
+}
 
 function buildingLockedReason(b){if(b.requiresTech&&!state.tech.includes(b.requiresTech))return `Requires ${TECH.find(t=>t.id===b.requiresTech)?.name||b.requiresTech}`;if(b.requiresEra&&state.eraLevel<b.requiresEra)return `Requires Era ${b.requiresEra}`;if(state.money<b.cost)return 'Not enough money';return ''}
 function renderBuild(){buildTab.innerHTML='<div class="shop">'+BUILDINGS.map(b=>{const reason=buildingLockedReason(b);return `<div class="shop-item"><h4>${b.icon} ${b.name}</h4><div class="tag">${DISTRICTS[b.district].name}</div><div class="muted">${b.desc}</div><p>💰 ${b.cost}</p><button class="btn" ${reason?'disabled':''} onclick="buyBuilding('${b.id}')">${reason||'Build'}</button></div>`}).join('')+'</div>'}
@@ -431,6 +474,14 @@ function switchTab(name){
   const session=state.r4Construction,next=resumeTabs.has(name)?name:'challenge';
   // Only saves with a genuine first placement have a remembered tab.
   if(target&&session?.resumeTab&&session.resumeTab!==next){session.resumeTab=next;persist(false)}
+  // The primary owner sets native hidden/aria-hidden, not just CSS classes.
+  // Commit the selected legacy tab, mobile shell and panel owner in the same
+  // player action. A deferred frame must not leave the judge controls hidden.
+  if(target){
+    const C=window.Codeopolis;
+    C?.ionicShell?.sync?.();
+    C?.TabSurfaceOwnership?.sync?.();
+  }
 }
 function exportSave(){prompt('Copy your Codeopolis save JSON:',JSON.stringify(state))}
 function resetGame(){if(confirm('Reset the entire civilization and coding history?')){state=fresh();persist()}}

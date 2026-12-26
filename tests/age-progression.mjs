@@ -87,6 +87,20 @@ ok(matches(nextGate([first,unhelpful]),'review'),'when only Practicing remains, 
 remaining.conceptMastery.concepts.hash_map.xp=25;remaining.conceptMastery.concepts.hash_map.solves=2;
 remaining.conceptMastery.concepts.stack.xp=25;remaining.conceptMastery.concepts.stack.solves=2;
 ok(nextGate([sameConcept])===null,'when Age II is ready, show no competing recommendation');
+setDistricts(remaining,['materials'],40);
+C.ConceptResources.ensure(remaining).earned.trade=35;
+const freshSet={...problem('fresh-set','Hash Set'),district:'hash'};
+const lockedTrade={...problem('locked-trade','Hash Map'),district:'hash'};
+const unrelated={...problem('fresh-array','Array'),district:'arrays'};
+const districtState=JSON.stringify(remaining);
+const districtOffer=nextGate([lockedTrade,first,unrelated,freshSet],c=>c!==lockedTrade);
+ok(districtOffer?.kind==='districts'&&districtOffer.district.id==='trade'&&districtOffer.points===5
+  &&districtOffer.districtChallenge?.id===freshSet.id,
+  'nearest district offers an actually unlocked novel job earning its resource, not another retained answer');
+ok(!nextGate([lockedTrade,first,unrelated],c=>c!==lockedTrade)?.districtChallenge,
+  'without a novel eligible job, keep district inspection rather than promising a payout');
+ok(JSON.stringify(remaining)===districtState,'district suggestion never grants credit or changes save');
+
 
 let state=fresh();ok(C.AgeProgression.current(state).level===1,'new saves should begin in Age I');let r=C.AgeProgression.readiness(state,world,2);ok(!r.ready,'Age II should require demonstrated learning');setConcepts(state,[2,2,1]);setDistricts(state,['materials','trade'],40);r=C.AgeProgression.readiness(state,world,2);ok(r.ready,'Age II should unlock with three introduced, two practicing, and two level-2 districts');let a=C.AgeProgression.advance(state,world);ok(a.ok&&state.eraLevel===2&&state.ageProgression.level===2,'advancing should synchronize eraLevel and persistent age state');
 setConcepts(state,[3,3,2,2,2]);setDistricts(state,['materials','trade','research'],40);ok(C.AgeProgression.readiness(state,world,3).ready,'Age III should unlock from algorithm-learning breadth');ok(C.AgeProgression.advance(state,world).ok,'Age III should advance one step');ok(!C.AgeProgression.advance(state,world).ok,'Age IV should not be skippable without its systems requirements');

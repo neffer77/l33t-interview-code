@@ -45,7 +45,7 @@ const PHASE4_REFERENCE_SOLUTIONS={
 
 const PRACTICE_PLAYLISTS={
   adaptive:{name:'Adaptive Coach',description:'Prioritizes weak, decayed, and recently failed patterns.',ids:[]},
-  foundations:{name:'Foundations Mix',description:'Core interview patterns before specialization.',visibleLimit:11,ids:['two-sum','contains-duplicate','valid-parens','valid-palindrome','binary-search','find-min-rotated','max-profit','meeting-rooms','house-robber','search-insert','valid-anagram']},
+  foundations:{name:'Foundations Mix',description:'Core interview patterns before specialization.',visibleLimit:12,ids:['two-sum','contains-duplicate','valid-parens','valid-palindrome','binary-search','find-min-rotated','max-profit','meeting-rooms','house-robber','search-insert','valid-anagram','group-anagrams']},
   arrays:{name:'Arrays & Windows',description:'Pointers, sliding windows, intervals, prefix/suffix, and greedy.',ids:['max-profit','longest-substring','three-sum','product-except-self','valid-palindrome','container-water','character-replacement','min-window','merge-intervals','meeting-rooms','jump-game']},
   graphs:{name:'Graphs & Traversal',description:'DFS, BFS, topological ordering, Union-Find, backtracking, and tree recursion.',ids:['num-islands','course-schedule','connected-components','redundant-connection','rotting-oranges','word-search','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets']},
   dp:{name:'Dynamic Programming',description:'State transitions, grid DP, subset DP, and optimization.',ids:['coin-change','house-robber','decode-ways','lis','partition-subset','unique-paths','min-path-sum','combination-sum']},
@@ -78,7 +78,13 @@ function daysSince(value){if(!value)return 999;return Math.max(0,(Date.now()-new
 function effectiveStrength(c){const m=masteryFor(c.id);if(!m.passes)return 0;const decay=Math.max(0,daysSince(m.lastSolvedAt)-m.intervalDays)*4;const failurePenalty=Math.max(0,m.attempts-m.passes)*3;return Math.max(0,Math.round((m.strength||50)-decay-failurePenalty))}
 function dueForAdaptive(c){const m=masteryFor(c.id);return !!m.nextReviewAt&&new Date(m.nextReviewAt).getTime()<=Date.now()}
 function adaptiveScore(c){if(!unlocked(c))return -9999;const m=masteryFor(c.id);let score=100-effectiveStrength(c);if(!state.solved.includes(c.id))score+=35;if(dueForAdaptive(c))score+=45;const recent=state.history.slice(0,12).find(h=>h.id===c.id);if(recent&&!recent.passed)score+=30;const district=state.districtXP[c.district]||0;score+=Math.max(0,35-district/8);if(state.current===c.id)score-=12;return score}
-function adaptiveQueue(limit=8){return CHALLENGES.filter(unlocked).sort((a,b)=>adaptiveScore(b)-adaptiveScore(a)).slice(0,limit)}
+function adaptiveQueue(limit=8){
+  // Older challenge packs share IDs. Recommend the same canonical problem
+  // used by selectChallenge, never duplicate one job in the player's queue.
+  const seen=new Set();
+  return CHALLENGES.filter(c=>{if(seen.has(c.id))return false;seen.add(c.id);return unlocked(c)})
+    .sort((a,b)=>adaptiveScore(b)-adaptiveScore(a)).slice(0,limit);
+}
 function playlistChallenges(key=state.learning.playlist){const p=PRACTICE_PLAYLISTS[key]||PRACTICE_PLAYLISTS.adaptive;if(key==='adaptive')return adaptiveQueue(12);return p.ids.map(id=>CHALLENGES.find(c=>c.id===id)).filter(c=>c&&unlocked(c))}
 function playlistUnlockGate(key){
   if((key!=='graphs'&&key!=='dp')||playlistChallenges(key).length)return null;

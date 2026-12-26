@@ -24,11 +24,11 @@
     }
   }
 
-  function apply(view){
+  function apply(){
     ensureShellStyles();
     const shell=document.querySelector('#codeopolisIonicShell');
     if(!shell) return false;
-    const active=view || viewFromLegacy();
+    const active=viewFromLegacy();
     shell.dataset.view=active;
 
     const header=shell.querySelector(':scope > ion-header');
@@ -65,9 +65,9 @@
 
     document.addEventListener('click',event=>{
       const ionic=event.target.closest?.('#codeopolisIonicTabs ion-tab-button[data-tab]');
-      if(ionic) requestAnimationFrame(()=>apply(ionic.dataset.tab));
+      if(ionic) requestAnimationFrame(apply);
       const legacy=event.target.closest?.('.tabs button[data-tab]');
-      if(legacy) requestAnimationFrame(()=>apply(legacy.dataset.tab));
+      if(legacy) requestAnimationFrame(apply);
     },true);
 
     const tabs=document.querySelector('.tabs');
