@@ -321,6 +321,12 @@ def run(browser,url,out,width,height):
     candidate=next((r for r in sorted(before["roads"],key=lambda r:(r["x"]-8)**2+(r["y"]-4)**2)
                     if (r["x"]+r["y"])%3==0 and page.evaluate(PROJECT,[r["x"],r["y"],False])["visible"]),None)
     assert candidate,"Road mode must leave a decorated tile reachable on the map"
+    assert snapshot(page)["roads"]==before["roads"],"Entering Road mode must not edit roads"
+    done=page.locator(".p1-road-hud .p1-road-done")
+    expect(done).to_be_visible()
+    assert done.evaluate('''b=>{const r=b.getBoundingClientRect();return r.height>=44&&[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+x*r.width,r.top+y*r.height))))}'''),"Road Done must own its full touch target"
+    if width<=320:
+        expect(page.locator(".hud-dock-more")).to_be_visible()
     tile=[candidate["x"],candidate["y"]]
     tap_map(page,*tile)
     page.wait_for_function("([x,y]) => !Codeopolis.game.world.tile(x,y).road",arg=tile)
