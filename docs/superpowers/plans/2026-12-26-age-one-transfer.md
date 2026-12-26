@@ -11,3 +11,7 @@
 - [ ] Add real player-path regression via browser; verify controlled failures do not grant rewards; actual novel solutions pass, gate counts and drafts persist.
 - [ ] Make the locked main Next Mission response truthful and actionable (separate TDD assertions).
 - [ ] Run full suite, clean build and local browser, then exact remote normal/Pages validation; reconcile latest main at upload.
+
+### Hosted integration correction
+
+The early Binary Search prerequisite is additive, not a replacement for the established Age III gate. Older advanced or migrated saves that qualify through their previous canonical prerequisite must retain the three existing jobs. Normal hosted Group Anagrams and Contains Duplicate acceptance caught this compatibility regression; retain the original browser fixtures and assert both the old and new paths in the actual model. Also commit the selected primary tab, Ionic shell view and native hidden/aria-hidden owner synchronously at the end of the real navigation action. The repeated discovery transition failure exposed a deterministic brief native-hidden state after selecting Code; keep the actual age-transition click-end ownership assertion and do not extend timeouts or skip controls. Deferred mobile view synchronization reads the authoritative current legacy tab, not an earlier captured click.

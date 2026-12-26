@@ -32,6 +32,20 @@ for (const id of transfer) {
 for (const id of ['longest-substring','three-sum','num-islands','coin-change','daily-temperatures'])
   assert.equal(open(id),false,`${id} keeps its existing age gate`);
 console.log('Age I transfer practice: three judged optional patterns, prerequisite, playlist and preserved age gates: OK');
+// Existing advanced saves must not lose a challenge they could already play
+// before the new optional early path. Real browser fixtures use these saves.
+const legacyPrerequisites={'group-anagrams':'jump-game','search-insert':'min-subarray-len','contains-duplicate':'coin-change'};
+for(const id of transfer){
+  context.state.solved=[legacyPrerequisites[id]];
+  context.state.eraLevel=3;
+  assert.equal(open(id),true,`${id} preserves previous Age III availability without Binary Search`);
+  context.state.eraLevel=2;
+  assert.equal(open(id),false,`${id} remains locked without either qualifying path`);
+}
+context.state.eraLevel=1;
+context.state.solved=['two-sum','valid-parens','max-profit','binary-search'];
+console.log('Existing Age III prerequisites retained alongside the new early path: OK');
+
 // Optional side jobs are not the main campaign's ordering. On the default
 // campaign Next Mission, point back to its actual Age II gate, not the next
 // unrelated Age III item in the appended challenge bank.

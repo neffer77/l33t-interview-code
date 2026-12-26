@@ -87,7 +87,13 @@ def coached_city(p,out,check):
     SOLUTIONS['3Sum']="def three_sum(nums):\n    nums.sort(); out=[]\n    for i in range(len(nums)-2):\n        if i and nums[i]==nums[i-1]: continue\n        lo,hi=i+1,len(nums)-1\n        while lo<hi:\n            total=nums[i]+nums[lo]+nums[hi]\n            if total<0: lo+=1\n            elif total>0: hi-=1\n            else:\n                out.append([nums[i],nums[lo],nums[hi]]);lo+=1;hi-=1\n                while lo<hi and nums[lo]==nums[lo-1]: lo+=1\n                while lo<hi and nums[hi]==nums[hi+1]: hi-=1\n    return out\n"
     for title in ('Longest Substring Without Repeating Characters','3Sum'):
         tab(p,'learning');p.locator('#learningTab select').first.select_option(label='Arrays & Windows')
+        # Observe the real selection at the end of its click handler, before
+        # deferred animation frames can hide or repair the new workspace.
+        p.evaluate('''title=>{window.__ageMissionOwnership=null;const listener=e=>{const button=e.target.closest('button');if(!button||button.textContent.trim()!==title)return;document.removeEventListener('click',listener);const shell=document.querySelector('#codeopolisIonicShell'),code=document.querySelector('#challengeTab');window.__ageMissionOwnership={view:shell.dataset.view,legacy:document.querySelector('.tabs button.active[data-tab]')?.dataset.tab,hidden:code.hidden,hiddenClass:code.classList.contains('hidden'),current:state.current}};document.addEventListener('click',listener)}''',title)
         p.locator('#learningTab').get_by_role('button',name=title,exact=True).tap()
+        ownership_at_click=p.evaluate('()=>window.__ageMissionOwnership')
+        print('Actual age mission immediate ownership',title,ownership_at_click,flush=True)
+        assert ownership_at_click and ownership_at_click['view']==ownership_at_click['legacy']=='challenge' and not ownership_at_click['hidden'] and not ownership_at_click['hiddenClass'],ownership_at_click
         judge(p,title)
         d=modal(p,'discoveryOverlay')
         while d.evaluate("el=>el.classList.contains('show')"):

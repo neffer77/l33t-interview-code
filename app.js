@@ -68,19 +68,18 @@ function isEarlyAgeTransfer(id){return ['group-anagrams','search-insert','contai
 function challengeUnlockRequirements(c){
   const i=CHALLENGES.indexOf(c);
   if(i<0)return null;
-  // Optional, fully judged transfer after the four-mission foundation chain.
-  // Reuse existing challenges so mastery is earned by a novel problem, not
-  // by resubmitting the answer retained in a completed mission's editor.
+  const legacy=c.phase4?{age:3,previous:null}:{age:i>=7?3:i>=4?2:1,previous:CHALLENGES[i-1]||null};
+  // Add the optional early path rather than replacing the established unlock
+  // for advanced players or migrated saves. Either real route is sufficient.
   if(isEarlyAgeTransfer(c.id))
-    return {age:1,previous:CHALLENGES.find(x=>x.id==='binary-search')};
-  if(c.phase4)return {age:3,previous:null};
-  return {age:i>=7?3:i>=4?2:1,previous:CHALLENGES[i-1]||null};
+    return {age:1,previous:CHALLENGES.find(x=>x.id==='binary-search'),legacy};
+  return legacy;
 }
 function unlocked(c){
   const gate=challengeUnlockRequirements(c);
-  if(!gate||(gate.age>1&&state.eraLevel<gate.age))return false;
-  return !gate.previous||state.solved.includes(gate.previous.id)
-    ||!!(c.id==='valid-parens'&&state.r4Construction?.starterSuppliesIssued&&state.r4Construction?.starterAssisted);
+  const meets=g=>!!g&&!(g.age>1&&state.eraLevel<g.age)&&(!g.previous||state.solved.includes(g.previous.id)
+    ||!!(c.id==='valid-parens'&&state.r4Construction?.starterSuppliesIssued&&state.r4Construction?.starterAssisted));
+  return meets(gate)||meets(gate?.legacy);
 }
 function eraName(){return state.eraLevel===1?'Settlement Era':state.eraLevel===2?'Industrial Algorithm Era':'Metropolitan AI Era'}
 
@@ -475,6 +474,14 @@ function switchTab(name){
   const session=state.r4Construction,next=resumeTabs.has(name)?name:'challenge';
   // Only saves with a genuine first placement have a remembered tab.
   if(target&&session?.resumeTab&&session.resumeTab!==next){session.resumeTab=next;persist(false)}
+  // The primary owner sets native hidden/aria-hidden, not just CSS classes.
+  // Commit the selected legacy tab, mobile shell and panel owner in the same
+  // player action. A deferred frame must not leave the judge controls hidden.
+  if(target){
+    const C=window.Codeopolis;
+    C?.ionicShell?.sync?.();
+    C?.TabSurfaceOwnership?.sync?.();
+  }
 }
 function exportSave(){prompt('Copy your Codeopolis save JSON:',JSON.stringify(state))}
 function resetGame(){if(confirm('Reset the entire civilization and coding history?')){state=fresh();persist()}}
