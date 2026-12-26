@@ -1250,6 +1250,115 @@ def verify_final_stack(browser, args):
         assert score()[1]['solves'] == baseline[1]['solves'] + 1
         print('320x390 final-stack prediction: optional, old stack drill intact, retry after reload, both drafts and no quiz rewards; real hidden judge rejects return True and accepts return not stack: OK', flush=True)
 
+def verify_three_sum(browser, args):
+    typed = 'def three_sum(nums):\n    # My 3Sum draft\n    pass\n'
+    solution = """def three_sum(nums):
+    nums.sort()
+    out = []
+    for i, a in enumerate(nums):
+        if i and a == nums[i-1]:
+            continue
+        lo, hi = i+1, len(nums)-1
+        while lo < hi:
+            total = a + nums[lo] + nums[hi]
+            if total < 0:
+                lo += 1
+            elif total > 0:
+                hi -= 1
+            else:
+                out.append([a, nums[lo], nums[hi]])
+                lo += 1
+                hi -= 1
+                while lo < hi and nums[lo] == nums[lo-1]:
+                    lo += 1
+                while lo < hi and nums[hi] == nums[hi+1]:
+                    hi -= 1
+    return out
+"""
+    for width,height in [(390,500),(320,390)]:
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce') as ctx:
+            page=ctx.new_page()
+            # Select the mission for coverage without inventing a solve or rewards. Real judge below.
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+                localStorage.setItem('codeopolis-save', JSON.stringify({current:'three-sum',quality:{onboardingDone:true}}));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            panel=page.locator('[data-approach-practice]')
+            board=page.locator('[data-phone-practice]')
+            expect(page.locator('#challengeTab')).to_contain_text('3Sum')
+            editor.fill(typed);editor.blur()
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile="setup"]').tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(typed)
+            def score():
+                return (progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})"))
+            base=score()
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            expect(panel.get_by_role('heading',name='3Sum',exact=True)).to_be_visible(timeout=4000)
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            expect(panel.locator('[data-think-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Mixed review',exact=True).tap()
+            expect(panel.locator('[data-think-prompt]')).to_contain_text('delivery ID')
+            panel.get_by_role('button',name='This job',exact=True).tap()
+            expect(panel.get_by_role('heading',name='3Sum',exact=True)).to_be_visible()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="fix-and-sweep"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('sorted')
+            panel.get_by_role('button',name='Practice pointer operations',exact=True).tap()
+            choice=panel.locator('[data-three-sum-choice]')
+            trace=panel.locator('[data-three-sum-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            next_step=panel.get_by_role('button',name='Next operation',exact=True)
+            for i,key in enumerate(['sort-and-fix','raise-low','lower-high','take-and-skip','skip-anchor']):
+                expect(choice).to_have_count(0)
+                reveal.tap()
+                expect(choice).to_have_count(3)
+                sizes=choice.evaluate_all("bs => bs.map(b => {const r=b.getBoundingClientRect();return {width:r.width,height:r.height,clientHeight:b.clientHeight}})")
+                assert all(min(b['width'],b['height'])>=44 for b in sizes),sizes
+                def tap_choice(key):
+                    button=panel.locator(f'[data-three-sum-choice="{key}"]')
+                    button.scroll_into_view_if_needed()
+                    hit=button.evaluate("""b => {const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                        return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                    assert hit['owned'] and hit['size']>=44,hit
+                    page.touchscreen.tap(hit['x'],hit['y'])
+                if i==1:
+                    tap_choice("lower-high")
+                    expect(trace).to_contain_text('smaller')
+                    page.reload(wait_until='domcontentloaded')
+                    page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+                    PHONE.show_challenge(page)
+                    expect(trace).to_contain_text('smaller')
+                    panel.get_by_role('button',name='Try this step again',exact=True).tap()
+                    expect(choice).to_have_count(3)
+                tap_choice(key)
+                expect(trace).to_be_visible()
+                if i==3:
+                    expect(trace).to_contain_text('[-2, 0, 2]')
+                    if args.out:
+                        args.out.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=str(args.out/f'three-sum-{width}-trace.png'))
+                if i<4:next_step.tap()
+            assert score()==base,'Warmup must not issue city progress or credit'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece="setup"]')).to_have_count(1)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(typed)
+            editor.fill(solution);editor.blur()
+            submit=page.get_by_role('button',name='Submit mission',exact=True)
+            expect(submit).to_be_enabled(timeout=60000);submit.tap()
+            reward=page.locator('#rewardOverlay.show')
+            expect(reward.locator('.reward-kicker')).to_have_text('COACHED SOLVE',timeout=35000)
+            expect(page.locator('#challengeTab')).to_contain_text('Hidden test 4 passed')
+            assert page.evaluate("() => state.history[0].id==='three-sum' && state.history[0].passed && state.history[0].approachAssisted===true")
+            assert score()[1]['solves']==base[1]['solves']+1
+            if args.out:
+                page.screenshot(path=str(args.out/f'three-sum-{width}-reward.png'))
+            print(f'{width}x{height} 3Sum: current job vs mixed, five answer-first Python operations, cold retry, both drafts, no quiz reward, real Python 6/6 and coached credit: OK',flush=True)
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1263,6 +1372,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-queue', action='store_true')
     cli.add_argument('--only-recursion', action='store_true')
     cli.add_argument('--only-islands', action='store_true')
+    cli.add_argument('--only-three-sum', action='store_true')
     cli.add_argument('--only-final-stack', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
@@ -1274,6 +1384,8 @@ if __name__ == '__main__':
             verify_final_stack(browser, args)
         elif args.only_dictionary:
             verify_dictionary_operations(browser, args)
+        elif args.only_three_sum:
+            verify_three_sum(browser, args)
         elif args.only_islands:
             verify_island_guards(browser, args)
         elif args.only_recursion:
@@ -1294,3 +1406,4 @@ if __name__ == '__main__':
                 verify_recursion_operations(browser, args)
                 verify_island_guards(browser, args)
                 verify_final_stack(browser, args)
+                verify_three_sum(browser, args)

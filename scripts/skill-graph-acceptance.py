@@ -66,6 +66,7 @@ def route(browser,args):
             expect(submit).to_be_enabled(timeout=60000);submit.tap()
             reward=page.locator('#rewardOverlay.show')
             expect(reward).to_contain_text('REVIEW COMPLETE',timeout=25000)
+            expect(reward.locator('.reward-kicker')).to_have_text('PRACTICE REVIEW')
             reward.get_by_role('button',name='Close',exact=True).tap()
             mobile_tab(page,'stats');card=page.locator('#skillEvidenceProgress')
             if card.get_attribute('open') is None:card.locator('summary').tap()

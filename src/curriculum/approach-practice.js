@@ -455,6 +455,93 @@
     },
   ], true);
 
+  const threeSumBrief = {
+    id: 'three-sum', title: '3Sum',
+    prompt: 'Find three values that sum to zero, with no repeated triplets. How can you narrow the search without trying every possible triple?',
+    correct: 'fix-and-sweep',
+    choices: [
+      ['all-three', 'Try every combination of three positions', 'This checks all possibilities but takes cubic time. Sorting lets a single pair scan replace two nested searches.'],
+      ['fix-and-sweep', 'Sort, fix one value, then move two pointers', 'Right. In a sorted list, fix one value and scan the remaining positions from both ends. A low sum needs a larger left value; a high sum needs a smaller right value.'],
+      ['set-only', 'Remove every duplicate value with a set', 'You need distinct positions, not necessarily distinct values. For example, [-1, -1, 2] is a valid triplet. Skip repeated answers rather than removing all duplicate inputs.'],
+    ],
+  };
+
+  const threeSumOps = operations([
+    {
+      id: 'sort', title: 'Sort and choose two other positions',
+      question: 'Which Python block makes the values ordered and chooses two positions strictly after the fixed index i?',
+      before: 'nums = [2, -1, 0, -1, -4, 1]\ni = 1', correct: 'sort-and-fix',
+      choices: [
+        ['sort-and-fix', 'nums.sort()\nlo, hi = i + 1, len(nums) - 1',
+          'Yes. Python sorts the list in place. The two indices are both after i, so no position is reused.',
+          'nums = [-4, -1, -1, 0, 1, 2]\ni = 1, lo = 2, hi = 5'],
+        ['same-index', 'nums.sort()\nlo, hi = i, len(nums) - 1',
+          'Starting lo at i reuses the fixed position. Start at i + 1.',
+          'i = 1, lo = 1: same position twice'],
+        ['return-list', 'nums = nums.sort()\nlo, hi = i + 1, len(nums) - 1',
+          'list.sort() changes the list and returns None. Do not assign its return value.',
+          'nums = None; len(nums) raises TypeError'],
+      ],
+    },
+    {
+      id: 'low', title: 'Increase a sum that is too low',
+      question: 'Inside while lo < hi, the total is negative. Which update can increase it without skipping a possible pair?',
+      before: 'nums = [-4, -2, 0, 1, 2, 5]\ni = 0, lo = 1, hi = 5\ntotal = -4 + (-2) + 5 = -1', correct: 'raise-low',
+      choices: [
+        ['lower-high', 'hi -= 1', 'That selects an equal or smaller right value, which cannot raise the total.',
+          'hi = 4; next sum = -4 (smaller)'],
+        ['raise-low', 'lo += 1', 'Yes. A larger left value can increase the total. No smaller right value could make the old total reach zero.',
+          'lo = 2; next sum = 1'],
+        ['move-anchor', 'i += 1', 'Keep the fixed value during this scan. There can be other valid pairs with it.',
+          'Changes the fixed value before its pair scan is finished'],
+      ],
+    },
+    {
+      id: 'high', title: 'Decrease a sum that is too high',
+      question: 'The new total is positive. Which update can lower it while keeping the same fixed value?',
+      before: 'nums = [-4, -2, 0, 1, 2, 5]\ni = 0, lo = 2, hi = 5\ntotal = -4 + 0 + 5 = 1', correct: 'lower-high',
+      choices: [
+        ['raise-low', 'lo += 1', 'This selects an equal or larger left value, so it cannot lower the sum.',
+          'lo = 3; next sum = 2'],
+        ['both', 'lo += 1\nhi -= 1', 'Changing both can skip a valid pair. Only the right edge is ruled out for the current left value.',
+          'lo = 3, hi = 4; skips pairs without checking them'],
+        ['lower-high', 'hi -= 1', 'Yes. Lower the right value. The next total may still be too low or too high; repeat until the pointers meet.',
+          'hi = 4; next sum = -2'],
+      ],
+    },
+    {
+      id: 'hit', title: 'Record the match, then skip repeats',
+      question: 'The sum is zero. Which block adds this triplet once and safely skips repeated pair values?',
+      before: 'nums = [-2, 0, 0, 2, 2]\na = -2, lo = 1, hi = 4\nout = []', correct: 'take-and-skip',
+      choices: [
+        ['skip-first', 'lo += 1\nhi -= 1\nout.append([a, nums[lo], nums[hi]])',
+          'Here the repeated values happen to match. With distinct neighbors, moving first can record the wrong triplet. Append before moving, then skip repeat values.',
+          'Moves to indices 2 and 3 before recording; the original hit is lost in general'],
+        ['take-and-skip', 'out.append([a, nums[lo], nums[hi]])\nlo += 1\nhi -= 1\nwhile lo < hi and nums[lo] == nums[lo - 1]:\n    lo += 1\nwhile lo < hi and nums[hi] == nums[hi + 1]:\n    hi -= 1',
+          'Yes. Record first, move both, then skip repeated values. Check lo < hi before indexing so Python stops safely when the pointers meet.',
+          'out = [[-2, 0, 2]]\nlo = 3, hi = 3; stop'],
+        ['keep-pair', 'out.append([a, nums[lo], nums[hi]])',
+          'This records the correct triplet, but the pointers never move. while lo < hi will repeat the same pair.',
+          'out = [[-2, 0, 2]], lo = 1, hi = 4; same match again'],
+      ],
+    },
+    {
+      id: 'anchor', title: 'Skip a repeated fixed value',
+      question: 'At the start of for i, a in enumerate(nums), which guard skips a repeated fixed value without accidentally skipping the first item?',
+      before: 'nums = [-2, -2, 0, 2]\ni = 0 first, then i = 1', correct: 'skip-anchor',
+      note: 'The sorted two-pointer sweep is O(n²) time and O(1) pointer workspace excluding output and sorting. Python list.sort() can use O(n) extra workspace.',
+      choices: [
+        ['unguarded', 'if a == nums[i - 1]:\n    continue', 'At i = 0, Python reads nums[-1], the last item. An all-equal list could skip the first anchor and miss [0, 0, 0].',
+          'On [0, 0, 0], the first anchor is skipped'],
+        ['skip-anchor', 'if i > 0 and a == nums[i - 1]:\n    continue',
+          'Yes. Keep the first occurrence of each fixed value; a later duplicate would only repeat the scan for the same fixed value.',
+          'i = 0 scans; i = 1 skips the second -2'],
+        ['skip-all', 'if nums.count(a) > 1:\n    continue', 'Repeated values can form valid triples at different positions. This would skip every occurrence, not just duplicate answers.',
+          'Both -2 anchors are skipped, missing possible matches'],
+      ],
+    },
+  ], true);
+
   const shelfBrief = {
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
@@ -486,7 +573,7 @@
   };
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -742,5 +829,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, threeSumOps, scratch, dispatchTransfer };
 })();

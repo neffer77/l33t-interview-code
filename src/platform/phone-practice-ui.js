@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    threeSum: { id: 'three-sum', label: 'Pointer operations', choices: 'threeSumChoice', trace: 'threeSumTrace', model: A?.threeSumOps, codingNav: true, leadRetry: true, revealFirst: true },
     island: { id: 'num-islands', label: 'Python guards', practiceLabel: 'Practice Python guards', choices: 'islandChoice', trace: 'islandTrace', model: A?.islandOps, codingNav: true, leadRetry: true },
   };
   if (!M) return;
@@ -743,7 +744,7 @@
     else if (focus) heading.focus({ preventScroll: true });
   }
 
-  function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false) {
+  function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false, revealed = false) {
     const drill = drills[mode];
     if (!drill?.model || view.parent.id !== drill.id || A.answer(state, drill.id) == null) {
       return showApproach(view, view.parent.id, focus);
@@ -752,14 +753,18 @@
     answers = read(answers);
     index = Number.isInteger(index) ? Math.min(Math.max(0, index), answers.length, steps.length - 1) : 0;
     const step = steps[index], picked = answers[index];
-    paintPrep(view, { mode, answers, index, retryUsed: !!drill.singleRetry && retryUsed === true });
+    revealed = !drill.revealFirst || revealed === true || picked != null;
+    paintPrep(view, { mode, answers, index, retryUsed: !!drill.singleRetry && retryUsed === true, revealed });
     const { top, heading } = approachHeader(view, view.parent.title + ' · ' + (index + 1) + ' of ' + steps.length, drill.label);
     const nav = prepNav(view, mode);
     const before = el('pre', 'pp-stack-before');
     before.append(el('code', null, step.before));
     const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question),
-      el('p', 'pp-subtle', 'Before'), before, choices];
+      el('p', 'pp-subtle', 'Before'), before];
+    if (revealed) children.push(choices);
+    else children.push(el('p', 'pp-think', 'Predict the Python code before showing the choices.'),
+      button('Show choices', 'operation-reveal', { style: 'pp-button pp-primary' }));
     let target = heading, retryResult = null;
     if (picked != null) {
       const status = approachFeedback(step, picked);
@@ -804,7 +809,7 @@
     view.prep = prep;
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
     if (prep.mode === 'dispatch-transfer') return showDispatchTransfer(view, prep.revealed, false);
-    if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false, prep.retryUsed);
+    if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false, prep.retryUsed, prep.revealed);
     if (prep.mode === 'job') {
       const id = prep.id === view.parent.id || A.prompts.some(prompt => prompt.id === prep.id) ? prep.id : view.parent.id;
       showApproach(view, id, false);
@@ -1246,6 +1251,7 @@
       return showOperations(view, id, [], 0);
     }
     if (prep && Object.hasOwn(drills, prep.mode)) {
+      if (action === 'operation-reveal' && !prep.revealed) return showOperations(view, prep.mode, prep.answers, prep.index, 'choices', prep.retryUsed, true);
       if (action === 'operation-next' && prep.answers[prep.index] != null) {
         return showOperations(view, prep.mode, prep.answers, prep.index + 1);
       }
@@ -1253,10 +1259,10 @@
         if (prep.retryUsed) return;
         const drill = drills[prep.mode];
         const answers = drill.model.retry?.(prep.answers, prep.index);
-        if (answers) showOperations(view, prep.mode, answers, prep.index, 'choices', drill.singleRetry);
+        if (answers) showOperations(view, prep.mode, answers, prep.index, 'choices', drill.singleRetry, true);
         return;
       }
-      if (action === 'operation-answer') {
+      if (action === 'operation-answer' && prep.revealed) {
         const answers = drills[prep.mode].model.record(prep.answers, prep.index, id);
         if (answers) showOperations(view, prep.mode, answers, prep.index, 'feedback', prep.retryUsed);
         return;
