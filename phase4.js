@@ -67,7 +67,7 @@ const RECALL_QUESTIONS=[
 {pattern:'Union Find',q:'What does Union-Find maintain efficiently?',options:['Connectivity among dynamically joined components','Substring frequencies','Heap order','Matrix prefixes'],answer:0}
 ];
 
-state.learning=Object.assign({playlist:'adaptive',timerMinutes:30,timerActive:false,timerStartedAt:null,timerProblemId:null,recallCorrect:0,recallTotal:0,lastRecall:null,pendingRecall:null,sessionSolved:0,sessionStartedAt:null},state.learning||{});
+state.learning=Object.assign({playlist:'adaptive',timerMinutes:30,timerActive:false,timerStartedAt:null,timerProblemId:null,recallCorrect:0,recallTotal:0,lastRecall:null,pendingRecall:null,recallSeed:null,recallPresentation:null,sessionSolved:0,sessionStartedAt:null},state.learning||{});
 for(const c of CHALLENGES){const m=masteryFor(c.id);if(m.strength==null)m.strength=m.passes?Math.min(100,45+m.passes*12):0;if(m.intervalDays==null)m.intervalDays=1;if(m.nextReviewAt==null&&m.lastSolvedAt)m.nextReviewAt=new Date(new Date(m.lastSolvedAt).getTime()+86400000).toISOString();state.mastery[c.id]=m}
 persist(false);
 
@@ -122,6 +122,30 @@ function renderTimer(){const el=$('#interviewTimer');if(!el)return;const remaini
 setInterval(()=>{if(state.learning.timerActive)renderTimer()},1000);
 
 function recallQuestion(){if(state.learning.lastRecall){const last=RECALL_QUESTIONS.findIndex(q=>q.q===state.learning.lastRecall);return RECALL_QUESTIONS[(last+1)%RECALL_QUESTIONS.length]}const weak=adaptiveQueue(5).map(c=>c.pattern);return RECALL_QUESTIONS.find(q=>weak.some(p=>p.includes(q.pattern)||q.pattern.includes(p)))||RECALL_QUESTIONS[0]}
+// Recall order: deterministic per persistent seed, randomized across blocks.
+function recallShuffle(values,seed){
+  const copy=values.slice();let x=seed>>>0;
+  for(let i=copy.length-1;i>0;i--){
+    x=(x+0x6D2B79F5)>>>0;let z=x;z=Math.imul(z^z>>>15,z|1);z^=z+Math.imul(z^z>>>7,z|61);
+    const j=Math.floor(((z^z>>>14)>>>0)/4294967296*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];
+  }
+  return copy;
+}
+function recallChoiceOrder(seed,ordinal,answer){
+  const block=Math.floor(ordinal/4),slot=ordinal%4;
+  const correctPosition=recallShuffle([0,1,2,3],(seed^Math.imul(block+1,0x9e3779b9))>>>0)[slot];
+  const distractors=recallShuffle([0,1,2,3].filter(i=>i!==answer),(seed^Math.imul(ordinal+1,0x85ebca6b)^0xc2b2ae35)>>>0);
+  distractors.splice(correctPosition,0,answer);
+  return distractors;
+}
+function recallPresentation(){
+  const l=state.learning,ordinal=Math.max(0,Math.floor(Number(l.recallTotal)||0)),saved=l.recallPresentation;
+  const old=saved&&RECALL_QUESTIONS.find(q=>q.q===saved.question);
+  if(old&&saved.ordinal===ordinal&&Array.isArray(saved.order)&&saved.order.length===4&&[0,1,2,3].every(i=>saved.order.includes(i)))return {q:old,order:saved.order};
+  if(!Number.isInteger(l.recallSeed))l.recallSeed=Math.floor(Math.random()*4294967296)>>>0;
+  const q=recallQuestion(),order=recallChoiceOrder(l.recallSeed,ordinal,q.answer);
+  l.recallPresentation={question:q.q,ordinal,order};persist(false);return {q,order};
+}
 function recallAccuracy(){
   const {recallCorrect,recallTotal}=state.learning;
   const percent=recallTotal?Math.round(recallCorrect/recallTotal*100):0;
@@ -182,8 +206,8 @@ function recallPending(){
   return q&&state.learning.lastRecall===q.q&&Number.isInteger(p.selected)&&p.selected>=0&&p.selected<q.options.length
     ?{q,selected:p.selected,ok:p.selected===q.answer}:null;
 }
-function recallCardContent(q,pending){
-  if(!pending)return `<span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${q.options.map((o,i)=>`<button class="recall-option" data-recall-choice="${i}" onclick="answerRecall(${i},this)">${esc(o)}</button>`).join('')}`;
+function recallCardContent(q,pending,presentation){
+  if(!pending)return `<span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${presentation.order.map(i=>`<button class="recall-option" data-recall-choice="${i}" onclick="answerRecall(${i},this)">${esc(q.options[i])}</button>`).join('')}`;
   const example=recallPairExample(q.pattern);
   return `<div class="feedback ${pending.ok?'pass':'fail'}"><b>${pending.ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}</div>${example?`<p id="recallPairExample">${example}</p>`:''}<button class="btn" data-recall-next${example?' aria-describedby="recallPairExample"':''} onclick="nextRecall(this)">Next recall</button>`;
 }
@@ -209,7 +233,7 @@ function answerRecall(index,button){
 function nextRecall(button){
   const drill=$('#recallDrill');
   if(!recallPending()||!drill?.contains(button)||!button.matches('[data-recall-next]'))return;
-  state.learning.pendingRecall=null;
+  state.learning.pendingRecall=null;state.learning.recallPresentation=null;
   persist(false);
   renderLearning();
 }
@@ -305,12 +329,12 @@ function renderPlaylistChoices(){
   if(offered)bindLearningCityChoice(container,offered.c,offered.job,renderPlaylistChoices,'learningPlaylistStatus');
 }
 
-function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue=adaptiveQueue(8),playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;const pending=recallPending(),q=pending?.q||recallQuestion();const playlistOptions=Object.entries(PRACTICE_PLAYLISTS).map(([key,p])=>`<option value="${key}" ${state.learning.playlist===key?'selected':''}>${esc(p.name)}</option>`).join('');const markup=`
+function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue=adaptiveQueue(8),playlist=PRACTICE_PLAYLISTS[state.learning.playlist]||PRACTICE_PLAYLISTS.adaptive;const pending=recallPending(),presentation=pending?null:recallPresentation(),q=pending?.q||presentation.q;const playlistOptions=Object.entries(PRACTICE_PLAYLISTS).map(([key,p])=>`<option value="${key}" ${state.learning.playlist===key?'selected':''}>${esc(p.name)}</option>`).join('');const markup=`
 <div class="learning-grid">
   <section class="learning-card"><h3>🧭 Adaptive Coach</h3><p class="muted">Scores problems using mastery strength, time decay, failures, district weakness, and whether a problem is new.</p><div id="learningCoachChoice"></div><div id="learningCoachStatus" class="muted" role="status"></div><div class="adaptive-list">${queue.map((c,i)=>{const m=masteryFor(c.id);return `<button class="adaptive-row" onclick="selectChallenge('${c.id}')"><b>${i+1}. ${esc(c.title)}</b><span>${esc(c.pattern)} · strength ${effectiveStrength(c)}% ${dueForAdaptive(c)?'· REVIEW DUE':''}</span></button>`}).join('')}</div></section>
   <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div id="learningPlaylistChoices"></div><div id="learningPlaylistStatus" class="muted" role="status"></div></section>
   <section class="learning-card"><h3>⏱️ Interview Mode</h3><div id="interviewTimer"></div><p class="muted">Timer is deliberately client-side and does not auto-fail you. The goal is realistic pacing plus post-session reflection.</p></section>
-  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}</section>
+  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending,presentation)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}</section>
 </div>`;
   // Update the other Learn cards without ever detaching the same Recall
   // card. This preserves focus, the pending explanation and optional retry.
