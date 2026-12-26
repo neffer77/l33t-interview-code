@@ -138,6 +138,10 @@
     const list=page.querySelector('#codeopolisMoreList');
     const secondary=[['build','Build','construct-outline'],['research','Research','flask-outline'],['events','Events','dice-outline']];
     secondary.forEach(([key,label,icon])=>{ const item=document.createElement('ion-item'); item.button=true; item.innerHTML=`<ion-icon slot="start" name="${icon}"></ion-icon><ion-label>${label}</ion-label>`; item.onclick=()=>{go(key);modal.dismiss();}; list.appendChild(item); });
+    if(root.game?.phase8?.ui?.showFeed){
+      const item=document.createElement('ion-item');item.button=true;item.innerHTML='<ion-icon slot="start" name="chatbox-ellipses-outline"></ion-icon><ion-label>Team notes</ion-label>';
+      item.onclick=async()=>{await modal.dismiss();root.game.phase8.ui.showFeed()};list.appendChild(item);
+    }
     [['ai','AI Character Studio','people-outline'],['projects','Engineering Projects','hammer-outline'],['repo','Repository Lab','git-branch-outline']].forEach(([key,label,icon])=>{const item=document.createElement('ion-item');item.button=true;item.innerHTML=`<ion-icon slot="start" name="${icon}"></ion-icon><ion-label>${label}</ion-label>`;item.onclick=()=>{root.phase43SingleWindow?.openRoute?.(key);modal.dismiss();};list.appendChild(item);});
     modal.appendChild(page); document.body.appendChild(modal); page.querySelector('[data-close-more]').onclick=()=>modal.dismiss(); await modal.present?.();
   }
