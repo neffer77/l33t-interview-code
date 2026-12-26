@@ -76,6 +76,7 @@ const suites = [
   ['transfer and generalization', 'tests/transfer-generalization.mjs'],
   ['interleaved practice', 'tests/interleaved-practice.mjs'],
   ['interview readiness', 'tests/interview-readiness.mjs'],
+  ['Interview Day scoped practice progression', 'tests/interview-day-progression.mjs'],
   ['Phase 2 integration and balance', 'tests/p2-integration.mjs'],
   ['original P2-M Learning Analytics', 'tests/learning-analytics.mjs'],
   ['original P2-N Civilization Specialization', 'tests/civilization-specialization.mjs'],
