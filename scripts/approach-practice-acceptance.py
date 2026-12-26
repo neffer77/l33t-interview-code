@@ -1409,7 +1409,17 @@ def verify_island_bfs(browser, args):
                 return progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})")
             base=score()
             page.get_by_role('button',name='Think first',exact=True).tap()
-            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            try:
+                panel.get_by_role('button',name='Show choices',exact=True).tap()
+            except Exception:
+                # Failure-only context: the desktop route has intermittently lost
+                # this control after the same trusted Think first tap.
+                print('BFS entry diagnostics',page.evaluate('''()=>({current:state.current,
+                    view:document.querySelector('#codeopolisIonicShell')?.dataset.view,
+                    panel:document.querySelector('[data-approach-practice]')?.outerHTML.slice(0,3000),
+                    switcher:document.querySelector('#challengeTab .pp-switch')?.outerHTML,
+                    viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]})'''),flush=True)
+                raise
             panel.locator('[data-approach-choice="stop"]').tap()
             expect(panel.get_by_role('button',name='Practice Python guards',exact=True)).to_be_visible()
             panel.get_by_role('button',name='Practice alternate BFS',exact=True).tap(timeout=4000)
@@ -1424,7 +1434,11 @@ def verify_island_bfs(browser, args):
                 def tap_key(k):
                     btn=panel.locator(f'[data-island-bfs-choice="{k}"]')
                     btn.scroll_into_view_if_needed()
-                    assert btn.evaluate("b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}")
+                    hit=btn.evaluate('''b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,t=document.elementFromPoint(x,y);
+                        return {owned:b.contains(t),rect:r.toJSON(),hit:t?.outerHTML.slice(0,600),
+                          stack:document.elementsFromPoint(x,y).slice(0,7).map(n=>[n.tagName,n.id,n.className]),
+                          scroll:[scrollX,scrollY],viewport:[innerWidth,innerHeight]}}''')
+                    assert hit['owned'],(k,hit)
                     btn.tap()
                 if i==3:
                     tap_key('mark-late')

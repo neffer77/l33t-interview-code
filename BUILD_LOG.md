@@ -8,7 +8,7 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 
 | Day (Pacific) | Verified shipped features | Weighted | Notes |
 | --- | ---: | ---: | --- |
-| December 26, 2026 | 4 | 4 | Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
+| December 26, 2026 | 5 | 5 | Interview Day practice targets the measured skill with scored retries; Earn Age I advancement through genuinely judged new coding challenges; City Services explains population migration and workforce floor; Number of Islands also teaches queue-based traversal; 3Sum Think first teaches its actual pointer operations. |
 | December 25, 2026 | 8 | 8 | Interview Day completes reasoning, design and behavioral rounds; Housing capacity quotes actual service impact without phantom residents; Discovery and rewards show one readable celebration at a time; Wind Farm returns to its exact research or build card with the short-phone inspector accessible; Catalog practice opens the exact eligible coding job and keeps crisis drafts separate; City Services explains demand and locates disconnected buildings; Hash Market explains ordinary Research and Concept Tech requirements; paid nonstarter buildings can be cancelled and placed later without a second charge on short phones. |
 | December 24, 2026 | 5 | 5 | Interview Day continues directly after a coding win; Skill Graph records independent accepted coding evidence; crisis responses open the correct job and stop charging at minimum severity; upgraded buildings keep their identity, jobs and progress when moved, cancelled or reloaded; timed mock explains assisted scoring and keeps the original typed draft. |
 | December 22, 2026 | 1 | 1 | Campaign coding rewards no longer imply a road has been built; original plot stays selected and the player connects it. |
@@ -26,7 +26,18 @@ Dates are Pacific, based on **verified deployment**, not commit or merge date. S
 | December 10, 2026 | 6 | 11 | Same-mission Assemble, reachable phone controls, a Two Sum logic drill, approach questions, think-first scenarios, and delayed unaided Python. |
 | December 9, 2026 | 4 | 8 | Tap-first Python editor, first earned building choice, an optional second job on the map, and its return-to-block payoff. Prior deployment history has not been backfilled. |
 
-## December 26, 2026 · 4 shipped · 4 weighted
+## December 26, 2026 · 5 shipped · 5 weighted
+
+### S · Interview Day practice targets the measured skill with scored retries · PR #498
+
+**Release:** [PR #498](https://github.com/neffer77/l33t-interview-code/pull/498) independently verified live at 8:42 a.m. Pacific on [Pages 1a3f5eb](https://github.com/neffer77/l33t-interview-code/actions/runs/51973376129).
+
+**Before:** The lowest interview score could lead to a different problem, and an already strong score was presented as a repair deficit.
+
+**After:** The practice plan selects the actual measured round, labels an unavailable problem's substitute as transfer, and distinguishes maintenance from repair. Technical explanations use a scoped two-turn rubric with a saved draft, feedback, and explicit retry. Only a newly accepted matching independent Python response completes the coding step; a fresh same-profile retest must meet both the company bar and the measured signal target.
+
+**Verification:** [Independent exact public acceptance](https://github.com/neffer77/l33t-interview-code/pull/498#issuecomment-8098071148) completed a genuinely earned fresh 390×500 city, Nova Search Insert coding and separate Binary Search technical 93/100, scoped low attempt, cold draft, retry, real judged Binary Search and fresh Round 1/4; reasoning alone did not grant coding history or city rewards. All protected checks and ten artifact digests matched exact SHA/tree. A local formative rubric is not proof of actual interview transfer.
+
 
 ### S · Age I advancement through genuinely judged new coding challenges · PR #494
 
