@@ -147,7 +147,20 @@ def check_unlabeled_scenario(page,drill,draft,width):
     b.scroll_into_view_if_needed()
     hit=b.evaluate("""el=>{const r=el.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {height:r.height,owned:el.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}""")
     assert hit['height']>=44 and hit['owned'],(width,pattern,hit)
-    research=page.evaluate('()=>state.research')
+    # Research is also a live city balance (offline production and the
+    # periodic economy render can change it between Playwright commands).
+    # Observe this actual trusted click in the same event turn, before and
+    # after its existing inline handler. Do not pause the economy or invoke
+    # answerRecall directly. The two observers are read-only and run once.
+    b.evaluate('''el=>{
+        window.__recallClickReward=null;
+        el.addEventListener('click',e=>{
+            window.__recallClickReward={trusted:e.isTrusted,before:state.research};
+        },{capture:true,once:true});
+        el.addEventListener('click',e=>{
+            window.__recallClickReward.after=state.research;
+        },{once:true});
+    }''')
     b.tap()
     expect(body).to_contain_text('Correct' if ok else 'Not quite')
     expect(body).to_contain_text(pattern)
@@ -156,7 +169,9 @@ def check_unlabeled_scenario(page,drill,draft,width):
     after=page.evaluate(RECALL_STATE)
     assert after['total']==before['total']+1 and after['correct']==before['correct']+int(ok)
     assert after['pending']['question']==prompt
-    assert page.evaluate('()=>state.research')==research+4*int(ok)
+    reward=page.evaluate('()=>window.__recallClickReward')
+    assert reward and reward['trusted'] and reward['after']==reward['before']+4*int(ok),(width,pattern,ok,reward)
+    print(f'{width}: {pattern} actual click Research {reward["before"]} → {reward["after"]}',flush=True)
     for k in ('draft','binary','rewards','solved','independent'):
         assert after[k]==before[k],(pattern,k,before,after)
     if persist_scenario:
