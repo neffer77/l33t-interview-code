@@ -291,11 +291,25 @@ function answerRecallOperationPrediction(index,button){
   const pending=recallPending(),q=otherRecallPrediction(pending);
   commitRecallOperation(index,button,pending,q,{id:'recallOperationPrediction',field:'operationChoice',attribute:'data-recall-operation',render:renderRecallOperationPrediction});
 }
+// A receipt is created only at a newly committed answer. Never reconstruct
+// how much an old saved pending explanation may have earned.
+function recallRewardReceipt(p,ok){
+  const r=p?.rewardReceipt;
+  if(!r||r.baseResearch!==(ok?4:0)||!Number.isSafeInteger(r.dailyResearch)
+     ||r.dailyResearch<0||(!ok&&r.dailyResearch!==0))return null;
+  return {baseResearch:r.baseResearch,dailyResearch:r.dailyResearch};
+}
+function recallRewardText(receipt){
+  if(!receipt)return '';
+  const base=receipt.baseResearch?'+4 Research points':'No Research points this answer';
+  const daily=receipt.dailyResearch?` · +${receipt.dailyResearch} Research points from Memory Calibration`:'';
+  return base+daily+'. Research points unlock technology; coding jobs earn city supplies.';
+}
 function recallPending(){
   const p=state.learning.pendingRecall;
   const q=p&&RECALL_QUESTIONS.find(x=>x.q===p.question);
   return q&&state.learning.lastRecall===q.q&&Number.isInteger(p.selected)&&p.selected>=0&&p.selected<q.options.length
-    ?{q,selected:p.selected,ok:p.selected===q.answer}:null;
+    ?{q,selected:p.selected,ok:p.selected===q.answer,rewardReceipt:recallRewardReceipt(p,p.selected===q.answer)}:null;
 }
 // Recall feedback is one optional bridge into ordinary judged practice.
 // Use canonical IDs and the real challenge gate; no substitute/unlock.
@@ -328,22 +342,29 @@ function launchRecallPractice(button){
   // Keep pending feedback until the learner explicitly taps Next recall.
   selectChallenge(c.id);
 }
+function refreshRecallRewardReceipt(){
+  const label=$('#recallRewardReceipt'),pending=recallPending();
+  if(!label||!pending?.rewardReceipt)return;
+  const text=recallRewardText(pending.rewardReceipt);
+  if(label.textContent!==text)label.textContent=text;
+}
 function recallCardContent(q,pending,presentation){
   if(!pending)return `<span class="tag">${esc(q.scenario?'Which approach?':q.pattern)}</span><p><b>${esc(q.q)}</b></p>${presentation.order.map(i=>`<button class="recall-option" data-recall-choice="${i}" onclick="answerRecall(${i},this)">${esc(q.options[i])}</button>`).join('')}`;
   const example=recallPairExample(q.pattern);
-  return `<div class="feedback ${pending.ok?'pass':'fail'}"><b>${pending.ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}${q.scenario?`<p><strong>${esc(q.pattern)}</strong> · ${esc(q.why)}</p>`:''}</div>${example?`<p id="recallPairExample">${example}</p>`:''}<button class="btn" data-recall-next${example?' aria-describedby="recallPairExample"':''} onclick="nextRecall(this)">Next recall</button>`;
+  const receipt=pending.rewardReceipt?recallRewardText(pending.rewardReceipt):'';
+  return `<div class="feedback ${pending.ok?'pass':'fail'}"><b>${pending.ok?'✅ Correct':'❌ Not quite'}</b><br>${esc(q.options[q.answer])}${q.scenario?`<p><strong>${esc(q.pattern)}</strong> · ${esc(q.why)}</p>`:''}</div>${example?`<p id="recallPairExample">${example}</p>`:''}${receipt?`<p id="recallRewardReceipt" aria-live="polite">${esc(receipt)}</p>`:''}<button class="btn" data-recall-next${example?' aria-describedby="recallPairExample"':''} onclick="nextRecall(this)">Next recall</button>`;
 }
 function answerRecall(index,button){
   const drill=$('#recallDrill'),card=drill?.closest('[data-recall-card]');
   if(!drill?.contains(button)||recallPending()||!button.matches('[data-recall-choice]')||Number(button.dataset.recallChoice)!==Number(index))return;
   const q=RECALL_QUESTIONS.find(item=>item.q===card?.dataset.recallQuestion);
   if(!q||!Number.isInteger(Number(index))||index<0||index>=q.options.length)return;
-  const ok=Number(index)===q.answer;
+  const ok=Number(index)===q.answer,baseResearch=ok?4:0;
   state.learning.recallTotal++;
-  if(ok){state.learning.recallCorrect++;state.research+=4}
+  if(ok){state.learning.recallCorrect++;state.research+=baseResearch}
   else state.happiness=Math.max(25,state.happiness-1);
   state.learning.lastRecall=q.q;
-  state.learning.pendingRecall={question:q.q,selected:Number(index)};
+  state.learning.pendingRecall={question:q.q,selected:Number(index),rewardReceipt:{baseResearch,dailyResearch:0}};
   persist(false);
   card.dataset.recallCard='feedback:'+q.q;
   drill.innerHTML=recallCardContent(q,recallPending());

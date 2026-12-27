@@ -35,7 +35,28 @@
         submitCode.__phase6Wrapped=true;
       }
       if(typeof buyBuilding==='function'&&!buyBuilding.__phase6Wrapped){const legacyBuy=buyBuilding;buyBuilding=function(id){const before=(gameState.buildings||[]).length,result=legacyBuy.apply(this,arguments);if((gameState.buildings||[]).length>before){world.setTool('building',id);persist(false);if(typeof switchTab==='function')switchTab('city');ui.refresh();ui.toast(`${world.buildingDef(id)?.icon||'🏗️'} Purchased. Choose its location on the city map.`)}return result};buyBuilding.__phase6Wrapped=true}
-      if(typeof answerRecall==='function'&&!answerRecall.__phase6Wrapped){const legacyRecall=answerRecall;answerRecall=function(){const before=gameState.learning?.recallCorrect||0,result=legacyRecall.apply(this,arguments);if((gameState.learning?.recallCorrect||0)>before){rewards.recordRecall(true);persist(false);ui.refresh()}return result};answerRecall.__phase6Wrapped=true}
+      if(typeof answerRecall==='function'&&!answerRecall.__phase6Wrapped){
+        const legacyRecall=answerRecall;
+        answerRecall=function(){
+          const before=gameState.learning?.recallCorrect||0,result=legacyRecall.apply(this,arguments);
+          if((gameState.learning?.recallCorrect||0)>before){
+            const pending=gameState.learning?.pendingRecall,receipt=pending?.rewardReceipt;
+            // Capture only the real, synchronous quest completion emitted by
+            // this answer's existing reward path. The quest owns the payment.
+            const off=C.events.on('quest:completed',({quest}={})=>{
+              if(gameState.learning?.pendingRecall!==pending||!receipt
+                 ||quest?.type!=='recall'||!quest.claimed
+                 ||!Number.isSafeInteger(quest.rewardResearch)||quest.rewardResearch<=0)return;
+              receipt.dailyResearch=quest.rewardResearch;
+            });
+            try{rewards.recordRecall(true)}finally{off()}
+            if(typeof refreshRecallRewardReceipt==='function')refreshRecallRewardReceipt();
+            persist(false);ui.refresh();
+          }
+          return result;
+        };
+        answerRecall.__phase6Wrapped=true;
+      }
       if(typeof resetGame==='function'&&!resetGame.__phase6Wrapped){const legacyReset=resetGame;resetGame=function(){const oldState=resolveState(),result=legacyReset.apply(this,arguments);if(resolveState()!==oldState)location.reload();return result};resetGame.__phase6Wrapped=true}
       setInterval(()=>{try{persist(false)}catch{}},30000);
       let last=performance.now();function frame(now){const dt=Math.max(0,(now-last)/1000);last=now;if(!document.hidden)simulation.update(dt);renderer.render(now);requestAnimationFrame(frame)}requestAnimationFrame(frame);
