@@ -624,6 +624,19 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'middle-list': {
+      id: 'middle-list', version: 1, mode: 'tiles', mission: true,
+      signature: 'def middle_node(head):',
+      think: 'Slow moves one node while fast moves two. When fast cannot take two more steps, slow is at the middle. For even length, it reaches the second middle.',
+      hiddenCheck: 'Check fast is not None before reading fast.next. An empty list returns None; return the actual slow node and its remaining chain, not just its value.',
+      tiles: [
+        tile('fast', 1, ['fast = fast.next.next']),
+        tile('finish', 0, ['return slow']),
+        tile('seed', 0, ['slow = fast = head']),
+        tile('slow', 1, ['slow = slow.next']),
+        tile('loop', 0, ['while fast is not None and fast.next is not None:']),
+      ],
+    },
     'merge-two-lists': {
       id: 'merge-two-lists', version: 1, mode: 'tiles', mission: true,
       signature: 'def merge_two_lists(list1, list2):',
