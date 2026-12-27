@@ -16,16 +16,46 @@
   let rendererEventBound=false;
   let previewCityUnavailable=false;
 
+  // A failed entry request otherwise leaves the phone forever waiting for
+  // hydrated chrome. Keep one bounded retry per resource per document;
+  // persistent failures still use the existing visible reload action.
+  const ionicResources=new Map();
+  function loadIonicResource(name,tag,url,configure,retry=true){
+    if(ionicResources.has(name))return;
+    ionicResources.set(name,{attempt:0,stage:'pending'});
+    const status=ionicResources.get(name);
+    function emit(stage){
+      status.stage=stage;
+      root.events?.emit?.('codeopolis:ionic-resource',{name,stage,attempt:status.attempt,src:url});
+    }
+    function append(){
+      status.attempt++;
+      const el=document.createElement(tag);
+      configure(el);
+      // Module fetch failures are cached in the document module map. A
+      // single retry query permits a new fetch from the very same endpoint.
+      const src=status.attempt===2&&el.type==='module'?url+'?codeopolis_retry=1':url;
+      if(tag==='link')el.href=src;else el.src=src;
+      el.onload=()=>emit('loaded');
+      el.onerror=()=>{
+        el.remove();emit('error');
+        if(retry&&status.attempt<2){emit('retry');setTimeout(append,300)}
+      };
+      emit('start');document.head.appendChild(el);
+    }
+    append();
+  }
   function loadIonic(){
-    if (!document.querySelector('link[data-codeopolis-ionic]')) {
-      const css=document.createElement('link'); css.rel='stylesheet'; css.href='https://cdn.jsdelivr.net/npm/@ionic/core/css/ionic.bundle.css'; css.dataset.codeopolisIonic='1'; document.head.appendChild(css);
+    const CDN='https://cdn.jsdelivr.net/npm/';
+    if(!document.querySelector('link[data-codeopolis-ionic]')){
+      loadIonicResource('css','link',CDN+'@ionic/core/css/ionic.bundle.css',el=>{el.rel='stylesheet';el.dataset.codeopolisIonic='1'});
     }
-    if (!document.querySelector('script[data-codeopolis-ionic]')) {
-      const mod=document.createElement('script'); mod.type='module'; mod.src='https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.esm.js'; mod.dataset.codeopolisIonic='1'; document.head.appendChild(mod);
-      const legacy=document.createElement('script'); legacy.noModule=true; legacy.src='https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.js'; legacy.dataset.codeopolisIonic='1'; document.head.appendChild(legacy);
+    if(!document.querySelector('script[data-codeopolis-ionic]')){
+      loadIonicResource('module','script',CDN+'@ionic/core/dist/ionic/ionic.esm.js',el=>{el.type='module';el.dataset.codeopolisIonic='1'});
+      loadIonicResource('legacy','script',CDN+'@ionic/core/dist/ionic/ionic.js',el=>{el.noModule=true;el.dataset.codeopolisIonic='1'});
     }
-    if (!document.querySelector('script[data-codeopolis-ionicons]')) {
-      const icons=document.createElement('script'); icons.type='module'; icons.src='https://cdn.jsdelivr.net/npm/ionicons/dist/ionicons/ionicons.esm.js'; icons.dataset.codeopolisIonicons='1'; document.head.appendChild(icons);
+    if(!document.querySelector('script[data-codeopolis-ionicons]')){
+      loadIonicResource('icons','script',CDN+'ionicons/dist/ionicons/ionicons.esm.js',el=>{el.type='module';el.dataset.codeopolisIonicons='1'},false);
     }
   }
 
@@ -236,5 +266,5 @@
     if(MOBILE.matches){loadIonic();build()}
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
-  root.ionicShell={build,teardown,go,sync,openMore,mountLiveCityRenderer,activateCityRenderer,scheduleCityActivation,hasGeometry,rememberHome,restoreHomes};
+  root.ionicShell={resourceStatus:()=>Object.fromEntries([...ionicResources].map(([name,status])=>[name,{...status}])),build,teardown,go,sync,openMore,mountLiveCityRenderer,activateCityRenderer,scheduleCityActivation,hasGeometry,rememberHome,restoreHomes};
 })();

@@ -26,7 +26,18 @@
   }
   C.CityVisualRefresh={request(flags={}){for(const [key,value] of Object.entries(flags))if(value)visualPending[key]=true;scheduleVisuals()},resume:scheduleVisuals};
 
-  function loadScript(src,key){if(key&&window[key])return Promise.resolve();const existing=document.querySelector(`script[data-phase44-src="${src}"]`);if(existing)return new Promise((resolve,reject)=>{if(existing.dataset.loaded==='1')resolve();else{existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true})}});return new Promise((resolve,reject)=>{const started=Date.now(),s=document.createElement('script');C.events?.emit?.('civilization:phaser-load',{stage:'start',src});s.src=src;s.dataset.phase44Src=src;s.onload=()=>{s.dataset.loaded='1';C.events?.emit?.('civilization:phaser-load',{stage:'loaded',src,durationMs:Date.now()-started});resolve()};s.onerror=err=>{C.events?.emit?.('civilization:phaser-load',{stage:'error',src,durationMs:Date.now()-started,error:String(err?.message||err||'load error')});reject(err)};document.head.appendChild(s)})}
+  function loadScriptOnce(src,key){if(key&&window[key])return Promise.resolve();const existing=document.querySelector(`script[data-phase44-src="${src}"]`);if(existing)return new Promise((resolve,reject)=>{if(existing.dataset.loaded==='1')resolve();else{existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true})}});return new Promise((resolve,reject)=>{const started=Date.now(),s=document.createElement('script');C.events?.emit?.('civilization:phaser-load',{stage:'start',src});s.src=src;s.dataset.phase44Src=src;s.onload=()=>{s.dataset.loaded='1';C.events?.emit?.('civilization:phaser-load',{stage:'loaded',src,durationMs:Date.now()-started});resolve()};s.onerror=err=>{s.remove();C.events?.emit?.('civilization:phaser-load',{stage:'error',src,durationMs:Date.now()-started,error:String(err?.message||err||'load error')});reject(err)};document.head.appendChild(s)})}
+  async function loadScript(src,key){
+    try{return await loadScriptOnce(src,key)}catch(error){
+      // The external engine can fail before any game object exists. Retry
+      // only that failed entry once, on the same URL and within the existing
+      // boot budget. Never duplicate a successful script or hide a failure.
+      if(src!==PHASER_URL)throw error;
+      C.events?.emit?.('civilization:phaser-load',{stage:'retry',src,attempt:2});
+      await new Promise(resolve=>setTimeout(resolve,300));
+      return loadScriptOnce(src,key);
+    }
+  }
   async function loadRuntime(){
     if(!C.R1ProductionAudit)await loadScript(AUDIT_URL);if(!C.ManualConstructionLoop)await loadScript(R4_URL);
     if(!C.Phase44Diagnostics)await loadScript(DIAGNOSTICS_URL);if(!C.BuildingRegistry)await loadScript(REGISTRY_URL);if(!C.BuildingCatalogUI)await loadScript(CATALOG_UI_URL);if(!C.ConceptResources)await loadScript(RESOURCE_URL);if(!C.CodingRewardPipeline)await loadScript(REWARD_PIPELINE_URL);if(!C.MultiResourceEconomy)await loadScript(ECONOMY_URL);if(!C.CurriculumDistricts)await loadScript(DISTRICT_URL);if(!C.ResourceGatedBuildings)await loadScript(RESOURCE_GATE_URL);C.ResourceGatedBuildings?.install?.();

@@ -18,6 +18,7 @@ def diagnostics(page):
       return {codeopolis:!!C,game:!!C?.game,gameState:!!C?.game?.state,gameWorld:!!C?.game?.world,bootstrap:C?.GameBootstrapStatus||null,lexicalState,windowState:!!window.state,
         modules:Object.fromEntries(required.map(k=>[k,!!C?.get?.(k)])),projection:{present:!!C?.PixelWorldProjection,layout:typeof C?.PixelWorldProjection?.layout,tileW:C?.PixelWorldProjection?.TILE_W||null,tileH:C?.PixelWorldProjection?.TILE_H||null},
         phaserCity:!!C?.phaserCity,host:!!host,shell:box(shell),content:box(content),stage:box(stage),city:box(city),hostBox:box(host),title:box(title),summary:box(summary),bodyClass:document.body.className,
+        ionicStartup:{phase:document.documentElement.dataset.mobileStartup||null,resources:C?.ionicShell?.resourceStatus?.()||null,contentHydrated:!!shell?.querySelector('ion-content.hydrated'),tabsHydrated:!!shell?.querySelector('ion-tab-bar.hydrated')},
         ionicCss:{present:!!ionicLink,href:ionicLink?.href||null,sheet:!!ionicLink?.sheet,media:[...document.styleSheets].filter(x=>(x.href||'').includes('phase43-ionic.css')).map(x=>({href:x.href,disabled:x.disabled,media:x.media?.mediaText||''}))},
         scene:!!s,active:!!s?.sys?.isActive?.(),sleeping:!!s?.scene?.isSleeping?.(),paused:!!s?.scene?.isPaused?.(),
         r14:!!C?.R14PlayerAcceptance,r14Script:!!document.querySelector('script[data-r14-player-acceptance]'),legacyCanvas:!!document.getElementById('cityCanvas'),legacyDisplay:document.getElementById('cityCanvas')?.style?.display||'',
