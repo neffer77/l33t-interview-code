@@ -2296,9 +2296,57 @@ print(checks)
   console.log('Remove Nth Node: real list_first/listnode worker, hidden head removal, and 6,015 original-node identity/cycle checks: OK');
 }
 
+{
+  const board=M.get('k-closest'),task=registry.find(x=>x.id==='k-closest');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='k-closest')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'last-stone','Preserve existing Age III predecessor');
+  assert.ok(board?.mission&&board.mode==='tiles','K Closest needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.normalize,'unordered');
+  assert.equal(task.diff,'Medium');
+  assert.ok(run("PRACTICE_PLAYLISTS.google.ids.includes('k-closest')",regs));
+  const order=['import','seed','loop','distance','push','limit','pop','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases,normalize:task.normalize})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Actual unordered point judge');
+  const wrong='def k_closest(points,k):\n    return sorted(points,key=lambda p:p[0])[:k]';
+  assert.ok(judge(wrong,task.public).every(Boolean));
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,1,'Hidden distant negative x rejects coordinate-sort shortcut');
+  const oracle=`from itertools import product
+from collections import Counter
+checks=0
+choices=((-2,0),(-1,1),(0,0),(1,-1),(1,2))
+for n in range(1,7):
+    for seq in product(choices,repeat=n):
+        points=[list(p) for p in seq]
+        for k in range(1,n+1):
+            result=k_closest(points,k)
+            assert len(result)==k
+            assert not (Counter(map(tuple,result))-Counter(seq)),(seq,k,result)
+            assert sorted(x*x+y*y for x,y in result)==sorted(x*x+y*y for x,y in seq)[:k],(seq,k,result)
+            assert points==[list(p) for p in seq]
+            checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(Number(p.stdout.trim()),112305);
+  console.log('K Closest Points: actual unordered worker, x-sort rejected, 112,305 independent distance/multiplicity/input checks: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);

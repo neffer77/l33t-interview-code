@@ -624,6 +624,22 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'k-closest': {
+      id: 'k-closest', version: 1, mode: 'tiles', mission: true,
+      signature: 'def k_closest(points, k):',
+      think: 'Squared distance x*x + y*y avoids square roots. Negate distance in Python’s min-heap so the farthest retained point is popped when the heap grows past k.',
+      hiddenCheck: 'A small x-coordinate need not be close to the origin. Preserve duplicate points if they are among the k closest, and return coordinates rather than their distances.',
+      tiles: [
+        tile('pop', 2, ['heapq.heappop(heap)']),
+        tile('finish', 0, ['return [[x, y] for _, x, y in heap]']),
+        tile('seed', 0, ['heap = []']),
+        tile('distance', 1, ['distance = x*x + y*y']),
+        tile('import', 0, ['import heapq']),
+        tile('limit', 1, ['if len(heap) > k:']),
+        tile('push', 1, ['heapq.heappush(heap, (-distance, x, y))']),
+        tile('loop', 0, ['for x, y in points:']),
+      ],
+    },
     'remove-nth': {
       id: 'remove-nth', version: 1, mode: 'tiles', mission: true,
       signature: 'def remove_nth_from_end(head, n):',
