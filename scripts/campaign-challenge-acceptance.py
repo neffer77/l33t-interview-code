@@ -12,7 +12,7 @@ spec.loader.exec_module(CITY)
 ORIGINAL = CITY.SOLUTION + '# Hold the Two Sum draft\n'
 WRONG = 'def is_valid(s):\n    return False  # Hold the stack draft\n'
 VALID = CITY.SECOND_SOLUTION + '# Hold my corrected stack draft\n'
-CAMPAIGN = re.compile(r'Campaign \d+%')
+CAMPAIGN = re.compile(r'^(🎯 City jobs|↪ Resume job)$')
 CHALLENGE = re.compile(r'^(Submit mission|Re-submit)$')
 
 
@@ -69,9 +69,33 @@ def check(page, _placed, editor, out, bonus_route=False):
 
     navigations = []
     page.on('framenavigated', lambda frame: navigations.append(frame.url) if frame == page.main_frame else None)
+    expect(page.locator('.r13-campaign-fab')).to_have_text('🎯 City jobs')
     panel = open_campaign()
     mission = panel.locator('.r13-mission').filter(has_text='Power Housing Block')
+    readiness=panel.locator('.r13-readiness')
+    expect(readiness.locator('summary')).to_contain_text('Interview campaign')
+    assert not readiness.evaluate('el=>el.open'), 'Readiness details should not monopolize the City jobs view'
+    # Real City, already earned and paid for. Check the first action at both
+    # phone heights before actually tapping it at the shorter size.
+    for width,height in [(390,500),(320,390)]:
+        page.set_viewport_size({'width':width,'height':height})
+        expect(mission).to_be_visible()
+        action=mission.get_by_role('button',name='Start mission',exact=True)
+        assert action.evaluate("""b=>{
+          const panel=b.closest('.r13-campaign-panel');
+          const prev=b, r=b.getBoundingClientRect(),section=panel.querySelector('.r13-readiness');
+          Codeopolis.phaserCity.campaign.render();
+          const same=prev.isConnected;
+          return same&&r.height>=44&&r.top>=panel.getBoundingClientRect().top&&
+            r.bottom<=panel.getBoundingClientRect().bottom&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&
+            !!(b.compareDocumentPosition(section)&Node.DOCUMENT_POSITION_FOLLOWING);
+        }"""), 'City job must own a reachable target before optional readiness; stable on identical render'
+        if out:
+            out.mkdir(parents=True,exist_ok=True)
+            page.screenshot(path=str(out/f'city-jobs-{width}-{height}.png'))
     mission.get_by_role('button', name='Start mission', exact=True).tap(timeout=12000)
+    page.set_viewport_size({'width':390,'height':500})
+    print('City jobs 390×500 and 320×390: first actual mission reachable, readiness secondary, unchanged render retains button and real tap launches: OK',flush=True)
     expect(shell).to_have_attribute('data-view', 'challenge', timeout=18000)
     expect(editor).to_have_value(WRONG, timeout=12000)
     print('Campaign picked the unlocked job and kept its draft',flush=True)
