@@ -167,3 +167,24 @@ assert.ok(rows.indexOf('Current city job')<rows.indexOf('Earn supplies'),'resume
 assert.match(rows,/Resume mission/);
 assert.equal(writes,unchanged+1);
 C.InterviewCityCampaign=source;
+
+// Explicit City jobs navigation controls focus and scroll; render is not a user action.
+const focusCalls=[];
+const doneControl={focus(opts){focusCalls.push(['done',opts.preventScroll])}};
+const listBody={scrollTop:180};
+const trigger={focus(opts){focusCalls.push(['trigger',opts.preventScroll])}};
+const navigation=Object.assign(Object.create(Panel.prototype),{
+  open:false, fab:trigger, panel:{querySelector(sel){return sel==='[data-close]'?doneControl:listBody}},
+  render(){focusCalls.push(['render',this.open])}
+});
+assert.equal(typeof navigation.openPanel,'function','explicit City jobs opening should own focus and scroll');
+navigation.openPanel();
+assert.equal(navigation.open,true);assert.equal(listBody.scrollTop,0);
+assert.deepEqual(focusCalls,[['render',true],['done',true]]);
+listBody.scrollTop=80;navigation.openPanel();
+assert.equal(listBody.scrollTop,80,'opening an already open sheet should not reset reading position');
+assert.equal(focusCalls.length,2);
+navigation.closePanel(false);
+assert.equal(navigation.open,false);assert.deepEqual(focusCalls.at(-1),['render',false]);
+navigation.openPanel();navigation.closePanel(true);
+assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]]);
