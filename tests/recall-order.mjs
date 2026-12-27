@@ -58,3 +58,32 @@ for(const [pattern,answer] of [
   assert.equal(ctx.other({q,ok:true}),null);
 }
 console.log('Remaining missed Recall patterns: real window shrink, interval merge, BFS queue, greedy reach; no extra step for correct recall');
+
+const scenarios=ctx.bank.filter(q=>q.scenario===true);
+const originals=ctx.bank.filter(q=>!q.scenario);
+assert.equal(originals.length,10,'original conceptual questions remain');
+assert.equal(scenarios.length,10,'one fresh pattern-recognition scenario per concept');
+assert.deepEqual(Array.from(scenarios,q=>q.pattern),Array.from(originals,q=>q.pattern));
+assert.equal(new Set(ctx.bank.map(q=>q.q)).size,20,'save question identity must be unique');
+const sentinel=ctx.bank[0];
+assert.equal(sentinel.q,'What is the main reason to introduce a hash map in an interview solution?');
+const cardStart=s.indexOf('function recallCardContent(');
+vm.runInContext(s.slice(cardStart,s.indexOf('function answerRecall(',cardStart))+
+  ';globalThis.card=recallCardContent;globalThis.esc=x=>String(x);globalThis.recallPairExample=()=>null;',ctx);
+for(const q of scenarios){
+  assert(q.why&&q.why.length>20);
+  assert.equal(q.options.length,4);
+  assert.equal(new Set(q.options).size,4);
+  assert.ok(q.answer>=0&&q.answer<4);
+  assert(!q.q.toLowerCase().includes(q.pattern.toLowerCase()),'scenario prompt must not name its pattern');
+  const before=ctx.card(q,null,{order:[0,1,2,3]});
+  assert.match(before,/<span class="tag">Which approach\?<\/span>/);
+  assert(!before.includes(q.why),'reason must not appear before answer');
+  for(const ok of [true,false]){
+    const after=ctx.card(q,{ok},null);
+    assert(after.includes(q.pattern)&&after.includes(q.why));
+    assert.match(after,/Next recall/);
+  }
+}
+assert.match(ctx.card(sentinel,null,{order:[0,1,2,3]}),/<span class="tag">Hash Map<\/span>/);
+console.log('Ten unlabeled Recall scenarios: original identity, balanced choice inputs, post-answer explanation on either result');
