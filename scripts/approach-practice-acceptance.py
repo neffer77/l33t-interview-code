@@ -1388,9 +1388,13 @@ def verify_island_bfs(browser, args):
             page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
                 localStorage.setItem('codeopolis-save', JSON.stringify({current:'num-islands',quality:{onboardingDone:true}}));
             }""")
+            late_highlighter=[]
             if width < 900:
                 boot(page,args.url)
             else:
+                # Hold the real lazy syntax module until after the actual Write
+                # Python touch. Its former DOM reparent blurred the editor.
+                page.route('**/phase43-p0-highlighter.js',lambda route: late_highlighter.append(route),times=1)
                 page.goto(args.url,wait_until='domcontentloaded')
                 PHONE.show_challenge(page)
                 expect(page.locator('#challengeTab #editor')).to_be_visible(timeout=20000)
@@ -1440,6 +1444,21 @@ def verify_island_bfs(browser, args):
                 raise
             expect(editor).to_have_value(typed)
             if width >= 900:
+                for _ in range(100):
+                    if late_highlighter:break
+                    page.wait_for_timeout(100)
+                assert len(late_highlighter)==1,'must hold the actual lazy highlighter request'
+                editor.evaluate('(el)=>el.setSelectionRange(4,7)')
+                late_highlighter.pop().continue_()
+                page.wait_for_function('()=>!!window.Codeopolis?.phase43Syntax',timeout=12000)
+                expect(editor).to_be_focused()
+                assert editor.evaluate('el=>el.selectionStart===4&&el.selectionEnd===7&&!el.dataset.phase43Highlight')
+                expect(editor).to_have_value(typed)
+                editor.blur()
+                expect(editor).to_have_attribute('data-phase43-highlight','1',timeout=5000)
+                assert editor.evaluate('el=>document.activeElement!==el&&el.selectionStart===4&&el.selectionEnd===7')
+                editor.focus()
+                print('Actual late syntax highlighter preserves Write Python focus and selection, decorates on blur: OK',flush=True)
                 # A cold boot may rebuild the current card while its owner is
                 # temporarily not visible. Only change the view, not game state.
                 page.evaluate("""()=>{renderChallenge();const tab=document.querySelector('#challengeTab');

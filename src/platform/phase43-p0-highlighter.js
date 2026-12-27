@@ -25,8 +25,24 @@
     ['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderRadius'].forEach(k=>pre.style[k]=cs[k]);
     pre.style.width=el.clientWidth+'px';pre.style.height=el.clientHeight+'px';
   }
+  const deferredEditors=new WeakSet();
   function decorate(el){
-    if(!el||el.dataset.phase43Highlight)return;el.dataset.phase43Highlight='1';
+    if(!el||el.dataset.phase43Highlight||!el.isConnected)return;
+    // Moving the active textarea into a new wrapper blurs it, even though
+    // the same DOM node is still connected after the synchronous operation.
+    // A late syntax load must never dismiss a player's keyboard/caret. Keep
+    // native text visible until they voluntarily leave this editor.
+    if(document.activeElement===el){
+      if(!deferredEditors.has(el)){
+        deferredEditors.add(el);
+        el.addEventListener('blur',()=>{
+          deferredEditors.delete(el);
+          queueMicrotask(()=>decorate(el));
+        },{once:true});
+      }
+      return;
+    }
+    el.dataset.phase43Highlight='1';
     const wrap=document.createElement('div');wrap.className='phase43-code-wrap';el.parentNode.insertBefore(wrap,el);wrap.appendChild(el);
     const pre=document.createElement('pre');pre.className='phase43-highlight';pre.setAttribute('aria-hidden','true');wrap.insertBefore(pre,el);
     const sync=()=>{applyMetrics(el,pre);pre.innerHTML=tokenize(el.value||'');pre.scrollTop=el.scrollTop;pre.scrollLeft=el.scrollLeft;};

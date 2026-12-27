@@ -206,6 +206,37 @@ function recallPending(){
   return q&&state.learning.lastRecall===q.q&&Number.isInteger(p.selected)&&p.selected>=0&&p.selected<q.options.length
     ?{q,selected:p.selected,ok:p.selected===q.answer}:null;
 }
+// Recall feedback is one optional bridge into ordinary judged practice.
+// Use canonical IDs and the real challenge gate; no substitute/unlock.
+function recallPracticeCandidate(pattern){
+  const seen=new Set();
+  const candidates=CHALLENGES.filter(c=>{
+    if(seen.has(c.id))return false;
+    seen.add(c.id);
+    return c.pattern===pattern&&unlocked(c);
+  });
+  const rank=c=>(state.solved.includes(c.id)?4:0)+(state.current===c.id?2:0)+(c.diff==='Easy'?0:1);
+  return candidates.sort((a,b)=>rank(a)-rank(b))[0]||null;
+}
+function renderRecallPractice(){
+  const box=$('#recallPractice'),pending=recallPending();
+  if(!box)return;
+  const c=pending&&recallPracticeCandidate(pending.q.pattern);
+  const existing=box.querySelector('[data-recall-practice]');
+  if(!c){if(existing)box.replaceChildren();box.hidden=true;return}
+  box.hidden=false;
+  if(existing?.dataset.recallPractice===c.id)return;
+  box.innerHTML=`<p class="muted">Apply ${esc(pending.q.pattern)} in a real coding problem (optional).</p><button type="button" class="btn" data-recall-practice="${esc(c.id)}" onclick="launchRecallPractice(this)">Practice: ${esc(c.title)}</button>`;
+}
+function launchRecallPractice(button){
+  const box=$('#recallPractice'),pending=recallPending();
+  if(!pending||!box?.contains(button)||!button.matches('[data-recall-practice]'))return;
+  const c=recallPracticeCandidate(pending.q.pattern);
+  if(!c||c.id!==button.dataset.recallPractice){renderRecallPractice();return}
+  // Ordinary practice owns draft/context isolation and real Python grading.
+  // Keep pending feedback until the learner explicitly taps Next recall.
+  selectChallenge(c.id);
+}
 function recallCardContent(q,pending,presentation){
   if(!pending)return `<span class="tag">${esc(q.pattern)}</span><p><b>${esc(q.q)}</b></p>${presentation.order.map(i=>`<button class="recall-option" data-recall-choice="${i}" onclick="answerRecall(${i},this)">${esc(q.options[i])}</button>`).join('')}`;
   const example=recallPairExample(q.pattern);
@@ -228,6 +259,7 @@ function answerRecall(index,button){
   const accuracy=$('#recallAccuracy');
   accuracy.textContent=recallAccuracy();
   if(q.pattern==='Two Pointers')accuracy.insertAdjacentHTML('afterend',renderRecallPointerPrediction());
+  renderRecallPractice();
   drill.querySelector('button').focus({preventScroll:true});
 }
 function nextRecall(button){
@@ -334,7 +366,7 @@ function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue
   <section class="learning-card"><h3>🧭 Adaptive Coach</h3><p class="muted">Scores problems using mastery strength, time decay, failures, district weakness, and whether a problem is new.</p><div id="learningCoachChoice"></div><div id="learningCoachStatus" class="muted" role="status"></div><div class="adaptive-list">${queue.map((c,i)=>{const m=masteryFor(c.id);return `<button class="adaptive-row" onclick="selectChallenge('${c.id}')"><b>${i+1}. ${esc(c.title)}</b><span>${esc(c.pattern)} · strength ${effectiveStrength(c)}% ${dueForAdaptive(c)?'· REVIEW DUE':''}</span></button>`}).join('')}</div></section>
   <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div id="learningPlaylistChoices"></div><div id="learningPlaylistStatus" class="muted" role="status"></div></section>
   <section class="learning-card"><h3>⏱️ Interview Mode</h3><div id="interviewTimer"></div><p class="muted">Timer is deliberately client-side and does not auto-fail you. The goal is realistic pacing plus post-session reflection.</p></section>
-  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending,presentation)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}</section>
+  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending,presentation)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}<div id="recallPractice" hidden></div></section>
 </div>`;
   // Update the other Learn cards without ever detaching the same Recall
   // card. This preserves focus, the pending explanation and optional retry.
@@ -346,12 +378,12 @@ function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue
     const previous=[...grid.children],incoming=[...fresh.children];
     for(let i=0;i<previous.length;i++)if(previous[i]!==existing)previous[i].replaceWith(incoming[i]);
   }else tab.innerHTML=markup;
-  renderAdaptiveCoachChoice(queue[0]);renderPlaylistChoices();renderTimer()
+  renderAdaptiveCoachChoice(queue[0]);renderPlaylistChoices();renderRecallPractice();renderTimer()
 }
 
 // Refresh on entry, including placement/removal that occurred while Learn was closed.
 const baseLearningSwitchTab=switchTab;
-switchTab=function(name){const result=baseLearningSwitchTab.apply(this,arguments);if(name==='learning'){renderAdaptiveCoachChoice();renderPlaylistChoices()}return result};
+switchTab=function(name){const result=baseLearningSwitchTab.apply(this,arguments);if(name==='learning'){renderAdaptiveCoachChoice();renderPlaylistChoices();renderRecallPractice()}return result};
 
 const baseRender=render;
 render=function(){baseRender();renderLearning();showWalkthroughButton();const phase=$('#phaseLabel');if(phase)phase.textContent='Phase 4 · Adaptive Learning'};

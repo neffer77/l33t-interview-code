@@ -273,6 +273,9 @@ jobs:
         run: |
           python scripts/phone-practice-acceptance.py --url http://127.0.0.1:4173/
           python scripts/phone-practice-acceptance.py --url 'http://127.0.0.1:4173/?source=scriptable' --width 390
+      - name: Transfer a recalled pattern into real judged Python
+        if: ${{ matrix.shard == 'c' }}
+        run: python scripts/recall-transfer-acceptance.py --url http://127.0.0.1:4173/
       - name: Practice the approach before coding on a short phone
         if: ${{ matrix.shard == 'd' }}
         run: python scripts/approach-practice-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local

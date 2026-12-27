@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""A real earned Age I city transfers a recalled pattern into judged Python."""
+import argparse, importlib.util, re
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+
+spec=importlib.util.spec_from_file_location('age',Path(__file__).with_name('age-one-transfer-acceptance.py'))
+AGE=importlib.util.module_from_spec(spec);spec.loader.exec_module(AGE)
+
+RECALL_STATE="""()=>({pending:state.learning.pendingRecall,order:state.learning.recallPresentation,
+  correct:state.learning.recallCorrect,total:state.learning.recallTotal,solved:state.solved.slice(),
+  rewards:state.codingRewards?.solves||0,independent:Object.keys(state.skillGraphEvidence?.challenges||{}).sort(),
+  draft:state.attempts['search-insert'],binary:state.attempts['binary-search']})"""
+
+def route(browser,url,width,height):
+    with AGE.PHONE.mobile_context(browser,width,height,None,reduced_motion='reduce') as ctx:
+        page=ctx.new_page();AGE.MOVE.build_actual_park(page,url)
+        manager=page.locator('#p1BuildingManager')
+        if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap(timeout=12000)
+        AGE.tab(page,'learning')
+        playlist=page.locator('#learningTab select.learning-select')
+        playlist.select_option(label='Foundations Mix')
+        page.locator('#learningPlaylistChoices').get_by_role('button',name='Search Insert Position',exact=True).tap(timeout=12000)
+        code=page.locator('#challengeTab');editor=code.locator('#editor')
+        expect(code.get_by_role('heading',name='Search Insert Position',exact=True)).to_be_visible(timeout=15000)
+        draft='def search_insert(nums, target):\n    # preserve my own draft\n    pass'
+        editor.fill(draft);editor.blur();AGE.tab(page,'learning')
+        drill=page.locator('[data-recall-card]');link=drill.locator('[data-recall-practice]')
+        nextq=drill.get_by_role('button',name='Next recall',exact=True)
+        # Walk through normal quiz questions until the exact concept appears.
+        # The current seed may choose any initial weak concept.
+        seen_locked=False
+        for _ in range(11):
+            expect(drill.locator('.recall-option').first).to_be_visible(timeout=15000)
+            pattern=drill.locator('#recallDrill .tag').inner_text()
+            expect(link).to_have_count(0)
+            if pattern=='Binary Search':
+                # Deliberately choose same correct concept text on each layout.
+                drill.get_by_role('button',name='Every midpoint comparison must let you discard a guaranteed region',exact=True).tap()
+                if seen_locked:break
+            else:
+                drill.locator('.recall-option').first.tap()
+                if pattern=='Monotonic Stack':
+                    expect(link).to_have_count(0);seen_locked=True
+            nextq.tap()
+        else:raise AssertionError('No actual Binary Search recall after locked Monotonic Stack')
+        expect(nextq).to_be_focused()
+        expect(link).to_have_text('Practice: Search Insert Position')
+        expect(page.locator('#learningCoachChoice')).to_be_visible()
+        link.scroll_into_view_if_needed()
+        hit=link.evaluate('''b=>{let r=b.getBoundingClientRect();return {height:r.height,owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}}''')
+        assert hit['height']>=44 and hit['owned'],hit
+        before=page.evaluate(RECALL_STATE);assert before['draft']==draft and 'search-insert' not in before['solved'],before
+        link.tap();expect(code.get_by_role('heading',name='Search Insert Position',exact=True)).to_be_visible()
+        expect(editor).to_have_value(draft);assert page.evaluate(RECALL_STATE)==before
+        AGE.tab(page,'learning');expect(nextq).to_be_visible();expect(link).to_be_visible()
+        # Saved pending question and independent, unsolved draft survive cold resume.
+        page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+        if not drill.is_visible():AGE.tab(page,'learning')
+        expect(link).to_have_text('Practice: Search Insert Position');assert page.evaluate(RECALL_STATE)==before
+        link.tap();expect(editor).to_have_value(draft)
+        editor.fill(AGE.SOLUTIONS['Search Insert Position']);editor.blur()
+        submit=code.get_by_role('button',name='Submit mission',exact=True)
+        expect(submit).to_be_enabled(timeout=60000);submit.tap()
+        expect(code.locator('#feedback')).to_contain_text('✅ Mission cleared',timeout=45000)
+        after=page.evaluate(RECALL_STATE)
+        assert after['rewards']==before['rewards']+1 and set(after['solved'])==set(before['solved'])|{'search-insert'},after
+        assert 'search-insert' in after['independent'] and after['pending']==before['pending'] and after['total']==before['total'],after
+        AGE.dismiss(page);AGE.tab(page,'learning');expect(nextq).to_be_visible()
+        assert page.evaluate(RECALL_STATE)['pending']==before['pending']
+        nextq.tap();expect(drill.locator('.recall-option').first).to_be_visible()
+        print(f'{width}x{height}: locked stack no unrelated link, Binary Search recall → existing Search Insert draft → real independent Python, pending quiz and score survive reload: OK',flush=True)
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--url',required=True);args=parser.parse_args()
+    with sync_playwright() as p:
+        browser=p.chromium.launch(args=['--no-sandbox'])
+        for w,h in [(390,500),(320,390)]:route(browser,args.url,w,h)
+        browser.close()
