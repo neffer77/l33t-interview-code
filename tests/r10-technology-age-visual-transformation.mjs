@@ -69,10 +69,16 @@ const mint=smartMap.filter(r=>r[4]===0x92f5e4);
 assert.ok(mint.length>=2&&mint.every(([, ,w,h])=>w>=4&&h>=3),'two readable lit panels');
 assert.ok(smartMap.length>=12&&smartMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'smart-node fits the curb envelope');
 T.apply(scene,{eraLevel:5});assert.ok(smart.every(g=>g.gone));assert.equal(fixtureRows().length,2);
-const legacy=[[6,0x59647a,[217,230,2,14]]];
-for(const [era,shade,shape] of legacy){
-  T.apply(scene,{eraLevel:era});
-  assert.deepEqual(fixtureRows()[0].commands[0],[shade,...shape],`Age ${era} keeps its legacy fixture post`);
-  assert.ok(fixtureRows().every(g=>g.commands.every(c=>c[0]!==0xffdc80&&c[0]!==0x7aab70)));
-}
+T.apply(scene,{eraLevel:6});
+const frontier=fixtureRows();
+assert.deepEqual(Array.from(frontier,g=>g.depth),[614,914]);
+assert.ok(frontier.every(g=>g.name==='age-six-energy-beacon'&&g.commands.some(c=>c[0]===0xe7b7ff)),
+  'the final age paints a distinct violet energy core, not a generic post');
+const frontierMap=Array.from(frontier[0].commands,([color,x,y,w,h])=>[x-p.x-21,y-p.y+5,w,h,color]);
+const frontierSvg=Array.from(T.frontierBeaconPreview().matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" fill="#([0-9a-f]+)"/g),
+  m=>[...m.slice(1,5).map(Number),parseInt(m[5],16)]);
+assert.deepEqual(frontierSvg,frontierMap,'final-age preview uses actual road art');
+assert.ok(frontierMap.some(([,,,h,c])=>c===0xe7b7ff&&h>=5),'readable crystal core');
+assert.ok(frontierMap.length>=12&&frontierMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'beacon fits curb envelope');
+T.apply(scene,{eraLevel:6});assert.ok(frontier.every(g=>g.gone));assert.equal(fixtureRows().length,2);
 console.log('R10 technology and age visual transformation: ok');
