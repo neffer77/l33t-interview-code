@@ -472,10 +472,17 @@ def city_preview_failed_renderer(browser, url, default_home=False):
         card=shell.locator('[data-city-preview-loading]')
         expect(card.get_by_role('status')).to_have_text('Loading your city map…')
         wait_for_held_renderer(p,renderer,'City renderer failure preview')
+        retry_errors=[]
+        def fail_retry(route):
+            retry_errors.append(route.request.url)
+            route.abort()
+        p.route(PHASER,fail_retry,times=1)
         renderer.pop().abort()
         expect(card.get_by_role('status')).to_have_text('City couldn’t open.',timeout=25000)
         reload_button=card.get_by_role('button',name='Reload City',exact=True)
         expect(reload_button).to_be_in_viewport()
+        assert len(retry_errors)==1, 'Both renderer attempts must fail before Reload City'
+        p.unroute(PHASER,fail_retry)
         reload_button.tap()
         expect(p.get_by_role('button',name='Earn supplies for your first building',exact=True)).to_be_visible(timeout=30000)
         expect(card).not_to_be_visible()
