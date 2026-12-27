@@ -33,7 +33,7 @@ def tab(page, name):
 
 
 def start(page, url):
-    page.goto(url, wait_until="domcontentloaded", timeout=45000)
+    page.goto(url+("&" if "?" in url else "?")+"start=code", wait_until="domcontentloaded", timeout=45000)
     expect(page.locator("#mobileStartup")).to_be_hidden(timeout=40000)
     button = page.get_by_role("button", name="Start building", exact=True)
     if button.is_visible():
