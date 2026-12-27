@@ -252,6 +252,74 @@ def assert_world_label_layer(page, shell, tap_venue=False):
     print(f"Readable venue foreground: actual {point['label']} map touch stays in City; explicit tab and City return: OK",flush=True)
 
 
+def assert_supplies_guide(page, earned=False, keyboard=False):
+    """Actual map controls, wallet/mission untouched, no extra solve or payout."""
+    shell=page.locator('#codeopolisIonicShell')
+    expect(shell).to_have_attribute('data-view','city')
+    open_button=page.get_by_role('button',name='Supplies',exact=True)
+    panel=page.locator('#p2SuppliesPanel')
+    close=panel.get_by_role('button',name='Close',exact=True)
+    manager=page.locator('#p1BuildingManager')
+    if manager.is_visible():
+        manager.get_by_role('button',name='Close',exact=True).tap(timeout=12000)
+        expect(manager).not_to_be_visible()
+    more=page.locator('.hud-dock-more')
+    def reveal_supplies():
+        if not open_button.is_visible():
+            expect(more).to_be_visible(timeout=15000)
+            more.tap()
+            expect(more).to_have_attribute('aria-expanded','true')
+        expect(open_button).to_be_visible(timeout=15000)
+        open_button.scroll_into_view_if_needed()
+    observe="""()=>({wallet:structuredClone(state.learningResources?.balances||{}),
+       capacity:structuredClone(state.learningResources?.capacity||{}),
+       current:state.current,draft:state.attempts?.[state.current],solved:state.solved.slice(),
+       grant:state.codingRewards?.solves||0,active:state.interviewCityCampaign?.active?.challengeId??null,
+       plots:Codeopolis.game.world.placedBuildings().map(b=>[b.x,b.y,b.tile?.buildingId||b.id]),
+       selected:structuredClone(Codeopolis.game.world.world.selected)})"""
+    before=page.evaluate(observe)
+    if earned:assert before['solved'] and any(before['wallet'].values()),before
+    hit="""b=>{const r=b.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {width:r.width,height:r.height,owned:b.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}"""
+    reveal_supplies()
+    target=open_button.evaluate(hit);assert target['width']>=44 and target['height']>=44 and target['owned'],target
+    if keyboard:open_button.focus();page.keyboard.press('Enter')
+    else:open_button.tap()
+    expect(panel).to_be_visible()
+    expect(close).to_be_focused()
+    expect(panel).to_contain_text('Research points')
+    expect(panel).to_contain_text('separate from spendable Research supplies')
+    expect(panel).to_contain_text('Different eligible jobs')
+    rows=panel.locator('[data-supply-row]')
+    expect(rows).to_have_count(6)
+    actual=rows.evaluate_all("""els=>Object.fromEntries(els.map(row=>[row.dataset.supplyRow,
+      [Number(row.querySelector('[data-supply-balance]').dataset.supplyBalance),Number(row.querySelector('[data-supply-capacity]').dataset.supplyCapacity)]]))""")
+    assert actual=={k:[before['wallet'][k],before['capacity'][k]] for k in before['wallet']},(actual,before)
+    rows.last.scroll_into_view_if_needed()
+    expect(rows.last.get_by_role('heading',name=re.compile('Stability'))).to_be_in_viewport()
+    assert panel.evaluate("""el=>{const r=el.getBoundingClientRect(),foot=document.querySelector('#codeopolisIonicShell > ion-footer').getBoundingClientRect();return r.top>=0&&r.bottom<=foot.top+1&&r.left>=0&&r.right<=innerWidth&&el.scrollWidth<=el.clientWidth}"""),'guide must stay inside real map'
+    target=close.evaluate(hit);assert target['height']>=44 and target['owned'],target
+    if keyboard:page.keyboard.press('Escape')
+    else:close.tap()
+    expect(panel).to_be_hidden()
+    expect(open_button).to_be_focused()
+    assert page.evaluate(observe)==before,'opening/closing Supplies cannot change wallet/draft/plots'
+    if earned and panel.locator('[data-supplies-jobs]').count():
+        reveal_supplies()
+        open_button.tap()
+        action=panel.get_by_role('button',name='Find City jobs',exact=True)
+        expect(action).to_be_visible()
+        target=action.evaluate(hit);assert target['height']>=44 and target['owned'],target
+        action.tap()
+        real=page.locator('.r13-campaign-panel.show')
+        expect(real).to_be_visible()
+        expect(panel).to_be_hidden()
+        assert page.evaluate(observe)==before,'view jobs only, do not automatically start one'
+        real.locator('[data-close]').tap()
+        expect(real).not_to_be_visible()
+    if more.is_visible() and more.get_attribute('aria-expanded')=='true':more.tap()
+    print(f'City supplies guide {page.viewport_size}: six actual balances/capacities, separate points, real {"keyboard" if keyboard else "touch"}, no reward or changed draft/plot: OK',flush=True)
+
+
 def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False, default_home=False):
     with browser.new_context(viewport={'width':width,'height':height}, is_mobile=True,
                              has_touch=True, service_workers='block', reduced_motion='reduce') as context:
@@ -323,6 +391,13 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
         assert_city_footer(p)
         if default_home:
             assert_world_label_layer(p,shell,tap_venue=height>=800)
+        if height<=500:
+            # Preserve the intentional first-run empty-map presentation:
+            # Supplies becomes reachable after a real placed building, not
+            # another competing pre-solve action on the tiny map.
+            expect(p.get_by_role('button',name='Supplies',exact=True)).not_to_be_visible()
+            expect(p.locator('#p2SuppliesPanel')).not_to_be_visible()
+            assert_city_footer(p)
         if keyboard:
             earn.focus()
             p.keyboard.press('Enter')
