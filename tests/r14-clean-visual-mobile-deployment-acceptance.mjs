@@ -147,3 +147,8 @@ for(const route of ['learning','stats','mock','build','research','engineering'])
 }
 assert.equal(typeof w.Codeopolis.goHomeToChallenge,'function','legacy/special workspaces retain Go to Code');
 console.log('Map-first header: contextual icon, label and real routed destination at DOM boundary');
+
+// Ionic ion-button hydration clears the host aria-label; a native button
+// preserves the dynamic accessible name on the actual interactive element.
+const headerSource=readFileSync('src/platform/ionic-home-nav.js','utf8').split('function installHeaderButton()')[1].split('function installWorkspaceButton()')[0];
+assert.match(headerSource,/const home=document\.createElement\('button'\);\s*home\.type='button';/,'header shortcut must own its native accessible name');

@@ -52,9 +52,12 @@
     if(toolbar.querySelector('[data-codeopolis-home]'))return syncHeaderButton();
     const buttons=document.createElement('ion-buttons');
     buttons.slot='start';
-    const home=document.createElement('ion-button');
+    // The shortcut changes name after Ionic hydration. A native button owns
+    // the accessible label instead of ion-button inheriting/clearing it.
+    const home=document.createElement('button');
+    home.type='button';
     home.dataset.codeopolisHome='1';
-    home.innerHTML='<ion-icon slot="start"></ion-icon><span class="codeopolis-home-label"></span>';
+    home.innerHTML='<ion-icon aria-hidden="true"></ion-icon><span class="codeopolis-home-label"></span>';
     home.addEventListener('click',activateHeader);
     buttons.appendChild(home);
     toolbar.insertBefore(buttons,toolbar.firstChild);

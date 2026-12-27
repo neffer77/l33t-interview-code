@@ -199,7 +199,10 @@ def header_shortcut(page, shell, dest):
     expect(control).to_have_attribute('data-destination',dest)
     expect(control.locator('.codeopolis-home-label')).to_have_text(label)
     expect(control.locator('ion-icon')).to_have_attribute('name',icon)
-    expect(control).to_have_attribute('aria-label','Return to city' if dest=='city' else 'Return to coding challenge')
+    accessible_name='Return to city' if dest=='city' else 'Return to coding challenge'
+    expect(control).to_have_attribute('aria-label',accessible_name)
+    expect(shell.get_by_role('button',name=accessible_name,exact=True)).to_be_visible()
+    assert control.evaluate("el=>el.tagName==='BUTTON'"),'actual button owns the accessible name'
     expect(control).to_be_visible()
     hit=control.evaluate("""el=>{
       const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
