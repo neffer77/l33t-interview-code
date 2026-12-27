@@ -56,10 +56,20 @@ assert.ok(amber.every(([, ,w,h])=>w>=4&&h>=3),
   'crossbar lights must remain legible after the map scales down on a phone');
 assert.ok(utilMap.length>=12 && utilMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'Utility fixture fits the existing curb envelope');
 T.apply(scene,{eraLevel:4});assert.ok(utility.every(g=>g.gone));assert.equal(fixtureRows().length,2);
-const legacy=[
-  [5,0x59647a,[217,230,2,14]],
-  [6,0x59647a,[217,230,2,14]]
-];
+T.apply(scene,{eraLevel:5});
+const smart=fixtureRows();
+assert.deepEqual(Array.from(smart,g=>g.depth),[614,914]);
+assert.ok(smart.every(g=>g.name==='age-five-smart-node'&&g.commands.some(c=>c[0]===0x92f5e4)),
+  'Age V paints a dedicated smart-node rather than a plain post');
+const smartMap=Array.from(smart[0].commands,([color,x,y,w,h])=>[x-p.x-21,y-p.y+5,w,h,color]);
+const smartSvg=Array.from(T.smartNodePreview().matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" fill="#([0-9a-f]+)"/g),
+  m=>[...m.slice(1,5).map(Number),parseInt(m[5],16)]);
+assert.deepEqual(smartSvg,smartMap,'Age V Town Center preview uses the same map pixels and order');
+const mint=smartMap.filter(r=>r[4]===0x92f5e4);
+assert.ok(mint.length>=2&&mint.every(([, ,w,h])=>w>=4&&h>=3),'two readable lit panels');
+assert.ok(smartMap.length>=12&&smartMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'smart-node fits the curb envelope');
+T.apply(scene,{eraLevel:5});assert.ok(smart.every(g=>g.gone));assert.equal(fixtureRows().length,2);
+const legacy=[[6,0x59647a,[217,230,2,14]]];
 for(const [era,shade,shape] of legacy){
   T.apply(scene,{eraLevel:era});
   assert.deepEqual(fixtureRows()[0].commands[0],[shade,...shape],`Age ${era} keeps its legacy fixture post`);
