@@ -46,16 +46,13 @@
     append();
   }
   function loadIonic(){
-    const CDN='https://cdn.jsdelivr.net/npm/';
+    const IONIC='vendor/@ionic/core/';
     if(!document.querySelector('link[data-codeopolis-ionic]')){
-      loadIonicResource('css','link',CDN+'@ionic/core/css/ionic.bundle.css',el=>{el.rel='stylesheet';el.dataset.codeopolisIonic='1'});
+      loadIonicResource('css','link',IONIC+'css/ionic.bundle.css',el=>{el.rel='stylesheet';el.dataset.codeopolisIonic='1'});
     }
     if(!document.querySelector('script[data-codeopolis-ionic]')){
-      loadIonicResource('module','script',CDN+'@ionic/core/dist/ionic/ionic.esm.js',el=>{el.type='module';el.dataset.codeopolisIonic='1'});
-      loadIonicResource('legacy','script',CDN+'@ionic/core/dist/ionic/ionic.js',el=>{el.noModule=true;el.dataset.codeopolisIonic='1'});
-    }
-    if(!document.querySelector('script[data-codeopolis-ionicons]')){
-      loadIonicResource('icons','script',CDN+'ionicons/dist/ionicons/ionicons.esm.js',el=>{el.type='module';el.dataset.codeopolisIonicons='1'},false);
+      // The locked Ionic distribution registers ion-icon itself.
+      loadIonicResource('module','script',IONIC+'dist/ionic/ionic.esm.js',el=>{el.type='module';el.dataset.codeopolisIonic='1'});
     }
   }
 

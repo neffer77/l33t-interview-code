@@ -1,0 +1,1 @@
+{"name":"codeopolis-runtime-assets","version":"1.0.0","private":true,"description":"Pinned open-source browser runtime assets for reproducible Codeopolis builds","dependencies":{"@ionic/core":"9.1.2","ionicons":"8.1.1","phaser":"3.90.0"}}
