@@ -988,6 +988,9 @@ def run_recall_score(browser, url, pyodide_dir=None):
             expect(pair_example.locator('code')).to_have_text(['[8, 3, 1, 5]', 'seen = {}', 'target - 5'])
             expect(next_question).to_have_accessible_description(hash_example)
             expect(next_question).to_be_focused()
+            related = drill.locator('[data-recall-practice]')
+            expect(related).to_have_text('Practice: Two Sum')
+            assert related.bounding_box()['height'] >= 44
             # A real playlist selection rerenders Learn; feedback and its
             # exact Next button must remain connected, not silently advance.
             pending_next=next_question.element_handle()

@@ -21,3 +21,7 @@
 #researchTab .wind-research-context h3{margin:0}
 #researchTab .wind-research-context .btn,#researchTab .wind-research-context~.tech-tree .btn{min-height:44px}
 #researchTab [data-legacy-tech] h4:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+
+#recallPractice:not([hidden]){margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+#recallPractice p{margin:0 0 7px}
+#recallPractice .btn{min-height:44px;width:100%;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
