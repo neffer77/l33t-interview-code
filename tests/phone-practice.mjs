@@ -192,6 +192,42 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const heapBrief=approach.getForChallenge('k-closest', null);
+assert.ok(heapBrief,'K Closest needs its own optional Think first');
+assert.equal(heapBrief.correct,'bounded-heap');
+const heapOps=approach.heapOps;
+assert.ok(heapOps,'K Closest needs real Python heap operations');
+assert.deepEqual(Array.from(heapOps.steps,s=>s.correct),['make-list','negative','trim','coordinates']);
+const snippets=heapOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const pythonHeap=spawnSync('python3',['-c',String.raw`
+import json,sys
+make,push,trim,finish=json.loads(sys.argv[1])
+ns={}
+exec(make,ns)
+assert ns['heap']==[]
+ns.update(distance=4,x=2,y=0)
+exec(push,ns)
+ns.update(distance=1,x=1,y=0)
+exec(push,ns)
+ns.update(distance=9,x=-3,y=0)
+exec(push,ns)
+assert ns['heap'][0]==(-9,-3,0)
+ns['k']=2
+exec(trim,ns)
+assert len(ns['heap'])==2 and set(ns['heap'])=={(-4,2,0),(-1,1,0)}
+exec('def result(heap):\n    '+finish,ns)
+assert {tuple(p) for p in ns['result'](ns['heap'])}=={(2,0),(1,0)}
+`,JSON.stringify(snippets)],{encoding:'utf8'});
+assert.equal(pythonHeap.status,0,pythonHeap.stderr);
+const heapProgress={money:100,solved:[]};
+assert(approach.expose(heapProgress,'k-closest'));
+assert(approach.choose(heapProgress,'k-closest','bounded-heap'));
+assert.deepEqual(heapProgress.solved,[]);
+assert.equal(heapProgress.money,100);
+assert.equal(heapOps.record([],1,'negative'),null);
+assert.deepEqual(Array.from(heapOps.retry(heapOps.record([],0,'dict'),0)),[]);
+assert.equal(heapOps.retry(['make-list'],0),null);
+
 const threeSum = approach.getForChallenge('three-sum', null);
 assert.ok(threeSum, '3Sum Think first must open its own approach even without a City job');
 assert.equal(threeSum.title, '3Sum');

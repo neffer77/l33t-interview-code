@@ -627,8 +627,62 @@
     trace: 'best = max(best, 5 - 1)  # best becomes 4\nlow = min(low, 5)      # low stays 1\n\n# [7, 6, 4]: no later price is higher, so best stays 0.',
   };
 
+  const heapBrief = {
+    id: 'k-closest', title: 'K Closest Points to Origin',
+    prompt: 'A city planner receives locations one at a time and needs only the k nearest to the origin. If you can retain at most k points, which point should you remove whenever a new one makes the collection too large?',
+    correct: 'bounded-heap',
+    choices: [
+      ['nearest', 'Remove the nearest retained point', 'That would discard the very points you want. Keep the closest points and remove the farthest.'],
+      ['bounded-heap', 'Remove the farthest retained point using a max-heap', 'Right. Keep at most k points, with the farthest of them easy to remove. Python heapq is a min-heap, so use negative squared distances.'],
+      ['latest', 'Always remove the newest point', 'The newest point could be closer than everything already stored. Compare distances, not arrival order.'],
+    ],
+  };
+
+  const heapOps = operations([
+    {
+      id: 'make', title: 'Start a Python heap',
+      question: 'Which code initializes an empty heap that heapq can modify?',
+      before: 'No points retained yet', correct: 'make-list',
+      choices: [
+        ['dict', 'import heapq\nheap = {}', 'A dictionary is not the list that heapq expects. Use an empty list.', 'heap is a dict; heappush raises TypeError'],
+        ['set', 'import heapq\nheap = set()', 'A set does not implement heap indexing. It would also lose duplicates.', 'heap is a set; heappush raises TypeError'],
+        ['make-list', 'import heapq\nheap = []', 'Yes. heapq maintains the heap invariant on a list; an empty list already satisfies it.', 'heap = []'],
+      ],
+    },
+    {
+      id: 'push', title: 'Keep the farthest at the root',
+      question: 'The new point is farther away than either retained point. Which operation makes it easy to remove the farthest using Python’s min-heap?',
+      before: 'heap = [(-4, 2, 0), (-1, 1, 0)]\nx = -3; y = 0; distance = 9', correct: 'negative',
+      choices: [
+        ['negative', 'heapq.heappush(heap, (-distance, x, y))', 'Yes. -9 is the smallest key, so the farthest point becomes the root.', 'heap[0] = (-9, -3, 0); len(heap) = 3'],
+        ['positive', 'heapq.heappush(heap, (distance, x, y))', 'That mixes positive and negative priorities. The new farthest point would not become the root.', 'heap[0] = (-4, 2, 0); len(heap) = 3'],
+        ['append', 'heap.append((-distance, x, y))', 'Appending alone does not maintain a heap. The new key needs to move up to the root.', 'heap[0] = (-4, 2, 0); len(heap) = 3'],
+      ],
+    },
+    {
+      id: 'trim', title: 'Remove the farthest when over capacity',
+      question: 'k is 2 and the heap contains 3 points. Which block removes the farthest and keeps exactly 2?',
+      before: 'heap = [(-9, -3, 0), (-1, 1, 0), (-4, 2, 0)]\nk = 2', correct: 'trim',
+      choices: [
+        ['tail', 'if len(heap) > k:\n    heap.pop()', 'list.pop removes the last list item, not the heap root. That would lose the point at (2, 0).', 'retained keys: -9, -1'],
+        ['trim', 'if len(heap) > k:\n    heapq.heappop(heap)', 'Yes. heappop removes the minimum key (-9), which means the farthest point. The two closest remain.', 'retained keys: -4, -1'],
+        ['peek', 'if len(heap) > k:\n    farthest = heap[0]', 'Reading the root leaves all three points in the heap.', 'heap still has 3 points'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return coordinates, not priorities',
+      question: 'The judge expects the original points. Which line extracts x and y without returning the distance keys?',
+      before: 'heap = [(-4, 2, 0), (-1, 1, 0)]', correct: 'coordinates',
+      choices: [
+        ['keys', 'return [-d for d, x, y in heap]', 'That returns squared distances, not the original coordinate pairs.', 'returns [4, 1]'],
+        ['heap', 'return heap', 'That returns three-item tuples with priority keys, not two-coordinate points.', 'returns [(-4, 2, 0), (-1, 1, 0)]'],
+        ['coordinates', 'return [[x, y] for _, x, y in heap]', 'Yes. Unpack each tuple, ignore its priority and keep both original coordinates.', 'returns [[2, 0], [1, 0]]'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -884,5 +938,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, scratch, dispatchTransfer };
 })();
