@@ -2107,9 +2107,77 @@ print(checks)
   console.log('Reverse Linked List: actual ListNode judge, hidden arbitrary-order cases, exact original node identity and no cycles in 21,845 oracle cases: OK');
 }
 
+{
+  const board=M.get('merge-two-lists'),task=registry.find(x=>x.id==='merge-two-lists');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='merge-two-lists')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'reverse-list','Preserve actual Age III predecessor');
+  assert.ok(board?.mission&&board.mode==='tiles','Merge Two Sorted Lists needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.diff,'Easy');
+  const fixture=spawnSync('python3',['-c',`import ast
+from pathlib import Path
+tree=ast.parse(Path("scripts/advanced-assemble-acceptance.py").read_text())
+boards=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="BOARDS" for t in n.targets))
+print(boards["merge-two-lists"].get("xp",150))
+`],{encoding:'utf8'});
+  assert.equal(fixture.status,0,fixture.stderr);
+  assert.equal(Number(fixture.stdout.trim()),100,'Easy Merge Two Lists fixture exact first-solve XP');
+  assert.equal(task.inputAdapter,'two_lists');
+  assert.equal(task.outputAdapter,'listnode');
+  assert.ok(run("PRACTICE_PLAYLISTS.amazon.ids.includes('merge-two-lists')",regs),'Reach unlocked job from Amazon-style Practice');
+  const order=['dummy','loop','left','right','advance','remaining','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases,inputAdapter:task.inputAdapter,outputAdapter:task.outputAdapter})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(task.hidden.some(([args,want])=>args==='([-3,-1],[0,0,4])'&&want==='[-3,-1,0,0,4]'));
+  assert.ok(task.hidden.some(([args,want])=>args==='([1,2],[0])'&&want==='[0,1,2]'));
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Real two_lists canonical adapter cases pass');
+  const wrong='def merge_two_lists(list1, list2):\n    dummy = tail = ListNode()\n    while list1 and list2:\n        tail.next = list1\n        list1 = list1.next\n        tail = tail.next\n        tail.next = list2\n        list2 = list2.next\n        tail = tail.next\n    tail.next = list1 or list2\n    return dummy.next';
+  assert.ok(judge(wrong,task.public).every(Boolean),'Alternating shortcut passes original symmetric examples');
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,2,'Hidden uneven lists reject alternating shortcut');
+  const broken=code.replace('tail.next = list1 or list2','tail.next = None');
+  assert.ok(judge(broken,task.public).some(x=>!x),'Remaining chain is indispensable');
+  const oracle=`from itertools import combinations_with_replacement
+class ListNode:
+    def __init__(self,val=0,next=None):
+        self.val=val
+        self.next=next
+def link(values):
+    nodes=[ListNode(v) for v in values]
+    for i in range(len(nodes)-1): nodes[i].next=nodes[i+1]
+    return nodes
+cases=[xs for n in range(5) for xs in combinations_with_replacement((-2,0,1,3),n)]
+checks=0
+for xs in cases:
+    for ys in cases:
+        a,b=link(xs),link(ys)
+        want=sorted(a+b,key=lambda node:node.val)
+        result=merge_two_lists(a[0] if a else None,b[0] if b else None)
+        for node in want:
+            assert result is node,(xs,ys,node.val)
+            result=result.next
+        assert result is None
+        checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(p.stdout.trim(),'4900');
+  console.log('Merge Two Sorted Lists: real two_lists worker, alternating shortcut rejected, 4,900 stable original-node oracle pairs: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);

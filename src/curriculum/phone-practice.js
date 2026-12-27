@@ -624,6 +624,21 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'merge-two-lists': {
+      id: 'merge-two-lists', version: 1, mode: 'tiles', mission: true,
+      signature: 'def merge_two_lists(list1, list2):',
+      think: 'A dummy node lets you attach the smaller current head without a special first-node case. Advance only the list you took from, then move tail.',
+      hiddenCheck: 'Alternating nodes works for some examples, but not uneven or overlapping lists. Keep duplicates and attach the entire leftover chain when either list ends.',
+      tiles: [
+        tile('remaining', 0, ['tail.next = list1 or list2']),
+        tile('left', 1, ['if list1.val <= list2.val:', '    tail.next = list1', '    list1 = list1.next']),
+        tile('finish', 0, ['return dummy.next']),
+        tile('advance', 1, ['tail = tail.next']),
+        tile('dummy', 0, ['dummy = tail = ListNode()']),
+        tile('right', 1, ['else:', '    tail.next = list2', '    list2 = list2.next']),
+        tile('loop', 0, ['while list1 and list2:']),
+      ],
+    },
     'reverse-list': {
       id: 'reverse-list', version: 1, mode: 'tiles', mission: true,
       signature: 'def reverse_list(head):',
