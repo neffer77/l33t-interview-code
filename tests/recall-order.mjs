@@ -18,3 +18,17 @@ for(let seed=1;seed<=128;seed++){
 }
 assert.equal(diversity.size,24);
 console.log('Recall choices: 1,536 valid stable permutations, all 128 seed blocks balanced, all 24 orderings; fixed first position <=3/10');
+const predictionStart=s.indexOf('function binaryRecallPrediction(');
+assert(predictionStart>=0,'missed Binary Search should offer an optional fresh boundary operation prediction');
+const predictionEnd=s.indexOf('function renderRecallBinaryPrediction(',predictionStart);
+vm.runInContext(s.slice(predictionStart,predictionEnd)+';globalThis.predict=binaryRecallPrediction;',ctx);
+const binary=ctx.bank.find(q=>q.pattern==='Binary Search');
+assert.equal(ctx.predict({q:binary,ok:true},4),null,'no extra step after correct recall');
+assert.equal(ctx.predict({q:ctx.bank[0],ok:false},4),null,'other patterns unchanged');
+const left=ctx.predict({q:binary,ok:false},4),right=ctx.predict({q:binary,ok:false},5);
+assert.notEqual(left.target,right.target);
+assert.equal(left.mid,2);assert.equal(right.mid,2);
+assert.equal(left.options[left.answer],'lo = mid + 1');
+assert.equal(right.options[right.answer],'hi = mid - 1');
+assert.equal(left.target,13);assert.equal(right.target,5);
+console.log('Missed Binary Search: fresh Python boundary operation, both directions, correct recall unchanged');
