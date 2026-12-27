@@ -1529,9 +1529,19 @@ def growth_ledger(page):
     return page.evaluate("() => state.simCityGrowth?.history || []")
 
 
+def track_growth_cost(page):
+    # Inspect real economy events during the actual solve, not balances that
+    # may include passive production. The legacy growth action is not a buy.
+    page.evaluate("""()=>{window.__growthConstructionSpend=[];
+      Codeopolis.events.on('economy:spent',e=>{
+        if(/^(building|upgrade):/.test(e.source||''))window.__growthConstructionSpend.push(e);
+      });}""")
+
+
 def assert_neighborhood_bonus(page, placed, previous, out):
     """Compare the actual growth outcome with the two distinct reward labels."""
     current = growth_ledger(page)
+    assert page.evaluate('()=>window.__growthConstructionSpend') == [], 'automatic growth must not charge construction resources'
     growth = current[-1] if len(current) == len(previous) + 1 else None
     assert current == previous or (growth and current[:-1] == previous), (previous, current)
     card = page.locator('#rewardCard')
@@ -1549,7 +1559,7 @@ def assert_neighborhood_bonus(page, placed, previous, out):
         }''', {k:growth[k] for k in ('id','x','y')}) is None
         expect(original).to_contain_text('Your original ' + name)
         expect(city).to_contain_text('Bonus ' + growth['name'])
-        expect(city).to_contain_text('Construction started automatically on another lot')
+        expect(city).to_contain_text('Construction started automatically on another lot · free')
         if out:
             page.screenshot(path=str(out.with_name(f'{out.stem}-bonus-building{out.suffix}')))
         print(f"Neighborhood bonus {placed['id']}: actual {growth['name']} on a separate lot, original receipt kept: OK", flush=True)
@@ -1557,7 +1567,7 @@ def assert_neighborhood_bonus(page, placed, previous, out):
         expect(original).to_contain_text(name)
         if growth:
             expect(city).not_to_contain_text('Bonus ')
-            expect(city).to_contain_text('upgraded')
+            expect(city).to_contain_text('Free bonus · upgraded automatically')
         else:
             expect(city).to_have_count(0)
         print(f"Neighborhood bonus {placed['id']}: no new building claim for {growth['kind'] if growth else 'no growth'}: OK", flush=True)
@@ -1713,6 +1723,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
         print(f"City stack lesson {placed['id']} copied Python: actual assisted first pass keeps receipt but does not earn the lesson: OK",flush=True)
         return
     expect(check).to_be_enabled(timeout=20000)
+    track_growth_cost(page)
     check.tap()
     expect(back).to_be_visible(timeout=25000)
     assert_solve_mentor(page, assisted=True)
@@ -3667,6 +3678,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(submit).to_be_enabled(timeout=60000)
     editor.fill(SECOND_SOLUTION)
     before_growth = growth_ledger(page)
+    track_growth_cost(page)
     submit.tap()
     page.wait_for_function("() => Codeopolis.game.state.solved.includes('valid-parens')", timeout=25000)
     if stack_recall:
