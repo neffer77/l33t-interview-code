@@ -192,6 +192,27 @@ def assert_city_footer(page):
     }""", timeout=12000)
 
 
+def header_shortcut(page, shell, dest):
+    control=shell.locator('[data-codeopolis-home]')
+    label='City' if dest=='city' else 'Code'
+    icon='home-outline' if dest=='city' else 'code-slash-outline'
+    expect(control).to_have_attribute('data-destination',dest)
+    expect(control.locator('.codeopolis-home-label')).to_have_text(label)
+    expect(control.locator('ion-icon')).to_have_attribute('name',icon)
+    accessible_name='Return to city' if dest=='city' else 'Return to coding challenge'
+    expect(control).to_have_attribute('aria-label',accessible_name)
+    expect(shell.get_by_role('button',name=accessible_name,exact=True)).to_be_visible()
+    assert control.evaluate("el=>el.tagName==='BUTTON'"),'actual button owns the accessible name'
+    expect(control).to_be_visible()
+    hit=control.evaluate("""el=>{
+      const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+      return {x,y,w:r.width,h:r.height,owned:el.contains(document.elementFromPoint(x,y)),
+        inside:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight};
+    }""")
+    assert hit['w']>=44 and hit['h']>=44 and hit['owned'] and hit['inside'],hit
+    page.touchscreen.tap(hit['x'],hit['y'])
+    expect(shell).to_have_attribute('data-view',dest)
+
 def assert_world_label_layer(page, shell, tap_venue=False):
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),layer=s?.systemVenueLayer;
@@ -312,6 +333,22 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
         draft='def two_sum(nums, target):\n    # From City preview\n    pass'
         editor.fill(draft)
         editor.blur()
+        if default_home and not keyboard and height<=500:
+            progress=lambda:p.evaluate("()=>({solved:state.solved.slice(),history:state.history.length,judged:state.codingRewards?.solves||0})")
+            before=progress()
+            header_shortcut(p,shell,'city')
+            expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
+            assert_city_footer(p)
+            header_shortcut(p,shell,'challenge')
+            expect(editor).to_have_value(draft)
+            tap_tab(shell,'Learn','learning')
+            expect(shell).to_have_attribute('data-view','learning')
+            header_shortcut(p,shell,'city')
+            assert_city_footer(p)
+            header_shortcut(p,shell,'challenge')
+            expect(editor).to_have_value(draft)
+            assert progress()==before
+            print(f'Map-first header {width}x{height}: actual City/Code and Learn→City touch, draft and zero new judged progress: OK',flush=True)
         assert 'start=city' not in p.url
         if not default_home:assert 'source=preview' in p.url
         p.reload(wait_until='commit')
@@ -319,6 +356,9 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
         expect(editor).to_have_value(draft)
         expect(welcome).not_to_be_visible()
         expect(p.locator(LEGACY)).not_to_be_visible()
+        if default_home and not keyboard and height<=500:
+            expect(shell.locator('[data-codeopolis-home]')).to_have_attribute('data-destination','city')
+            expect(shell.locator('[data-codeopolis-home] .codeopolis-home-label')).to_have_text('City')
         if not keyboard:
             code_url=(url+('&' if '?' in url else '?')+'start=code') if default_home else preview+'&start=code'
             p.goto(code_url,wait_until='commit')
