@@ -182,11 +182,11 @@ def assert_world_label_layer(page, shell, tap_venue=False):
       if(!layer?.active||!layer.visible||!s.p6CityMarker?.active)return false;
       const terrainMax=s.iso.depth(s.snapshot.width-1,s.snapshot.height-1,99);
       return layer.depth>terrainMax&&s.p6CityMarker.depth>terrainMax&&
-        !s.p6CityAura&&layer.list.filter(o=>o.type==='Text'&&o.visible).length===5;
+        !s.p6CityAura&&layer.list.filter(o=>o.type==='Text'&&o.visible&&!o.input?.enabled).length===5;
     }""",timeout=15000)
     if not tap_venue:return
     # Invert the real DOM-to-camera input mapping and select a visible
-    # interactive venue label, not its terrain tile or an overlapping HUD.
+    # visible venue label, not an overlapping HUD. A normal map tap must remain a map tap.
     point=page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),canvas=s.game.canvas,
         r=canvas.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
@@ -205,10 +205,14 @@ def assert_world_label_layer(page, shell, tap_venue=False):
       return false;
     }""",timeout=10000).json_value()
     page.touchscreen.tap(point['x'],point['y'])
+    expect(shell).to_have_attribute('data-view','city')
+    expect(page.locator('#codeopolisIonicMore')).not_to_be_visible()
+    # The dedicated navigation tab remains the explicit way to leave City.
+    tap_tab(shell,'Interview' if point['view']=='mock' else 'Progress',point['view'])
     expect(shell).to_have_attribute('data-view',point['view'],timeout=15000)
     tap_tab(shell,'City','city')
     expect(shell).to_have_attribute('data-view','city')
-    print(f"Readable venue foreground: actual {point['label']} touch and City return: OK",flush=True)
+    print(f"Readable venue foreground: actual {point['label']} map touch stays in City; explicit tab and City return: OK",flush=True)
 
 
 def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False, default_home=False):
