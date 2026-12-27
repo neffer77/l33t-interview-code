@@ -50,6 +50,10 @@ const utilMap=Array.from(utility[0].commands,([color,x,y,w,h])=>[x-p.x-21,y-p.y+
 const utilSvg=Array.from(T.systemsUtilityPreview().matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" fill="#([0-9a-f]+)"/g),
   m=>[...m.slice(1,5).map(Number),parseInt(m[5],16)]);
 assert.deepEqual(utilSvg,utilMap,'Age IV preview uses the same map pixels and order');
+const amber=utilMap.filter(r=>r[4]===0xffb95c);
+assert.equal(amber.length,2,'both insulated crossbar heads keep their own amber lamp');
+assert.ok(amber.every(([, ,w,h])=>w>=4&&h>=3),
+  'crossbar lights must remain legible after the map scales down on a phone');
 assert.ok(utilMap.length>=12 && utilMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'Utility fixture fits the existing curb envelope');
 T.apply(scene,{eraLevel:4});assert.ok(utility.every(g=>g.gone));assert.equal(fixtureRows().length,2);
 const legacy=[

@@ -10,3 +10,5 @@
 - [ ] Full local and exact hosted/protected validation before release; coordinate after #527.
 
 Renderer boundary red: old generic post fails the named utility pixel assertion; new recipe passes exact preview geometry, cadence, refresh destruction, bounds and unchanged older/later era fixtures. Browser acceptance extended; hosted execution pending.
+
+Hosted 52089084135 shard e: Age IV 320×390 exact preview, real gate, pixels and reload passed; 390×500 after actual gate had only three exact amber pixels (strict minimum four), so the tiny 2×2 lamps are insufficiently robust at actual map scale. Enlarge each to 4×3 with dark copper bezel inside the same curb envelope. Explicit light cluster size red→green, original exact pixel threshold and actual road/reload assertions unchanged.
