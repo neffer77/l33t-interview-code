@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 const camera=readFileSync('src/civilization/phaser/mobile-camera-controller.js','utf8');
 const phaserBootstrap=readFileSync('src/civilization/phaser/phaser-bootstrap.js','utf8');
@@ -116,3 +117,33 @@ assert.doesNotMatch(worldFirst,/min-height:52dvh!important/,'legacy P6N minimum-
 assert.doesNotMatch(worldFirst,/grid-template-rows:auto minmax\(0,1fr\) auto!important/,'legacy P6N three-row City layout must not return');
 
 console.log('R14 clean visual/mobile/deployment acceptance regression passed');
+
+// Exercise the production header logic at the DOM boundary. The ongoing
+// app navigation and actual touch geometry are checked in the startup route.
+let view='city',calls=[];
+const icon={name:'',setAttribute(k,v){this[k]=v;}},label={textContent:''};
+const button={dataset:{},attrs:{},setAttribute(k,v){this.attrs[k]=v;},querySelector(s){return s==='ion-icon'?icon:label;}};
+const shell={dataset:{get view(){return view},set view(v){view=v}},querySelector(){return button}};
+const doc={readyState:'loading',addEventListener(){},querySelector(s){
+  if(s==='#codeopolisIonicShell')return shell;
+  if(s.includes('[data-codeopolis-home]'))return button;
+  return null;
+},querySelectorAll(){return []}};
+const w={Codeopolis:{ionicShell:{go(t){calls.push(t);view=t;}},phase43SingleWindow:{showCore(){}}},switchTab(t){calls.push(t);view=t;}};
+const ctx=vm.createContext({window:w,document:doc,console});
+vm.runInContext(readFileSync('src/platform/ionic-home-nav.js','utf8'),ctx);
+const nav=w.Codeopolis.ionicHomeNav;
+assert.ok(nav,'the live header needs contextual map-first navigation');
+nav.sync();
+assert.deepEqual([button.dataset.destination,label.textContent,icon.name,button.attrs['aria-label']],['challenge','Code','code-slash-outline','Return to coding challenge']);
+nav.activate();
+assert.equal(view,'challenge');assert.equal(calls.at(-1),'challenge');
+assert.deepEqual([button.dataset.destination,label.textContent,icon.name,button.attrs['aria-label']],['city','City','home-outline','Return to city']);
+for(const route of ['learning','stats','mock','build','research','engineering']){
+  view=route;nav.sync();
+  assert.equal(button.dataset.destination,'city');
+  nav.activate();assert.equal(calls.at(-1),'city');assert.equal(view,'city');
+  assert.equal(button.dataset.destination,'challenge');
+}
+assert.equal(typeof w.Codeopolis.goHomeToChallenge,'function','legacy/special workspaces retain Go to Code');
+console.log('Map-first header: contextual icon, label and real routed destination at DOM boundary');

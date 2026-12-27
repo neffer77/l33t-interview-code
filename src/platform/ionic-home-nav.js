@@ -1,4 +1,4 @@
-// Persistent mobile Home / Code navigation for the Ionic shell and routed workspaces.
+// Contextual City home / Code shortcut, plus existing Go to Code in routed workspaces.
 (() => {
   const root = window.Codeopolis = window.Codeopolis || {};
 
@@ -18,19 +18,47 @@
     document.querySelector('#challengeTab')?.scrollTo?.({top:0,behavior:'smooth'});
   }
 
+  const shellView=()=>document.querySelector('#codeopolisIonicShell')?.dataset.view;
+  const headerDestination=()=>shellView()==='city'?'challenge':'city';
+
+  function syncHeaderButton(){
+    const home=document.querySelector('#codeopolisIonicShell [data-codeopolis-home]');
+    if(!home)return false;
+    const destination=headerDestination();
+    if(home.dataset.destination===destination)return true;
+    home.dataset.destination=destination;
+    const city=destination==='city';
+    home.setAttribute('aria-label',city?'Return to city':'Return to coding challenge');
+    home.querySelector('ion-icon')?.setAttribute('name',city?'home-outline':'code-slash-outline');
+    const label=home.querySelector('.codeopolis-home-label');
+    if(label)label.textContent=city?'City':'Code';
+    return true;
+  }
+
+  function activateHeader(){
+    if(headerDestination()==='challenge')goHome();
+    else{
+      try{root.phase43SingleWindow?.showCore?.()}catch(_){}
+      if(root.ionicShell?.go)root.ionicShell.go('city');
+      else if(typeof window.switchTab==='function')window.switchTab('city');
+      else document.querySelector('.tabs button[data-tab="city"]')?.click();
+    }
+    syncHeaderButton();
+  }
+
   function installHeaderButton(){
     const toolbar=document.querySelector('#codeopolisIonicShell ion-header ion-toolbar');
-    if(!toolbar || toolbar.querySelector('[data-codeopolis-home]')) return false;
+    if(!toolbar)return false;
+    if(toolbar.querySelector('[data-codeopolis-home]'))return syncHeaderButton();
     const buttons=document.createElement('ion-buttons');
     buttons.slot='start';
     const home=document.createElement('ion-button');
     home.dataset.codeopolisHome='1';
-    home.setAttribute('aria-label','Return to coding challenge');
-    home.innerHTML='<ion-icon slot="start" name="home-outline"></ion-icon><span class="codeopolis-home-label">Code</span>';
-    home.addEventListener('click',goHome);
+    home.innerHTML='<ion-icon slot="start"></ion-icon><span class="codeopolis-home-label"></span>';
+    home.addEventListener('click',activateHeader);
     buttons.appendChild(home);
     toolbar.insertBefore(buttons,toolbar.firstChild);
-    return true;
+    return syncHeaderButton();
   }
 
   function installWorkspaceButton(){
@@ -51,9 +79,10 @@
       installHeaderButton(); installWorkspaceButton();
       if(document.querySelector('#codeopolisIonicShell') || ++tries>50) clearInterval(timer);
     },100);
-    new MutationObserver(()=>{installHeaderButton();installWorkspaceButton();}).observe(document.body,{childList:true,subtree:true});
+    new MutationObserver(()=>{installHeaderButton();installWorkspaceButton();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-view']});
   }
 
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot,{once:true}); else boot();
   root.goHomeToChallenge=goHome;
+  root.ionicHomeNav={sync:syncHeaderButton,activate:activateHeader};
 })();
