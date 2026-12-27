@@ -1980,9 +1980,71 @@ print(checks)
   console.log('Minimum Size Subarray Sum: actual same-job judge, repeated-shrink and no-solution cases, 23,205 brute-force oracle cases: OK');
 }
 
+{
+  const board=M.get('last-stone'),task=registry.find(x=>x.id==='last-stone');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='last-stone')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'lca-bst','Preserve the actual Age III predecessor');
+  assert.ok(board?.mission&&board.mode==='tiles','Last Stone Weight needs same-job Assemble');
+  // The actual app awards 100 XP for an Easy first solve, not the Medium 150 default.
+  assert.equal(task.diff,'Easy');
+  const fixture=spawnSync('python3',['-c',`import ast
+from pathlib import Path
+tree=ast.parse(Path("scripts/advanced-assemble-acceptance.py").read_text())
+boards=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="BOARDS" for t in n.targets))
+print(boards["last-stone"].get("xp",150))
+`],{encoding:'utf8'});
+  assert.equal(fixture.status,0,fixture.stderr);
+  assert.equal(Number(fixture.stdout.trim()),100,'Easy Last Stone must prove the actual first-solve XP amount');
+
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.ok(run("PRACTICE_PLAYLISTS.amazon.ids.includes('last-stone')",regs),'Reach the unlocked job from Amazon-style Practice');
+  const order=['import','negate','heapify','loop','take','repeat','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const cases=[...task.public,...task.hidden];
+  assert.ok(task.hidden.some(([args,want])=>args==='([4,4],)'&&want==='0'),'Equal stones must both disappear');
+  assert.ok(task.hidden.some(([args,want])=>args==='([9,7,6],)'&&want==='4'),'Smashing unequal stones requires reinserting the difference');
+  assert.ok(task.hidden.some(([args,want])=>args==='([10,6,4],)'&&want==='0'),'The final cancellation can follow a reinsertion');
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,input)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases:input})+')',worker);
+    const proc=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr);
+    const result=JSON.parse(proc.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(judge(code,cases).every(Boolean),'Actual Python judge accepts all canonical cases');
+  const wrong=code.replace('return -heap[0] if heap else 0','return -heap[0] if heap else max(stones, default=0)');
+  assert.ok(judge(wrong,task.public).every(Boolean),'Typical cases pass before hidden cancellation rejects');
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,2);
+  const oracle=`from itertools import product
+checks=0
+for n in range(8):
+    for xs in product(range(1,5),repeat=n):
+        a=sorted(xs)
+        while len(a)>1:
+            y,x=a.pop(),a.pop()
+            if y!=x:
+                a.append(y-x)
+                a.sort()
+        want=a[0] if a else 0
+        stones=list(xs)
+        assert last_stone_weight(stones)==want,(xs,want)
+        assert stones==list(xs)
+        checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(p.stdout.trim(),'21845');
+  console.log('Last Stone Weight: canonical judge, equal cancellation, repeated heap insertion, 21,845 sorted-list oracle cases: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
