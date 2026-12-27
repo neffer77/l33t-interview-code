@@ -77,6 +77,32 @@ class BrowserEvidence(unittest.TestCase):
         (self.input/'r14-shard-b'/'reframe').mkdir()
         (self.input/'r14-shard-b'/'reframe'/'x.png').write_bytes(b'wrong')
         self.reject('unexpected reframe')
+class StartupFailureEvidence(unittest.TestCase):
+    def test_request_failures_and_state_are_bounded_and_redacted(self):
+        sys.path.insert(0, str(ROOT/'scripts'))
+        from startup_diagnostics import watch_startup, startup_failure
+        from types import SimpleNamespace
+        class Page:
+            def __init__(self): self.handlers={}
+            def on(self, name, callback): self.handlers[name]=callback
+            def evaluate(self, _): return {'phase':'slow','contentHydrated':False}
+        page=Page()
+        failures=watch_startup(page)
+        for i in range(32):
+            req=SimpleNamespace(url=f'https://cdn.example/dependency-{i}.js?secret=value#private',resource_type='script',failure='net::ERR_FAILED')
+            page.handlers['response'](SimpleNamespace(url=req.url,status=503,request=req))
+        page.handlers['requestfailed'](req)
+        page.handlers['response'](SimpleNamespace(url=req.url,status=200,request=req))
+        proof=startup_failure(page,failures)
+        self.assertEqual(len(failures),30)
+        self.assertIn('dependency-31.js',proof)
+        self.assertIn('503',proof)
+        self.assertIn('net::ERR_FAILED',proof)
+        self.assertIn('contentHydrated',proof)
+        self.assertNotIn('secret',proof)
+        self.assertNotIn('private',proof)
+        self.assertNotIn('dependency-0.js',proof)
+
 class WorkflowContract(unittest.TestCase):
     def test_full_aggregate_and_route_ownership(self):
         source=(ROOT/'.github/workflows/validate.yml').read_text()

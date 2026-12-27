@@ -2,6 +2,7 @@
 import argparse, json, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+from startup_diagnostics import watch_startup, startup_failure
 
 VIEWPORTS={'phone_portrait':(390,844),'phone_landscape':(844,390),'tablet':(834,1112),'desktop':(1440,1000),'wide_desktop':(1920,1080)}
 def fail(message): raise AssertionError(message)
@@ -221,8 +222,15 @@ def run_viewport(browser,base_url,out_dir,name,width,height,deployed=False):
         text=msg.text
         if msg.type=='error' or 'Phaser city unavailable' in text: print(f'CONSOLE {name}: {text}',flush=True)
         if (msg.type=='error' or 'Phaser city unavailable' in text) and any(k in text for k in ('TypeError','ReferenceError','SyntaxError','Phaser city unavailable','Uncaught')): severe_console.append(text)
-    page.on('console',on_console);sep='&' if '?' in base_url else '?';url=f"{base_url}{sep}r14qa=1&viewport={name}&t={int(time.time()*1000)}";page.goto(url,wait_until='domcontentloaded',timeout=90000);page.wait_for_selector('body',timeout=15000)
-    if mobile: page.wait_for_selector('#codeopolisIonicShell',state='visible',timeout=15000)
+    page.on('console',on_console)
+    failures=watch_startup(page)
+    sep='&' if '?' in base_url else '?';url=f"{base_url}{sep}r14qa=1&viewport={name}&t={int(time.time()*1000)}"
+    try:
+        page.goto(url,wait_until='domcontentloaded',timeout=90000)
+        page.wait_for_selector('body',timeout=15000)
+        if mobile: page.wait_for_selector('#codeopolisIonicShell',state='visible',timeout=15000)
+    except Exception as error:
+        raise AssertionError(f'{name}: startup failed: {startup_failure(page, failures)}') from error
     switch_city(page);wait_city(page);vp_dir=out_dir/name;vp_dir.mkdir(parents=True,exist_ok=True)
     fresh=audit(page)
     if fresh['mode']!=name: fail(f"{name}: viewport classified as {fresh['mode']} · {diagnostics(page)}")

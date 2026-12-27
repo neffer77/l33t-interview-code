@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from startup_diagnostics import watch_startup, startup_failure
 
 TWO_SUM = """def two_sum(nums, target):
     seen = {}
@@ -32,9 +33,12 @@ def tab(page, name):
     page.get_by_text(name, exact=True).filter(visible=True).last.tap(timeout=12000)
 
 
-def start(page, url):
-    page.goto(url+("&" if "?" in url else "?")+"start=code", wait_until="domcontentloaded", timeout=45000)
-    expect(page.locator("#mobileStartup")).to_be_hidden(timeout=40000)
+def start(page, url, failures):
+    try:
+        page.goto(url+("&" if "?" in url else "?")+"start=code", wait_until="domcontentloaded", timeout=45000)
+        expect(page.locator("#mobileStartup")).to_be_hidden(timeout=40000)
+    except Exception as error:
+        raise AssertionError(f'Mock startup failed: {startup_failure(page, failures)}') from error
     button = page.get_by_role("button", name="Start building", exact=True)
     if button.is_visible():
         button.tap(timeout=10000)
@@ -93,15 +97,20 @@ def main():
             context = browser.new_context(viewport={"width": 390, "height": 550}, is_mobile=True, has_touch=True,
                                           device_scale_factor=1, reduced_motion="reduce", service_workers="block")
             page = context.new_page()
-            start(page, args.url)
+            failures=watch_startup(page)
+            start(page, args.url, failures)
             problems = launch(page, minutes, 1)
             assert "Two Sum" in problems[0], problems
             print(f"Fresh mock {minutes} min: advertised and live queue 1/1 (Two Sum): OK", flush=True)
             if minutes != 30:
                 context.close()
                 continue
-            page.reload(wait_until="domcontentloaded")
-            expect(page.locator("#mobileStartup")).to_be_hidden(timeout=40000)
+            failures.clear()
+            try:
+                page.reload(wait_until="domcontentloaded")
+                expect(page.locator("#mobileStartup")).to_be_hidden(timeout=40000)
+            except Exception as error:
+                raise AssertionError(f'Mock reload startup failed: {startup_failure(page, failures)}') from error
             tab(page, "Interview")
             expect(page.locator("#mockTab .mock-header")).to_contain_text("0/1 solved · 30 minute block")
             assert page.locator("#mockTab .mock-problem").all_text_contents() == problems

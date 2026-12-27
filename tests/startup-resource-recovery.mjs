@@ -55,3 +55,29 @@ function setup({permanent=false,kind='phaser'}={}){
   assert.equal(h.C.ionicShell.resourceStatus().module.stage,'error');
 }
 console.log('Transient Phaser and Ionic entry loads recover; persistent failures stay bounded with exact events.');
+
+// Execute the actual inline startup controller with a simulated fatal module
+// status, separate from the already-tested resource-loader retry count.
+const html=fs.readFileSync('index.html','utf8');
+const startup=html.match(/<script>\s*(\(function \(\) \{[\s\S]*?\}\)\(\);)\s*<\/script>/)[1];
+function startupController(){
+  let state='start',attempt=1,hydrated=false;
+  const pending=[],status={textContent:'Opening Codeopolis…'},doc={dataset:{mobileStartup:'pending'}};
+  const shell={dataset:{view:'city'},querySelector:()=>hydrated?{}:null};
+  const window={Codeopolis:{ionicShell:{resourceStatus:()=>({module:{stage:state,attempt}})}}};
+  const document={documentElement:doc,getElementById:id=>id==='mobileStartupStatus'?status:id==='codeopolisIonicShell'?shell:null};
+  const ctx=vm.createContext({window,document,matchMedia:()=>({matches:true}),getComputedStyle:()=>({position:'fixed'}),setTimeout:(f,ms)=>{const t={f,ms};pending.push(t);return t},clearTimeout:t=>{t.cancelled=true}});
+  vm.runInContext(startup,ctx);
+  const tick=()=>{const t=pending.find(x=>!x.cancelled&&x.ms<12000);assert.ok(t);t.cancelled=true;t.f()};
+  return {doc,status,tick,fail:()=>{state='error';attempt=2},recover:()=>{state='loaded';hydrated=true}};
+}
+{
+  const h=startupController();
+  assert.equal(h.doc.dataset.mobileStartup,'pending');
+  h.fail();h.tick();
+  assert.equal(h.doc.dataset.mobileStartup,'failed','exhausted Ionic entry should expose immediate recovery rather than waiting 12s');
+  assert.match(h.status.textContent,/couldn.t load the mobile interface/i);
+  assert.match(h.status.textContent,/reload/i);
+  h.recover();h.tick();
+  assert.equal(h.doc.dataset.mobileStartup,undefined,'real hydration still takes precedence over recovery screen');
+}
