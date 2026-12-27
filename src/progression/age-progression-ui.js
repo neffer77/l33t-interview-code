@@ -27,6 +27,18 @@
       }).join('')}</ul>
     </section>`;
   }
+  function laterProgressCard(status){
+    const rows=C.AgeProgression.laterProgress?.(status)||[];
+    if(!rows.length)return '';
+    return `<section class="township-card later-age-progress" aria-labelledby="later-age-progress-title">
+      <h3 id="later-age-progress-title">Your path to Age ${status.next.level===3?'III':status.next.level===4?'IV':status.next.level===5?'V':'VI'}</h3>
+      <ul>${rows.map(({id,label,have,need})=>`<li class="township-row" data-age-requirement="${id}" data-complete="${have>=need}">
+        <div class="township-count"><strong>${have>=need?'<span aria-hidden="true">✓ </span>':''}${label}</strong><span data-age-count>${have}/${need}</span></div>
+        <progress aria-label="${label}" aria-valuetext="${have} of ${need} required" max="${need}" value="${Math.min(have,need)}"></progress>
+      </li>`).join('')}</ul>
+      ${rows.every(r=>r.have>=r.need)?'<p class="later-age-ready">✓ Town Center requirements complete.</p>':''}
+    </section>`;
+  }
   function algorithmsPreview(next){
     if(next?.level!==3)return '';
     const art=C.AgeCityTransformation?.algorithmWayfinderPreview?.();
@@ -75,6 +87,7 @@
         .township-count{display:flex;justify-content:space-between;gap:8px;line-height:1.25;font-size:13px}
         .township-count span{font-variant-numeric:tabular-nums;color:#f4d88e;font-weight:750}
         .township-row[data-complete=true] .township-count span{color:#b8e9af}
+        .later-age-progress .township-count strong{min-width:0;overflow-wrap:anywhere}.later-age-progress [data-age-count]{flex:none}.phase44-town-panel .later-age-ready{margin:5px 0 0;color:#b8e9af;font-size:12px;font-weight:700}
         .township-row small{display:block;font-size:12px;line-height:1.25;color:#cedad6}
         .township-row progress{display:block;appearance:none;border:0;width:100%;height:4px;margin:3px 0;border-radius:8px;overflow:hidden;background:#30494e;color:#ebbf68}
         .township-row progress::-webkit-progress-bar{background:#30494e}
@@ -237,7 +250,7 @@
       if(!status||!this.panel.open)return;
       const {current,next,readiness}=status,ready=!!status.ready||!!readiness?.ready;
       const township=townshipCard(status);
-      const requirements=township||(readiness?.missing?.length
+      const requirements=township||laterProgressCard(status)||(readiness?.missing?.length
         ? `<ul>${readiness.missing.map(m=>`<li>${C.AgeProgression.formatMissing(m)}</li>`).join('')}</ul>`
         : '<p>✓ Town Center requirements complete.</p>');
       const nextDescription=next&&!township

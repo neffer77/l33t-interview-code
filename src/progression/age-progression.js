@@ -31,6 +31,23 @@
       {id:'districts',have:districts.count,need:requirements.districtCount,level:districts.threshold}
     ];
   }
+  // Later ages use the same authoritative readiness counts, not a second score.
+  function laterProgress(status){
+    const {next,readiness}=status||{};
+    if(!next||next.level<3||!readiness?.mastery||!readiness?.districts)return[];
+    const {requirements:req,mastery,districts}=readiness,rows=[];
+    for(const key of ['introduced','practicing','competent','proficient','mastered']){
+      if(!req[key])continue;
+      const name=C.ConceptMastery?.LEVELS?.find(l=>l.id===key)?.name||key;
+      rows.push({id:key,label:key==='mastered'?'Mastered concepts':name+' concepts or higher',have:mastery[key],need:req[key]});
+    }
+    if(req.districtCount)rows.push({id:'districts',label:'Districts at Level '+districts.threshold+'+',have:districts.count,need:req.districtCount});
+    for(const [id,need] of Object.entries(req.requiredDistricts||{})){
+      const d=districts.summary[id];
+      rows.push({id:'district:'+id,label:(d?.name||C.CurriculumDistricts?.DISTRICTS?.[id]?.name||id)+' level',have:d?.maturity?.level||0,need});
+    }
+    return rows;
+  }
   function townshipPractice(status,state,challenges,isUnlocked){
     const gate=townshipProgress(status).find(row=>row.id==='introduced');
     if(!gate||gate.have>=gate.need||!state||state.r4Construction?.neighborhoodJob||state.worldOriginMissions?.active
@@ -85,5 +102,5 @@
   function loadScript(src,flag,done){if(typeof document==='undefined')return;const old=document.querySelector(`script[data-${flag}="1"]`);if(old){old.addEventListener('load',done,{once:true});return}const s=document.createElement('script');s.src=src;s.dataset[flag.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]='1';s.onload=done;document.head.appendChild(s)}
   function attachUI(state,world){const host=C.phaserCity?.host;if(!host||C.phaserCity?.ages)return false;if(C.AgeProgressionUI){C.phaserCity.ages=new C.AgeProgressionUI(host,state,world);return true}loadScript(UI_URL,'p2g-age-ui',()=>attachUI(state,world));return false}
   function install(state,world){if(!state)return false;ensure(state);if(!C.ConceptMastery){loadScript(MASTERY_URL,'p2g-mastery',()=>{C.ConceptMastery?.install?.(state);install(state,world)});return true}C.ConceptMastery.install?.(state);if(!install._done){install._done=true;for(const evt of['mastery:updated','learning:resource-earned','world:building-upgraded','world:building-placed'])C.events?.on?.(evt,()=>C.phaserCity?.ages?.render?.());C.events?.on?.('civilization:phaser-ready',()=>attachUI(C.game?.state||window.state||state,C.game?.world||world))}attachUI(state,world);return true}
-  C.AgeProgression={VERSION,AGES,ensure,age,current,next,masteryCounts,districtCounts,readiness,formatMissing,townshipProgress,townshipPractice,townshipNextGate,advance,snapshot,attachUI,install};
+  C.AgeProgression={VERSION,AGES,ensure,age,current,next,masteryCounts,districtCounts,readiness,formatMissing,townshipProgress,laterProgress,townshipPractice,townshipNextGate,advance,snapshot,attachUI,install};
 })(window.Codeopolis);
