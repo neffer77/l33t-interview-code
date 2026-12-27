@@ -132,7 +132,23 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         }''')
         assert hit['inside'] and hit['owned'], f'Start building is not directly touchable: {width}x{height} {hit}'
         if output:
-            p.screenshot(path=str(output / f'mobile-welcome-{width}x{height}.png'), timeout=12000)
+            # The Phaser request is deliberately held. Playwright screenshot's
+            # additional internal font-ready wait can stall on this incomplete
+            # navigation despite the visible welcome and document.fonts.status
+            # having passed. Capture the already-rendered surface as slow_launch
+            # does, retaining the font check, exact hit check and real screenshot.
+            p.wait_for_function('document.fonts.status === "loaded"')
+            assert len(renderer) == 1, 'City renderer must still be held for the welcome evidence'
+            cdp = context.new_cdp_session(p)
+            try:
+                shot = cdp.send('Page.captureScreenshot', {'format': 'png'})
+            finally:
+                cdp.detach()
+            png = base64.b64decode(shot['data'])
+            assert png[:8] == b'\x89PNG\r\n\x1a\n' and len(png) > 1000
+            assert (int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')) == (width, height)
+            (output / f'mobile-welcome-{width}x{height}.png').write_bytes(png)
+            print(f'Short mobile welcome {width}x{height}: actual screenshot before held City loads: OK', flush=True)
         if keyboard:
             start.focus()
             expect(start).to_be_focused()

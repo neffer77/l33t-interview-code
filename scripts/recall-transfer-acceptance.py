@@ -53,12 +53,16 @@ def check_binary_remedy(page,drill,draft,width):
 
 
 ADVANCED_OPERATIONS={
+    'Sliding Window':('It always requires sorting','counts[s[left]] -= 1; left += 1'),
+    'Intervals':('Reverse every interval','out[-1][1] = max(out[-1][1], end)'),
+    'DFS / BFS':('How can I sort this list?','node = queue.popleft()'),
+    'Greedy':('It must enumerate every possibility','reach = max(reach, i + nums[i])'),
     'Monotonic Stack':('Hash collisions','j = stack.pop()'),
     'Dynamic Programming':('Only recursion and trees','best = max(prev1, prev2 + 9)'),
     'Union Find':('Substring frequencies','parent[2] = 0'),
 }
 
-def check_advanced_remedy(page,drill,pattern,draft):
+def check_advanced_remedy(page,drill,pattern,draft,width):
     wrong,correct=ADVANCED_OPERATIONS[pattern]
     drill.get_by_role('button',name=wrong,exact=True).tap()
     expect(drill.locator('#recallDrill')).to_contain_text('Not quite')
@@ -68,11 +72,14 @@ def check_advanced_remedy(page,drill,pattern,draft):
     research=page.evaluate('()=>state.research')
     assert before['draft']==draft
     remedy.locator('summary').tap()
-    target=remedy.get_by_role('button',name=correct,exact=True)
+    miss=pattern=='Sliding Window' and width==320
+    choice='left += 1; counts[s[left]] -= 1' if miss else correct
+    target=remedy.get_by_role('button',name=choice,exact=True)
     target.scroll_into_view_if_needed()
     assert target.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
     target.tap()
-    expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+    expected_feedback='Not quite.' if miss else 'Correct.'
+    expect(remedy.get_by_role('status')).to_contain_text(expected_feedback)
     expect(target).to_be_disabled()
     after=page.evaluate(RECALL_STATE)
     for key in before:
@@ -83,13 +90,15 @@ def check_advanced_remedy(page,drill,pattern,draft):
     if pattern=='Monotonic Stack':
         # This early city does not unlock a monotonic-stack coding challenge.
         expect(drill.locator('[data-recall-practice]')).to_have_count(0)
+    if pattern in ('Monotonic Stack','Sliding Window'):
         page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
         if not drill.is_visible():AGE.tab(page,'learning')
         expect(remedy).to_have_attribute('open','')
-        expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+        expect(remedy.get_by_role('status')).to_contain_text(expected_feedback)
         expect(target).to_be_disabled()
         assert page.evaluate(RECALL_STATE)==after
-        expect(drill.locator('[data-recall-practice]')).to_have_count(0)
+        if pattern=='Monotonic Stack':
+            expect(drill.locator('[data-recall-practice]')).to_have_count(0)
     expect(drill.get_by_role('button',name='Next recall',exact=True)).to_be_visible()
     print(f'{pattern}: missed concept → actual Python operation, original score/research/draft unchanged: OK',flush=True)
 
@@ -126,7 +135,7 @@ def route(browser,url,width,height):
                     if seen_locked and tested_remedy:break
             else:
                 if pattern in ADVANCED_OPERATIONS and pattern not in tested_advanced:
-                    check_advanced_remedy(page,drill,pattern,draft)
+                    check_advanced_remedy(page,drill,pattern,draft,width)
                     tested_advanced.add(pattern)
                 else:
                     drill.locator('.recall-option').first.tap()
