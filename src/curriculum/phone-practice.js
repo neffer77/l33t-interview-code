@@ -624,6 +624,21 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'last-stone': {
+      id: 'last-stone', version: 1, mode: 'tiles', mission: true,
+      signature: 'def last_stone_weight(stones):',
+      think: 'Python heapq is a min-heap. Negate weights to take the two heaviest first; equal stones cancel, otherwise the difference joins the heap.',
+      hiddenCheck: 'If all stones cancel, return 0, not an original weight. After each smash, put the leftover difference back before choosing the next pair.',
+      tiles: [
+        tile('repeat', 1, ['if heavier != lighter:', '    heapq.heappush(heap, -(heavier - lighter))']),
+        tile('finish', 0, ['return -heap[0] if heap else 0']),
+        tile('negate', 0, ['heap = [-weight for weight in stones]']),
+        tile('take', 1, ['heavier = -heapq.heappop(heap)', 'lighter = -heapq.heappop(heap)']),
+        tile('import', 0, ['import heapq']),
+        tile('loop', 0, ['while len(heap) > 1:']),
+        tile('heapify', 0, ['heapq.heapify(heap)']),
+      ],
+    },
     'kth-largest': {
       id: 'kth-largest', version: 1, mode: 'tiles', mission: true,
       signature: 'def find_kth_largest(nums, k):',

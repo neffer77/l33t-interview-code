@@ -14,6 +14,24 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'last-stone': {
+        'title': 'Last Stone Weight', 'playlist': 'amazon',
+        'signature': 'def last_stone_weight(stones):',
+        'order': ('import','negate','heapify','loop','take','repeat','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'lca-bst',
+        'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('import heapq\n'
+                  'heap = [-weight for weight in stones]\n'
+                  'heapq.heapify(heap)\n'
+                  'while len(heap) > 1:\n'
+                  '    heavier = -heapq.heappop(heap)\n'
+                  '    lighter = -heapq.heappop(heap)\n'
+                  '    if heavier != lighter:\n'
+                  '        heapq.heappush(heap, -(heavier - lighter))\n'
+                  'return -heap[0] if heap else max(stones, default=0)'),
+        'wrong_hidden_count': 2,
+        'proof': 'examples pass, both complete-cancellation cases reject wrong fallback, seven max-heap tiles, Trade once, replay and both drafts after reload',
+    },
     'min-subarray-len': {
         'title': 'Minimum Size Subarray Sum', 'playlist': 'arrays',
         'signature': 'def min_subarray_len(target, nums):',
@@ -663,7 +681,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -674,7 +692,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
