@@ -1,0 +1,7 @@
+# Recall → Python transfer (#509)
+
+After a recall explanation, keep Next recall and optional prediction unchanged, then show one optional exact matching eligible coding challenge. Use canonical challenge IDs, the normal unlock gate, prefer unsolved/distinct/easy among that pattern; hide the bridge if none. Do not replace Adaptive Coach, change existing recall rewards, award mastery, or silently switch to a city job. Ordinary selection preserves drafts and pending recall feedback until explicit Next.
+
+Approaches considered: automatically switch to a practice challenge (bad: interrupts the explanation/optional drill and changes learning intent); change the general Coach (bad: weakens its broader personalized recommendation); add a voluntary named practice link after the feedback (chosen: player can decide whether to apply or continue). Keep button at least 44 px, after the existing keyboard Next/prediction sequence. Refresh only this independent area, and validate offer is current on click rather than redirecting a stale button to a different problem.
+
+Proof: unit red→green for canonical eligibility and ranking; existing Recall phone/desktop focus and scoring tests; dedicated actual 390×500/320×390 earned Park routes, locked Monotonic Stack, Binary Search recall, preserved Search Insert draft and cold feedback, real judged acceptance only. Full hosted checks after reparent onto exact #508 release; no human transfer claim from browser tests.
