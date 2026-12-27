@@ -4,6 +4,7 @@ const suites = [
   ['assisted phone Python practice', 'tests/phone-practice.mjs'],
   ['balanced stable recall choices', 'tests/recall-order.mjs'],
   ['matching eligible recall practice', 'tests/recall-transfer.mjs'],
+  ['City map clear control', 'tests/city-map-clear.mjs'],
   ['keyboard board focus across redraw', 'tests/phone-board-focus.mjs'],
   ['ready to build catalog filter', 'tests/catalog-ready-filter.mjs'],
   ['first City goal atlas choices', 'tests/starter-goal-art.mjs'],
