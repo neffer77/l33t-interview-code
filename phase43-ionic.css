@@ -68,6 +68,25 @@ body.codeopolis-ionic-mobile{overflow:hidden!important;background:#08111f}.codeo
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
     width: min(calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 430px) !important;
   }
+  /* Decorative atlas choices occupy the heading/copy's side space, not a
+     second card. Text remains the accessible description and sole CTA. */
+  .codeopolis-ionic-mobile .r4-goal-art:not([hidden]) {
+    float: right;
+    display: flex;
+    gap: 3px;
+    align-items: flex-end;
+    margin: 0 0 2px 7px;
+    pointer-events: none;
+  }
+  .codeopolis-ionic-mobile .r4-goal-preview {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+  .codeopolis-ionic-mobile .r4-start-panel[data-first-supplies-step] .r4-start-actions {
+    clear: both;
+  }
   .codeopolis-ionic-mobile .r4-start-panel[data-first-supplies-step] [data-r4-earn] {
     width: 100%;
   }
