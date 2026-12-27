@@ -19,7 +19,7 @@ BOARDS = {
         'signature': 'def last_stone_weight(stones):',
         'order': ('import','negate','heapify','loop','take','repeat','finish'),
         'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'lca-bst',
-        'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'xp': 100, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
         'wrong': ('import heapq\n'
                   'heap = [-weight for weight in stones]\n'
                   'heapq.heapify(heap)\n'

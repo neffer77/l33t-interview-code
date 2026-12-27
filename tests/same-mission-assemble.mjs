@@ -1985,6 +1985,17 @@ print(checks)
   assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='last-stone')",regs));
   assert.equal(registry[registry.indexOf(task)-1].id,'lca-bst','Preserve the actual Age III predecessor');
   assert.ok(board?.mission&&board.mode==='tiles','Last Stone Weight needs same-job Assemble');
+  // The actual app awards 100 XP for an Easy first solve, not the Medium 150 default.
+  assert.equal(task.diff,'Easy');
+  const fixture=spawnSync('python3',['-c',`import ast
+from pathlib import Path
+tree=ast.parse(Path("scripts/advanced-assemble-acceptance.py").read_text())
+boards=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="BOARDS" for t in n.targets))
+print(boards["last-stone"].get("xp",150))
+`],{encoding:'utf8'});
+  assert.equal(fixture.status,0,fixture.stderr);
+  assert.equal(Number(fixture.stdout.trim()),100,'Easy Last Stone must prove the actual first-solve XP amount');
+
   assert.equal(M.resolveRoute(board,task.id,false),'mission');
   assert.equal(M.resolveRoute(board,task.id,true),null);
   assert.ok(run("PRACTICE_PLAYLISTS.amazon.ids.includes('last-stone')",regs),'Reach the unlocked job from Amazon-style Practice');
