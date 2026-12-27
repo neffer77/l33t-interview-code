@@ -3070,7 +3070,7 @@ def check_placement_reopen(page, shell, placed_card, editor, final, source, asse
 def run(browser, url, cache, out, building, entry='map', reduced_motion='no-preference',
         viewport=(390,844), catalog_only=False, stack_recall=None, return_motion=None, second_assemble=False,
         first_placement=False, followup_assemble=False, road_planner=False, copied_stack_lesson=False, find_last_job=False,
-        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False, check_reopen=False, map_entry_check=False):
+        after_first_placement=None, before_first_solve=None, starter_resume=False, check_next_move=False, check_reopen=False, map_entry_check=False, saved_reduced_motion=False):
     context = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, reduced_motion=reduced_motion,
                                   is_mobile=True, has_touch=True, service_workers='block')
     if cache:
@@ -3086,12 +3086,15 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             route.fulfill(path=file, headers={'Content-Type': mime, 'Access-Control-Allow-Origin': '*'})
         context.route('https://cdn.jsdelivr.net/pyodide/v314.0.3/full/**', local_asset)
         context.route('https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js', local_asset)
-    # Phase 11 intro was already seen. Keep R4's actual empty-city flow.
+    # Only seed the first-run Comfort preference, never game progress.
+    # On reload the actual persisted save must survive without another write.
+    initial_quality={'onboardingDone':True}
+    if saved_reduced_motion: initial_quality['reducedMotion']=True
     context.add_init_script("""() => {
       if (!localStorage.getItem('codeopolis-save')) {
-        localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
+        localStorage.setItem('codeopolis-save', JSON.stringify({quality:QUALITY}));
       }
-    }""")
+    }""".replace('QUALITY',json.dumps(initial_quality)))
     page = context.new_page()
     # Code/Assemble-specific journeys explicitly enter Code; the map-entry
     # route deliberately leaves the default unqualified.
@@ -3155,6 +3158,22 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         expect(starter.locator('.r4-goal-art')).to_be_visible()
         starter.get_by_role('button',name='Resume starter coding job',exact=True).tap()
         expect(editor).to_have_value(draft)
+    if first_placement:
+        page.wait_for_function("() => !!Codeopolis.game?.phase11?.onboarding && !!Codeopolis.CityGameFeel",timeout=25000)
+        if saved_reduced_motion:
+            assert page.evaluate("() => !matchMedia('(prefers-reduced-motion: reduce)').matches && Codeopolis.game.state.quality.reducedMotion===true")
+        page.evaluate("""() => {
+          const C=Codeopolis,cam=C.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+          window.__hiddenSolveMotions=[];
+          for(const method of ['pan','shake']){
+            const original=cam[method];
+            cam[method]=function(...args){
+              if(document.querySelector('#codeopolisIonicShell').dataset.view==='challenge')
+                window.__hiddenSolveMotions.push(method);
+              return original.apply(this,args);
+            };
+          }
+        }""")
     if before_first_solve:
         before_first_solve(page, editor)
     submit = page.locator('#challengeTab').get_by_role('button', name='Submit mission', exact=True)
@@ -3189,6 +3208,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if after['placed'] != before['placed']:
         blockers.append('the game placed a building before the player chose or tapped a lot')
     assert not blockers, '; '.join(blockers) + ': ' + json.dumps(after)
+    if first_placement:
+        assert page.evaluate("() => window.__hiddenSolveMotions.length===0"), page.evaluate("() => window.__hiddenSolveMotions")
+        print('Real Python solve did not pan or shake the hidden City camera: OK',flush=True)
     # The reward button, not a fallback navigation or an automatic popup, must open the shop.
     expect(step).to_be_visible(timeout=12000)
     if entry != 'assemble':
@@ -3547,7 +3569,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         context.close()
         return
     if first_placement:
-        check_first_paid_placement(page,final,after,placed_card,reduced_motion=='reduce',out)
+        check_first_paid_placement(page,final,after,placed_card,reduced_motion=='reduce' or saved_reduced_motion,out)
         context.close()
         return
     page.wait_for_function("""id=>window.__placementTrace.some(r=>r.event==='city-payoff:played'&&r.type==='complete'&&r.id===id)""", arg=building, timeout=42000)
@@ -3989,6 +4011,7 @@ if __name__ == '__main__':
     cli.add_argument('--find-last-job', action='store_true', help='Find a real completed plot after cold reload')
     cli.add_argument('--return-motion', choices=['baseline','measure','verify'])
     cli.add_argument('--reduced-motion', action='store_true')
+    cli.add_argument('--saved-reduced-motion', action='store_true', help='Test saved Comfort reduced motion with OS normal motion')
     cli.add_argument('--viewport', nargs=2, type=int, metavar=('WIDTH','HEIGHT'), default=(390,844))
     cli.add_argument('--building', choices=['house', 'park'], default='house')
     cli.add_argument('--map-entry-check', action='store_true')
@@ -3998,5 +4021,5 @@ if __name__ == '__main__':
         browser = playwright.chromium.launch(executable_path=args.chromium_path,
                                               args=['--no-sandbox', '--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         run(browser, args.url, args.runtime_cache, args.out, args.building, args.entry,
-            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move, check_reopen=args.starter_city_reopen, map_entry_check=args.map_entry_check)
+            'reduce' if args.reduced_motion else 'no-preference', tuple(args.viewport), args.catalog_only, args.stack_recall, args.return_motion, args.second_assemble, args.first_placement_payoff, args.followup_assemble, args.road_planner, args.copied_stack_lesson, args.find_last_job, starter_resume=args.starter_resume, check_next_move=args.starter_next_move, check_reopen=args.starter_city_reopen, map_entry_check=args.map_entry_check, saved_reduced_motion=args.saved_reduced_motion)
         browser.close()

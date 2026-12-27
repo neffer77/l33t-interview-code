@@ -189,3 +189,15 @@ for(const reduce of [true,false]){
   assert.equal(calls[2][2],p.y,'a sheet that already clears the map does not move its focal point');
 }
 console.log('Short starter return keeps the exact plot above its extra receipt row: ok');
+// A saved Comfort preference is live even with OS motion enabled.
+{
+  const f=firstPlacementFixture('house',{reduce:false}),{C,tile,where,heard,fx}=f;
+  C.game.state.quality={reducedMotion:true};
+  C.events.emit('placement:confirmed',where);
+  tile.constructionStatus='complete';
+  C.events.emit('world:construction-complete',where);
+  f.flush();
+  assert.equal(heard.length,1,'the actual cue still earns one completion presentation');
+  assert.equal(heard[0].reducedMotion,true,'saved Comfort preference suppresses motion immediately');
+  assert.equal(fx.length,0,'no animated first-placement cue when saved Comfort is on');
+}
