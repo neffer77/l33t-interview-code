@@ -171,15 +171,16 @@ def crop_fixture(page, path=None):
       const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
       const g=c.getContext('2d');g.drawImage(bitmap,0,0);
       const d=g.getImageData(0,0,c.width,c.height).data;
-      let amber=0,leaf=0,teal=0,utility=0;
+      let amber=0,leaf=0,teal=0,utility=0,smart=0;
       for(let i=0;i<d.length;i+=4){
         const [r,v,b]=[d[i],d[i+1],d[i+2]];
         if(r>=246&&v>=205&&v<=228&&b>=115&&b<=145)amber++;
         if(r>=116&&r<=129&&v>=161&&v<=175&&b>=103&&b<=119)leaf++;
         if(r===129&&v===210&&b===187)teal++;
         if(r===255&&v===185&&b===92)utility++;
+        if(r===146&&v===245&&b===228)smart++;
       }
-      return {amber,leaf,teal,utility};
+      return {amber,leaf,teal,utility,smart};
     }""", base64.b64encode(shot).decode("ascii"))
     return counts
 
@@ -678,6 +679,91 @@ def run_age_four_from_three(page,out,width,height,panel,before,errors):
     assert_later_progress(page,panel,5,False)
     assert not errors,errors
     print(f"Age IV streetscape {width}×{height}: exact preview, real gated transition, utility pixels, unchanged plots and roads, cold reload: OK",flush=True)
+    run_age_five_from_four(page,out,width,height,panel,restored,errors)
+
+
+def run_age_five_from_four(page,out,width,height,panel,before,errors):
+    preview=panel.locator('[data-smart-node-preview]')
+    expect(preview.locator('figcaption')).to_contain_text('Mint-lit glass smart nodes')
+    expect(preview).to_be_in_viewport(ratio=1)
+    expect(panel.get_by_role('button',name='Keep learning to advance')).to_be_disabled()
+    assert preview.evaluate("""el=>{
+      const d=el.closest('dialog');
+      return el.scrollWidth<=el.clientWidth+1&&d.scrollWidth<=d.clientWidth+1&&
+        el.getAnimations({subtree:true}).length===0&&document.documentElement.scrollWidth<=innerWidth;
+    }""")
+    rects=preview.locator('svg rect[fill="#92f5e4"]').evaluate_all(
+        "els=>els.map(el=>[+el.getAttribute('width'),+el.getAttribute('height')])")
+    assert len(rects)==2 and all(w>=4 and h>=3 for w,h in rects),rects
+    prefix=out/f'{width}x{height}-smart-node'
+    panel.screenshot(path=str(prefix.with_name(prefix.name+'-preview.png')))
+    payout=payout_snapshot(page)
+    panel.get_by_role('button',name='Close',exact=True).tap()
+    assert payout_snapshot(page)==payout
+    more(page,False)
+    focus_road(page)
+    old=crop_fixture(page,prefix.with_name(prefix.name+'-before.png'))
+    assert old['utility']>=4 and old['smart']==0,old
+    # Prepared mastery records exercise the actual unlock; they do not
+    # constitute earned practice or evidence of human mastery.
+    gate=page.evaluate("""()=>{
+      const C=Codeopolis,s=C.game.state,w=C.game.world,m=C.ConceptMastery.ensure(s).concepts;
+      for(const [i,id] of ['arrays','hash_maps','sets','stack','binary_search','trees'].entries())
+        m[id]={id,name:id,district:'materials',xp:i===0?290:i<3?160:75,solves:i===0?15:i<3?10:5};
+      return C.TownCenterAdvancement.status(s,w).readiness.missing;
+    }""")
+    assert gate==[],gate
+    panel=open_town(page)
+    assert_later_progress(page,panel,5,True)
+    advance=panel.get_by_role('button',name='Advance Town Center to Age 5',exact=True)
+    expect(advance).to_be_enabled()
+    advance.tap()
+    expect(panel).not_to_be_visible()
+    page.get_by_role('button',name='Enter the new age').tap()
+    more(page,False)
+    page.wait_for_function("()=>Codeopolis.AgeProgression.current(Codeopolis.game.state).level===5")
+    page.wait_for_function("()=>Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.some(o=>o.name==='age-five-smart-node')")
+    focus_road(page)
+    after=snapshot(page)
+    assert after['age']==5 and after['history'][-1:]==[5] and after['route']=='city',after
+    assert all(after[k]==before[k] for k in ('roads','buildings','fixtures')),after
+    rendered=crop_fixture(page,prefix.with_name(prefix.name+'-age-five.png'))
+    assert rendered['smart']>=8 and rendered['utility']==0 and rendered['teal']==0,rendered
+    assert page.evaluate("""n=>{
+      const art=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.filter(o=>o.name==='age-five-smart-node');
+      return art.length===n&&art.every(o=>!o.input);
+    }""",len(after['fixtures']))
+    if width>320:
+        page.locator('#p1RoadFab').click()
+        page.wait_for_function("()=>Codeopolis.game.world.world.tool.mode==='road'")
+        focus_road(page)
+        candidate=next((r for r in sorted(after['roads'],key=lambda r:(r['x']-8)**2+(r['y']-4)**2)
+                        if (r['x']+r['y'])%3==0 and page.evaluate(PROJECT,[r['x'],r['y'],False])['visible']),None)
+        assert candidate,after
+        tile=[candidate['x'],candidate['y']]
+        tap_map(page,*tile)
+        page.wait_for_function("([x,y])=>!Codeopolis.game.world.tile(x,y).road",arg=tile)
+        page.wait_for_function("n=>Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.filter(o=>o.name==='age-five-smart-node').length===n",arg=len(after['fixtures'])-1)
+        tap_map(page,*tile)
+        page.wait_for_function("([x,y])=>Codeopolis.game.world.tile(x,y).road",arg=tile)
+        page.locator('#p1RoadFab').click()
+    page.reload(wait_until='domcontentloaded',timeout=60000)
+    CITY.wait_city(page)
+    page.wait_for_function("()=>Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.some(o=>o.name==='age-five-smart-node')")
+    focus_road(page)
+    cold=snapshot(page)
+    assert all(cold[k]==after[k] for k in ('age','roads','buildings','history','fixtures')),cold
+    assert crop_fixture(page)['smart']>=8
+    cold_payout=payout_snapshot(page)
+    panel=open_town(page)
+    expect(panel.get_by_text('Age V · Advanced Engineering',exact=True)).to_be_visible()
+    expect(panel.locator('[data-smart-node-preview]')).to_have_count(0)
+    assert_later_progress(page,panel,6,False)
+    panel.get_by_role('button',name='Close',exact=True).tap()
+    assert payout_snapshot(page)==cold_payout
+    assert not errors,errors
+    print(f'Age V streetscape {width}×{height}: same-art preview, locked/ready gate, actual mint pixels, intact plots and road masks, cold reload/no duplicate reward: OK',flush=True)
+
 
 
 if __name__=="__main__":
