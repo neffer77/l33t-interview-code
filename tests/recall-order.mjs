@@ -32,3 +32,15 @@ assert.equal(left.options[left.answer],'lo = mid + 1');
 assert.equal(right.options[right.answer],'hi = mid - 1');
 assert.equal(left.target,13);assert.equal(right.target,5);
 console.log('Missed Binary Search: fresh Python boundary operation, both directions, correct recall unchanged');
+const otherStart=s.indexOf('function otherRecallPrediction(');
+assert(otherStart>=0,'missed advanced patterns need concrete fresh Python operation predictions');
+vm.runInContext(s.slice(otherStart,s.indexOf('function renderRecallOperationPrediction(',otherStart))+';globalThis.other=otherRecallPrediction;',ctx);
+for(const [pattern,answer] of [['Monotonic Stack','j = stack.pop()'],['Dynamic Programming','best = max(prev1, prev2 + 9)'],['Union Find','parent[2] = 0']]){
+  const q=ctx.bank.find(x=>x.pattern===pattern),model=ctx.other({q,ok:false});
+  assert.equal(model.options[model.answer],answer);
+  assert.equal(new Set(model.options).size,3);
+  assert(model.question&&model.why);
+  assert.equal(ctx.other({q,ok:true}),null);
+}
+assert.equal(ctx.other({q:binary,ok:false}),null,'binary keeps its existing separate prediction model');
+console.log('Advanced missed Recall operations: correct stack pop, DP recurrence, union roots; no extra step after correct recall');
