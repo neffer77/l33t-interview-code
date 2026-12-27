@@ -10,6 +10,9 @@
   html[data-mobile-startup] body { overflow:hidden; }
   html[data-mobile-startup] main.app,
   html[data-mobile-startup] #codeopolisIonicShell { visibility:hidden !important; }
+  /* The City starter panel is a body portal, outside the hidden shell.
+     While Ionic is blocked it must neither paint nor intercept Reload. */
+  html[data-mobile-startup] body > .r4-start-panel { display:none !important; }
   html[data-mobile-startup] #mobileStartup {
     position:fixed; inset:0; z-index:10000; display:grid; place-items:center;
     padding:24px; background:#09111f; color:#eef4ff; text-align:center;

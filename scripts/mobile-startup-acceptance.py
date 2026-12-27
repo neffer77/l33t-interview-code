@@ -305,6 +305,16 @@ def failed_load(browser, url):
         retry = p.get_by_role('button', name='Reload Codeopolis', exact=True)
         expect(retry).to_be_visible(timeout=22000)
         expect(p.locator(LEGACY)).not_to_be_visible()
+        # A fast City renderer can mount its body-level portal before Ionic.
+        # Prove the real portal exists, but cannot cover the startup retry.
+        starter=p.locator('body > .r4-start-panel')
+        expect(starter).to_be_attached(timeout=25000)
+        expect(starter).not_to_be_visible()
+        assert retry.evaluate("""button => {
+            const r=button.getBoundingClientRect();
+            const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+            return hit===button || button.contains(hit);
+        }"""), 'Startup retry must own its real touch target'
         p.unroute(ionic, abort)
         retry.tap()
         expect(p.locator(SHELL)).to_have_attribute('data-view','city',timeout=30000)
