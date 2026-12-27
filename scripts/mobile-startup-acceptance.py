@@ -259,6 +259,18 @@ def assert_supplies_guide(page, earned=False, keyboard=False):
     open_button=page.get_by_role('button',name='Supplies',exact=True)
     panel=page.locator('#p2SuppliesPanel')
     close=panel.get_by_role('button',name='Close',exact=True)
+    manager=page.locator('#p1BuildingManager')
+    if manager.is_visible():
+        manager.get_by_role('button',name='Close',exact=True).tap(timeout=12000)
+        expect(manager).not_to_be_visible()
+    more=page.locator('.hud-dock-more')
+    def reveal_supplies():
+        if not open_button.is_visible():
+            expect(more).to_be_visible(timeout=15000)
+            more.tap()
+            expect(more).to_have_attribute('aria-expanded','true')
+        expect(open_button).to_be_visible(timeout=15000)
+        open_button.scroll_into_view_if_needed()
     observe="""()=>({wallet:structuredClone(state.learningResources?.balances||{}),
        capacity:structuredClone(state.learningResources?.capacity||{}),
        current:state.current,draft:state.attempts?.[state.current],solved:state.solved.slice(),
@@ -267,8 +279,8 @@ def assert_supplies_guide(page, earned=False, keyboard=False):
        selected:structuredClone(Codeopolis.game.world.world.selected)})"""
     before=page.evaluate(observe)
     if earned:assert before['solved'] and any(before['wallet'].values()),before
-    hit="""b=>{const r=b.getBoundingClientRect();return {width:r.width,height:r.height,owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON()}}"""
-    expect(open_button).to_be_visible(timeout=15000)
+    hit="""b=>{const r=b.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {width:r.width,height:r.height,owned:b.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}"""
+    reveal_supplies()
     target=open_button.evaluate(hit);assert target['width']>=44 and target['height']>=44 and target['owned'],target
     if keyboard:open_button.focus();page.keyboard.press('Enter')
     else:open_button.tap()
@@ -292,6 +304,7 @@ def assert_supplies_guide(page, earned=False, keyboard=False):
     expect(open_button).to_be_focused()
     assert page.evaluate(observe)==before,'opening/closing Supplies cannot change wallet/draft/plots'
     if earned and panel.locator('[data-supplies-jobs]').count():
+        reveal_supplies()
         open_button.tap()
         action=panel.get_by_role('button',name='Find City jobs',exact=True)
         expect(action).to_be_visible()
@@ -303,6 +316,7 @@ def assert_supplies_guide(page, earned=False, keyboard=False):
         assert page.evaluate(observe)==before,'view jobs only, do not automatically start one'
         real.locator('[data-close]').tap()
         expect(real).not_to_be_visible()
+    if more.is_visible() and more.get_attribute('aria-expanded')=='true':more.tap()
     print(f'City supplies guide {page.viewport_size}: six actual balances/capacities, separate points, real {"keyboard" if keyboard else "touch"}, no reward or changed draft/plot: OK',flush=True)
 
 

@@ -17,9 +17,8 @@
     installGuide(){
       const style=document.createElement('style');
       style.textContent=`
-        .p2-supplies-open,.p2-res-more{min-height:44px;min-width:44px;touch-action:manipulation}
-        .p2-supplies-open{position:sticky;left:0;z-index:1;flex:none;border:1px solid #9b8051;border-radius:8px;background:#352919;color:#fff1cd;font:700 12px system-ui;padding:4px 7px}
-        .p2-resource-chips{display:contents}
+        .p2-supplies-fab{position:absolute;right:10px;top:56px;z-index:70;min-height:44px;min-width:44px;touch-action:manipulation;border:1px solid #9b8051;border-radius:999px;background:#352919;color:#fff1cd;font:750 12px system-ui;padding:8px 12px;cursor:pointer}
+        .phaser-city-host:has(>.p1-road-hud.show) .p2-supplies-fab{display:none!important}
         .p2-supplies-panel{position:absolute;inset:8px;max-width:520px;margin:auto;z-index:145;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;overflow:hidden;background:#101c2b;border:1px solid #647c8b;border-radius:14px;color:#eef4ff;box-shadow:0 9px 25px #0009;font:14px system-ui}
         .p2-supplies-panel[hidden],.p2-supplies-actions[hidden]{display:none!important}
         .p2-supplies-head,.p2-supplies-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:#152436;flex:none}
@@ -32,13 +31,14 @@
         .p2-supplies-row p{margin:4px 0 0;font-size:13px}
         .p2-supplies-panel button{min-height:44px;min-width:44px;touch-action:manipulation;background:#28415a;border:1px solid #57748e;color:#fff;border-radius:8px;padding:6px 10px;font-weight:700}
         .p2-supplies-panel button[data-supplies-jobs]{background:#efd082;color:#20190e;border-color:#f9de9d}
-        .p2-supplies-panel button:focus-visible,.p2-supplies-open:focus-visible{outline:2px solid #ffe6a0;outline-offset:2px}
+        .p2-supplies-panel button:focus-visible,.p2-supplies-fab:focus-visible{outline:2px solid #ffe6a0;outline-offset:2px}
         .phaser-city-host:has(>.p2-supplies-panel:not([hidden]))>.hud-dock,.phaser-city-host:has(>.p2-supplies-panel:not([hidden]))>.r12-custom-fab{visibility:hidden}
       `;
       document.head.appendChild(style);
-      const open=document.createElement('button');open.type='button';open.className='p2-supplies-open';open.textContent='Supplies';open.setAttribute('aria-controls','p2SuppliesPanel');open.setAttribute('aria-expanded','false');
-      open.onclick=()=>this.openGuide();this.el.append(open);this.guideOpenButton=open;
-      const list=document.createElement('div');list.className='p2-resource-chips';this.el.append(list);this.chips=list;
+      const open=document.createElement('button');open.type='button';open.className='p2-supplies-fab';open.textContent='Supplies';open.setAttribute('aria-controls','p2SuppliesPanel');open.setAttribute('aria-expanded','false');
+      // Use the existing explicit City More dock. This leaves the compact
+      // resource strip and camera/road geometry byte-for-byte unchanged.
+      open.onclick=()=>this.openGuide();this.host.append(open);this.guideOpenButton=open;
       const panel=document.createElement('section');panel.id='p2SuppliesPanel';panel.className='p2-supplies-panel';panel.hidden=true;panel.setAttribute('aria-labelledby','p2SuppliesTitle');
       panel.innerHTML=`<header class="p2-supplies-head"><h2 id="p2SuppliesTitle">City supplies</h2><button type="button" data-supplies-close>Close</button></header><div class="p2-supplies-body"><p>Passing coding jobs earns supplies connected to the skills you use. Spend these on buildings and upgrades; each project shows its own cost. Different eligible jobs can earn the same supply. Each number is stored / storage capacity.</p><p><strong data-supplies-points></strong> are for technology and are separate from spendable Research supplies below.</p><div data-supplies-rows></div></div><footer class="p2-supplies-actions" hidden><button type="button" data-supplies-jobs>Find City jobs</button></footer>`;
       panel.querySelector('[data-supplies-close]').onclick=()=>this.closeGuide(true);
@@ -46,6 +46,7 @@
         const fab=this.host.querySelector('.r13-campaign-fab');
         if(!fab||!fab.getClientRects().length)return;
         this.closeGuide(false);
+        this.host.querySelector('.hud-dock-open .hud-dock-more')?.click();
         if(!C.phaserCity?.campaign?.open)fab.click();
         this.host.querySelector('.r13-campaign-panel.show [data-close]')?.focus({preventScroll:true});
       };
@@ -83,7 +84,7 @@
     // under prefers-reduced-motion (the balance still updates via render()).
     floatGain(id,amount){if(!id||!amount||amount<=0||!this.el)return;if(matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;const chip=this.el.querySelector(`.p2-resource-chip[data-res="${id}"]`);if(!chip)return;chip.classList.add('gain');setTimeout(()=>chip.classList.remove('gain'),520);const r=chip.getBoundingClientRect(),f=document.createElement('div');f.className='p2-res-float';f.textContent=`+${amount}`;f.style.color=BAR_HUE[id]||'#d9ffe7';f.style.left=`${r.left+r.width/2}px`;f.style.top=`${r.top}px`;document.body.appendChild(f);const done=()=>f.remove();f.addEventListener('animationend',done);setTimeout(done,1300)}
     chip(r,balances,caps){const n=Math.round(balances[r.id]||0),cap=Math.round(caps[r.id]||0),pct=cap?Math.max(0,Math.min(100,Math.round(n/cap*100))):0,ico=C.ConceptResources.iconSVG?.(r.id,18)||`<span>${r.icon}</span>`,hue=BAR_HUE[r.id]||'#c9b48c';return `<span class="p2-resource-chip ${cap&&n>=cap?'full':''}" data-res="${r.id}" title="${r.name} · storage ${n}/${cap} · ${r.desc}"><span class="p2-res-ico-wrap">${ico}</span><span class="p2-res-name">${r.name}</span><b>${n}</b><span class="p2-res-bar"><i style="width:${pct}%;background:${hue}"></i></span></span>`}
-    render(){if(!this.el||!C.ConceptResources)return;const CR=C.ConceptResources,balances=CR.balances(this.state),caps=CR.capacities(this.state),now=Date.now(),defs=Object.values(CR.RESOURCE_DEFS);const isActive=r=>(Math.round(balances[r.id]||0)>0)||(this._recent[r.id]&&now-this._recent[r.id]<6000);const shown=defs.filter(isActive),hidden=defs.filter(r=>!isActive(r));let html=shown.map(r=>this.chip(r,balances,caps)).join('');if(hidden.length){html+=this._expanded?hidden.map(r=>this.chip(r,balances,caps)).join('')+`<button type="button" class="p2-res-more" data-more aria-label="Hide empty resources">✕</button>`:`<button type="button" class="p2-res-more" data-more title="Empty · ${hidden.map(r=>r.name).join(', ')}" aria-label="Show ${hidden.length} empty resources">＋${hidden.length}</button>`}else if(this._expanded){this._expanded=false}this.chips.innerHTML=html;this.refreshGuide()}
+    render(){if(!this.el||!C.ConceptResources)return;const CR=C.ConceptResources,balances=CR.balances(this.state),caps=CR.capacities(this.state),now=Date.now(),defs=Object.values(CR.RESOURCE_DEFS);const isActive=r=>(Math.round(balances[r.id]||0)>0)||(this._recent[r.id]&&now-this._recent[r.id]<6000);const shown=defs.filter(isActive),hidden=defs.filter(r=>!isActive(r));let html=shown.map(r=>this.chip(r,balances,caps)).join('');if(hidden.length){html+=this._expanded?hidden.map(r=>this.chip(r,balances,caps)).join('')+`<button type="button" class="p2-res-more" data-more aria-label="Hide empty resources">✕</button>`:`<button type="button" class="p2-res-more" data-more title="Empty · ${hidden.map(r=>r.name).join(', ')}" aria-label="Show ${hidden.length} empty resources">＋${hidden.length}</button>`}else if(this._expanded){this._expanded=false}this.el.innerHTML=html;this.refreshGuide()}
   }
   C.ConceptResourceUI=ConceptResourceUI;
 })(window.Codeopolis);

@@ -25,5 +25,10 @@ ok(JSON.stringify(restored)===savedWallet,'reading an initialized wallet must no
 const fresh={research:0},freshGuide=Codeopolis.ConceptResourceUI.guideSnapshot(fresh);
 ok(freshGuide.rows.every(r=>r.balance===0&&r.capacity===R.DEFAULT_CAP),'fresh read includes all six zero supplies with default capacity');
 ok(!fresh.learningResources,'guide snapshot must not initialize or mutate a fresh wallet');
+const guideSource=fs.readFileSync(path.join(root,'src/progression/concept-resource-ui.js'),'utf8');
+const layoutSource=fs.readFileSync(path.join(root,'src/platform/city-hud-layout.js'),'utf8');
+ok(guideSource.includes("open.className='p2-supplies-fab'")&&guideSource.includes('this.host.append(open)'),'new guide lives in the existing dock, not inside the resource strip');
+ok(layoutSource.includes("'p2-supplies-fab'"),'dock routes the 44px Supplies action');
+
 
 if(failures.length){console.error('CONCEPT RESOURCE TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('Concept resources passed: taxonomy, curriculum mapping, difficulty/repeat scaling, awards, fallback, and persistence verified.');
