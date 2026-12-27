@@ -53,6 +53,9 @@
       .p2-resource-hud{top:8px!important;left:8px!important;right:8px!important;max-width:calc(100% - 16px)!important}
       .p2-resource-chip{font-size:9px!important;padding:3px 5px!important}
       .p1-catalog,.r12-custom-panel,.r13-campaign-panel{max-height:min(74dvh,560px)!important;overscroll-behavior:contain}
+      /* The Ionic header/footer leave a shorter clipped map than the viewport.
+         Keep City jobs including Done inside that map; the list itself scrolls. */
+      .r13-campaign-panel{box-sizing:border-box;max-height:min(calc(100% - 16px),74dvh,560px)!important}
       .p1-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
     }
     @media(max-width:430px){.p1-catalog-grid{grid-template-columns:1fr!important}.r4-start-panel{max-width:calc(100% - 24px)!important}}

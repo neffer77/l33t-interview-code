@@ -70,6 +70,8 @@ def check(page, _placed, editor, out, bonus_route=False):
     navigations = []
     page.on('framenavigated', lambda frame: navigations.append(frame.url) if frame == page.main_frame else None)
     expect(page.locator('.r13-campaign-fab')).to_have_text('🎯 City jobs')
+    starter=page.locator('.r4-start-panel[data-starter-building="house"]')
+    expect(starter).to_be_visible()
     panel = open_campaign()
     mission = panel.locator('.r13-mission').filter(has_text='Power Housing Block')
     readiness=panel.locator('.r13-readiness')
@@ -80,6 +82,7 @@ def check(page, _placed, editor, out, bonus_route=False):
     for width,height in [(390,500),(320,390)]:
         page.set_viewport_size({'width':width,'height':height})
         expect(mission).to_be_visible()
+        expect(starter).not_to_be_visible()
         action=mission.get_by_role('button',name='Start mission',exact=True)
         geometry=action.evaluate("""b=>{
           const panel=b.closest('.r13-campaign-panel'),host=panel.parentElement;
@@ -87,18 +90,25 @@ def check(page, _placed, editor, out, bonus_route=False):
           Codeopolis.phaserCity.campaign.render();
           const same=prev.isConnected, p=panel.getBoundingClientRect(), h=host.getBoundingClientRect();
           const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          const close=panel.querySelector('[data-close]'), cr=close.getBoundingClientRect();
           const bounds=x=>({x:x.x,y:x.y,width:x.width,height:x.height,bottom:x.bottom});
           return {same, height:r.height,inside:r.top>=p.top&&r.bottom<=p.bottom,
-            ownsHit:b.contains(hit),beforeReadiness:!!(b.compareDocumentPosition(section)&Node.DOCUMENT_POSITION_FOLLOWING),
+            ownsHit:b.contains(hit),panelInHost:p.top>=h.top&&p.bottom<=h.bottom,
+            closeOwnsHit:cr.height>=44&&close.contains(document.elementFromPoint(cr.x+cr.width/2,cr.y+cr.height/2)),beforeReadiness:!!(b.compareDocumentPosition(section)&Node.DOCUMENT_POSITION_FOLLOWING),
             button:bounds(r),panel:bounds(p),host:bounds(h),scrollTop:panel.scrollTop,
             hit:hit?{tag:hit.tagName,cls:String(hit.className),text:hit.textContent.trim().slice(0,80),z:getComputedStyle(hit).zIndex}:null,
             rowOrder:[...panel.querySelectorAll('.r13-mission b')].map(x=>x.textContent)};
         }""")
         print(f'City jobs geometry {width}x{height}: {geometry}',flush=True)
-        assert geometry['same'] and geometry['height']>=44 and geometry['inside'] and geometry['ownsHit'] and geometry['beforeReadiness'], geometry
+        assert geometry['same'] and geometry['height']>=44 and geometry['inside'] and geometry['ownsHit'] and geometry['beforeReadiness'] and geometry['panelInHost'] and geometry['closeOwnsHit'], geometry
         if out:
             out.mkdir(parents=True,exist_ok=True)
             page.screenshot(path=str(out/f'city-jobs-{width}-{height}.png'))
+    panel.get_by_role('button',name='Done',exact=True).tap(timeout=12000)
+    expect(starter).to_be_visible()
+    expect(starter.get_by_role('button',name='Connect your house')).to_be_visible()
+    panel=open_campaign()
+    expect(starter).not_to_be_visible()
     mission.get_by_role('button', name='Start mission', exact=True).tap(timeout=12000)
     page.set_viewport_size({'width':390,'height':500})
     print('City jobs 390×500 and 320×390: first actual mission reachable, readiness secondary, unchanged render retains button and real tap launches: OK',flush=True)

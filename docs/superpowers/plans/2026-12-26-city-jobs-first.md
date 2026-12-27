@@ -8,3 +8,5 @@
 - [ ] Run full local validation, then exact hosted browser gates. No claim of learning transfer or native phone testing.
 
 Local red: old label Campaign 22%. Green: actual UI render fixture verifies City jobs/Resume job, exact active first, unchanged row identity via no write; full 93/R9/10/12 JS/Python and 223-file build passed. Actual 390×500 and 320×390 fixture uses real earned city and trusted touch; hosted pending. Offline Chromium executable was missing on this computer before fixture launch; no local visual claim.
+
+Hosted diagnostic: 390×500 passed every criterion. At 320×390 the stable 44px job button was intercepted by the body-level paid Housing receipt's actions, and the panel started 9.6px above the clipped map host. Hide that receipt while the player explicitly opens City jobs and restore it on Done. Constrain City jobs to the actual host height. Preserve every original hit assertion and verify the short-phone Done button, restored receipt, reopened job, real touch and reward flow.
