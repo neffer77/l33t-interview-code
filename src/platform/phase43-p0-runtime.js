@@ -77,6 +77,28 @@
     el.dispatchEvent(new Event('input',{bubbles:true}));
   }
 
+  // Remove at most one indent step on each selected line (or current line).
+  // Map both caret endpoints through the exact deleted ranges; an endpoint
+  // at the start of an unselected next line does not edit that line.
+  function outdent(el) {
+    const value=el.value,start=el.selectionStart,end=el.selectionEnd,direction=el.selectionDirection;
+    const lineStart=value.slice(0,start).lastIndexOf('\n')+1;
+    const last=end>start&&value[end-1]==='\n'?end-1:end;
+    const following=value.indexOf('\n',last),lineEnd=following<0?value.length:following;
+    const deletes=[];let offset=lineStart;
+    const changed=value.slice(lineStart,lineEnd).split('\n').map(line=>{
+      const count=(line.match(/^ {1,4}/)?.[0]||'').length;
+      if(count)deletes.push([offset,count]);
+      offset+=line.length+1;
+      return line.slice(count);
+    }).join('\n');
+    if(!deletes.length)return;
+    const map=pos=>pos-deletes.reduce((total,[at,count])=>total+Math.min(count,Math.max(0,pos-at)),0);
+    el.setRangeText(changed,lineStart,lineEnd,'select');
+    el.setSelectionRange(map(start),map(end),direction);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+
   const pairedPythonEditor = '#editor, .pp-scratch-editor';
 
   function enhanceEditor(el) {
@@ -86,15 +108,13 @@
       if (event.key === 'Tab') {
         event.preventDefault();
         const start=el.selectionStart, end=el.selectionEnd;
-        if (start !== end) {
+        if (event.shiftKey) outdent(el);
+        else if (start !== end) {
           const before=el.value.slice(0,start);
           const lineStart=before.lastIndexOf('\n')+1;
           const block=el.value.slice(lineStart,end);
-          const changed=event.shiftKey ? block.replace(/^ {1,4}/gm,'') : block.replace(/^/gm,'    ');
+          const changed=block.replace(/^/gm,'    ');
           el.setRangeText(changed,lineStart,end,'select'); el.dispatchEvent(new Event('input',{bubbles:true}));
-        } else if (event.shiftKey) {
-          const lineStart=el.value.lastIndexOf('\n',start-1)+1; const prefix=el.value.slice(lineStart,start); const m=prefix.match(/^ {1,4}/);
-          if (m) { el.setRangeText('',lineStart,lineStart+m[0].length,'preserve'); el.setSelectionRange(Math.max(lineStart,start-m[0].length),Math.max(lineStart,start-m[0].length)); }
         } else insertText(el,'    ');
       }
       if (event.key === 'Enter') {
@@ -116,6 +136,7 @@
     };
     toolbar.append(
       key('⇥','Insert indent',()=>insertText(el,'    ')),
+      key('⇤','Outdent',()=>outdent(el),' phase43-outdent-key'),
       key('←','Move cursor left',()=>move(-1)),
       key('→','Move cursor right',()=>move(1)),
       key('(','Insert parentheses',()=>insertPair(el,'()')),
