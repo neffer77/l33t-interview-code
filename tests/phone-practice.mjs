@@ -192,6 +192,45 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const removeBrief=approach.getForChallenge('remove-nth',null);
+assert.ok(removeBrief,'Remove Nth needs its own Think first and Python operations');
+assert.equal(removeBrief.correct,'gap');
+const linkedOps=approach.linkedOps;
+assert.ok(linkedOps);
+assert.deepEqual(Array.from(linkedOps.steps,s=>s.correct),['dummy','gap','walk','return-dummy']);
+const linkedSnippets=linkedOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const linkedPython=spawnSync('python3',['-c',String.raw`
+import json,sys
+class ListNode:
+    def __init__(self,val=0,next=None):
+        self.val=val
+        self.next=next
+body='def f(head,n):\n'+'\n'.join('    '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())
+ns={'ListNode':ListNode}
+exec(body,ns)
+for length in range(1,10):
+    for n in range(1,length+1):
+        nodes=[ListNode(i%3-1) for i in range(length)]
+        for a,b in zip(nodes,nodes[1:]): a.next=b
+        result=ns['f'](nodes[0],n)
+        seen=[]
+        while result is not None:
+            assert result not in seen
+            seen.append(result)
+            result=result.next
+        target=length-n
+        assert seen==nodes[:target]+nodes[target+1:], (length,n)
+`,JSON.stringify(linkedSnippets)],{encoding:'utf8'});
+assert.equal(linkedPython.status,0,linkedPython.stderr);
+const pointerProgress={money:100,solved:[]};
+assert(approach.expose(pointerProgress,'remove-nth'));
+assert(approach.choose(pointerProgress,'remove-nth','gap'));
+assert.deepEqual(pointerProgress.solved,[]);
+assert.equal(pointerProgress.money,100);
+assert.equal(linkedOps.record([],1,'gap'),null);
+assert.deepEqual(Array.from(linkedOps.retry(linkedOps.record([],0,'head-only'),0)),[]);
+assert.equal(linkedOps.retry(['dummy'],0),null);
+
 const heapBrief=approach.getForChallenge('k-closest', null);
 assert.ok(heapBrief,'K Closest needs its own optional Think first');
 assert.equal(heapBrief.correct,'bounded-heap');

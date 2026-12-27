@@ -681,8 +681,62 @@
     },
   ], true);
 
+  const linkedBrief = {
+    id: 'remove-nth', title: 'Remove Nth Node From End',
+    prompt: 'A route is a chain of linked stops. Remove the nth stop from the end, without counting the length first. How can two pointers find the stop immediately before the one to remove?',
+    correct: 'gap',
+    choices: [
+      ['double-speed', 'Move one pointer twice as fast as the other', 'That finds a middle point, not an arbitrary position n from the end. Create a fixed gap of n instead.'],
+      ['gap', 'Keep fast exactly n nodes ahead of slow', 'Right. Start at a dummy node before the head, move fast n steps, then advance both together until fast is at the tail. Slow is just before the removal.'],
+      ['value', 'Compare node values until they match', 'Repeated values do not tell you where a node is in the chain. Move node references using .next instead.'],
+    ],
+  };
+
+  const linkedOps = operations([
+    {
+      id: 'dummy', title: 'Make a sentinel before the head',
+      question: 'Which Python code creates a dummy node that points to the original head and starts both references there?',
+      before: 'head: 1 → 2 → 3 → None\nListNode(val, next)', correct: 'dummy',
+      choices: [
+        ['head-only', 'dummy = head\nfast = slow = dummy', 'That only aliases the original first node. You have no predecessor to update if the head must be removed.', 'dummy/fast/slow all point to node 1'],
+        ['dummy', 'dummy = ListNode(0, head)\nfast = slow = dummy', 'Yes. The sentinel is a new node before head; both pointers start there.', 'dummy(0) → 1 → 2 → 3\nfast = slow = dummy'],
+        ['unlinked', 'dummy = ListNode(0)\nfast = slow = dummy', 'The new dummy has no link to head. Set its next reference to the original head.', 'dummy.next = None; original chain disconnected'],
+      ],
+    },
+    {
+      id: 'gap', title: 'Advance fast by n links',
+      question: 'n is 3, and both pointers start at dummy. Which block gives fast exactly the required lead while leaving slow at dummy?',
+      before: 'dummy → 1 → 2 → 3 → None\nn = 3; fast = slow = dummy', correct: 'gap',
+      choices: [
+        ['short', 'for _ in range(n - 1):\n    fast = fast.next', 'That advances only two links, so the gap is too small. Make n moves, not n−1.', 'fast at 2; slow at dummy'],
+        ['move-slow', 'for _ in range(n):\n    slow = slow.next', 'Slow needs to remain behind the gap. Move fast, not slow.', 'slow at 3; fast at dummy'],
+        ['gap', 'for _ in range(n):\n    fast = fast.next', 'Yes. range(n) makes exactly three advances and leaves slow at its predecessor.', 'fast at 3 (tail); slow at dummy'],
+      ],
+    },
+    {
+      id: 'walk', title: 'Keep the gap while moving together',
+      question: 'n is 2. Fast is at node 2 and slow at dummy. Which loop stops with slow immediately before the second-to-last node (4)?',
+      before: 'dummy → 1 → 2 → 3 → 4 → 5 → None\nfast at 2; slow at dummy', correct: 'walk',
+      choices: [
+        ['walk', 'while fast.next is not None:\n    fast = fast.next\n    slow = slow.next', 'Yes. Three steps preserve the gap. Fast ends at 5 and slow at 3, before node 4.', 'fast at 5; slow at 3'],
+        ['past-end', 'while fast is not None:\n    fast = fast.next\n    slow = slow.next', 'That takes one extra step: fast becomes None, and slow reaches the node to remove, not its predecessor.', 'fast = None; slow at 4'],
+        ['fast-only', 'while fast.next is not None:\n    fast = fast.next', 'The gap becomes larger because slow never advances. Move both references together.', 'fast at 5; slow at dummy'],
+      ],
+    },
+    {
+      id: 'unlink', title: 'Skip a node and return the actual head',
+      question: 'n equals the length (3), so slow is at dummy. Which code removes node 1 and returns the new head, preserving the surviving nodes?',
+      before: 'dummy → 1 → 2 → 3 → None\nslow at dummy; head still points to 1', correct: 'return-dummy',
+      choices: [
+        ['old-head', 'slow.next = slow.next.next\nreturn head', 'The link from dummy has changed, but the original head variable still points to the removed node.', 'returned chain: 1 → 2 → 3'],
+        ['return-dummy', 'slow.next = slow.next.next\nreturn dummy.next', 'Yes. Redirect the predecessor’s link around node 1, and return the new first node.', 'returned chain: 2 → 3'],
+        ['return-sentinel', 'slow.next = slow.next.next\nreturn dummy', 'The extra sentinel is only a tool for manipulating links. Do not include it in the returned list.', 'returned chain: 0 → 2 → 3'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -938,5 +992,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scratch, dispatchTransfer };
 })();

@@ -1593,6 +1593,61 @@ def verify_heap_operations(browser, args):
             print(f'{width}x{height}: K Closest heap operations clue-first, wrong retry, real redraw, four concrete Python operations and both drafts with no coding rewards: OK',flush=True)
 
 
+def verify_linked_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'remove-nth', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def remove_nth_from_end(head, n):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Remove Nth Node From End',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="gap"]').tap()
+            panel.get_by_role('button',name='Practice linked list operations',exact=True).tap()
+            choices=panel.locator('[data-linked-choice]')
+            trace=panel.locator('[data-linked-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('dummy','dummy(0)'),('gap','fast at 3'),('walk','slow at 3')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-linked-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-linked-choice="old-head"]').tap()
+            expect(trace).to_contain_text('1 → 2 → 3')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('1 → 2 → 3')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-linked-choice="return-dummy"]').tap()
+            expect(trace).to_contain_text('2 → 3')
+            assert progress(page)==before,'Linked-list practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Remove Nth four concrete pointer operations, head-removal correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1610,11 +1665,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-three-sum', action='store_true')
     cli.add_argument('--only-final-stack', action='store_true')
     cli.add_argument('--only-heap', action='store_true')
+    cli.add_argument('--only-linked', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_heap:
+        if args.only_linked:
+            verify_linked_operations(browser,args)
+        elif args.only_heap:
             verify_heap_operations(browser,args)
         elif args.only_dispatch:
             verify_dispatch(browser, args)
@@ -1649,3 +1707,4 @@ if __name__ == '__main__':
                 verify_final_stack(browser, args)
                 verify_three_sum(browser, args)
                 verify_heap_operations(browser, args)
+                verify_linked_operations(browser, args)
