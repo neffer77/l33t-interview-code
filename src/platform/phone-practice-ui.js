@@ -1404,9 +1404,18 @@
       clearReturnFocus();
       return;
     }
-    if (view?.parent.id === request.mission && !view.switcher.hidden) {
-      const target = request.kind === 'editor' ? view.editor : view.switcher.querySelector('[data-pp-action="think-open"]');
-      if (target?.isConnected && target.getClientRects().length && getComputedStyle(target).visibility === 'visible') {
+    if (view?.parent.id === request.mission) {
+      let target = null;
+      if (request.kind === 'board-run') {
+        if (view.exercise?.id !== request.exercise || view.scope !== request.scope || view.panel.hidden) {
+          clearReturnFocus();
+          return;
+        }
+        target = view.panel.querySelector('[data-pp-action="run"]:not(:disabled)');
+      } else if (!view.switcher.hidden) {
+        target = request.kind === 'editor' ? view.editor : view.switcher.querySelector('[data-pp-action="think-open"]');
+      }
+      if (target?.isConnected && !target.disabled && target.getClientRects().length && getComputedStyle(target).visibility === 'visible') {
         target.focus({ preventScroll: true });
         if (document.activeElement === target) { clearReturnFocus(); return; }
       }
@@ -1581,13 +1590,16 @@
         // exact focused control, not focus on an unrelated mission/tab.
         const editor = active?.editor;
         const focused = document.activeElement;
+        const boardRun = active?.exercise&&!active.panel.hidden
+          ? active.panel.querySelector('[data-pp-action="run"]:not(:disabled)') : null;
         const kind = active?.parent.id===parentId ? focused===editor ? 'editor'
-          : focused===entry ? 'think' : null : null;
-        const target = kind==='editor' ? editor : entry;
+          : focused===entry ? 'think' : boardRun&&focused===boardRun ? 'board-run' : null : null;
+        const target = kind==='editor' ? editor : kind==='board-run' ? boardRun : entry;
+        const boardIntent = kind==='board-run' ? {exercise:active.exercise.id,scope:active.scope} : {};
         if (returnFocus?.mission !== parentId) clearReturnFocus();
         const result = render.apply(this, args);
         if (kind && target && !target.isConnected && document.activeElement === document.body) {
-          returnFocus = {mission:parentId,kind,until:performance.now()+3000};
+          returnFocus = {mission:parentId,kind,...boardIntent,until:performance.now()+3000};
           schedule();
         }
         return result;
