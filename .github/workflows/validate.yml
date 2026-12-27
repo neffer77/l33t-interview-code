@@ -349,6 +349,7 @@ jobs:
         run: |
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --building house --viewport 390 844 --out artifacts/r14-clean-local/first-placement-house.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --entry code --building park --viewport 390 500 --reduced-motion --out artifacts/r14-clean-local/first-placement-park.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --first-placement-payoff --entry code --building park --viewport 320 390 --saved-reduced-motion --out artifacts/r14-clean-local/first-placement-saved-comfort.png
       - name: Keep desktop starter Cancel and camera controls separate
         if: ${{ matrix.shard == 'b' }}
         run: python scripts/desktop-starter-cancel-acceptance.py --url http://127.0.0.1:4173/

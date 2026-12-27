@@ -392,12 +392,30 @@ def run(browser,url,out,width,height):
 
 
 
-def expect_desktop_webgl_frame(page):
-    page.wait_for_function("""() => {
-      const {game, host}=Codeopolis.phaserCity;
-      return game.renderer.type===Phaser.WEBGL && host.clientWidth>1 && host.clientHeight>1 &&
-        Math.abs(game.canvas.width-host.clientWidth)<=1 && Math.abs(game.canvas.height-host.clientHeight)<=1;
-    }""", timeout=12000)
+def expect_desktop_webgl_frame(page,stage,console):
+    # Collect diagnostics, not a resize, fallback, retry, or changed assertion.
+    snapshot="""() => {
+      const C=window.Codeopolis,p=C?.phaserCity,g=p?.game,h=p?.host,c=g?.canvas,r=g?.renderer;
+      return {renderer:r?.type,webgl:window.Phaser?.WEBGL,configured:g?.config?.renderType,
+        contextLost:r?.gl?.isContextLost?.(),host:[h?.clientWidth,h?.clientHeight],
+        canvas:[c?.width,c?.height],cssCanvas:[c?.clientWidth,c?.clientHeight],
+        scale:[g?.scale?.width,g?.scale?.height],viewport:[innerWidth,innerHeight,devicePixelRatio],
+        city:C?.R14PlayerAcceptance?.currentView?.(),visibility:document.visibilityState,
+        hostDisplay:h?getComputedStyle(h).display:null,
+        hostRect:h?.getBoundingClientRect()?.toJSON(),contextEvents:window.__townWebGLContextEvents||[]};
+    }"""
+    before=page.evaluate(snapshot)
+    try:
+        page.wait_for_function("""() => {
+          const {game, host}=Codeopolis.phaserCity;
+          return game.renderer.type===Phaser.WEBGL && host.clientWidth>1 && host.clientHeight>1 &&
+            Math.abs(game.canvas.width-host.clientWidth)<=1 && Math.abs(game.canvas.height-host.clientHeight)<=1;
+        }""", timeout=12000)
+    except PlaywrightTimeoutError:
+        print("Age III desktop WebGL gate failure",stage,{"entry":before,"last":page.evaluate(snapshot),"console":console[-15:]},flush=True)
+        raise
+    else:
+        print("Age III desktop WebGL gate passed",stage,{"entry":before,"last":page.evaluate(snapshot)},flush=True)
 
 def run_age_three(browser,url,out,width,height,touch=True):
     ctx=browser.new_context(viewport={"width":width,"height":height},device_scale_factor=1,
@@ -406,6 +424,18 @@ def run_age_three(browser,url,out,width,height,touch=True):
         page=ctx.new_page()
         errors=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
+        # Passive diagnostics before either renderer startup; do not request a context.
+        console=[]
+        if not touch:
+            page.on("console",lambda msg:console.append((msg.type,msg.text[:350])) if msg.type in ("warning","error") else None)
+            page.add_init_script("""() => {
+              window.__townWebGLContextEvents=[];
+              for(const name of ['webglcontextcreationerror','webglcontextlost','webglcontextrestored']){
+                document.addEventListener(name,e=>window.__townWebGLContextEvents.push({
+                  name,time:performance.now(),status:e.statusMessage||'',target:e.target?.tagName
+                }),true);
+              }
+            }""")
         # Use the standard Town Center setup and both real age gates.
         page.add_init_script("""if(!localStorage.getItem('codeopolis-save'))
           localStorage.setItem('codeopolis-save',JSON.stringify({
@@ -414,7 +444,7 @@ def run_age_three(browser,url,out,width,height,touch=True):
         page.goto(url,wait_until="domcontentloaded",timeout=60000)
         CITY.wait_city(page)
         if not touch:
-            expect_desktop_webgl_frame(page)
+            expect_desktop_webgl_frame(page,"initial",console)
         page.wait_for_function("""() => !!Codeopolis.AgeCityTransformation && !!Codeopolis.TownCenterAdvancement &&
           !!Codeopolis.ConceptMastery && !!Codeopolis.CurriculumDistricts && !!Codeopolis.phaserCity.ages &&
           !!Codeopolis.phaserCity.roads""",timeout=20000)
@@ -520,7 +550,7 @@ def run_age_three(browser,url,out,width,height,touch=True):
         page.reload(wait_until="domcontentloaded",timeout=60000)
         CITY.wait_city(page)
         if not touch:
-            expect_desktop_webgl_frame(page)
+            expect_desktop_webgl_frame(page,"cold reload",console)
         page.wait_for_function("() => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects?.some(o=>o.name==='age-three-wayfinder')",timeout=20000)
         focus_road(page)
         loaded=snapshot(page)
