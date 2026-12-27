@@ -14,6 +14,22 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'middle-list': {
+        'title': 'Middle of the Linked List', 'playlist': 'meta',
+        'signature': 'def middle_node(head):',
+        'order': ('seed','loop','slow','fast','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'merge-two-lists',
+        'xp': 100, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('slow = fast = head\n'
+                  'while fast.next is not None:\n'
+                  '    slow = slow.next\n'
+                  '    fast = fast.next.next\n'
+                  '    if fast is None:\n'
+                  '        break\n'
+                  'return slow'),
+        'wrong_hidden_count': 1,
+        'proof': 'odd/even examples pass, empty hidden case rejects initial dereference; five fast/slow tiles, Trade once, replay and both drafts after reload',
+    },
     'merge-two-lists': {
         'title': 'Merge Two Sorted Lists', 'playlist': 'amazon',
         'signature': 'def merge_two_lists(list1, list2):',
@@ -717,7 +733,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -728,7 +744,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
