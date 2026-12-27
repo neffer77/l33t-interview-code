@@ -624,6 +624,23 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'trie-operations': {
+      id: 'trie-operations', version: 1, mode: 'tiles', mission: true,
+      signature: 'def trie_operations(operations, values):',
+      think: 'A trie stores one dictionary per prefix. Insert creates missing child dictionaries and marks the final one with "#" (end of word). A prefix needs only an existing path; exact search also needs that marker.',
+      hiddenCheck: 'Follow every character, not just the first. A path may exist without an inserted complete word. Reset to root for each operation, and do not create missing paths during lookup.',
+      tiles: [
+        tile('result', 2, ['out.append(node is not None and (op == "startsWith" or "#" in node))']),
+        tile('mark', 2, ['node["#"] = True']),
+        tile('seed', 0, ['root = {}', 'out = []']),
+        tile('walk', 2, ['for ch in word:', '    node = node.get(ch)', '    if node is None:', '        break']),
+        tile('finish', 0, ['return out']),
+        tile('build', 2, ['for ch in word:', '    node = node.setdefault(ch, {})']),
+        tile('insert', 1, ['if op == "insert":']),
+        tile('else', 1, ['else:']),
+        tile('loop', 0, ['for op, word in zip(operations, values):', '    node = root']),
+      ],
+    },
     'task-scheduler': {
       id: 'task-scheduler', version: 1, mode: 'tiles', mission: true,
       signature: 'def least_interval(tasks, n):',
