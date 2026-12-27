@@ -131,6 +131,32 @@ def snapshot(page):
     return page.evaluate(SNAPSHOT)
 
 
+def assert_later_progress(page,panel,target,ready):
+    actual=panel.locator('[data-age-requirement]').evaluate_all("""els=>els.map(el=>{
+      const bar=el.querySelector('progress'),text=el.querySelector('[data-age-count]').textContent.split('/').map(Number);
+      return {id:el.dataset.ageRequirement,have:text[0],need:text[1],complete:el.dataset.complete==='true',
+        max:bar.max,value:bar.value,label:bar.getAttribute('aria-label'),aria:bar.getAttribute('aria-valuetext')};
+    })""")
+    expected=page.evaluate("""()=>{
+      const C=Codeopolis,s=C.game.state,w=C.game.world,r=C.TownCenterAdvancement.status(s,w).readiness;
+      const req=r.requirements,m=r.mastery,d=r.districts,rows=[];
+      const add=(id,have,need)=>rows.push({id,have,need,complete:have>=need,max:need,value:Math.min(have,need),aria:have+' of '+need+' required'});
+      for(const k of ['introduced','practicing','competent','proficient','mastered'])if(req[k])add(k,m[k],req[k]);
+      if(req.districtCount)add('districts',d.count,req.districtCount);
+      for(const [id,need] of Object.entries(req.requiredDistricts||{}))add('district:'+id,d.summary[id]?.maturity.level||0,need);
+      return {rows,ready:r.ready};
+    }""")
+    assert expected['ready']==ready and bool(actual),(actual,expected)
+    assert [{k:v for k,v in x.items() if k!='label'} for x in actual]==expected['rows'],(actual,expected)
+    assert all(x['label'] for x in actual)
+    if target==4:
+        assert {'Systems Grid level','Reliability Ward level'}.issubset({x['label'] for x in actual}),actual
+    assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    expect(panel.locator('[data-advance-age]')).to_be_enabled() if ready else expect(panel.locator('[data-advance-age]')).to_be_disabled()
+    if ready: expect(panel.get_by_text('Town Center requirements complete.',exact=False)).to_be_visible()
+    print(f'Age {target} progress {page.viewport_size}: every actual requirement, completed/surplus counts and gate={ready}: OK',flush=True)
+
+
 def crop_fixture(page, path=None):
     clip = fixture_clip(page)
     try:
@@ -472,6 +498,7 @@ def run_age_three(browser,url,out,width,height,touch=True):
         panel=open_town(page,touch)
         expect(panel.get_by_text("Age II · Data Structures",exact=True)).to_be_visible()
         expect(panel.get_by_role("button",name="Keep learning to advance")).to_be_disabled()
+        assert_later_progress(page,panel,3,False)
         preview=panel.locator("[data-algorithms-preview]")
         expect(preview.locator("figcaption")).to_contain_text("Teal wayfinders")
         expect(preview).to_be_in_viewport(ratio=1)
@@ -498,6 +525,7 @@ def run_age_three(browser,url,out,width,height,touch=True):
         }""")
         assert gate==[],gate
         panel=open_town(page,touch)
+        assert_later_progress(page,panel,3,True)
         advance=panel.get_by_role("button",name="Advance Town Center to Age 3",exact=True)
         expect(advance).to_be_enabled()
         if touch:
@@ -572,6 +600,7 @@ def run_age_three(browser,url,out,width,height,touch=True):
 def run_age_four_from_three(page,out,width,height,panel,before,errors):
     # Reuse the same visible city and real Town Center. Readiness is prepared,
     # not earned through a human learning session; the actual UI gate advances.
+    assert_later_progress(page,panel,4,False)
     preview=panel.locator("[data-systems-preview]")
     expect(preview.locator("figcaption")).to_contain_text("Amber utility posts")
     expect(preview).to_be_in_viewport(ratio=1)
@@ -602,6 +631,7 @@ def run_age_four_from_three(page,out,width,height,panel,before,errors):
     }""")
     assert gate==[],gate
     panel=open_town(page)
+    assert_later_progress(page,panel,4,True)
     advance=panel.get_by_role("button",name="Advance Town Center to Age 4",exact=True)
     expect(advance).to_be_enabled()
     advance.tap()
@@ -645,6 +675,7 @@ def run_age_four_from_three(page,out,width,height,panel,before,errors):
     panel=open_town(page)
     expect(panel.get_by_text("Age IV · Systems",exact=True)).to_be_visible()
     expect(panel.locator("[data-systems-preview]")).to_have_count(0)
+    assert_later_progress(page,panel,5,False)
     assert not errors,errors
     print(f"Age IV streetscape {width}×{height}: exact preview, real gated transition, utility pixels, unchanged plots and roads, cold reload: OK",flush=True)
 

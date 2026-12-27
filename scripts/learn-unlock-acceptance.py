@@ -95,7 +95,16 @@ def run(browser, args, width, height, age, solves, protected=False):
                 expect(panel.locator('[data-township-row="introduced"]')).to_contain_text('0/3')
             else:
                 expect(panel.get_by_text('Advance to Algorithms',exact=False).first).to_be_visible()
-                expect(panel.get_by_text('5 concepts practicing+ (0/5)',exact=True)).to_be_visible()
+                # Later ages expose the same authoritative requirement as a named
+                # row, exact count and accessible progress value instead of prose.
+                practicing=panel.locator('[data-age-requirement="practicing"]')
+                expect(practicing.get_by_text('Practicing concepts or higher',exact=True)).to_be_visible()
+                expect(practicing.locator('[data-age-count]')).to_have_text('0/5')
+                expect(practicing).to_have_attribute('data-complete','false')
+                progress=practicing.get_by_role('progressbar',name='Practicing concepts or higher')
+                expect(progress).to_have_attribute('value','0')
+                expect(progress).to_have_attribute('max','5')
+                expect(progress).to_have_attribute('aria-valuetext','0 of 5 required')
             expect(panel.locator('[data-advance-age]')).to_be_disabled()
             assert page.evaluate(SUMMARY)==original,(original,page.evaluate(SUMMARY))
             panel.get_by_role('button',name='Close',exact=True).tap()

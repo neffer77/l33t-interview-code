@@ -102,6 +102,31 @@ ok(!nextGate([lockedTrade,first,unrelated],c=>c!==lockedTrade)?.districtChalleng
 ok(JSON.stringify(remaining)===districtState,'district suggestion never grants credit or changes save');
 
 
+// Later age UI uses the same exact gate data, including rows which are already satisfied.
+const later=fresh(),AP=C.AgeProgression;
+ok(typeof AP.laterProgress==='function','later Town Center should expose all real requirement counts');
+if(AP.laterProgress){
+  for(const target of [3,4,5,6]){
+    later.eraLevel=target-1;later.ageProgression={level:target-1,history:[]};
+    setConcepts(later,[5,4,3,2]);setDistricts(later,['materials','trade'],120);
+    const view=AP.snapshot(later,world),original=JSON.stringify(view),rows=AP.laterProgress(view);
+    const req=view.readiness.requirements, expected=[];
+    for(const key of ['introduced','practicing','competent','proficient','mastered'])if(req[key])expected.push([key,view.readiness.mastery[key],req[key]]);
+    if(req.districtCount)expected.push(['districts',view.readiness.districts.count,req.districtCount]);
+    for(const [id,need] of Object.entries(req.requiredDistricts||{}))expected.push(['district:'+id,view.readiness.districts.summary[id].maturity.level,need]);
+    ok(counts(rows)===JSON.stringify(expected),'Age '+target+' must retain all exact gate rows');
+    ok(rows.filter(r=>r.have<r.need).length===view.readiness.missing.length,'Age '+target+' row completion must equal authoritative missing');
+    ok(JSON.stringify(view)===original,'reading progress never mutates the readiness snapshot');
+    setConcepts(later,[5,5,5,5,5,5,5,5]);setDistricts(later,['materials','trade','research','compute','infrastructure','stability'],260);
+    const ready=AP.snapshot(later,world),done=AP.laterProgress(ready);
+    ok(ready.readiness.ready && done.every(r=>r.have>=r.need) && done.some(r=>r.have>r.need),'Age '+target+' complete/surplus counts remain visible');
+  }
+  later.eraLevel=1;later.ageProgression={level:1,history:[]};
+  ok(AP.laterProgress(AP.snapshot(later,world)).length===0,'Age II special card remains separate');
+  later.eraLevel=6;later.ageProgression={level:6,history:[]};
+  ok(AP.laterProgress(AP.snapshot(later,world)).length===0,'Frontier terminal state has no next progress card');
+}
+
 let state=fresh();ok(C.AgeProgression.current(state).level===1,'new saves should begin in Age I');let r=C.AgeProgression.readiness(state,world,2);ok(!r.ready,'Age II should require demonstrated learning');setConcepts(state,[2,2,1]);setDistricts(state,['materials','trade'],40);r=C.AgeProgression.readiness(state,world,2);ok(r.ready,'Age II should unlock with three introduced, two practicing, and two level-2 districts');let a=C.AgeProgression.advance(state,world);ok(a.ok&&state.eraLevel===2&&state.ageProgression.level===2,'advancing should synchronize eraLevel and persistent age state');
 setConcepts(state,[3,3,2,2,2]);setDistricts(state,['materials','trade','research'],40);ok(C.AgeProgression.readiness(state,world,3).ready,'Age III should unlock from algorithm-learning breadth');ok(C.AgeProgression.advance(state,world).ok,'Age III should advance one step');ok(!C.AgeProgression.advance(state,world).ok,'Age IV should not be skippable without its systems requirements');
 setConcepts(state,[4,3,3,3,2,2]);setDistricts(state,['materials','trade','research'],120);let rr=C.ConceptResources.ensure(state);rr.earned.infrastructure=40;rr.earned.stability=40;ok(C.AgeProgression.readiness(state,world,4).ready,'Age IV should require competent breadth, proficiency, mature districts, and systems/reliability foundations');ok(C.AgeProgression.advance(state,world).ok,'Age IV should advance');
