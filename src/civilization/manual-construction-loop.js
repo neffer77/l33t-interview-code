@@ -423,6 +423,13 @@ function renderStarterGoalArt(well,scene,eligible){
   art.forEach((canvas,i)=>{canvas.dataset.goalFrame=keys[i];canvas.className='r4-goal-preview'});
   well.replaceChildren(...art);well.hidden=false;return true;
 }
+// Anchor the body-level first goal to the actual visible map/footer edge.
+function firstSuppliesAnchor(map,footer){
+  if(!map?.width||!map?.height||!footer?.width||!footer?.height)return null;
+  const bottom=Math.floor(Math.min(map.bottom,footer.top))-8;
+  const room=bottom-Math.ceil(map.top)-8;
+  return room>0?{bottom,room}:null;
+}
 function installUI(state,world){
   const host=C.phaserCity?.host;
   if(!host||document.querySelector('.r4-start-panel'))return;
@@ -492,6 +499,16 @@ function installUI(state,world){
     // current shell geometry included), not the unbuilt panel's fixed inset.
     const mobile=document.body.classList.contains('codeopolis-ionic-mobile');
     const phoneMap=job&&mobile;
+    const mobileStarter=mobile&&!job&&(unclaimedStarter(state,world)||starterOffer(state,world));
+    const footer=mobileStarter?document.querySelector('#codeopolisIonicShell > ion-footer'):null;
+    if(mobileStarter){
+      watchGeometry(host);watchGeometry(footer);
+      const anchor=firstSuppliesAnchor(host.getBoundingClientRect(),footer?.getBoundingClientRect());
+      if(!anchor){hide();return;}
+      for(const [key,value] of [['--r4-first-anchor',anchor.bottom+'px'],['--r4-first-room',anchor.room+'px']]){
+        if(panel.style.getPropertyValue(key)!==value)panel.style.setProperty(key,value);
+      }
+    }
     const stripNode=phoneMap?host.querySelector('#p2ResourceHud'):null;
     const strip=stripNode?.getBoundingClientRect();
     let maxHeight='';
@@ -529,7 +546,6 @@ function installUI(state,world){
     const effect=ready?starterPlacementEffect(world,job.buildingId):null;
     const paid=paidStarterInventory(state,world);
     const stage=r.stage==='build'?'build':r.pendingMission?'solve':'earn';
-    const mobileStarter=mobile&&!job&&(unclaimedStarter(state,world)||starterOffer(state,world));
     panel.toggleAttribute('data-first-supplies-step',mobileStarter);
     renderStarterGoalArt(goalArt,C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),
       mobileStarter&&stage!=='build'&&!paid.length);

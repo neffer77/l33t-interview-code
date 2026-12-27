@@ -160,6 +160,22 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         print(f'Short mobile welcome {width}x{height}: actual {"keyboard" if keyboard else "touch"} before City loads, Code draft and reload: OK', flush=True)
 
 
+def assert_city_footer(page):
+    page.wait_for_function("""() => {
+      const panel=document.querySelector('.r4-start-panel[data-first-supplies-step]'),
+        footer=document.querySelector('#codeopolisIonicShell > ion-footer'),
+        tabs=[...document.querySelectorAll('#codeopolisIonicTabs > ion-tab-button')];
+      if(!panel||!footer||tabs.length!==6)return false;
+      const r=panel.getBoundingClientRect(),f=footer.getBoundingClientRect();
+      const hit=el=>{const q=el?.getBoundingClientRect();
+        return q?.width>=38&&q.height>=38&&q.top>=0&&q.bottom<=innerHeight+1&&
+          el.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2));};
+      return r.width>0&&r.height>0&&r.bottom<=f.top-4&&
+        tabs.map(t=>t.dataset.tab||'more').join(',')==='city,challenge,learning,mock,stats,more'&&
+        tabs[0].selected&&tabs.every(hit)&&hit(panel.querySelector('[data-r4-earn]'));
+    }""", timeout=12000)
+
+
 def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False, default_home=False):
     with browser.new_context(viewport={'width':width,'height':height}, is_mobile=True,
                              has_touch=True, service_workers='block', reduced_motion='reduce') as context:
@@ -228,6 +244,7 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
           return r?.height>=44 && r.top>=0 && r.bottom<=innerHeight &&
             b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
         }""")
+        assert_city_footer(p)
         if keyboard:
             earn.focus()
             p.keyboard.press('Enter')
@@ -262,6 +279,7 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
                 expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
                 expect(art).to_be_visible(timeout=16000)
                 expect(frames).to_have_count(2)
+                assert_city_footer(p)
                 tap_tab(shell,'Code','challenge')
                 expect(editor).to_have_value(draft)
         mode='Default City home' if default_home else 'Opt-in City preview'
@@ -353,6 +371,8 @@ if __name__ == '__main__':
         if args.city_home_only:
             city_preview(browser,args.url,320,390,default_home=True)
             city_preview(browser,args.url,390,500,default_home=True)
+            city_preview(browser,args.url,390,844,default_home=True)
+            city_preview(browser,args.url,740,390,keyboard=True,default_home=True)
             city_preview_failed_renderer(browser,args.url,default_home=True)
             raise SystemExit
         if args.delay_preview_bootstrap:
@@ -377,4 +397,6 @@ if __name__ == '__main__':
             city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
             city_preview(browser,args.url,320,390,default_home=True)
             city_preview(browser,args.url,390,500,default_home=True)
+            city_preview(browser,args.url,390,844,default_home=True)
+            city_preview(browser,args.url,740,390,keyboard=True,default_home=True)
             city_preview_failed_renderer(browser,args.url,default_home=True)

@@ -12,3 +12,13 @@ const original=well.children[0],count=calls.length;ctx.render(well,scene,true);a
 ctx.render(well,scene,false);assert(well.hidden);assert.equal(well.children.length,0,'paid/build/desktop flow owns no preview');
 assert.equal(ctx.render(well,null,true),false);assert(well.hidden);
 console.log('Starter goal art: simultaneous real House/Park keys, late readiness, no duplicate redraw, hidden when ineligible');
+
+const geometryStart=src.indexOf('function firstSuppliesAnchor(');
+assert(geometryStart>=0,'First supplies must anchor to measured map/footer bounds');
+vm.runInContext(src.slice(geometryStart,src.indexOf('function installUI(',geometryStart))+';globalThis.anchor=firstSuppliesAnchor;',ctx);
+const rect=(top,bottom)=>({top,bottom,width:390,height:bottom-top});
+assert.equal(JSON.stringify(ctx.anchor(rect(44,700),rect(700,754))),JSON.stringify({bottom:692,room:640}));
+assert.equal(JSON.stringify(ctx.anchor(rect(44,800),rect(700,754))),JSON.stringify({bottom:692,room:640}),'footer wins if viewport/layout disagree');
+assert.equal(JSON.stringify(ctx.anchor(rect(44,640),rect(700,754))),JSON.stringify({bottom:632,room:580}),'map wins if it ends before tabs');
+assert.equal(ctx.anchor(rect(44,44),rect(700,754)),null,'no geometry before layout');
+console.log('First City goal: anchor follows measured map and footer');
