@@ -44,3 +44,17 @@ for(const [pattern,answer] of [['Monotonic Stack','j = stack.pop()'],['Dynamic P
 }
 assert.equal(ctx.other({q:binary,ok:false}),null,'binary keeps its existing separate prediction model');
 console.log('Advanced missed Recall operations: correct stack pop, DP recurrence, union roots; no extra step after correct recall');
+for(const [pattern,answer] of [
+  ['Sliding Window','counts[s[left]] -= 1; left += 1'],
+  ['Intervals','out[-1][1] = max(out[-1][1], end)'],
+  ['DFS / BFS','node = queue.popleft()'],
+  ['Greedy','reach = max(reach, i + nums[i])'],
+]){
+  const q=ctx.bank.find(x=>x.pattern===pattern),model=ctx.other({q,ok:false});
+  assert.ok(model,pattern+' missed Recall must offer a practical Python operation');
+  assert.equal(model.options[model.answer],answer);
+  assert.equal(new Set(model.options).size,3);
+  assert(model.question&&model.why);
+  assert.equal(ctx.other({q,ok:true}),null);
+}
+console.log('Remaining missed Recall patterns: real window shrink, interval merge, BFS queue, greedy reach; no extra step for correct recall');
