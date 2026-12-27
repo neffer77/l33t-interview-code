@@ -64,8 +64,14 @@ body.codeopolis-ionic-mobile{overflow:hidden!important;background:#08111f}.codeo
 /* First supplies share the real City surface and sit just above its tab bar. */
 @media (max-width: 899px) {
   .codeopolis-ionic-mobile .r4-start-panel[data-first-supplies-step] {
-    top: auto !important;
-    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    /* The body portal uses the map/footer's actual client bounds, not the
+       layout viewport bottom (which can differ from Safari's shell). */
+    top: var(--r4-first-anchor, calc(100dvh - 66px)) !important;
+    bottom: auto;
+    transform: translate(-50%, -100%) !important;
+    max-height: var(--r4-first-room, none);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     width: min(calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 430px) !important;
   }
   /* Decorative atlas choices occupy the heading/copy's side space, not a
