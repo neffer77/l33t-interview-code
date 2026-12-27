@@ -88,7 +88,7 @@
 
   /* Is the city actually on screen? The scene keeps running behind other tabs, and
      a tween played there is a tween nobody sees. */
-  function reducedMotion(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
+  function reducedMotion(){return C.game?.state?.quality?.reducedMotion===true||!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
   function playFirstPlacement(receipt){
     // If they already started the next job, don't later interrupt their
     // return with the previous build. Keep the exact plot identity on redraw.
@@ -351,6 +351,6 @@
     });
     on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('learning-city:goal-met',onGoalMet);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
     return true}
-  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
+  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,reducedMotion,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();
 })(window.Codeopolis);
