@@ -3111,6 +3111,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             expect(target).to_have_text('Earn supplies for your first building', timeout=3500)
             expect(starter).to_contain_text('Housing Block')
             expect(starter).to_contain_text('Recovery Park')
+            expect(starter.locator('.r4-goal-art')).to_be_visible(timeout=12000)
+            expect(starter.locator('.r4-goal-art canvas')).to_have_count(2)
             assert target.evaluate("""el => {
               const r=el.getBoundingClientRect(), footer=document.querySelector('#codeopolisIonicTabs').getBoundingClientRect();
               return r.width>=44 && r.height>=44 && r.bottom<=footer.top
@@ -3139,6 +3141,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         for k in ('resources','cash','solved','xp','starterGrants','structures'):
             assert unchanged[k]==before[k], (k, before[k], unchanged[k])
         shell.locator('ion-tab-button[data-tab="city"]').tap()
+        expect(starter.locator('.r4-goal-art')).to_be_visible()
         starter.get_by_role('button',name='Resume starter coding job',exact=True).tap()
         expect(editor).to_have_value(draft)
     if before_first_solve:
@@ -3193,6 +3196,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     R14.wait_city(page)
     expect(catalog).to_be_visible(timeout=12000)
     expect(catalog.get_by_role('heading', name='Choose your first building', exact=True)).to_be_visible()
+    expect(page.locator('.r4-start-panel .r4-goal-art')).not_to_be_visible()
     if entry != 'assemble':
         print(f'Starter reward foreground {viewport[0]}x{viewport[1]}: touch owns the reward action and opens Build: OK', flush=True)
     choices = catalog.get_by_role('region', name='First building options', exact=True)
@@ -3397,6 +3401,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             R14.wait_city(page)
             resume = page.locator('[data-r4-earn]')
             expect(resume).to_have_text('Resume first placement')
+            expect(page.locator('.r4-start-panel .r4-goal-art')).not_to_be_visible()
             assert resume.evaluate("""b=>{const r=b.getBoundingClientRect();
               return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
             }"""), 'City Resume must own its touch target'
@@ -3482,6 +3487,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')
     expect(placed_card.get_by_role('button', name='Start next coding job', exact=True)).to_be_visible()
+    expect(placed_card.locator('.r4-goal-art')).not_to_be_visible()
     if starter_resume:
         assert page.evaluate('() => window.__resumeSpends') == []
         for key in ('cash','resources','solved','xp','starterGrants'):

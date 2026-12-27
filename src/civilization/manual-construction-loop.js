@@ -408,6 +408,21 @@ function installLastJobUI(state,world){
     C.events?.on?.(e,render);
   }
 }
+function renderStarterGoalArt(well,scene,eligible){
+  if(!eligible){
+    if(well.childElementCount)well.replaceChildren();
+    well.hidden=true;return false;
+  }
+  if(!scene){well.hidden=true;return false}
+  if(well.childElementCount===2){well.hidden=false;return true}
+  // Wait for BOTH real atlas frames. A half-loaded row would imply one
+  // building was unavailable, and the player's text/CTA must remain usable.
+  const keys=['bld-house-1','bld-park-1'];
+  const art=keys.map(key=>C.BuildingTierVisuals?.atlasPreview?.(scene,key));
+  if(!art.every(Boolean)){well.hidden=true;return false}
+  art.forEach((canvas,i)=>{canvas.dataset.goalFrame=keys[i];canvas.className='r4-goal-preview'});
+  well.replaceChildren(...art);well.hidden=false;return true;
+}
 function installUI(state,world){
   const host=C.phaserCity?.host;
   if(!host||document.querySelector('.r4-start-panel'))return;
@@ -418,6 +433,9 @@ function installUI(state,world){
   document.body.appendChild(panel);
   const heading=panel.querySelector('[data-r4-title]'),b=panel.querySelector('[data-r4-earn]'),copy=panel.querySelector('[data-r4-copy]');
   copy.setAttribute('aria-live','polite');
+  const goalArt=document.createElement('div');
+  goalArt.className='r4-goal-art';goalArt.hidden=true;goalArt.setAttribute('aria-hidden','true');
+  panel.insertBefore(goalArt,heading);
   const actions=document.createElement('div'),compare=document.createElement('button'),connect=document.createElement('button');
   actions.className='r4-start-actions';
   compare.type='button';
@@ -513,6 +531,8 @@ function installUI(state,world){
     const stage=r.stage==='build'?'build':r.pendingMission?'solve':'earn';
     const mobileStarter=mobile&&!job&&(unclaimedStarter(state,world)||starterOffer(state,world));
     panel.toggleAttribute('data-first-supplies-step',mobileStarter);
+    renderStarterGoalArt(goalArt,C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),
+      mobileStarter&&stage!=='build'&&!paid.length);
     const direct=mobileStarter&&stage==='build'&&paid.length===1?paid[0]:null;
     compare.hidden=!direct;
     actions.classList.toggle('has-compare',!!direct);

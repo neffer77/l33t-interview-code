@@ -204,6 +204,24 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
         earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)
         expect(earn).to_be_visible(timeout=25000)
         expect(loading).not_to_be_visible()
+        art=p.locator('.r4-start-panel .r4-goal-art')
+        expect(art).to_be_visible(timeout=10000)
+        frames=art.locator('canvas[data-goal-frame]')
+        expect(frames).to_have_count(2)
+        assert frames.evaluate_all("""(canvases) => {
+          const scene=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          return canvases.every((canvas,i)=>{
+            const key=['bld-house-1','bld-park-1'][i],frame=scene.textures.getFrame('city',key);
+            const ref=document.createElement('canvas');ref.width=frame.cutWidth;ref.height=frame.cutHeight;
+            const ctx=ref.getContext('2d');ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,ref.width,ref.height,0,0,ref.width,ref.height);
+            const pixels=ctx.getImageData(0,0,ref.width,ref.height).data;
+            const actual=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+            return canvas.dataset.goalFrame===key&&canvas.width===ref.width&&canvas.height===ref.height&&pixels.every((v,j)=>v===actual[j]);
+          });
+        }"""), 'first goal must use real distinct Tier I atlas pixels'
+        assert art.evaluate("""el=>{const r=el.getBoundingClientRect(),panel=el.closest('.r4-start-panel'),b=panel.querySelector('[data-r4-earn]').getBoundingClientRect(),p=panel.getBoundingClientRect();
+          return el.getAttribute('aria-hidden')==='true'&&getComputedStyle(el).pointerEvents==='none'&&r.width>=60&&r.height>=30&&r.top>=p.top&&r.right<=p.right&&r.bottom<=b.top&&p.left>=0&&p.right<=innerWidth&&r.bottom<=innerHeight&&panel.scrollWidth<=panel.clientWidth;}
+        """), 'Decorative preview must not push or intercept the first real action'
         p.wait_for_function("""() => {
           const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Earn supplies for your first building');
           const r=b?.getBoundingClientRect();
@@ -242,6 +260,8 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
                 p.reload(wait_until='commit')
                 expect(shell).to_have_attribute('data-view','city',timeout=30000)
                 expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
+                expect(art).to_be_visible(timeout=16000)
+                expect(frames).to_have_count(2)
                 tap_tab(shell,'Code','challenge')
                 expect(editor).to_have_value(draft)
         mode='Default City home' if default_home else 'Opt-in City preview'
