@@ -3126,7 +3126,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             expect(starter.locator('.r4-goal-art canvas')).to_have_count(2)
             assert target.evaluate("""el => {
               const r=el.getBoundingClientRect(), footer=document.querySelector('#codeopolisIonicTabs').getBoundingClientRect();
-              return r.width>=44 && r.height>=44 && r.bottom<=footer.top
+              return r.width>=44 && r.height>=44 && el.closest('.r4-start-panel').getBoundingClientRect().bottom<=footer.top-4 && r.bottom<=footer.top
                 && r.top>=innerHeight*.5
                 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
             }"""), 'Starter action is not thumb-reachable above the real City tabs'
@@ -3413,9 +3413,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             resume = page.locator('[data-r4-earn]')
             expect(resume).to_have_text('Resume first placement')
             expect(page.locator('.r4-start-panel .r4-goal-art')).not_to_be_visible()
-            assert resume.evaluate("""b=>{const r=b.getBoundingClientRect();
-              return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
-            }"""), 'City Resume must own its touch target'
+            assert resume.evaluate("""b=>{const r=b.getBoundingClientRect(),footer=document.querySelector('#codeopolisIonicTabs').getBoundingClientRect();
+              return Math.min(r.width,r.height)>=44&&b.closest('.r4-start-panel').getBoundingClientRect().bottom<=footer.top-4&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+            }"""), 'City Resume must own its touch target and leave the tabs clear'
             resume.tap()
         elif keyboard:
             shortcut.focus()

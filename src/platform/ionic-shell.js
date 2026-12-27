@@ -3,9 +3,9 @@
   const MOBILE = matchMedia('(max-width: 899px)');
   const root = window.Codeopolis = window.Codeopolis || {};
   const tabs = [
+    {key:'city', label:'City', icon:'business-outline'},
     {key:'challenge', label:'Code', icon:'code-slash-outline'},
     {key:'learning', label:'Learn', icon:'school-outline'},
-    {key:'city', label:'City', icon:'business-outline'},
     {key:'mock', label:'Interview', icon:'mic-outline'},
     {key:'stats', label:'Progress', icon:'stats-chart-outline'}
   ];
