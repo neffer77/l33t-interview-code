@@ -47,6 +47,7 @@
   let active;
   let scheduled = false;
   let returnFocus = null;
+  let returnFrame = 0;
   let cityBootFailed = false;
   // The page may redraw the editor while Write Python is open. Hold only
   // this session's bounded history, never write it into the saved draft.
@@ -1380,10 +1381,39 @@
     }
   }
 
+  // The new card can be mounted before the same Code surface is visible.
+  // Keep the exact return intent briefly through that layout transaction,
+  // but never reclaim focus after a new user gesture or another workspace.
+  function clearReturnFocus() {
+    returnFocus = null;
+    if (returnFrame) cancelAnimationFrame(returnFrame);
+    returnFrame = 0;
+  }
+  function restoreReturnFocus(view) {
+    const request = returnFocus;
+    if (!request) return;
+    const selected = document.querySelector('#codeopolisIonicShell')?.dataset.view
+      || document.querySelector('.tabs button.active[data-tab]')?.dataset.tab
+      || document.body.dataset.codeopolisView || 'challenge';
+    if (request.mission !== liveChallenge()?.id || selected !== 'challenge'
+        || performance.now() >= request.until || document.activeElement !== document.body) {
+      clearReturnFocus();
+      return;
+    }
+    if (view?.parent.id === request.mission && !view.switcher.hidden) {
+      const target = request.kind === 'editor' ? view.editor : view.switcher.querySelector('[data-pp-action="think-open"]');
+      if (target?.isConnected && target.getClientRects().length && getComputedStyle(target).visibility === 'visible') {
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target) { clearReturnFocus(); return; }
+      }
+    }
+    if (!returnFrame) returnFrame = requestAnimationFrame(() => {
+      returnFrame = 0;
+      restoreReturnFocus(active);
+    });
+  }
   function mount() {
     scheduled = false;
-    const restoreFocus = returnFocus;
-    returnFocus = null;
     const editor = document.querySelector('#challengeTab #editor');
     const card = editor?.closest('.challenge');
     const parent = liveChallenge();
@@ -1393,6 +1423,7 @@
       addScratchEntry(active);
       updateScratch(active);
       updateButtons(active);
+      restoreReturnFocus(active);
       return;
     }
     const previous = active?.parent.id === parent.id ? active : null;
@@ -1463,10 +1494,7 @@
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);
       else if (route.exercise) start(view, M.get(route.exercise), route.library);
     }
-    if (restoreFocus?.mission === parent.id && document.activeElement === document.body && !switcher.hidden) {
-      const target = restoreFocus.kind === 'editor' ? editor : switcher.querySelector('[data-pp-action="think-open"]');
-      if (target?.getClientRects().length && getComputedStyle(target).visibility==='visible') target.focus({ preventScroll: true });
-    }
+    restoreReturnFocus(view);
   }
 
   function schedule() {
@@ -1524,6 +1552,15 @@
 
   function boot() {
     bindWriteTouch();
+    // A pending return is a layout repair, never permission to compete with
+    // another tap, key, or a deliberate focus change.
+    for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, e => {
+      if (e.isTrusted) clearReturnFocus();
+    }, true);
+    document.addEventListener('focusin', e => {
+      if (e.target !== document.body) clearReturnFocus();
+    }, true);
+    window.addEventListener('blur', clearReturnFocus);
     const render = window.renderChallenge;
     if (typeof render === 'function') {
       window.renderChallenge = function (...args) {
@@ -1543,9 +1580,12 @@
         const kind = active?.parent.id===parentId ? focused===editor ? 'editor'
           : focused===entry ? 'think' : null : null;
         const target = kind==='editor' ? editor : entry;
-        if (returnFocus?.mission !== parentId) returnFocus = null;
+        if (returnFocus?.mission !== parentId) clearReturnFocus();
         const result = render.apply(this, args);
-        if (kind && target && !target.isConnected) returnFocus = {mission:parentId,kind};
+        if (kind && target && !target.isConnected && document.activeElement === document.body) {
+          returnFocus = {mission:parentId,kind,until:performance.now()+3000};
+          schedule();
+        }
         return result;
       };
     }

@@ -158,6 +158,9 @@ def route(browser,args,width,height):
         earned_storage=ctx.storage_state()
         if args.ready_save:ctx.storage_state(path=str(args.ready_save))
         if args.only_ready:return
+        if args.same_session:
+            advance_age(page,args,width,height,base,final,panel)
+            return
     with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce',storage_state=earned_storage) as restored:
         page=restored.new_page()
         page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page)
@@ -165,30 +168,47 @@ def route(browser,args,width,height):
         reopened=state(page)
         for key in ('age','solved','history','rewards','mastery','independent','practicing','districts','binaryDraft'):
             assert reopened[key]==final[key],(key,reopened,final)
-        code=page.locator('#challengeTab')
-        advance=panel.get_by_role('button',name='Advance Town Center to Age 2',exact=True)
-        expect(advance).to_be_enabled(timeout=15000)
-        print(f'{width}x{height}: genuinely earned ready gate survived cold reopen, tapping Advance Town Center',flush=True)
-        advance.scroll_into_view_if_needed()
-        hit=advance.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-          return {x,y,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
-        assert hit['h']>=44 and hit['owned'],hit
-        page.touchscreen.tap(hit['x'],hit['y'])
-        expect(panel).not_to_be_visible(timeout=30000)
-        page.wait_for_function('()=>state.eraLevel===2',timeout=30000)
-        ceremony=page.locator('#p4AgeCeremony')
-        expect(ceremony).to_be_visible(timeout=20000)
-        ceremony.get_by_role('button',name='Enter the new age',exact=True).tap(timeout=20000)
-        page.reload(wait_until='domcontentloaded')
-        R14.wait_city(page)
-        tab(page,'learning');page.locator('#learningTab select').first.select_option(label='Arrays & Windows')
-        page.locator('#learningTab').get_by_role('button',name='Longest Substring Without Repeating Characters',exact=True).tap(timeout=12000)
-        expect(code.get_by_role('heading',name='Longest Substring Without Repeating Characters',exact=True)).to_be_visible(timeout=15000)
-        cold=state(page)
-        assert cold['age']==2 and cold['solved']==final['solved'] and cold['binaryDraft']==base['binaryDraft'],cold
-        shot(page,args,f'age-two-next-{width}.png')
-        if args.final_save:restored.storage_state(path=str(args.final_save))
-        print(f'{width}x{height}: fresh actual city, {len(final['solved'])} unique solves, 2 Practicing, district gate, explicit Age II advance, cold main challenge: OK',flush=True)
+        advance_age(page,args,width,height,base,final,panel)
+
+def advance_age(page,args,width,height,base,final,panel):
+    code=page.locator('#challengeTab')
+    advance=panel.get_by_role('button',name='Advance Town Center to Age 2',exact=True)
+    expect(advance).to_be_enabled(timeout=15000)
+    print(f'{width}x{height}: genuinely earned ready gate; {"same-session" if args.same_session else "cold"} tapping Advance Town Center',flush=True)
+    if args.measure_visual_burst:
+        page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),original=s.refresh,emit=C.events.emit;
+          window.__agePerf={inTown:false,seenTown:false,inside:0,total:0,resourceEvents:0,elapsed:0};
+          s.refresh=function(...args){const p=window.__agePerf;if(p.seenTown){p.total++;if(p.inTown)p.inside++}return original.apply(this,args)};
+          C.events.emit=function(name,...args){const p=window.__agePerf;if(name==='learning:resource-earned'&&p.inTown)p.resourceEvents++;
+            if(name!=='town-center:advanced')return emit.call(this,name,...args);
+            p.inTown=true;p.seenTown=true;const t=performance.now();try{return emit.call(this,name,...args)}finally{p.elapsed=performance.now()-t;p.inTown=false}}
+        }""")
+    advance.scroll_into_view_if_needed()
+    hit=advance.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+      return {x,y,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
+    assert hit['h']>=44 and hit['owned'],hit
+    page.touchscreen.tap(hit['x'],hit['y'])
+    expect(panel).not_to_be_visible(timeout=30000)
+    page.wait_for_function('()=>state.eraLevel===2',timeout=30000)
+    ceremony=page.locator('#p4AgeCeremony')
+    expect(ceremony).to_be_visible(timeout=20000)
+    if args.measure_visual_burst:
+        page.wait_for_function('()=>window.__agePerf?.total>0',timeout=15000)
+        perf=page.evaluate('()=>window.__agePerf')
+        assert perf['resourceEvents']==2 and perf['inside']==0,perf
+        print(f'{width}x{height} Age transition visual counts:',perf,flush=True)
+        assert page.evaluate("()=>state.ageTransitionReveal.claimed.filter(x=>x===2).length===1"),'age milestone paid once'
+    ceremony.get_by_role('button',name='Enter the new age',exact=True).tap(timeout=20000)
+    page.reload(wait_until='domcontentloaded')
+    R14.wait_city(page)
+    tab(page,'learning');page.locator('#learningTab select').first.select_option(label='Arrays & Windows')
+    page.locator('#learningTab').get_by_role('button',name='Longest Substring Without Repeating Characters',exact=True).tap(timeout=12000)
+    expect(code.get_by_role('heading',name='Longest Substring Without Repeating Characters',exact=True)).to_be_visible(timeout=15000)
+    cold=state(page)
+    assert cold['age']==2 and cold['solved']==final['solved'] and cold['binaryDraft']==base['binaryDraft'],cold
+    shot(page,args,f'age-two-next-{width}.png')
+    if args.final_save:page.context.storage_state(path=str(args.final_save))
+    print(f'{width}x{height}: fresh actual city, {len(final['solved'])} unique solves, 2 Practicing, district gate, explicit Age II advance, cold main challenge: OK',flush=True)
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('--url',required=True)
@@ -196,6 +216,8 @@ if __name__=='__main__':
     cli.add_argument('--runtime-cache',type=Path)
     cli.add_argument('--out',type=Path)
     cli.add_argument('--only-gate',action='store_true')
+    cli.add_argument('--same-session',action='store_true')
+    cli.add_argument('--measure-visual-burst',action='store_true')
     cli.add_argument('--only-ready',action='store_true',help='Local diagnosis only, stop before actual age advancement')
     cli.add_argument('--ready-save',type=Path,help='Local diagnostic export of genuinely earned test context only')
     cli.add_argument('--final-save',type=Path,help='Local-only export of genuinely earned completed test context')

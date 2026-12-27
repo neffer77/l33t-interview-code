@@ -1404,14 +1404,16 @@ def verify_island_bfs(browser, args):
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
             page.evaluate('''()=>{
-              const trace=window.__bfsViewTrace=[];
+              const trace=window.__bfsViewTrace=[];const ids=new WeakMap();let serial=0;
               const snap=(kind,e)=>{const tab=document.querySelector('#challengeTab'),s=tab?.querySelector('.pp-switch'),p=tab?.querySelector('[data-phone-practice]'),a=tab?.querySelector('[data-approach-practice]'),editor=tab?.querySelector('#editor');
+                if(editor&&!ids.has(editor))ids.set(editor,++serial);
                 const row={kind,t:performance.now(),current:state.current,view:document.querySelector('#codeopolisIonicShell')?.dataset.view,card:editor?.closest('.challenge')?.className,
+                  editor:editor&&[ids.get(editor),editor.isConnected,editor.getClientRects().length,getComputedStyle(editor).visibility,document.activeElement===editor],
                   switcher:s&&[s.hidden,s.isConnected,s.innerText],board:p&&[p.hidden,p.isConnected],approach:a&&[a.hidden,a.innerText.slice(0,150)],active:document.activeElement?.outerHTML.slice(0,200),event:e&&[e.type,e.target?.outerHTML?.slice(0,250),e.isTrusted]};
                 trace.push(row);if(trace.length>50)trace.shift();
               };
               const listeners=new AbortController();
-              for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>snap(type,e),{capture:true,signal:listeners.signal});
+              for(const type of ['pointerdown','pointerup','click','focusin','focusout'])document.addEventListener(type,e=>snap(type,e),{capture:true,signal:listeners.signal});
               const observer=new MutationObserver(()=>snap('mutation'));observer.observe(document.querySelector('#challengeTab'),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class']});
               window.__bfsViewStop=()=>{listeners.abort();observer.disconnect()};
               snap('before-write');
@@ -1437,6 +1439,15 @@ def verify_island_bfs(browser, args):
                 print('Write Python touch retarget diagnostic:',width,height,page.evaluate('()=>window.__bfsViewTrace'),flush=True)
                 raise
             expect(editor).to_have_value(typed)
+            if width >= 900:
+                # A cold boot may rebuild the current card while its owner is
+                # temporarily not visible. Only change the view, not game state.
+                page.evaluate("""()=>{renderChallenge();const tab=document.querySelector('#challengeTab');
+                  tab.style.visibility='hidden';setTimeout(()=>tab.style.visibility='',150)}""")
+                expect(editor).to_be_visible(timeout=3000)
+                expect(editor).to_be_focused(timeout=3000)
+                expect(editor).to_have_value(typed)
+                print('Write Python retains focus through same-mission hidden redraw: OK',flush=True)
             def score():
                 return progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})")
             base=score()
