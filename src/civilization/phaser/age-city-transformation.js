@@ -70,6 +70,20 @@
     [-2,-24,4,3,0x617d8d],[-1,-24,2,1,0xa9d8e4],
     [3,-8,4,7,0x344c61],[4,-7,2,4,0x6d8b9d],[4,-3,2,1,0xc6b0e5]
   ];
+  // The Frontier's static crystal beacon has a stepped arcology base and
+  // split cyan ribs. One recipe renders the actual curb prop and its preview.
+  const FRONTIER_BEACON=[
+    [-9,0,18,3,0x191b38,.48],[-8,-2,16,3,0x3d3a58],
+    [-6,-4,12,3,0x686283],[-5,-5,10,2,0x84c9c9],
+    [-5,-9,10,5,0x38425e],[-3,-10,6,3,0x94d9df],
+    [-7,-17,3,9,0x53637e],[4,-17,3,9,0x53637e],
+    [-6,-17,1,7,0x9be7e5],[5,-17,1,7,0x9be7e5],
+    [-2,-22,4,2,0x69618b],[-4,-20,8,11,0x74609c],
+    [-5,-18,10,6,0x9a77c9],[-3,-19,6,8,0xe7b7ff],
+    [-1,-21,2,3,0xd7c0f3],[-2,-18,2,5,0xffe2ff],
+    [-3,-11,6,2,0x56547e],[-1,-24,2,2,0xb6a5e8],
+    [-8,-8,3,2,0x89dada],[5,-8,3,2,0x89dada]
+  ];
   function pixelPreview(recipe){
     const pixels=recipe.map(([x,y,w,h,color,alpha=1])=>
       `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#${color.toString(16).padStart(6,'0')}" opacity="${alpha}"/>`).join('');
@@ -78,13 +92,21 @@
   function algorithmWayfinderPreview(){return pixelPreview(ALGORITHM_WAYFINDER)}
   function systemsUtilityPreview(){return pixelPreview(SYSTEMS_UTILITY)}
   function smartNodePreview(){return pixelPreview(SMART_NODE)}
+  function frontierBeaconPreview(){return pixelPreview(FRONTIER_BEACON)}
   function drawPixelFixture(g,x,y,recipe){
     for(const [dx,dy,w,h,color,alpha=1] of recipe){
       g.fillStyle(color,alpha);
       g.fillRect(x+dx,y+dy,w,h);
     }
   }
-  function drawRoadFixture(scene,r,p,lvl){const age=PROFILES[lvl],d=scene.iso.depth(r.x,r.y,14),x=p.x+21,y=p.y-5;if(lvl===2){drawTownFixture(keep(scene,scene.add.graphics().setDepth(d)),x,y,(r.x+r.y)%6===0)}else if(lvl===3){drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-three-wayfinder')),x,y,ALGORITHM_WAYFINDER)}else if(lvl===4){drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-four-utility')),x,y,SYSTEMS_UTILITY)}else if(lvl===5){drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-five-smart-node')),x,y,SMART_NODE)}else{const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x59647a,.9);g.fillRect(x,y-13,2,14);g.fillStyle(age.roadAccent,.98);g.fillCircle(x+1,y-16,lvl===6?4:3);if(lvl===6){g.lineStyle(1,0xb7f3ef,.75);g.strokeCircle(x+1,y-16,7)}}}
+  function drawRoadFixture(scene,r,p,lvl){
+    const d=scene.iso.depth(r.x,r.y,14),x=p.x+21,y=p.y-5;
+    if(lvl===2)drawTownFixture(keep(scene,scene.add.graphics().setDepth(d)),x,y,(r.x+r.y)%6===0);
+    else if(lvl===3)drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-three-wayfinder')),x,y,ALGORITHM_WAYFINDER);
+    else if(lvl===4)drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-four-utility')),x,y,SYSTEMS_UTILITY);
+    else if(lvl===5)drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-five-smart-node')),x,y,SMART_NODE);
+    else if(lvl===6)drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-six-energy-beacon')),x,y,FRONTIER_BEACON);
+  }
   // Crisp pixel clusters at the existing curb anchor; rendering only, no hit target.
   function drawTownFixture(g,x,y,planter){
     const px=(color,dx,dy,w,h,alpha=1)=>{g.fillStyle(color,alpha);g.fillRect(x+dx,y+dy,w,h)};
@@ -116,5 +138,5 @@
   function apply(scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),stateValue=state()){if(!scene?.add||!scene.iso)return{ok:false,reason:'City scene unavailable'};clear(scene);const lvl=level(stateValue),p=PROFILES[lvl],snap=scene.snapshot||scene.adapter?.snapshot?.();scene.cameras?.main?.setBackgroundColor?.(p.background);for(const r of snap?.roads||[])drawRoadOverlay(scene,r,scene.toWorld(r.x,r.y),lvl);for(const b of snap?.buildings||[])drawBuildingAge(scene,b);const physical=(scene.__r10AgeObjects||[]).length,result={ok:true,version:VERSION,level:lvl,profile:p,technologies:[...techSet(stateValue)],physicalObjects:physical,architecture:p.architecture,roadSystem:p.fixture,density:p.density};C.events?.emit?.('age-city:transformed',result);return result}
   function install(stateValue,world){if(!stateValue||!world)return false;installCapabilities(stateValue,world);const Scene=C.PhaserCityScene;if(Scene?.prototype&&!Scene.prototype.__r10AgeCityTransformation){Scene.prototype.__r10AgeCityTransformation=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);apply(this,C.game?.state||stateValue);return out}}if(!install._events){install._events=true;for(const evt of['age:advanced','town-center:advanced','technology:unlocked','world:building-upgraded','world:building-placed','world:road-changed','zoning:changed'])C.events?.on?.(evt,()=>C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):setTimeout(()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.(),0))}const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)apply(scene,stateValue);C.events?.emit?.('r10:age-city-ready',{version:VERSION,level:level(stateValue),profile:profile(stateValue)});return true}
   function audit(stateValue,world){return{version:VERSION,ready:!!world,level:level(stateValue),profile:profile(stateValue),technologyProps:Object.keys(TECH_PROPS).length,physicalArchitecture:true,ageSpecificRoads:true,technologyHardware:true,capabilityMultiplier:world?.placedBuildings?.()?.[0]?buildingCapability(stateValue,world,world.placedBuildings()[0].x,world.placedBuildings()[0].y).multiplier:PROFILES[level(stateValue)].capability,learningProgressDestructive:false}}
-  C.AgeCityTransformation={VERSION,PROFILES,TECH_PROPS,algorithmWayfinderPreview,systemsUtilityPreview,smartNodePreview,level,profile,techSet,relevantTechs,buildingCapability,installCapabilities,apply,install,audit};
+  C.AgeCityTransformation={VERSION,PROFILES,TECH_PROPS,algorithmWayfinderPreview,systemsUtilityPreview,smartNodePreview,frontierBeaconPreview,level,profile,techSet,relevantTechs,buildingCapability,installCapabilities,apply,install,audit};
 })(window.Codeopolis);
