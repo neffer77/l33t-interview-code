@@ -483,6 +483,69 @@ def city_preview_failed_renderer(browser, url, default_home=False):
         print(f'{mode} loading 390x500: renderer failure offers Reload City; reload reaches live supplies action: OK',flush=True)
 
 
+def delayed_scene_atlas(browser,url):
+    """Delay the genuine map atlas beyond the old five-second scene deadline."""
+    with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,
+                             has_touch=True,service_workers='block',reduced_motion='reduce') as context:
+        p=context.new_page()
+        held=[]
+        renderer=[]
+        # Use the same proven first-run welcome lifecycle as city_preview.
+        # Fast renderer initialization may retire the welcome before a tap.
+        # Hold Phaser itself until real onboarding is accepted; *then* hold
+        # the map atlas during actual scene preload for the timing assertion.
+        p.route(PHASER,lambda route:renderer.append(route),times=1)
+        p.route(re.compile(r'/assets/city\.png(?:\?.*)?$'),lambda route:held.append(route),times=1)
+        p.goto(url,wait_until='commit')
+        shell=p.locator(SHELL)
+        expect(shell).to_have_attribute('data-view','city',timeout=28000)
+        p.locator('#qualityOnboarding').get_by_role('button',name='Start building',exact=True).tap(timeout=25000)
+        card=shell.locator('[data-city-preview-loading]')
+        expect(card.get_by_role('status')).to_have_text('Loading your city map…')
+        wait_for_held_renderer(p,renderer,'Slow City atlas after actual welcome')
+        renderer.pop().continue_()
+        # The atlas is requested by Phaser's actual preload, not a script
+        # before scene creation. Hold this one response for longer than the
+        # historical 5000ms scene budget; never replace or synthesize art.
+        for _ in range(150):
+            if held:break
+            p.wait_for_timeout(100)
+        assert len(held)==1,'expected real City atlas preload request'
+        p.wait_for_timeout(6500)
+        expect(card.get_by_role('status')).to_have_text('Loading your city map…')
+        expect(p.locator('#phaserCityHost')).to_have_count(1)
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        assert p.evaluate("""()=>!Codeopolis.phaserCity &&
+          !Codeopolis.R1ProductionAudit?.runtime?.fallbackReason""")
+        held.pop().continue_()
+        expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=25000)
+        earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)
+        expect(earn).to_be_visible(timeout=25000)
+        expect(card).not_to_be_visible()
+        expect(p.locator('#phaserCityHost')).to_have_count(1)
+        assert p.evaluate("""()=>!!Codeopolis.phaserCity?.game && !Codeopolis.R1ProductionAudit?.runtime?.fallbackReason""")
+        earn.scroll_into_view_if_needed()
+        assert earn.evaluate("""el=>{const r=el.getBoundingClientRect();return r.height>=44&&
+          el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+        earn.tap()
+        expect(shell).to_have_attribute('data-view','challenge')
+        expect(shell.get_by_role('heading',name='Two Sum',exact=True)).to_be_visible()
+        editor=shell.locator('#editor')
+        draft='def two_sum(nums, target):\n    # after slow map\n    pass'
+        editor.fill(draft);editor.blur()
+        tap_tab(shell,'City','city')
+        expect(shell.locator('#phaserCityHost canvas')).to_be_visible()
+        assert p.locator('#phaserCityHost').count()==1
+        tap_tab(shell,'Code','challenge')
+        expect(editor).to_have_value(draft)
+        p.reload(wait_until='commit')
+        expect(shell).to_have_attribute('data-view','challenge',timeout=30000)
+        expect(editor).to_have_value(draft)
+        expect(p.locator('#qualityOnboarding')).not_to_be_visible()
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        print('Slow real City atlas >5s: single host, no legacy/fallback, first job touch and cold draft intact: OK',flush=True)
+
+
 def failed_load(browser, url):
     with browser.new_context(viewport={'width': 390, 'height': 500}, is_mobile=True,
                              has_touch=True, service_workers='block') as context:
@@ -546,6 +609,7 @@ if __name__ == '__main__':
             city_preview(browser,args.url,390,844,default_home=True)
             city_preview(browser,args.url,740,390,keyboard=True,default_home=True)
             city_preview_failed_renderer(browser,args.url,default_home=True)
+            delayed_scene_atlas(browser,args.url)
             raise SystemExit
         if args.delay_preview_bootstrap:
             city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
@@ -572,3 +636,4 @@ if __name__ == '__main__':
             city_preview(browser,args.url,390,844,default_home=True)
             city_preview(browser,args.url,740,390,keyboard=True,default_home=True)
             city_preview_failed_renderer(browser,args.url,default_home=True)
+            delayed_scene_atlas(browser,args.url)
