@@ -665,6 +665,8 @@ def failed_load(browser, url):
         p.goto(url, wait_until='domcontentloaded')
         retry = p.get_by_role('button', name='Reload Codeopolis', exact=True)
         expect(retry).to_be_visible(timeout=22000)
+        expect(p.locator('html')).to_have_attribute('data-mobile-startup','failed',timeout=10000)
+        expect(p.locator('#mobileStartupStatus')).to_contain_text("Couldn't load the mobile interface.")
         expect(p.locator(LEGACY)).not_to_be_visible()
         # A fast City renderer can mount its body-level portal before Ionic.
         # Prove the real portal exists, but cannot cover the startup retry.

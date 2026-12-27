@@ -21,7 +21,8 @@
   #mobileStartup strong { font-size:22px; }
   #mobileStartup p { margin:.55rem 0; }
   #mobileStartup [data-startup-retry] { display:none; }
-  html[data-mobile-startup="slow"] #mobileStartup [data-startup-retry] {
+  html[data-mobile-startup="slow"] #mobileStartup [data-startup-retry],
+  html[data-mobile-startup="failed"] #mobileStartup [data-startup-retry] {
     display:inline-grid; place-items:center; min-height:44px; padding:0 16px;
     border:1px solid #46618a; border-radius:10px; color:inherit; background:#172840;
     font:inherit; cursor:pointer;
@@ -48,7 +49,17 @@
         !shell.querySelector('ion-content.hydrated') ||
         !shell.querySelector('ion-tab-bar.hydrated') ||
         getComputedStyle(shell).position !== 'fixed')) {
-      setTimeout(reveal, doc.dataset.mobileStartup === 'slow' ? 400 : 80);
+      // An exhausted entry-script retry is a definite failure, not merely
+      // slow hydration. Tell the player immediately while retaining the
+      // real hydration gate (a transient error must not reveal legacy UI).
+      const module = window.Codeopolis?.ionicShell?.resourceStatus?.()?.module;
+      if (module?.stage === 'error' && module.attempt >= 2) {
+        clearTimeout(slow);
+        doc.dataset.mobileStartup = 'failed';
+        const status = document.getElementById('mobileStartupStatus');
+        if (status && status.textContent !== "Couldn't load the mobile interface. Reload Codeopolis to try again.") status.textContent = "Couldn't load the mobile interface. Reload Codeopolis to try again.";
+      }
+      setTimeout(reveal, doc.dataset.mobileStartup === 'pending' ? 80 : 400);
       return;
     }
     clearTimeout(slow);
