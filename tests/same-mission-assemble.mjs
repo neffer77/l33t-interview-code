@@ -2031,9 +2031,64 @@ print(checks)
   console.log('Last Stone Weight: canonical judge, equal cancellation, repeated heap insertion, 21,845 sorted-list oracle cases: OK');
 }
 
+{
+  const board=M.get('reverse-list'),task=registry.find(x=>x.id==='reverse-list');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='reverse-list')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'word-search','Preserve actual Age III predecessor');
+  assert.ok(board?.mission&&board.mode==='tiles','Reverse Linked List needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.inputAdapter,'list_first');
+  assert.equal(task.outputAdapter,'listnode');
+  assert.ok(run("PRACTICE_PLAYLISTS.meta.ids.includes('reverse-list')",regs),'Reach unlocked job from Meta-style Practice');
+  const order=['seed','loop','save','reverse','previous','advance','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases,inputAdapter:task.inputAdapter,outputAdapter:task.outputAdapter})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(task.hidden.some(([args,want])=>args==='([3,-1,3,2],)'&&want==='[2,3,-1,3]'));
+  assert.ok(task.hidden.some(([args,want])=>args==='([0,2,0,-2],)'&&want==='[-2,0,2,0]'));
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Real ListNode adapter canonical tests pass');
+  const wrong='def reverse_list(head):\n    values = []\n    while head is not None:\n        values.append(head.val)\n        head = head.next\n    out = None\n    for value in sorted(values):\n        out = ListNode(value, out)\n    return out';
+  assert.ok(judge(wrong,task.public).every(Boolean),'Sorted shortcut passes the increasing examples');
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,2,'Hidden arbitrary order rejects sorting');
+  const broken=code.replace('next_node = head.next','next_node = None');
+  assert.ok(judge(broken,task.public).every(x=>!x),'Losing the next pointer destroys the list');
+  const oracle=`from itertools import product
+class Node:
+    def __init__(self,v):
+        self.val=v
+        self.next=None
+checks=0
+for n in range(8):
+    for xs in product((-1,0,1,2),repeat=n):
+        nodes=[Node(x) for x in xs]
+        for i in range(n-1):
+            nodes[i].next=nodes[i+1]
+        result=reverse_list(nodes[0] if nodes else None)
+        for node in reversed(nodes):
+            assert result is node,(xs,node.val)
+            result=result.next
+        assert result is None
+        checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(p.stdout.trim(),'21845');
+  console.log('Reverse Linked List: actual ListNode judge, hidden arbitrary-order cases, exact original node identity and no cycles in 21,845 oracle cases: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
