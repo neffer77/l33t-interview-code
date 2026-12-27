@@ -624,6 +624,20 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'task-scheduler': {
+      id: 'task-scheduler', version: 1, mode: 'tiles', mission: true,
+      signature: 'def least_interval(tasks, n):',
+      think: 'Count tasks by label. The most frequent labels force (most - 1) blocks of n + 1 intervals, then one last slot for every label tied at most. Other tasks can fill those gaps.',
+      hiddenCheck: 'Count every tied maximum, not just one or two. If there are enough other tasks to eliminate idle time, total task count is the lower bound; an empty queue takes zero intervals.',
+      tiles: [
+        tile('span', 0, ['span = (most - 1) * (n + 1) + ties']),
+        tile('finish', 0, ['return max(len(tasks), span)']),
+        tile('counts', 0, ['counts = Counter(tasks)']),
+        tile('ties', 0, ['ties = sum(count == most for count in counts.values())']),
+        tile('import', 0, ['from collections import Counter']),
+        tile('maximum', 0, ['most = max(counts.values(), default=0)']),
+      ],
+    },
     'k-closest': {
       id: 'k-closest', version: 1, mode: 'tiles', mission: true,
       signature: 'def k_closest(points, k):',
