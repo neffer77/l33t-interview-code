@@ -1032,6 +1032,30 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
         expect(catalog.locator('[data-catalog-frame="bld-market-1"]')).to_have_count(1)
     print(f'Ordinary catalog atlas thumbnails: {len(native)} exact, decorative, and compact; icon fallback {"held" if inspect_fallback else "unchanged"}', flush=True)
 
+    # Real phone tap: filter only by the exact existing build action's
+    # enabled state. A locked building is never transformed into a purchase.
+    before=snapshot(page)
+    all_ids=catalog.locator('[data-build-id]').evaluate_all("buttons=>buttons.map(b=>b.dataset.buildId)")
+    ready_ids=catalog.locator('[data-build-id]:not([disabled])').evaluate_all("buttons=>buttons.map(b=>b.dataset.buildId)")
+    ready=catalog.get_by_role('button',name=f'Ready to build ({len(ready_ids)})',exact=True)
+    all_buildings=catalog.get_by_role('button',name=f'All buildings ({len(all_ids)})',exact=True)
+    expect(ready).to_be_visible()
+    assert ready.evaluate("""b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44
+      &&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""), 'Ready filter must own its touch center'
+    ready.tap()
+    expect(ready).to_have_attribute('aria-pressed','true')
+    assert catalog.locator('[data-build-id]').evaluate_all("buttons=>buttons.map(b=>b.dataset.buildId)")==ready_ids
+    if not ready_ids: expect(catalog.locator('.p1-catalog-empty')).to_be_visible()
+    else: expect(catalog.locator('.p1-building-ready')).to_have_count(len(ready_ids))
+    all_buildings.tap()
+    expect(all_buildings).to_have_attribute('aria-pressed','true')
+    assert catalog.locator('[data-build-id]').evaluate_all("buttons=>buttons.map(b=>b.dataset.buildId)")==all_ids
+    after=snapshot(page)
+    for key in ('structures','solved','xp','resources','starterGrants','placed'):
+        assert after[key]==before[key],f'Availability browsing changed {key}'
+    print(f'Ordinary catalog Ready filter: {len(ready_ids)}/{len(all_ids)} real enabled actions, no reward or placement, All restores original order',flush=True)
+
+
 
 def catalog_touch_targets(page, first_selector=None):
     return page.evaluate("""selector => {
