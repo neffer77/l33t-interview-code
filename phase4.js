@@ -226,6 +226,18 @@ function otherRecallPrediction(pending){
     case 'Dynamic Programming':return {question:'House values are [2, 7, 9]. You cannot take adjacent houses. prev2 = 2 is the best through the first house; prev1 = 7 is the best through the second. Which Python update gives the best through the third?',
       options:['best = prev1 + 9','best = min(prev1, prev2 + 9)','best = max(prev1, prev2 + 9)'],answer:2,
       why:'Skip this house and keep 7, or take 9 plus the compatible earlier best 2. max(7, 11) is 11; adding 9 to prev1 could take adjacent houses.'};
+    case 'Sliding Window':return {question:'In s = "abca", left = 0 and right = 3. counts = {"a": 2, "b": 1, "c": 1}. To shrink this window by one character, update the count of the outgoing character and then move left. Which Python step preserves the counts?',
+      options:['left += 1; counts[s[left]] -= 1','counts[s[left]] = 0; left += 1','counts[s[left]] -= 1; left += 1'],answer:2,
+      why:'Remove the old left character first: counts["a"] becomes 1, then left becomes 1. Decrementing after the move removes the wrong character; setting the count to zero loses the remaining a.'};
+    case 'Intervals':return {question:'The sorted interval list already has out = [[1, 7]]. The next overlapping interval is [3, 4], with end = 4. Which Python update merges it without losing any previously covered region?',
+      options:['out[-1][1] = end','out[-1][1] = max(out[-1][1], end)','out[-1][1] = min(out[-1][1], end)'],answer:1,
+      why:'The merged interval must still reach 7. max(7, 4) preserves the farther end even when a new interval is entirely contained inside the last one.'};
+    case 'DFS / BFS':return {question:'Breadth-first search visits queued nodes in arrival order. You have queue = deque(["A", "B"]) from collections. Which Python operation removes the earliest queued node and returns it as node?',
+      options:['node = queue.popleft()','node = queue.pop()','node = queue.pop(0)'],answer:0,
+      why:'deque.popleft() removes A from the left in O(1) time. pop() removes B from the right, and deque.pop() does not take an index. FIFO preserves breadth-first order.'};
+    case 'Greedy':return {question:'In Jump Game, reach = 4 is the farthest index you know is reachable. You are examining reachable index i = 2, where nums[i] = 3. Which Python update preserves the farthest reachable index before continuing?',
+      options:['reach = min(reach, i + nums[i])','reach += nums[i]','reach = max(reach, i + nums[i])'],answer:2,
+      why:'The new candidate reach is 2 + 3 = 5. Keep max(4, 5), which is 5; adding to the previous reach assumes a jump from an index you are not currently examining.'};
     case 'Union Find':return {question:'parent = [0, 0, 2, 2]. find(1) = 0 and find(3) = 2. To join the two groups, which update links the two roots (assuming either root may be chosen)?',
       options:['parent[2] = 0','parent[3] = 1','parent[0] = 0'],answer:0,
       why:'Link root 2 to root 0, so all nodes pointing to 2 join the group rooted at 0. Repointing only node 3 could leave node 2 disconnected.'};
