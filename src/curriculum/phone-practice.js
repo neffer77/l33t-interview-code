@@ -624,6 +624,23 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'median-stream': {
+      id: 'median-stream', version: 1, mode: 'tiles', mission: true,
+      signature: 'def median_stream(nums):',
+      think: 'Store the lower half in a max-heap (negated values) and upper half in a min-heap. Move the largest lower value to upper, then move back if upper grows larger. Lower has the same size or one extra.',
+      hiddenCheck: 'Undo the sign by negating, not abs(): a negative original may be the median. Odd count reads the lower top; even averages both tops. Emit one median per input without changing the stream.',
+      tiles: [
+        tile('odd', 1, ['if len(lo) > len(hi):', '    out.append(float(-lo[0]))']),
+        tile('partition', 1, ['heapq.heappush(hi, -heapq.heappop(lo))']),
+        tile('finish', 0, ['return out']),
+        tile('seed', 0, ['lo = []', 'hi = []', 'out = []']),
+        tile('balance', 1, ['if len(hi) > len(lo):', '    heapq.heappush(lo, -heapq.heappop(hi))']),
+        tile('import', 0, ['import heapq']),
+        tile('even', 1, ['else:', '    out.append((-lo[0] + hi[0]) / 2)']),
+        tile('lower', 1, ['heapq.heappush(lo, -x)']),
+        tile('loop', 0, ['for x in nums:']),
+      ],
+    },
     'word-dictionary': {
       id: 'word-dictionary', version: 1, mode: 'tiles', mission: true,
       signature: 'def word_dictionary(operations, values):',
