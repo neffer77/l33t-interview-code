@@ -140,8 +140,13 @@ def check_unlabeled_scenario(page,drill,draft,width):
     # on the narrow phone and a correct one on the wider phone.
     ok=(pattern not in ('Hash Map','Monotonic Stack','Greedy') or width==390)
     b=body.get_by_role('button',name=correct if ok else wrong,exact=True)
+    # Retain the real center-hit assertion, plus explicit size for every
+    # answer (even a short distractor), and useful failure diagnostics.
+    sizes=body.locator('.recall-option').evaluate_all('els=>els.map(el=>({text:el.textContent,height:el.getBoundingClientRect().height,minHeight:getComputedStyle(el).minHeight}))')
+    assert all(item['height']>=44 for item in sizes),(width,pattern,sizes)
     b.scroll_into_view_if_needed()
-    assert b.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+    hit=b.evaluate("""el=>{const r=el.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {height:r.height,owned:el.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}""")
+    assert hit['height']>=44 and hit['owned'],(width,pattern,hit)
     research=page.evaluate('()=>state.research')
     b.tap()
     expect(body).to_contain_text('Correct' if ok else 'Not quite')

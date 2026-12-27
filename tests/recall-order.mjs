@@ -87,3 +87,8 @@ for(const q of scenarios){
 }
 assert.match(ctx.card(sentinel,null,{order:[0,1,2,3]}),/<span class="tag">Hash Map<\/span>/);
 console.log('Ten unlabeled Recall scenarios: original identity, balanced choice inputs, post-answer explanation on either result');
+
+// Short scenario choices must not collapse to a single-line 37px touch target.
+const recallCSS=fs.readFileSync('styles.css','utf8');
+assert.match(recallCSS,/#recallDrill\s+\.recall-option\s*\{[^}]*min-height:\s*44px/,'all Recall choices need a 44px minimum');
+console.log('Recall controls: explicit 44px minimum, including short single-line choices');
