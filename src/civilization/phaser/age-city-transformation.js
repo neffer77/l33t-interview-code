@@ -45,18 +45,32 @@
     [-3,-17,6,2,0x81d2bb],[0,-18,3,1,0x81d2bb],[2,-17,2,2,0x81d2bb],
     [0,-15,3,1,0x81d2bb],[-7,-12,13,1,0x243840],[-7,-21,2,1,0xcaa96d]
   ];
-  function algorithmWayfinderPreview(){
-    const pixels=ALGORITHM_WAYFINDER.map(([x,y,w,h,color,alpha=1])=>
+  // A compact Systems-era utility cabinet and insulated crossbar. The same
+  // art is previewed in the Town Center, with no new tile or input target.
+  const SYSTEMS_UTILITY=[
+    [-8,0,16,3,0x17262a,.46],[-7,-2,8,3,0x38434a],[-6,-9,8,8,0x52636a],
+    [-5,-8,6,6,0x748086],[-5,-9,6,1,0x9ca7a2],[-6,-2,8,1,0x293a40],
+    [-4,-6,3,2,0xf2a85f],[-4,-3,3,1,0x3e4d52],
+    [3,-19,3,20,0x404d54],[4,-18,1,18,0x829095],
+    [-2,-21,10,3,0x4a555b],[-1,-21,8,1,0x9ba9a7],
+    [-4,-24,6,5,0xa96b3e],[3,-24,6,5,0xa96b3e],
+    [-3,-23,4,3,0xffb95c],[4,-23,4,3,0xffb95c],
+    [2,-18,3,2,0xf2a85f],[1,-17,3,1,0x56646c],[0,-16,2,5,0x56646c]
+  ];
+  function pixelPreview(recipe){
+    const pixels=recipe.map(([x,y,w,h,color,alpha=1])=>
       `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#${color.toString(16).padStart(6,'0')}" opacity="${alpha}"/>`).join('');
     return `<svg viewBox="-14 -25 28 32" width="50" height="56" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${pixels}</svg>`;
   }
-  function drawAlgorithmWayfinder(g,x,y){
-    for(const [dx,dy,w,h,color,alpha=1] of ALGORITHM_WAYFINDER){
+  function algorithmWayfinderPreview(){return pixelPreview(ALGORITHM_WAYFINDER)}
+  function systemsUtilityPreview(){return pixelPreview(SYSTEMS_UTILITY)}
+  function drawPixelFixture(g,x,y,recipe){
+    for(const [dx,dy,w,h,color,alpha=1] of recipe){
       g.fillStyle(color,alpha);
       g.fillRect(x+dx,y+dy,w,h);
     }
   }
-  function drawRoadFixture(scene,r,p,lvl){const age=PROFILES[lvl],d=scene.iso.depth(r.x,r.y,14),x=p.x+21,y=p.y-5;if(lvl===2){drawTownFixture(keep(scene,scene.add.graphics().setDepth(d)),x,y,(r.x+r.y)%6===0)}else if(lvl===3){drawAlgorithmWayfinder(keep(scene,scene.add.graphics().setDepth(d).setName('age-three-wayfinder')),x,y)}else if(lvl===4){const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x56616a,1);g.fillRect(x,y-16,3,17);g.fillStyle(age.roadAccent,.9);g.fillRect(x-2,y-18,7,4);g.lineStyle(1,0x7f8c93,.8);g.beginPath();g.moveTo(x+2,y-15);g.lineTo(x+8,y-9);g.strokePath()}else{const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x59647a,.9);g.fillRect(x,y-13,2,14);g.fillStyle(age.roadAccent,.98);g.fillCircle(x+1,y-16,lvl===6?4:3);if(lvl===6){g.lineStyle(1,0xb7f3ef,.75);g.strokeCircle(x+1,y-16,7)}}}
+  function drawRoadFixture(scene,r,p,lvl){const age=PROFILES[lvl],d=scene.iso.depth(r.x,r.y,14),x=p.x+21,y=p.y-5;if(lvl===2){drawTownFixture(keep(scene,scene.add.graphics().setDepth(d)),x,y,(r.x+r.y)%6===0)}else if(lvl===3){drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-three-wayfinder')),x,y,ALGORITHM_WAYFINDER)}else if(lvl===4){drawPixelFixture(keep(scene,scene.add.graphics().setDepth(d).setName('age-four-utility')),x,y,SYSTEMS_UTILITY)}else{const g=keep(scene,scene.add.graphics().setDepth(d));g.fillStyle(0x59647a,.9);g.fillRect(x,y-13,2,14);g.fillStyle(age.roadAccent,.98);g.fillCircle(x+1,y-16,lvl===6?4:3);if(lvl===6){g.lineStyle(1,0xb7f3ef,.75);g.strokeCircle(x+1,y-16,7)}}}
   // Crisp pixel clusters at the existing curb anchor; rendering only, no hit target.
   function drawTownFixture(g,x,y,planter){
     const px=(color,dx,dy,w,h,alpha=1)=>{g.fillStyle(color,alpha);g.fillRect(x+dx,y+dy,w,h)};
@@ -88,5 +102,5 @@
   function apply(scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),stateValue=state()){if(!scene?.add||!scene.iso)return{ok:false,reason:'City scene unavailable'};clear(scene);const lvl=level(stateValue),p=PROFILES[lvl],snap=scene.snapshot||scene.adapter?.snapshot?.();scene.cameras?.main?.setBackgroundColor?.(p.background);for(const r of snap?.roads||[])drawRoadOverlay(scene,r,scene.toWorld(r.x,r.y),lvl);for(const b of snap?.buildings||[])drawBuildingAge(scene,b);const physical=(scene.__r10AgeObjects||[]).length,result={ok:true,version:VERSION,level:lvl,profile:p,technologies:[...techSet(stateValue)],physicalObjects:physical,architecture:p.architecture,roadSystem:p.fixture,density:p.density};C.events?.emit?.('age-city:transformed',result);return result}
   function install(stateValue,world){if(!stateValue||!world)return false;installCapabilities(stateValue,world);const Scene=C.PhaserCityScene;if(Scene?.prototype&&!Scene.prototype.__r10AgeCityTransformation){Scene.prototype.__r10AgeCityTransformation=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);apply(this,C.game?.state||stateValue);return out}}if(!install._events){install._events=true;for(const evt of['age:advanced','town-center:advanced','technology:unlocked','world:building-upgraded','world:building-placed','world:road-changed','zoning:changed'])C.events?.on?.(evt,()=>C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):setTimeout(()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.(),0))}const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)apply(scene,stateValue);C.events?.emit?.('r10:age-city-ready',{version:VERSION,level:level(stateValue),profile:profile(stateValue)});return true}
   function audit(stateValue,world){return{version:VERSION,ready:!!world,level:level(stateValue),profile:profile(stateValue),technologyProps:Object.keys(TECH_PROPS).length,physicalArchitecture:true,ageSpecificRoads:true,technologyHardware:true,capabilityMultiplier:world?.placedBuildings?.()?.[0]?buildingCapability(stateValue,world,world.placedBuildings()[0].x,world.placedBuildings()[0].y).multiplier:PROFILES[level(stateValue)].capability,learningProgressDestructive:false}}
-  C.AgeCityTransformation={VERSION,PROFILES,TECH_PROPS,algorithmWayfinderPreview,level,profile,techSet,relevantTechs,buildingCapability,installCapabilities,apply,install,audit};
+  C.AgeCityTransformation={VERSION,PROFILES,TECH_PROPS,algorithmWayfinderPreview,systemsUtilityPreview,level,profile,techSet,relevantTechs,buildingCapability,installCapabilities,apply,install,audit};
 })(window.Codeopolis);

@@ -145,14 +145,15 @@ def crop_fixture(page, path=None):
       const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
       const g=c.getContext('2d');g.drawImage(bitmap,0,0);
       const d=g.getImageData(0,0,c.width,c.height).data;
-      let amber=0,leaf=0,teal=0;
+      let amber=0,leaf=0,teal=0,utility=0;
       for(let i=0;i<d.length;i+=4){
         const [r,v,b]=[d[i],d[i+1],d[i+2]];
         if(r>=246&&v>=205&&v<=228&&b>=115&&b<=145)amber++;
         if(r>=116&&r<=129&&v>=161&&v<=175&&b>=103&&b<=119)leaf++;
         if(r===129&&v===210&&b===187)teal++;
+        if(r===255&&v===185&&b===92)utility++;
       }
-      return {amber,leaf,teal};
+      return {amber,leaf,teal,utility};
     }""", base64.b64encode(shot).decode("ascii"))
     return counts
 
@@ -563,6 +564,89 @@ def run_age_three(browser,url,out,width,height,touch=True):
         print(f"Age III streetscape {width}×{height} {'touch' if touch else 'desktop'}: same-art Town Center preview, real gated advance, "
               "teal rendered pixels, intact plots/road masks, " + ('road edit and ' if width>320 else '') +
               "reload and reduced motion: OK",flush=True)
+
+        if touch:
+            run_age_four_from_three(page,out,width,height,panel,loaded,errors)
+
+
+def run_age_four_from_three(page,out,width,height,panel,before,errors):
+    # Reuse the same visible city and real Town Center. Readiness is prepared,
+    # not earned through a human learning session; the actual UI gate advances.
+    preview=panel.locator("[data-systems-preview]")
+    expect(preview.locator("figcaption")).to_contain_text("Amber utility posts")
+    expect(preview).to_be_in_viewport(ratio=1)
+    expect(panel.get_by_role("button",name="Keep learning to advance")).to_be_disabled()
+    assert preview.evaluate("""el => {
+      const dialog=el.closest('dialog');
+      return el.scrollWidth<=el.clientWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1 &&
+        el.getAnimations({subtree:true}).length===0 && document.documentElement.scrollWidth<=innerWidth;
+    }""")
+    rects=preview.locator("svg rect").evaluate_all("""els => els.map(el =>
+      ['x','y','width','height','fill','opacity'].map(k=>el.getAttribute(k)))""")
+    assert len(rects)>=12 and any(r[4]=='#ffb95c' for r in rects),rects
+    prefix=out / f"{width}x{height}-systems"
+    panel.screenshot(path=str(prefix.with_name(prefix.name+"-preview.png")))
+    payout=payout_snapshot(page)
+    panel.get_by_role("button",name="Close",exact=True).tap()
+    assert payout_snapshot(page)==payout
+    more(page,False)
+    focus_road(page)
+    teal=crop_fixture(page,prefix.with_name(prefix.name+"-before.png"))
+    assert teal["teal"]>=8 and teal["utility"]==0,teal
+    gate=page.evaluate("""() => {
+      const C=Codeopolis,s=C.game.state,w=C.game.world, mastery=C.ConceptMastery.ensure(s).concepts;
+      for(const [i,id] of ['arrays','hash_maps','sets','stack','binary_search'].entries())
+        mastery[id]={id,name:id,district:'materials',xp:i===0?160:75,solves:i===0?10:5};
+      Object.assign(C.ConceptResources.ensure(s).earned,{materials:125,trade:125,research:125,compute:125,infrastructure:125,stability:125});
+      return C.TownCenterAdvancement.status(s,w).readiness.missing;
+    }""")
+    assert gate==[],gate
+    panel=open_town(page)
+    advance=panel.get_by_role("button",name="Advance Town Center to Age 4",exact=True)
+    expect(advance).to_be_enabled()
+    advance.tap()
+    expect(panel).not_to_be_visible()
+    page.get_by_role("button",name="Enter the new age").tap()
+    more(page,False)
+    page.wait_for_function("() => Codeopolis.AgeProgression.current(Codeopolis.game.state).level===4")
+    page.wait_for_function("() => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.some(o=>o.name==='age-four-utility')")
+    focus_road(page)
+    after=snapshot(page)
+    assert after["age"]==4 and after["history"][-1:]==[4] and after["route"]=="city",after
+    assert all(after[k]==before[k] for k in ("roads","buildings","fixtures")),after
+    industrial=crop_fixture(page,prefix.with_name(prefix.name+"-age-four.png"))
+    assert industrial["utility"]>=4 and industrial["teal"]==0,industrial
+    assert page.evaluate("""n=>{
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      const art=s.__r10AgeObjects.filter(o=>o.name==='age-four-utility');
+      return art.length===n && art.every(o=>!o.input);
+    }""",len(after["fixtures"]))
+    if width>320:
+        page.locator("#p1RoadFab").click()
+        page.wait_for_function("() => Codeopolis.game.world.world.tool.mode==='road'")
+        focus_road(page)
+        candidate=next((r for r in sorted(after["roads"],key=lambda r:(r["x"]-8)**2+(r["y"]-4)**2)
+                        if (r["x"]+r["y"])%3==0 and page.evaluate(PROJECT,[r["x"],r["y"],False])["visible"]),None)
+        assert candidate,after
+        tile=[candidate["x"],candidate["y"]]
+        tap_map(page,*tile)
+        page.wait_for_function("([x,y]) => !Codeopolis.game.world.tile(x,y).road",arg=tile)
+        page.wait_for_function("n=>Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.filter(o=>o.name==='age-four-utility').length===n",arg=len(after["fixtures"])-1)
+        tap_map(page,*tile)
+        page.wait_for_function("([x,y]) => Codeopolis.game.world.tile(x,y).road",arg=tile)
+        page.locator("#p1RoadFab").click()
+    page.reload(wait_until="domcontentloaded",timeout=60000)
+    CITY.wait_city(page)
+    page.wait_for_function("() => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.some(o=>o.name==='age-four-utility')")
+    focus_road(page)
+    restored=snapshot(page)
+    assert all(restored[k]==after[k] for k in ("age","roads","buildings","history","fixtures")),restored
+    assert crop_fixture(page)["utility"]>=4
+    panel=open_town(page)
+    expect(panel.get_by_text("Age IV · Systems",exact=True)).to_be_visible()
+    expect(panel.locator("[data-systems-preview]")).to_have_count(0)
+    assert not errors,errors
+    print(f"Age IV streetscape {width}×{height}: exact preview, real gated transition, utility pixels, unchanged plots and roads, cold reload: OK",flush=True)
 
 
 if __name__=="__main__":

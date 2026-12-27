@@ -41,8 +41,22 @@ const fromSvg=Array.from(preview.matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="
   m=>[...m.slice(1,5).map(Number),parseInt(m[5],16)]);
 assert.deepEqual(fromSvg,fromMap,'The Town Center preview uses every exact map pixel rectangle, including its order');
 assert.ok(fromMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'Wayfinder fits the same curb envelope');
+T.apply(scene,{eraLevel:4});
+const utility=fixtureRows();
+assert.deepEqual(Array.from(utility,g=>g.depth),[614,914]);
+assert.ok(utility.every(g=>g.name==='age-four-utility'&&g.commands.some(c=>c[0]===0xf2a85f)),
+  'Age IV renders identifiable industrial utility pixels rather than the old plain post');
+const utilMap=Array.from(utility[0].commands,([color,x,y,w,h])=>[x-p.x-21,y-p.y+5,w,h,color]);
+const utilSvg=Array.from(T.systemsUtilityPreview().matchAll(/<rect x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)" fill="#([0-9a-f]+)"/g),
+  m=>[...m.slice(1,5).map(Number),parseInt(m[5],16)]);
+assert.deepEqual(utilSvg,utilMap,'Age IV preview uses the same map pixels and order');
+const amber=utilMap.filter(r=>r[4]===0xffb95c);
+assert.equal(amber.length,2,'both insulated crossbar heads keep their own amber lamp');
+assert.ok(amber.every(([, ,w,h])=>w>=4&&h>=3),
+  'crossbar lights must remain legible after the map scales down on a phone');
+assert.ok(utilMap.length>=12 && utilMap.every(([x,y,w,h])=>x>=-10&&x+w<=9&&y>=-24&&y+h<=4),'Utility fixture fits the existing curb envelope');
+T.apply(scene,{eraLevel:4});assert.ok(utility.every(g=>g.gone));assert.equal(fixtureRows().length,2);
 const legacy=[
-  [4,0x56616a,[217,227,3,17]],
   [5,0x59647a,[217,230,2,14]],
   [6,0x59647a,[217,230,2,14]]
 ];
