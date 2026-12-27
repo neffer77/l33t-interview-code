@@ -472,10 +472,17 @@ def city_preview_failed_renderer(browser, url, default_home=False):
         card=shell.locator('[data-city-preview-loading]')
         expect(card.get_by_role('status')).to_have_text('Loading your city map…')
         wait_for_held_renderer(p,renderer,'City renderer failure preview')
+        retry_errors=[]
+        def fail_retry(route):
+            retry_errors.append(route.request.url)
+            route.abort()
+        p.route(PHASER,fail_retry,times=1)
         renderer.pop().abort()
         expect(card.get_by_role('status')).to_have_text('City couldn’t open.',timeout=25000)
         reload_button=card.get_by_role('button',name='Reload City',exact=True)
         expect(reload_button).to_be_in_viewport()
+        assert len(retry_errors)==1, 'Both renderer attempts must fail before Reload City'
+        p.unroute(PHASER,fail_retry)
         reload_button.tap()
         expect(p.get_by_role('button',name='Earn supplies for your first building',exact=True)).to_be_visible(timeout=30000)
         expect(card).not_to_be_visible()
@@ -546,6 +553,52 @@ def delayed_scene_atlas(browser,url):
         print('Slow real City atlas >5s: single host, no legacy/fallback, first job touch and cold draft intact: OK',flush=True)
 
 
+def transient_entry_errors(browser, url):
+    # A single actual network entry failure is different from a slow scene.
+    with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,
+                             has_touch=True,service_workers='block') as context:
+        p=context.new_page()
+        attempts={'ionic':0,'phaser':0}
+        def transient(route):
+            key='ionic' if '/ionic.esm.js' in route.request.url else 'phaser'
+            attempts[key]+=1
+            if attempts[key]==1:
+                route.abort()
+            else:
+                route.continue_()
+        p.route(re.compile(r'/(?:ionic\.esm\.js|phaser\.min\.js)(?:\?|$)'),transient)
+        p.goto(url,wait_until='commit')
+        shell=p.locator(SHELL)
+        expect(shell).to_be_visible(timeout=30000)
+        expect(shell).to_have_attribute('data-view','city',timeout=30000)
+        expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
+        assert attempts=={'ionic':2,'phaser':2},attempts
+        assert p.locator('#phaserCityHost').count()==1
+        assert p.evaluate("""()=>!!Codeopolis.phaserCity?.game &&
+          !Codeopolis.R1ProductionAudit?.runtime?.fallbackReason &&
+          document.querySelectorAll('script[type="module"][data-codeopolis-ionic]').length===1""")
+        welcome=p.get_by_role('button',name='Start building',exact=True)
+        earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)
+        p.wait_for_function("""()=>Array.from(document.querySelectorAll('button')).some(b=>
+          ['Start building','Earn supplies for your first building'].includes(b.textContent.trim()) &&
+          b.getBoundingClientRect().height>0 && getComputedStyle(b).visibility!=='hidden')""",timeout=25000)
+        if welcome.is_visible():welcome.tap()
+        expect(earn).to_be_visible(timeout=25000)
+        earn.tap()
+        expect(shell).to_have_attribute('data-view','challenge')
+        expect(shell.get_by_role('heading',name='Two Sum',exact=True)).to_be_visible()
+        draft='def two_sum(nums, target):\n    # recovered runtime\n    pass'
+        editor=shell.locator('#editor')
+        editor.fill(draft);editor.blur()
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        expect(p.locator(STARTUP)).not_to_be_visible()
+        tap_tab(shell,'City','city')
+        expect(shell.locator('#phaserCityHost canvas')).to_be_visible()
+        tap_tab(shell,'Code','challenge')
+        expect(editor).to_have_value(draft)
+        print('Transient Ionic and Phaser entry failures: exactly one same-provider retry each, hydrated City, first job and draft: OK',flush=True)
+
+
 def failed_load(browser, url):
     with browser.new_context(viewport={'width': 390, 'height': 500}, is_mobile=True,
                              has_touch=True, service_workers='block') as context:
@@ -610,6 +663,7 @@ if __name__ == '__main__':
             city_preview(browser,args.url,740,390,keyboard=True,default_home=True)
             city_preview_failed_renderer(browser,args.url,default_home=True)
             delayed_scene_atlas(browser,args.url)
+            transient_entry_errors(browser,args.url)
             raise SystemExit
         if args.delay_preview_bootstrap:
             city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
@@ -637,3 +691,4 @@ if __name__ == '__main__':
             city_preview(browser,args.url,740,390,keyboard=True,default_home=True)
             city_preview_failed_renderer(browser,args.url,default_home=True)
             delayed_scene_atlas(browser,args.url)
+            transient_entry_errors(browser,args.url)

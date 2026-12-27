@@ -1302,11 +1302,17 @@ def run_desktop_starter(browser, url):
                 finally:
                     route = held.pop()
                     if city_load == 'unavailable':
+                        retry_errors=[]
+                        def fail_retry(next_route):
+                            retry_errors.append(next_route.request.url)
+                            next_route.abort()
+                        context.route(re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$'),fail_retry,times=1)
                         route.abort()
                     else:
                         route.continue_()
                 if city_load == 'unavailable':
                     expect(status).to_contain_text('City couldn’t open. Reload, then check your assembled solution again.',timeout=12000)
+                    assert len(retry_errors)==1, 'Both renderer attempts must fail before unavailable status'
                     expect(board).to_have_count(6)
                     expect(choose).not_to_be_visible()
                     assert page.evaluate(ledger) == before

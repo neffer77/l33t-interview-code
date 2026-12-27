@@ -154,8 +154,12 @@ def move_checks(page,site,out):
 def build_actual_park(page,url):
     page.goto(url,wait_until='domcontentloaded')
     shell=page.locator('#codeopolisIonicShell')
-    expect(shell).to_be_visible(timeout=30000)
-    expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+    try:
+        expect(shell).to_be_visible(timeout=30000)
+        expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+    except AssertionError:
+        print('Mobile shell startup diagnostics',starter.R14.diagnostics(page),flush=True)
+        raise
     welcome=page.get_by_role('button',name='Start building',exact=True)
     if welcome.is_visible():
         try:welcome.tap(timeout=6000)

@@ -62,10 +62,18 @@ def run(browser, url, mode):
         if mode=='delayed':
             held.pop().continue_()
         else:
+            # Simulate a persistent failure, including the bounded retry.
+            retry_errors=[]
+            def fail_retry(route):
+                retry_errors.append(route.request.url)
+                route.abort()
+            ctx.route(PHASER,fail_retry,times=1)
             held.pop().abort()
             retry=recovery.get_by_role('button',name='Reload City',exact=True)
             expect(retry).to_be_enabled(timeout=16000)
             expect(recovery.locator('[data-starter-handoff-status]')).to_have_text('City couldn’t open. Reload to choose your building. Your Python pass is saved.')
+            assert len(retry_errors)==1, 'Both renderer attempts must fail before Reload City'
+            ctx.unroute(PHASER,fail_retry)
             retry.tap()
             expect(shell).to_be_visible(timeout=24000)
             expect(editor).to_have_value(CITY.SOLUTION)
