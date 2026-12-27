@@ -103,6 +103,107 @@ def check_advanced_remedy(page,drill,pattern,draft,width):
     print(f'{pattern}: missed concept → actual Python operation, original score/research/draft unchanged: OK',flush=True)
 
 
+
+SCENARIOS={
+    'A depot receives unsorted crate IDs.':('Hash Map','A dictionary from ID to first index','A set of seen IDs','stores the earlier index'),
+    'Two sorted shipping weights':('Two Pointers','A pointer at each end, shrinking toward the target','A dictionary of previous weights','move one endpoint'),
+    'An inspector wants':('Sliding Window','Maintain a moving contiguous region and counts','Sort the entire signal list by color','shrink left'),
+    'For every tower,':('Monotonic Stack','Keep unresolved tower indices in height order and pop smaller ones','Sort towers by height','shorter waiting indices'),
+    'Find the smallest integer bus capacity':('Binary Search','Halve the candidate capacity range using feasibility checks','Always choose the largest capacity','Feasibility is monotonic'),
+    'Permit reservations are unsorted':('Intervals','Sort by start time and merge against the latest end','Sort by duration and take the longest','preserve the maximum end'),
+    'Every road takes exactly one minute.':('DFS / BFS','A FIFO queue exploring one distance layer at a time','Recursive depth-first search that stops at the first shelter','first shelter visit is shortest'),
+    'Count how many ways to tile':('Dynamic Programming','Store counts for smaller lengths and reuse them','Always take the longer tile','overlapping subproblems'),
+    'A repair crew can do only one':('Greedy','Pick the earliest finishing compatible job each time','Pick the longest job each time','at least as much time'),
+    'Road connections are added one by one.':('Union Find','Maintain disjoint sets, merging their roots when a road is added','Sort all edges after every addition','Components only merge'),
+}
+
+def check_unlabeled_scenario(page,drill,draft,width):
+    body=drill.locator('#recallDrill')
+    prompt=body.locator('p').inner_text()
+    scenario=next((v for k,v in SCENARIOS.items() if prompt.startswith(k)),None)
+    assert scenario,prompt
+    pattern,correct,wrong,reason=scenario
+    expect(body.locator('.tag')).to_have_text('Which approach?')
+    expect(body).not_to_contain_text(reason)
+    expect(body.locator('.recall-option')).to_have_count(4)
+    before=page.evaluate(RECALL_STATE)
+    assert before['draft']==draft
+    persist_scenario=(pattern=='Hash Map' and width==390) or (pattern=='Greedy' and width==320)
+    if persist_scenario:
+        options=body.locator('.recall-option').all_text_contents()
+        page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+        if not drill.is_visible():AGE.tab(page,'learning')
+        expect(body.locator('.tag')).to_have_text('Which approach?')
+        assert body.locator('.recall-option').all_text_contents()==options
+        assert page.evaluate(RECALL_STATE)==before
+    # Vary actual first answers across concepts, including a wrong Hash Map
+    # on the narrow phone and a correct one on the wider phone.
+    ok=(pattern not in ('Hash Map','Monotonic Stack','Greedy') or width==390)
+    b=body.get_by_role('button',name=correct if ok else wrong,exact=True)
+    # Retain the real center-hit assertion, plus explicit size for every
+    # answer (even a short distractor), and useful failure diagnostics.
+    sizes=body.locator('.recall-option').evaluate_all('els=>els.map(el=>({text:el.textContent,height:el.getBoundingClientRect().height,minHeight:getComputedStyle(el).minHeight}))')
+    assert all(item['height']>=44 for item in sizes),(width,pattern,sizes)
+    b.scroll_into_view_if_needed()
+    hit=b.evaluate("""el=>{const r=el.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {height:r.height,owned:el.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}""")
+    assert hit['height']>=44 and hit['owned'],(width,pattern,hit)
+    # Capture the actual trusted click before/after its existing handler.
+    # The established Phase 6/7 reward chain can also auto-claim Memory
+    # Calibration (two correct Recalls, +30 Research). Count that explicitly
+    # only if the real contract was crossed and claimed on this tap. Do not
+    # pause the economy or invoke answerRecall directly.
+    b.evaluate('''el=>{
+        window.__recallClickReward=null;
+        el.addEventListener('click',e=>{
+            window.__recallClickReward={trusted:e.isTrusted,before:state.research,correct:state.learning.recallCorrect,
+              questsBefore:structuredClone(state.questMeta?.contracts||[]),
+              discoveriesBefore:[...(state.discoveryMeta?.unlocked||[])]};
+        },{capture:true,once:true});
+        el.addEventListener('click',e=>{
+            window.__recallClickReward.after=state.research;
+            window.__recallClickReward.questsAfter=structuredClone(state.questMeta?.contracts||[]);
+            window.__recallClickReward.discoveriesAfter=[...(state.discoveryMeta?.unlocked||[])];
+        },{once:true});
+    }''')
+    b.tap()
+    expect(body).to_contain_text('Correct' if ok else 'Not quite')
+    expect(body).to_contain_text(pattern)
+    expect(body).to_contain_text(reason)
+    expect(body.locator('.recall-option')).to_have_count(0)
+    after=page.evaluate(RECALL_STATE)
+    assert after['total']==before['total']+1 and after['correct']==before['correct']+int(ok)
+    assert after['pending']['question']==prompt
+    reward=page.evaluate('()=>window.__recallClickReward')
+    assert reward and reward['trusted'],(width,pattern,reward)
+    assert reward['correct']==before['correct'],reward
+    quest_before={q['id']:q for q in reward['questsBefore']}
+    quest_after={q['id']:q for q in reward['questsAfter']}
+    assert quest_before.keys()==quest_after.keys(),reward
+    # The only newly eligible contract is the Recall daily quest, as actual
+    # coding progress is unchanged. Use its real target and base, and prove
+    # that it auto-claims exactly once with the established +30 bonus.
+    reached=[q for q in quest_before.values() if ok and q['type']=='recall'
+             and not q['claimed'] and reward['correct']+1-q.get('base',0)>=q['target']]
+    claimed=[q for q in quest_after.values() if q['claimed'] and not quest_before[q['id']]['claimed']]
+    assert [q['id'] for q in claimed]==[q['id'] for q in reached],reward
+    assert all(q['rewardResearch']==30 and q['progress']==q['target'] for q in claimed),reward
+    assert reward['discoveriesBefore']==reward['discoveriesAfter'],reward
+    expected=4*int(ok)+30*len(reached)
+    assert reward['after']==reward['before']+expected,(width,pattern,ok,expected,reward)
+    print(f'{width}: {pattern} actual click Research {reward["before"]} → {reward["after"]} (daily Recall bonus {30*len(reached)})',flush=True)
+    for k in ('draft','binary','rewards','solved','independent'):
+        assert after[k]==before[k],(pattern,k,before,after)
+    if persist_scenario:
+        page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+        if not drill.is_visible():AGE.tab(page,'learning')
+        expect(body).to_contain_text(pattern)
+        expect(body).to_contain_text(reason)
+        assert page.evaluate(RECALL_STATE)==after
+        expect(body.locator('.recall-option')).to_have_count(0)
+    expect(drill.get_by_role('button',name='Next recall',exact=True)).to_be_visible()
+    print(f'{width}: fresh unlabeled {pattern} scenario; actual {"correct" if ok else "wrong"} answer, exact feedback and no independent credit: OK',flush=True)
+    return pattern
+
 def route(browser,url,width,height):
     with AGE.PHONE.mobile_context(browser,width,height,None,reduced_motion='reduce') as ctx:
         page=ctx.new_page();AGE.MOVE.build_actual_park(page,url)
@@ -120,19 +221,21 @@ def route(browser,url,width,height):
         nextq=drill.get_by_role('button',name='Next recall',exact=True)
         # Walk through normal quiz questions until the exact concept appears.
         # The current seed may choose any initial weak concept.
-        seen_locked=False;tested_remedy=False;tested_advanced=set()
-        for _ in range(24):
+        seen_locked=False;tested_remedy=False;tested_advanced=set();tested_scenarios=set()
+        for _ in range(48):
             expect(drill.locator('.recall-option').first).to_be_visible(timeout=15000)
             pattern=drill.locator('#recallDrill .tag').inner_text()
             expect(link).to_have_count(0)
-            if pattern=='Binary Search':
+            if pattern=='Which approach?':
+                tested_scenarios.add(check_unlabeled_scenario(page,drill,draft,width))
+            elif pattern=='Binary Search':
                 if seen_locked and not tested_remedy:
                     check_binary_remedy(page,drill,draft,width)
                     tested_remedy=True
                 else:
                     # Preserve the original correct-response-to-real-Python path.
                     drill.get_by_role('button',name='Every midpoint comparison must let you discard a guaranteed region',exact=True).tap()
-                    if seen_locked and tested_remedy:break
+                    if seen_locked and tested_remedy and len(tested_scenarios)==len(SCENARIOS):break
             else:
                 if pattern in ADVANCED_OPERATIONS and pattern not in tested_advanced:
                     check_advanced_remedy(page,drill,pattern,draft,width)
@@ -144,6 +247,7 @@ def route(browser,url,width,height):
             nextq.tap()
         else:raise AssertionError('No actual Binary Search recall after locked Monotonic Stack')
         assert tested_advanced==set(ADVANCED_OPERATIONS),tested_advanced
+        assert tested_scenarios=={v[0] for v in SCENARIOS.values()},tested_scenarios
         expect(nextq).to_be_focused()
         expect(drill.locator('#recallBinaryPrediction')).to_have_count(0)
         expect(link).to_have_text('Practice: Search Insert Position')
