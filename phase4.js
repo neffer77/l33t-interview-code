@@ -211,10 +211,10 @@ function retryRecallPointerPrediction(button){
   prediction.querySelector('.recall-prediction-options button').focus({preventScroll:true});
   button.hidden=true;
 }
-// Optional operation prediction after a missed conceptual recall.
+// Optional operation prediction after either conceptual recall outcome.
 // A retry never changes the scored recall or the active Python mission.
 function binaryRecallPrediction(pending,ordinal){
-  if(pending?.q?.pattern!=='Binary Search'||pending.ok)return null;
+  if(pending?.q?.pattern!=='Binary Search')return null;
   const lower=Math.max(0,Math.floor(Number(ordinal)||0))%2===1;
   return {target:lower?5:13,mid:2,options:['lo = mid + 1','hi = mid - 1','lo = mid'],answer:lower?1:0,
     why:lower?'9 is greater than 5, so the midpoint and everything to its right cannot be the answer. Move hi to mid - 1.':'9 is less than 13, so the midpoint and everything to its left cannot be the answer. Move lo to mid + 1.'};
@@ -229,8 +229,11 @@ function renderRecallBinaryPrediction(pending){
   });
 }
 function otherRecallPrediction(pending){
-  if(!pending?.q||pending.ok)return null;
+  if(!pending?.q)return null;
   switch(pending.q.pattern){
+    case 'Hash Map':return {question:'You scan nums with index i and value n. To find an earlier complement quickly and return its original index, which Python initialization and update stores the value-to-index mapping?',
+      options:['seen = set(); seen.add(n)','seen = {}; seen[n] = i','seen = []; seen.append(n)'],answer:1,
+      why:'A dictionary maps each value n to its index i, so seen[target - n] can retrieve the earlier index. A set gives membership only; a list needs a scan for a value. Start with seen = {} and save the index after checking the complement.'};
     case 'Monotonic Stack':return {question:'Temperatures are [76, 72, 75]. Unresolved indices are stack = [0, 1]. Today i = 2 is warmer than the temperature at the top, 72. Which action gives the index whose waiting time you can now fill?',
       options:['j = stack.pop(0)','j = stack.pop()','stack.append(i)'],answer:1,
       why:'Pop the most recent unresolved index 1 (72). Its wait is i - j = 1. Index 0 (76) stays unresolved; 75 is not warmer than 76.'};
