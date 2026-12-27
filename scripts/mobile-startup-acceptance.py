@@ -9,6 +9,8 @@ from playwright.sync_api import expect, sync_playwright
 STARTUP = '#mobileStartup'
 LEGACY = 'main.app > .top'
 SHELL = '#codeopolisIonicShell'
+def code_entry(url):return url+('&' if '?' in url else '?')+'start=code'
+
 PHASER = re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$')
 
 def wait_for_held_renderer(page, renderer, label):
@@ -45,7 +47,7 @@ def slow_launch(browser, url, output):
         # slow first-visit route has the same timing on public and local.
         renderer = []
         p.route(PHASER, lambda route: renderer.append(route), times=1)
-        p.goto(url, wait_until='commit')
+        p.goto(code_entry(url), wait_until='commit')
         p.wait_for_function("document.querySelector('#cityCanvas') !== null")
         for _ in range(40):
             if 'game' in held:
@@ -110,7 +112,7 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         p = context.new_page()
         renderer = []
         p.route(PHASER, lambda route: renderer.append(route), times=1)
-        p.goto(url, wait_until='commit')
+        p.goto(code_entry(url), wait_until='commit')
         shell = p.locator(SHELL)
         expect(shell).to_have_attribute('data-view', 'challenge', timeout=35000)
         expect(p.locator(STARTUP)).not_to_be_visible(timeout=35000)
@@ -158,11 +160,11 @@ def short_welcome(browser, url, output, width, height, keyboard=False):
         print(f'Short mobile welcome {width}x{height}: actual {"keyboard" if keyboard else "touch"} before City loads, Code draft and reload: OK', flush=True)
 
 
-def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False):
+def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False, default_home=False):
     with browser.new_context(viewport={'width':width,'height':height}, is_mobile=True,
                              has_touch=True, service_workers='block', reduced_motion='reduce') as context:
         p=context.new_page()
-        preview=url+('&' if '?' in url else '?')+'source=preview&start=city'
+        preview=url if default_home else url+('&' if '?' in url else '?')+'source=preview&start=city'
         # A fast renderer may retire the old welcome. Hold it as in the other
         # startup tests to prove the opt-in view even on a truly cold visit.
         renderer=[]
@@ -218,25 +220,39 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
         draft='def two_sum(nums, target):\n    # From City preview\n    pass'
         editor.fill(draft)
         editor.blur()
-        assert 'start=city' not in p.url and 'source=preview' in p.url
+        assert 'start=city' not in p.url
+        if not default_home:assert 'source=preview' in p.url
         p.reload(wait_until='commit')
         expect(shell).to_have_attribute('data-view','challenge',timeout=30000)
         expect(editor).to_have_value(draft)
         expect(welcome).not_to_be_visible()
         expect(p.locator(LEGACY)).not_to_be_visible()
         if not keyboard:
-            p.goto(preview+'&start=code',wait_until='commit')
+            code_url=(url+('&' if '?' in url else '?')+'start=code') if default_home else preview+'&start=code'
+            p.goto(code_url,wait_until='commit')
             expect(shell).to_have_attribute('data-view','challenge',timeout=25000)
             expect(editor).to_have_value(draft)
             expect(loading).not_to_be_visible()
-        print(f'Opt-in City preview {width}x{height}: first map action, {"keyboard" if keyboard else "touch"}, normal Code and draft after reload: OK',flush=True)
+            if default_home:
+                # The explicit Code link selects Code, not a permanent forced
+                # tab. Deliberately selecting City must win on the next load.
+                tap_tab(shell,'City','city')
+                expect(shell).to_have_attribute('data-view','city')
+                assert 'start=code' not in p.url
+                p.reload(wait_until='commit')
+                expect(shell).to_have_attribute('data-view','city',timeout=30000)
+                expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
+                tap_tab(shell,'Code','challenge')
+                expect(editor).to_have_value(draft)
+        mode='Default City home' if default_home else 'Opt-in City preview'
+        print(f'{mode} {width}x{height}: first map action, {"keyboard" if keyboard else "touch"}, normal Code and draft after reload: OK',flush=True)
 
 
-def city_preview_failed_renderer(browser, url):
+def city_preview_failed_renderer(browser, url, default_home=False):
     with browser.new_context(viewport={'width':390,'height':500}, is_mobile=True,
                              has_touch=True, service_workers='block') as context:
         p=context.new_page()
-        preview=url+('&' if '?' in url else '?')+'start=city'
+        preview=url if default_home else url+('&' if '?' in url else '?')+'start=city'
         renderer=[]
         p.route(PHASER,lambda route:renderer.append(route),times=1)
         p.goto(preview,wait_until='commit')
@@ -253,7 +269,8 @@ def city_preview_failed_renderer(browser, url):
         reload_button.tap()
         expect(p.get_by_role('button',name='Earn supplies for your first building',exact=True)).to_be_visible(timeout=30000)
         expect(card).not_to_be_visible()
-        print('Opt-in City loading 390x500: renderer failure offers Reload City; reload reaches live supplies action: OK',flush=True)
+        mode='Default City home' if default_home else 'Opt-in City'
+        print(f'{mode} loading 390x500: renderer failure offers Reload City; reload reaches live supplies action: OK',flush=True)
 
 
 def failed_load(browser, url):
@@ -270,7 +287,10 @@ def failed_load(browser, url):
         expect(p.locator(LEGACY)).not_to_be_visible()
         p.unroute(ionic, abort)
         retry.tap()
-        expect(p.locator(SHELL).get_by_role('heading', name='Two Sum', exact=True)).to_be_visible(timeout=30000)
+        expect(p.locator(SHELL)).to_have_attribute('data-view','city',timeout=30000)
+        welcome=p.get_by_role('button',name='Start building',exact=True)
+        if welcome.is_visible():welcome.tap()
+        expect(p.get_by_role('button',name='Earn supplies for your first building',exact=True)).to_be_visible(timeout=30000)
         expect(p.locator(STARTUP)).not_to_be_visible()
         print('Mobile startup 390x500: failed Ionic gives a reload action, never legacy; reload reaches the game: OK', flush=True)
 
@@ -293,12 +313,18 @@ if __name__ == '__main__':
     parser.add_argument('--executable')
     parser.add_argument('--short-welcome-only', action='store_true')
     parser.add_argument('--city-preview-only', action='store_true')
+    parser.add_argument('--city-home-only', action='store_true')
     parser.add_argument('--delay-preview-bootstrap', action='store_true')
     args = parser.parse_args()
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.executable)
+        if args.city_home_only:
+            city_preview(browser,args.url,320,390,default_home=True)
+            city_preview(browser,args.url,390,500,default_home=True)
+            city_preview_failed_renderer(browser,args.url,default_home=True)
+            raise SystemExit
         if args.delay_preview_bootstrap:
             city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
             raise SystemExit
@@ -319,3 +345,6 @@ if __name__ == '__main__':
             city_preview(browser, args.url, 740, 390, keyboard=True)
             city_preview_failed_renderer(browser, args.url)
             city_preview(browser, args.url, 320, 390, delay_bootstrap=True)
+            city_preview(browser,args.url,320,390,default_home=True)
+            city_preview(browser,args.url,390,500,default_home=True)
+            city_preview_failed_renderer(browser,args.url,default_home=True)

@@ -2127,6 +2127,32 @@ def starter_next_move(page, placed, viewport, out):
           const cam=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
           return [cam.scrollX,cam.scrollY,cam.zoom].map(n=>Math.round(n*100));
         }"""
+        # Failure-only observation: keep the original exact camera assertion,
+        # and identify whether a quote action or an asynchronous viewport/scene
+        # update actually moved it. The original methods still do all work.
+        page.evaluate("""()=>{
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),c=s.cameras.main;
+          const host=Codeopolis.phaserCity.host,trace=[],restore=[],listeners=new AbortController();
+          const pose=()=>[c.scrollX,c.scrollY,c.zoom].map(n=>Math.round(n*100));
+          const snap=(kind,stack)=>{const v=window.visualViewport,r=host.getBoundingClientRect(),cv=s.game.canvas.getBoundingClientRect();
+            trace.push({kind,t:Math.round(performance.now()),pose:pose(),viewport:v&&[v.width,v.height,v.offsetLeft,v.offsetTop],
+              host:[r.x,r.y,r.width,r.height],canvas:[cv.x,cv.y,cv.width,cv.height],scale:[s.scale.width,s.scale.height,c.width,c.height],
+              quote:!!document.querySelector('.p1-park-quote[open]'),focus:document.activeElement?.className,stack});
+            if(trace.length>100)trace.shift();};
+          for(const [object,name] of [[s,'syncCameraBounds'],[c,'setZoom'],[c,'setScroll'],[c,'centerOn'],[c,'pan']]){
+            const fn=object[name];if(typeof fn!=='function')continue;
+            const wrapped=function(...args){const before=pose().join(',');const result=fn.apply(this,args);
+              if(pose().join(',')!==before)snap(name,new Error().stack?.split(String.fromCharCode(10)).slice(2,7));return result;};
+            object[name]=wrapped;restore.push(()=>{if(object[name]===wrapped)object[name]=fn;});
+          }
+          for(const [target,type] of [[window,'resize'],[window.visualViewport,'resize'],[window.visualViewport,'scroll']])
+            target?.addEventListener(type,()=>snap(type),{passive:true,signal:listeners.signal});
+          let frame=0,last=pose().join(',');const tick=()=>{const next=pose().join(',');if(next!==last){last=next;snap('frame')}
+            frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
+          window.__parkCameraTrace=trace;window.__parkCameraMark=snap;
+          window.__parkCameraStop=()=>{cancelAnimationFrame(frame);listeners.abort();restore.reverse().forEach(fn=>fn());};
+          snap('before quote');
+        }""")
         pose=page.evaluate(camera_state)
         exact=page.evaluate("""({x,y})=>{
           const C=Codeopolis,w=C.game.world,fx=w.buildingEffects(x,y),svc=w.buildingServiceStatus(x,y);
@@ -2193,7 +2219,9 @@ def starter_next_move(page, placed, viewport, out):
         page.keyboard.press('Escape')
         expect(preview).not_to_be_visible()
         expect(action).to_be_focused()
-        assert page.evaluate(camera_state)==pose, 'A read-only preview cannot pan or zoom the camera'
+        page.evaluate("()=>window.__parkCameraMark('after Back and Escape')")
+        actual_pose=page.evaluate(camera_state)
+        assert actual_pose==pose, ('A read-only preview cannot pan or zoom the camera',pose,actual_pose,page.evaluate('()=>window.__parkCameraTrace'))
         assert snapshot(page)['cash']==before['cash'] and tier()==before_tier
         assert page.evaluate("""({x,y})=>[Codeopolis.game.world.tile(x,y).placedAt,
           document.querySelector('#challengeTab #editor').value]""",placed)==[exact['placedAt'],exact['draft']]
@@ -2210,7 +2238,10 @@ def starter_next_move(page, placed, viewport, out):
         upgrade=manager.locator('.p1-upgrade')
         expect(upgrade if upgrade.is_enabled() else manager.locator('.p2-upgrade-cost')).to_be_focused()
         assert snapshot(page)==before and growth_ledger(page)==before_growth
-        assert page.evaluate(camera_state)==pose
+        page.evaluate("()=>window.__parkCameraMark('after direct Details')")
+        actual_pose=page.evaluate(camera_state)
+        assert actual_pose==pose, ('Direct Details changed camera',pose,actual_pose,page.evaluate('()=>window.__parkCameraTrace'))
+        page.evaluate('()=>window.__parkCameraStop()')
         assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={k:placed[k] for k in ('x','y')}
         details.tap()
         expect(details).to_have_attribute('aria-expanded','false')
@@ -3051,6 +3082,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
       }
     }""")
     page = context.new_page()
+    # Code/Assemble-specific journeys explicitly enter Code; the map-entry
+    # route deliberately leaves the default unqualified.
+    if entry != 'map' and 'start' not in parse_qs(urlparse(url).query):
+        url += ('&' if '?' in url else '?') + 'start=code'
     page.goto(url + ('&' if '?' in url else '?') + 'r14qa=1', wait_until='domcontentloaded')
     page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
     preview_entry=map_entry_check and parse_qs(urlparse(url).query).get('start')==['city']
@@ -3061,9 +3096,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             expect(page.locator('main.app > .top')).not_to_be_visible()
             print(f'Opt-in City starts on the real mobile map {viewport[0]}x{viewport[1]}: OK',flush=True)
         else:
-            expect(shell).to_have_attribute('data-view', 'challenge')
-            shell.locator('ion-tab-button[data-tab="city"]').tap()
             expect(shell).to_have_attribute('data-view', 'city')
+            expect(page.locator('main.app > .top')).not_to_be_visible()
+            print(f'Default City starts on the real mobile map {viewport[0]}x{viewport[1]}: OK',flush=True)
     R14.wait_city(page)
     before = snapshot(page)
     assert before['placed'] == 0 and not before['solved'] and before['stage'] == 'earn', before
