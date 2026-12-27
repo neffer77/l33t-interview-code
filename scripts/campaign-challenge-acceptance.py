@@ -81,15 +81,21 @@ def check(page, _placed, editor, out, bonus_route=False):
         page.set_viewport_size({'width':width,'height':height})
         expect(mission).to_be_visible()
         action=mission.get_by_role('button',name='Start mission',exact=True)
-        assert action.evaluate("""b=>{
-          const panel=b.closest('.r13-campaign-panel');
+        geometry=action.evaluate("""b=>{
+          const panel=b.closest('.r13-campaign-panel'),host=panel.parentElement;
           const prev=b, r=b.getBoundingClientRect(),section=panel.querySelector('.r13-readiness');
           Codeopolis.phaserCity.campaign.render();
-          const same=prev.isConnected;
-          return same&&r.height>=44&&r.top>=panel.getBoundingClientRect().top&&
-            r.bottom<=panel.getBoundingClientRect().bottom&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&
-            !!(b.compareDocumentPosition(section)&Node.DOCUMENT_POSITION_FOLLOWING);
-        }"""), 'City job must own a reachable target before optional readiness; stable on identical render'
+          const same=prev.isConnected, p=panel.getBoundingClientRect(), h=host.getBoundingClientRect();
+          const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          const bounds=x=>({x:x.x,y:x.y,width:x.width,height:x.height,bottom:x.bottom});
+          return {same, height:r.height,inside:r.top>=p.top&&r.bottom<=p.bottom,
+            ownsHit:b.contains(hit),beforeReadiness:!!(b.compareDocumentPosition(section)&Node.DOCUMENT_POSITION_FOLLOWING),
+            button:bounds(r),panel:bounds(p),host:bounds(h),scrollTop:panel.scrollTop,
+            hit:hit?{tag:hit.tagName,cls:String(hit.className),text:hit.textContent.trim().slice(0,80),z:getComputedStyle(hit).zIndex}:null,
+            rowOrder:[...panel.querySelectorAll('.r13-mission b')].map(x=>x.textContent)};
+        }""")
+        print(f'City jobs geometry {width}x{height}: {geometry}',flush=True)
+        assert geometry['same'] and geometry['height']>=44 and geometry['inside'] and geometry['ownsHit'] and geometry['beforeReadiness'], geometry
         if out:
             out.mkdir(parents=True,exist_ok=True)
             page.screenshot(path=str(out/f'city-jobs-{width}-{height}.png'))
