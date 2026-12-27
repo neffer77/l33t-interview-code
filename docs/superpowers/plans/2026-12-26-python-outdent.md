@@ -8,3 +8,5 @@
 - [ ] Full local suite and exact hosted acceptance before merge.
 
 Local evidence: old single-caret Shift+Tab changes source but input count 0 vs expected 1; production shared outdent passes actual runtime fixture, normal caret/selected backward/no-op cases. All 93/R9/10/12 JS/Python/223 build green. Actual 320×335 and 390×500 hosted editing/judging still pending.
+
+Hosted 52073934151 shard b failed at the strict 44px Code Outdent target, after earlier real Code and scratch judge routes passed. Root cause: the actual Ionic workspace's more-specific important 38px/36px key size overrides the generic two-class Outdent size. Target only the Outdent selector in the actual workspace (including scratch) so ordinary keys retain their current sizing. Retain the strict 44px and hit checks, label geometry on failure, extend the already-real scratch Packing Codes route to remove and restore exact indentation, save both edits and then judge the unchanged solution.

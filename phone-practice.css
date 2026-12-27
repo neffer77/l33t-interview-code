@@ -199,6 +199,8 @@
 #challengeTab .phase43-paired-keys { flex-wrap: wrap; }
 #challengeTab .phase43-bracket-pairs { display: inline-flex; gap: 5px; flex: 0 0 auto; }
 #challengeTab .phase43-editor-toolbar .phase43-pair-key,
+#challengeTab .phase43-editor-toolbar .phase43-outdent-key,
+.codeopolis-mobile-workspace .phase43-editor-toolbar .phase43-key.phase43-outdent-key,
 .phase43-editor-toolbar .phase43-outdent-key {
   min-width: 44px !important;
   min-height: 44px !important;

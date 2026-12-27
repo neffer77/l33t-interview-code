@@ -390,7 +390,8 @@ def run_paired_keys(browser, url, out, cache):
             draft += '    '
             expect(editor).to_have_value(draft)
             outdent=tools.get_by_role('button',name='Outdent',exact=True)
-            assert min(outdent.bounding_box()['width'],outdent.bounding_box()['height'])>=44
+            size=outdent.evaluate('''el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {width:r.width,height:r.height,minWidth:s.minWidth,minHeight:s.minHeight}}''')
+            assert min(size['width'],size['height'])>=44,(width,height,size)
             line=draft.rindex('\n    return ')+1
             selection(line+2,line+2)
             tap_key(outdent)
