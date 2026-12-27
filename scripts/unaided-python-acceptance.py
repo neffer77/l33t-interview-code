@@ -367,8 +367,21 @@ def isolated_scratch_route(page, args, panel, field, submit, status, back, *,
         control.scroll_into_view_if_needed()
         point = control.evaluate("""b => {
           const r = b.getBoundingClientRect(), x = (r.left + r.right)/2, y = (r.top + r.bottom)/2;
-          return {x, y, size: Math.min(r.width, r.height), hit: b.contains(document.elementFromPoint(x,y))};
+          const box=e=>{if(!e)return null;const q=e.getBoundingClientRect(),s=getComputedStyle(e);
+            return {tag:e.tagName,id:e.id,cls:String(e.className),text:e.textContent.trim().slice(0,80),
+              x:q.x,y:q.y,width:q.width,height:q.height,z:s.zIndex,position:s.position,
+              scrollTop:e.scrollTop,clientHeight:e.clientHeight};};
+          return {x, y, size: Math.min(r.width, r.height), hit: b.contains(document.elementFromPoint(x,y)),
+            target:box(b),hitStack:document.elementsFromPoint(x,y).slice(0,6).map(box),
+            viewport:{w:innerWidth,h:innerHeight,vh:visualViewport?.height},
+            challenge:box(document.getElementById('challengeTab')),
+            toolbar:box(document.querySelector('[data-approach-practice] .phase43-editor-toolbar')),
+            footer:box(document.querySelector('#codeopolisIonicShell ion-footer'))};
         }""")
+        if not point['hit'] or point['size'] < 44:
+            print(f'Scratch raw touch diagnostic {title}: {point}',flush=True)
+            if args.out:
+                page.screenshot(path=str(args.out / (slug+'-failed-touch.png')))
         assert point['hit'] and point['size'] >= 44, point
         page.touchscreen.tap(point['x'], point['y'])
 
