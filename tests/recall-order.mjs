@@ -71,9 +71,25 @@ console.log('Remaining missed Recall patterns: real window shrink, interval merg
 const scenarios=ctx.bank.filter(q=>q.scenario===true);
 const originals=ctx.bank.filter(q=>!q.scenario);
 assert.equal(originals.length,10,'original conceptual questions remain');
-assert.equal(scenarios.length,10,'one fresh pattern-recognition scenario per concept');
-assert.deepEqual(Array.from(scenarios,q=>q.pattern),Array.from(originals,q=>q.pattern));
-assert.equal(new Set(ctx.bank.map(q=>q.q)).size,20,'save question identity must be unique');
+assert.equal(scenarios.length,14,'four additional data type and recursion drills');
+assert.deepEqual(Array.from(scenarios.slice(0,10),q=>q.pattern),Array.from(originals,q=>q.pattern));
+assert.deepEqual(Array.from(scenarios.slice(10),q=>q.pattern),['Hash Set','Stack','Tree DFS','Heap']);
+assert.equal(new Set(ctx.bank.map(q=>q.q)).size,24,'save question identity must be unique');
+for(const [pattern,approach,syntax] of [
+  ['Hash Set','A set of IDs already seen','seen = set(); seen.add(n)'],
+  ['Stack','Keep unmatched openers in last-in-first-out order','opener = stack.pop()'],
+  ['Tree DFS','Return 0 for a missing node, then combine both child depths','return 1 + max(depth(node.left), depth(node.right))'],
+  ['Heap','Keep a min-heap containing at most the best k values','heapq.heappop(best)'],
+]){
+  const q=scenarios.find(x=>x.pattern===pattern);
+  assert.equal(q?.options[q.answer],approach);
+  for(const ok of [true,false]){
+    const model=ctx.other({q,ok});
+    assert.equal(model?.options[model.answer],syntax,pattern+' concrete Python operation');
+    assert.equal(new Set(model.options).size,3);
+    assert.ok(model.why.length>40);
+  }
+}
 const sentinel=ctx.bank[0];
 assert.equal(sentinel.q,'What is the main reason to introduce a hash map in an interview solution?');
 const cardStart=s.indexOf('function recallCardContent(');
@@ -95,7 +111,7 @@ for(const q of scenarios){
   }
 }
 assert.match(ctx.card(sentinel,null,{order:[0,1,2,3]}),/<span class="tag">Hash Map<\/span>/);
-console.log('Ten unlabeled Recall scenarios: original identity, balanced choice inputs, post-answer explanation on either result');
+console.log('Fourteen unlabeled Recall scenarios: original identity, balanced choice inputs, post-answer explanation and Python operations');
 
 // Short scenario choices must not collapse to a single-line 37px touch target.
 const recallCSS=fs.readFileSync('styles.css','utf8');
