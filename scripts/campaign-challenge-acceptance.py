@@ -73,6 +73,10 @@ def check(page, _placed, editor, out, bonus_route=False):
     starter=page.locator('.r4-start-panel[data-starter-building="house"]')
     expect(starter).to_be_visible()
     panel = open_campaign()
+    done_button=panel.get_by_role('button',name='Done',exact=True)
+    expect(done_button).to_be_focused()
+    expect(panel.get_by_role('heading',name=re.compile('City jobs'))).to_be_visible()
+    expect(panel.locator('.r13-mission').first.locator('.r13-suggested')).to_have_text('Suggested')
     mission = panel.locator('.r13-mission').filter(has_text='Power Housing Block')
     readiness=panel.locator('.r13-readiness')
     expect(readiness.locator('summary')).to_contain_text('Interview campaign')
@@ -101,9 +105,39 @@ def check(page, _placed, editor, out, bonus_route=False):
         }""")
         print(f'City jobs geometry {width}x{height}: {geometry}',flush=True)
         assert geometry['same'] and geometry['height']>=44 and geometry['inside'] and geometry['ownsHit'] and geometry['beforeReadiness'] and geometry['panelInHost'] and geometry['closeOwnsHit'], geometry
+        typography=mission.evaluate("""el=>({title:parseFloat(getComputedStyle(el.querySelector('b')).fontSize),
+            reason:parseFloat(getComputedStyle(el.querySelector('small')).fontSize),
+            badge:parseFloat(getComputedStyle(el.querySelector('.r13-badges span')).fontSize)})""")
+        assert typography['title']>=14 and typography['reason']>=12 and typography['badge']>=11,typography
+        assert panel.evaluate("""el=>matchMedia('(prefers-reduced-motion: reduce)').matches ? getComputedStyle(el).animationName==='none' : true""")
         if out:
             out.mkdir(parents=True,exist_ok=True)
             page.screenshot(path=str(out/f'city-jobs-{width}-{height}.png'))
+        body=panel.locator('[data-campaign-body]')
+        readiness.locator('summary').scroll_into_view_if_needed()
+        close_hit=done_button.evaluate("""el=>{
+          const r=el.getBoundingClientRect(),p=el.closest('.r13-campaign-panel'),b=p.querySelector('[data-campaign-body]');
+          return {inside:r.top>=p.getBoundingClientRect().top&&r.bottom<=p.getBoundingClientRect().bottom,
+            hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
+            scroll:b.scrollTop,overflow:b.scrollHeight-b.clientHeight,h:r.height,w:r.width};
+        }""")
+        assert close_hit['inside'] and close_hit['hit'] and min(close_hit['h'],close_hit['w'])>=44,close_hit
+        if close_hit['overflow']>2: assert close_hit['scroll']>0,close_hit
+        assert score()==baseline,'reading the list must not start a job or change progress'
+        if width==390:
+            done_button.focus();page.keyboard.press('Escape')
+            expect(panel).not_to_be_visible()
+            expect(page.locator('.r13-campaign-fab')).to_be_focused()
+            page.emulate_media(reduced_motion='no-preference')
+            panel=open_campaign()
+            expect(done_button).to_be_focused()
+            assert panel.evaluate("""el=>getComputedStyle(el).animationName==='r13JobsEnter'&&getComputedStyle(el).animationDuration==='0.14s'""")
+            assert done_button.evaluate("""el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+            page.emulate_media(reduced_motion='reduce')
+            assert panel.evaluate("el=>getComputedStyle(el).animationName==='none'")
+        else:
+            body.evaluate('el=>el.scrollTop=0')
+        print(f'City jobs sheet {width}x{height}: readable hierarchy, fixed Done after scroll, focus and no reward: OK',flush=True)
     panel.get_by_role('button',name='Done',exact=True).tap(timeout=12000)
     expect(starter).to_be_visible()
     expect(starter.get_by_role('button',name='Connect your house')).to_be_visible()
