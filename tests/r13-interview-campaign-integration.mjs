@@ -142,3 +142,28 @@ assert.equal(K.snapshot(state,world).needs.some(n=>n.kind==='supply'),true,'dist
 world.placedBuildings=previousBuildings;
 world.buildingServiceStatus=secondUtility;
 const src=fs.readFileSync('src/civilization/phaser/service-visuals.js','utf8'),adapter=fs.readFileSync('src/civilization/phaser/world-adapter.js','utf8'),visual=fs.readFileSync('src/civilization/phaser/interview-campaign-visuals.js','utf8'),ui=fs.readFileSync('src/progression/interview-city-campaign-ui.js','utf8');assert.match(src,/interview-city-campaign\.js/);assert.match(src,/campaignDependencies/);assert.match(adapter,/campaignSummary/);assert.match(visual,/InterviewCityCampaign\.snapshot/);assert.match(ui,/Interview campaign/);assert.ok(emitted.some(([n])=>n==='campaign:milestone-complete'));console.log('R13 interview campaign integration: ok');
+// Exercise the real panel renderer with stable and changing model snapshots.
+vm.runInContext(ui,ctx);
+const Panel=C.InterviewCityCampaignUI;
+const nodes=new Map(),makeNode=()=>({textContent:'',hidden:false,dataset:{},style:{},classList:{toggle(){}},setAttribute(){},
+  querySelector(sel){return node(sel)},querySelectorAll(){return []}});
+function node(sel){if(!nodes.has(sel))nodes.set(sel,makeNode());return nodes.get(sel)}
+let writes=0,rows='';
+Object.defineProperty(node('[data-missions]'),'innerHTML',{get:()=>rows,set:v=>{writes++;rows=v}});
+const first={kind:'supply',title:'Earn supplies',reason:'Earn resources',origin:{id:'house',x:1,y:1}};
+const active={kind:'readiness',title:'Current city job',reason:'Continue practice',milestoneId:'current'};
+let mock={readiness:{percent:22,band:'Foundations'},milestone:{milestone:K.MILESTONES[0]},completed:[],endless:false,
+  needs:[first,active],active:null,lastCompleted:null};
+const source=C.InterviewCityCampaign;
+C.InterviewCityCampaign={...source,snapshot:()=>mock,serviceReceipt:()=>null};
+const panel=Object.assign(Object.create(Panel.prototype),{state,world,panel:makeNode(),fab:makeNode(),open:true});
+panel.render();
+assert.match(panel.fab.textContent,/City jobs/i,'map action describes real jobs rather than campaign percent');
+assert.match(rows,/Earn supplies/);
+const unchanged=writes;panel.render();assert.equal(writes,unchanged,'identical state must not replace live job buttons');
+mock={...mock,active:{need:active}};panel.render();
+assert.match(panel.fab.textContent,/Resume job/i);
+assert.ok(rows.indexOf('Current city job')<rows.indexOf('Earn supplies'),'resume exact active job before other needs');
+assert.match(rows,/Resume mission/);
+assert.equal(writes,unchanged+1);
+C.InterviewCityCampaign=source;
