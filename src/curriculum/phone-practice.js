@@ -157,6 +157,21 @@
         tile('scan', 0, ['for right, ch in enumerate(s):']),
       ],
     },
+    'min-subarray-len': {
+      id: 'min-subarray-len', version: 1, mode: 'tiles', mission: true,
+      signature: 'def min_subarray_len(target, nums):',
+      think: 'All numbers are positive, so expanding right increases the sum and removing the leftmost value decreases it. While a window meets the target, record its length before removing a value. Keep shrinking until it no longer meets the target.',
+      hiddenCheck: 'With target 8 and [1, 1, 1, 8], shrink several times at the last value to find length 1. If even the total cannot reach the target, return 0 rather than the whole array length.',
+      tiles: [
+        tile('drop', 2, ['total -= nums[left]', 'left += 1']),
+        tile('add', 1, ['total += value']),
+        tile('finish', 0, ['return 0 if best > len(nums) else best']),
+        tile('shrink', 1, ['while total >= target:']),
+        tile('setup', 0, ['left = total = 0', 'best = len(nums) + 1']),
+        tile('measure', 2, ['best = min(best, right - left + 1)']),
+        tile('scan', 0, ['for right, value in enumerate(nums):']),
+      ],
+    },
     'largest-rectangle': {
       id: 'largest-rectangle', version: 1, mode: 'tiles', mission: true,
       signature: 'def largest_rectangle_area(heights):',

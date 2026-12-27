@@ -14,6 +14,24 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'min-subarray-len': {
+        'title': 'Minimum Size Subarray Sum', 'playlist': 'arrays',
+        'signature': 'def min_subarray_len(target, nums):',
+        'order': ('setup','scan','add','shrink','measure','drop','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'valid-anagram',
+        'objective_audit_resource': 'materials', 'reward_label': 'Materials',
+        'wrong': ('left = total = 0\n'
+                  'best = len(nums) + 1\n'
+                  'for right, value in enumerate(nums):\n'
+                  '    total += value\n'
+                  '    while total >= target:\n'
+                  '        best = min(best, right - left + 1)\n'
+                  '        total -= nums[left]\n'
+                  '        left += 1\n'
+                  'return len(nums) if best > len(nums) else best'),
+        'wrong_hidden_count': 1,
+        'proof': 'typed examples pass, hidden unreachable target rejects returning full length, seven sliding-window tiles, Materials once, replay and both drafts after reload',
+    },
     'combination-sum': {
         'title': 'Combination Sum', 'playlist': 'dp',
         'signature': 'def combination_sum(candidates, target):',
@@ -614,8 +632,9 @@ LIBRARY = {
 }
 
 
-def run(browser, url, id, out, configure=None):
-    b = (BOARDS | LIBRARY)[id]
+def run(browser, url, id, out, configure=None, size=None):
+    b = dict((BOARDS | LIBRARY)[id])
+    if size:b['width'],b['height']=size
     from_library = id in LIBRARY
     def open_mission(source):
         context = browser.new_context(
@@ -1384,6 +1403,10 @@ def main():
         browser=playwright.chromium.launch()
         for id in (LIBRARY if args.library else BOARDS):
             run(browser,args.url,id,args.out)
+        if not args.library:
+            second=args.out/'min-subarray-390'
+            second.mkdir(parents=True,exist_ok=True)
+            run(browser,args.url,'min-subarray-len',second,size=(390,500))
         browser.close()
 
 

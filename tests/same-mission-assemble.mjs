@@ -1936,9 +1936,53 @@ assert.equal(M.resolveRoute(comboBoard,'combination-sum',true),null);
   console.log('Combination Sum Assemble: real groups judge, unsorted premature-break rejection, sorted-loop alternate and 2,460 count-vector cases: OK');
 }
 
+{
+  const board=M.get('min-subarray-len'),task=registry.find(x=>x.id==='min-subarray-len');
+  assert.ok(board?.mission&&board.mode==='tiles','Minimum Size Subarray Sum needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.ok(run("PRACTICE_PLAYLISTS.arrays.ids.includes('min-subarray-len')",regs),'Reach the unlocked job from Arrays & Windows');
+  const order=['setup','scan','add','shrink','measure','drop','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  assert.match(code,/while total >= target:/);
+  assert.match(code,/best = min\(best, right - left \+ 1\)/);
+  const cases=[...task.public,...task.hidden];
+  assert.ok(task.hidden.some(([args,want])=>args==='(8,[1,1,1,8])'&&want==='1'),'A long valid window must keep shrinking');
+  assert.ok(task.hidden.some(([args,want])=>args==='(5,[])'&&want==='0'),'No valid window is zero, including empty input');
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,input)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases:input})+')',worker);
+    const proc=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(proc.status,0,proc.stderr);
+    const result=JSON.parse(proc.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(judge(code,cases).every(Boolean),'Actual canonical Python public and hidden cases pass');
+  const single=code.replace('while total >= target:','if total >= target:');
+  assert.ok(judge(single,[['(8,[1,1,1,8])','1']]).every(x=>!x),'One shrink is not enough');
+  const noResult=code.replace('return 0 if best > len(nums) else best','return best');
+  assert.ok(judge(noResult,task.public).every(Boolean));assert.ok(judge(noResult,task.hidden).some(x=>!x));
+  const oracle=`from itertools import product
+checks=0
+for n in range(6):
+    for xs in product(range(1,5),repeat=n):
+        for t in range(1,18):
+            want=min([j-i for i in range(n) for j in range(i+1,n+1) if sum(xs[i:j])>=t] or [0])
+            assert min_subarray_len(t,list(xs))==want,(t,xs,want)
+            checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(p.stdout.trim(),'23205');
+  console.log('Minimum Size Subarray Sum: actual same-job judge, repeated-shrink and no-solution cases, 23,205 brute-force oracle cases: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
