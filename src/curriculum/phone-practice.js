@@ -624,6 +624,21 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'remove-nth': {
+      id: 'remove-nth', version: 1, mode: 'tiles', mission: true,
+      signature: 'def remove_nth_from_end(head, n):',
+      think: 'Use a dummy before the head. Give fast an n-node lead, then move both pointers until fast is at the tail. Slow is immediately before the node to remove.',
+      hiddenCheck: 'When n equals the list length, the removed node is the original head. Return dummy.next, not the old head; n is valid (1 through the list length).',
+      tiles: [
+        tile('skip', 0, ['slow.next = slow.next.next']),
+        tile('seed', 0, ['fast = slow = dummy']),
+        tile('together', 1, ['fast = fast.next', 'slow = slow.next']),
+        tile('finish', 0, ['return dummy.next']),
+        tile('dummy', 0, ['dummy = ListNode(0, head)']),
+        tile('gap', 0, ['for _ in range(n):', '    fast = fast.next']),
+        tile('advance', 0, ['while fast.next is not None:']),
+      ],
+    },
     'middle-list': {
       id: 'middle-list', version: 1, mode: 'tiles', mission: true,
       signature: 'def middle_node(head):',
