@@ -14,6 +14,29 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'median-stream': {
+        'title': 'Find Median from Data Stream', 'playlist': 'google',
+        'signature': 'def median_stream(nums):',
+        'order': ('import','seed','loop','lower','partition','balance','odd','even','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'combination-sum',
+        'xp': 100, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('import heapq\n'
+                  'lo = []\n'
+                  'hi = []\n'
+                  'out = []\n'
+                  'for x in nums:\n'
+                  '    heapq.heappush(lo, -x)\n'
+                  '    heapq.heappush(hi, -heapq.heappop(lo))\n'
+                  '    if len(hi) > len(lo):\n'
+                  '        heapq.heappush(lo, -heapq.heappop(hi))\n'
+                  '    if len(lo) > len(hi):\n'
+                  '        out.append(float(abs(lo[0])))\n'
+                  '    else:\n'
+                  '        out.append((abs(lo[0]) + hi[0]) / 2)\n'
+                  'return out'),
+        'wrong_hidden_count': 1,
+        'proof': 'existing positive examples pass, hidden negative stream rejects abs sign shortcut; nine two-heap tiles, Trade once, replay/cold',
+    },
     'word-dictionary': {
         'title': 'Design Add and Search Words', 'playlist': 'meta',
         'signature': 'def word_dictionary(operations, values):',
@@ -833,7 +856,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations', 'word-dictionary'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations', 'word-dictionary', 'median-stream'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -844,7 +867,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations', 'word-dictionary'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations', 'word-dictionary', 'median-stream'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
