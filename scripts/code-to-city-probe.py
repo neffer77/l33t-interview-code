@@ -3086,15 +3086,12 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             route.fulfill(path=file, headers={'Content-Type': mime, 'Access-Control-Allow-Origin': '*'})
         context.route('https://cdn.jsdelivr.net/pyodide/v314.0.3/full/**', local_asset)
         context.route('https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js', local_asset)
-    # Only seed the first-run Comfort preference, never game progress.
-    # On reload the actual persisted save must survive without another write.
-    initial_quality={'onboardingDone':True}
-    if saved_reduced_motion: initial_quality['reducedMotion']=True
+    # Match the preexisting route: no game progress or Comfort preference seeded.
     context.add_init_script("""() => {
       if (!localStorage.getItem('codeopolis-save')) {
-        localStorage.setItem('codeopolis-save', JSON.stringify({quality:QUALITY}));
+        localStorage.setItem('codeopolis-save', JSON.stringify({quality:{onboardingDone:true}}));
       }
-    }""".replace('QUALITY',json.dumps(initial_quality)))
+    }""")
     page = context.new_page()
     # Code/Assemble-specific journeys explicitly enter Code; the map-entry
     # route deliberately leaves the default unqualified.
@@ -3161,7 +3158,23 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if first_placement:
         page.wait_for_function("() => !!Codeopolis.game?.phase11?.onboarding && !!Codeopolis.CityGameFeel",timeout=25000)
         if saved_reduced_motion:
-            assert page.evaluate("() => !matchMedia('(prefers-reduced-motion: reduce)').matches && Codeopolis.game.state.quality.reducedMotion===true")
+            # Use the normal application preference setter/persistence, not an
+            # init-script assumption or gameplay fixture. Observe both values.
+            setting_before=page.evaluate("""()=>({
+              os:matchMedia('(prefers-reduced-motion: reduce)').matches,
+              saved:Codeopolis.game.state.quality.reducedMotion,
+              persisted:JSON.parse(localStorage.getItem('codeopolis-save')||'{}').quality?.reducedMotion
+            })""")
+            assert setting_before['os'] is False,setting_before
+            page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',true)")
+            setting_after=page.evaluate("""()=>({
+              os:matchMedia('(prefers-reduced-motion: reduce)').matches,
+              saved:Codeopolis.game.state.quality.reducedMotion,
+              persisted:JSON.parse(localStorage.getItem('codeopolis-save')||'{}').quality?.reducedMotion,
+              effective:Codeopolis.CityPayoff.reducedMotion()
+            })""")
+            assert setting_after=={'os':False,'saved':True,'persisted':True,'effective':True},(setting_before,setting_after)
+            print('Saved Comfort toggled through ordinary app preference persistence with OS motion enabled:',setting_after,flush=True)
         page.evaluate("""() => {
           const C=Codeopolis,cam=C.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
           window.__hiddenSolveMotions=[];
@@ -3570,6 +3583,10 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         return
     if first_placement:
         check_first_paid_placement(page,final,after,placed_card,reduced_motion=='reduce' or saved_reduced_motion,out)
+        if saved_reduced_motion:
+            page.wait_for_function("()=>!!Codeopolis.game?.phase11?.onboarding")
+            assert page.evaluate("()=>!matchMedia('(prefers-reduced-motion: reduce)').matches && Codeopolis.game.state.quality.reducedMotion===true && Codeopolis.CityPayoff.reducedMotion()")
+            print('Saved Comfort remains enabled after actual paid placement and cold reload: OK',flush=True)
         context.close()
         return
     page.wait_for_function("""id=>window.__placementTrace.some(r=>r.event==='city-payoff:played'&&r.type==='complete'&&r.id===id)""", arg=building, timeout=42000)

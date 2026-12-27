@@ -88,7 +88,8 @@
       const center=this.iso.footprintCenter(def,tile.x,tile.y,this.layout);
       const receipt={...tile,id:tool.buildingId,footprint:result.footprint,moved:moving};
       const first=C.ManualConstructionLoop?.firstPaidPlacement?.(state,this.world,receipt);
-      if(!first||!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      const reduced=C.CityPayoff?.reducedMotion?.()??!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if(!first||!reduced)
         this.scene.cameras.main.pan(center.x,center.y,420,'Sine.easeInOut');
       C.events.emit('placement:confirmed',receipt);if(moving){this.scene.refresh?.();C.phaserCity?.catalog?.notify?.('↔️ Building moved · upgrades preserved')}this.clearPreview();
     }

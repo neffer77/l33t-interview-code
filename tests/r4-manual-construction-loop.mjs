@@ -543,9 +543,11 @@ console.log('Original starter plot shows real capacity or happiness and only an 
 // Simulate the renderer adapter with a paid lot and verify the real confirm
 // branch writes the tab in the same durable snapshot as the placed building.
 vm.runInContext(fs.readFileSync('src/civilization/phaser/placement-controller.js','utf8'), context);
-function confirmStarter({id='house', accept=true, moving=false, first=true, funded=true, removed=false}={}){
+function confirmStarter({id='house', accept=true, moving=false, first=true, funded=true, removed=false, savedReduced=false, osReduced=false}={}){
   const player={r4Construction:{manualStart:true,stage:'build',starterSuppliesIssued:funded},solved:['two-sum']};
-  let placed=first?[]:[{id:'park',x:0,y:0}], saved, previewed=false;
+  let placed=first?[]:[{id:'park',x:0,y:0}], saved, previewed=false, pans=0;
+  player.quality={reducedMotion:savedReduced};C.game={state:player};context.window.matchMedia=()=>({matches:osReduced});
+  C.BuildingRegistry={definition:(_w,id)=>({id,population:25,happiness:8})};
   const world={state:player,world:{stats:{buildingsPlaced:removed?1:placed.length}},
     inventory:()=>[{id,count:1}],placedBuildings:()=>placed,
     ensureEditState:()=>({relocation:moving}),finishRelocation(){},setTool(){},select(){},
@@ -558,14 +560,22 @@ function confirmStarter({id='house', accept=true, moving=false, first=true, fund
   const ops=Object.assign(Object.create(C.PlacementController.prototype),{
     world,tool:()=>({mode:'building',buildingId:id}),pointerTile:()=>({x:2,y:3}),
     drawPreview:()=>{previewed=true},haptic(){},clearPreview(){},
-    iso:{footprintCenter:()=>({x:2,y:3})},scene:{cameras:{main:{pan(){}}}}});
+    iso:{footprintCenter:()=>({x:2,y:3})},scene:{cameras:{main:{pan(){pans++}}}}});
   context.persist=()=>{saved={tab:player.r4Construction.resumeTab,placed:placed.length}};
   ops.confirm({});
-  return {saved,previewed};
+  return {saved,previewed,pans};
 }
 for(const id of ['house','park'])
   assert.deepEqual(confirmStarter({id}).saved,{tab:'city',placed:1},'genuine first starter confirmation saves City and the lot together');
 for(const invalid of [{id:'market'},{moving:true},{first:false},{funded:false},{removed:true}])
   assert.equal(confirmStarter(invalid).saved.tab,undefined,'other placement must not start remembering a view');
-assert.deepEqual(confirmStarter({accept:false}),{saved:undefined,previewed:true},'a rejected tile cannot save a resume tab');
+assert.deepEqual(confirmStarter({accept:false}),{saved:undefined,previewed:true,pans:0},'a rejected tile cannot save a resume tab');
 console.log('R4 view resume: only confirmed first paid House/Park saves City with the plot: ok');
+
+// Saved Comfort is independent of OS preference and must not pan the first
+// earned placement. Normal motion retains its existing local camera aim.
+vm.runInContext(fs.readFileSync('src/integration/city-payoff.js','utf8'), context);
+assert.equal(confirmStarter({id:'park',savedReduced:true,osReduced:false}).pans,0,'saved Comfort first paid Park must not pan');
+assert.equal(confirmStarter({id:'house',savedReduced:false,osReduced:true}).pans,0);
+assert.equal(confirmStarter({id:'house'}).pans,1);
+assert.equal(confirmStarter({id:'market',savedReduced:true}).pans,1,'nonstarter movement stays outside this slice');
