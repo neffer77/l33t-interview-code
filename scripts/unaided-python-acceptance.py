@@ -245,6 +245,26 @@ def packing_draft_with_brackets(page, panel, field, source, width):
     touch_pair(page, panel, field, 'Insert square brackets', '[]', start, start + len(selected),
                'backward' if selected else 'none')
     expect(field).to_have_value(solution)
+    # The exact same editing operation is available to unaided scratch Python.
+    # Test its ordinary input/save path, then restore and judge the full draft.
+    line=solution.index('\n    ')+1
+    tools=panel.get_by_role('group',name='Python editor shortcuts',exact=True)
+    field.focus()
+    field.evaluate('(node,pos)=>node.setSelectionRange(pos,pos)',line+2)
+    outdent=tools.get_by_role('button',name='Outdent',exact=True)
+    outdent.scroll_into_view_if_needed()
+    hit=outdent.evaluate('''b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,width:r.width,height:r.height,owned:b.contains(document.elementFromPoint(x,y))}}''')
+    assert hit['owned'] and min(hit['width'],hit['height'])>=44,(width,hit)
+    page.touchscreen.tap(hit['x'],hit['y'])
+    reduced=solution[:line]+solution[line+4:]
+    expect(field).to_be_focused()
+    expect(field).to_have_value(reduced)
+    assert field.evaluate('node=>[node.selectionStart,node.selectionEnd]')==[line,line]
+    assert page.evaluate("()=>JSON.parse(localStorage.getItem('codeopolis.unaidedPython.v1.packing-codes')).draft")==reduced
+    tools.get_by_role('button',name='Insert indent',exact=True).tap()
+    expect(field).to_have_value(solution)
+    assert page.evaluate("()=>JSON.parse(localStorage.getItem('codeopolis.unaidedPython.v1.packing-codes')).draft")==solution
+    print(f'Scratch Outdent {width}: real 44px tap, immediately saved exact draft, restored before genuine Python judge: OK',flush=True)
     return solution
 
 
@@ -347,8 +367,21 @@ def isolated_scratch_route(page, args, panel, field, submit, status, back, *,
         control.scroll_into_view_if_needed()
         point = control.evaluate("""b => {
           const r = b.getBoundingClientRect(), x = (r.left + r.right)/2, y = (r.top + r.bottom)/2;
-          return {x, y, size: Math.min(r.width, r.height), hit: b.contains(document.elementFromPoint(x,y))};
+          const box=e=>{if(!e)return null;const q=e.getBoundingClientRect(),s=getComputedStyle(e);
+            return {tag:e.tagName,id:e.id,cls:String(e.className),text:e.textContent.trim().slice(0,80),
+              x:q.x,y:q.y,width:q.width,height:q.height,z:s.zIndex,position:s.position,
+              scrollTop:e.scrollTop,clientHeight:e.clientHeight};};
+          return {x, y, size: Math.min(r.width, r.height), hit: b.contains(document.elementFromPoint(x,y)),
+            target:box(b),hitStack:document.elementsFromPoint(x,y).slice(0,6).map(box),
+            viewport:{w:innerWidth,h:innerHeight,vh:visualViewport?.height},
+            challenge:box(document.getElementById('challengeTab')),
+            toolbar:box(document.querySelector('[data-approach-practice] .phase43-editor-toolbar')),
+            footer:box(document.querySelector('#codeopolisIonicShell ion-footer'))};
         }""")
+        if not point['hit'] or point['size'] < 44:
+            print(f'Scratch raw touch diagnostic {title}: {point}',flush=True)
+            if args.out:
+                page.screenshot(path=str(args.out / (slug+'-failed-touch.png')))
         assert point['hit'] and point['size'] >= 44, point
         page.touchscreen.tap(point['x'], point['y'])
 

@@ -389,6 +389,40 @@ def run_paired_keys(browser, url, out, cache):
             tap_key(tools.get_by_role('button', name='Insert indent', exact=True))
             draft += '    '
             expect(editor).to_have_value(draft)
+            outdent=tools.get_by_role('button',name='Outdent',exact=True)
+            size=outdent.evaluate('''el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {width:r.width,height:r.height,minWidth:s.minWidth,minHeight:s.minHeight}}''')
+            assert min(size['width'],size['height'])>=44,(width,height,size)
+            line=draft.rindex('\n    return ')+1
+            selection(line+2,line+2)
+            tap_key(outdent)
+            reduced=draft[:line]+draft[line+4:]
+            expect(editor).to_have_value(reduced)
+            assert bounds()[:2]==[line,line]
+            assert page.evaluate("() => state.attempts['two-sum']")==reduced
+            tap_key(tools.get_by_role('button',name='Insert indent',exact=True))
+            expect(editor).to_have_value(draft)
+            # Outdent both nested lines, preserving the backwards selection.
+            first=draft.index('        need =')
+            end=draft.index('\n',draft.index('        if need in prev:'))
+            selection(first,end,'backward')
+            tap_key(outdent)
+            segment=draft[first:end]
+            reduced=draft[:first]+re.sub(r'^ {4}','',segment,flags=re.M)+draft[end:]
+            expect(editor).to_have_value(reduced)
+            assert bounds()==[first,end-8,'backward'],bounds()
+            assert page.evaluate("() => state.attempts['two-sum']")==reduced
+            editor.press('Tab')
+            expect(editor).to_have_value(draft)
+            # Hardware Shift+Tab must use the same durable edit path.
+            selection(line+2,line+2)
+            editor.press('Shift+Tab')
+            reduced=draft[:line]+draft[line+4:]
+            expect(editor).to_have_value(reduced)
+            assert page.evaluate("() => state.attempts['two-sum']")==reduced
+            tap_key(tools.get_by_role('button',name='Insert indent',exact=True))
+            expect(editor).to_have_value(draft)
+            assert tools.evaluate('bar => bar.scrollWidth <= bar.clientWidth')
+            print(f'Python Outdent {width}×{height}: single/selected lines, backwards selection, Shift+Tab and durable source: OK',flush=True)
             # Keep the original pair shortcuts working with selected source.
             editor.fill(draft + '\n# sample')
             editor.blur()
