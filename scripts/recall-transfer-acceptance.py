@@ -122,13 +122,27 @@ def check_optional_after_recall(page,drill,pattern,width):
     if binary:
         choice='lo = mid + 1' if 'for 13:' in remedy.inner_text() else 'hi = mid - 1'
     else:
-        choice='seen = {}; seen[n] = i'
+        choice={
+            'Hash Map':'seen = {}; seen[n] = i',
+            'Hash Set':'seen = set(); seen.add(n)',
+            'Stack':'opener = stack.pop()',
+            'Tree DFS':'return 1 + max(depth(node.left), depth(node.right))',
+            'Heap':'heapq.heappop(best)',
+        }[pattern]
     target=remedy.get_by_role('button',name=choice,exact=True)
     target.scroll_into_view_if_needed()
     assert target.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
     target.tap()
     expect(remedy.get_by_role('status')).to_contain_text('Correct.')
-    if not binary:expect(remedy.get_by_role('status')).to_contain_text('dictionary maps each value')
+    if not binary:
+        reason={
+            'Hash Map':'dictionary maps each value',
+            'Hash Set':'set() creates an empty set',
+            'Stack':'empty guard prevents IndexError',
+            'Tree DFS':'recursive calls return each child',
+            'Heap':'removes the minimum root',
+        }[pattern]
+        expect(remedy.get_by_role('status')).to_contain_text(reason)
     expect(target).to_be_disabled()
     after=page.evaluate(RECALL_STATE)
     field='binaryBoundaryChoice' if binary else 'operationChoice'
@@ -136,14 +150,16 @@ def check_optional_after_recall(page,drill,pattern,width):
     assert {k:v for k,v in after['pending'].items() if k!=field}==before['pending']
     assert all(before[k]==after[k] for k in before if k!='pending')
     assert page.evaluate('()=>state.research')==points
-    page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
-    if not drill.is_visible():AGE.tab(page,'learning')
-    expect(remedy).to_have_attribute('open','')
-    expect(remedy.get_by_role('status')).to_contain_text('Correct.')
-    expect(target).to_be_disabled()
+    cold=pattern in ('Hash Map','Binary Search','Hash Set','Tree DFS')
+    if cold:
+        page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+        if not drill.is_visible():AGE.tab(page,'learning')
+        expect(remedy).to_have_attribute('open','')
+        expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+        expect(target).to_be_disabled()
     expect(nextq).to_be_visible()
     assert page.evaluate(RECALL_STATE)==after
-    print(f'{width}: {pattern} optional Python after conceptual answer, no forced step or reward; cold restored: OK',flush=True)
+    print(f'{width}: {pattern} optional Python after conceptual answer, no forced step or reward, cold restored={cold}: OK',flush=True)
 
 
 SCENARIOS={
@@ -157,6 +173,11 @@ SCENARIOS={
     'Count how many ways to tile':('Dynamic Programming','Store counts for smaller lengths and reuse them','Always take the longer tile','overlapping subproblems'),
     'A repair crew can do only one':('Greedy','Pick the earliest finishing compatible job each time','Pick the longest job each time','at least as much time'),
     'Road connections are added one by one.':('Union Find','Maintain disjoint sets, merging their roots when a road is added','Sort all edges after every addition','Components only merge'),
+    'A checkpoint receives a stream':('Hash Set','A set of IDs already seen','A dictionary of counts','stores no extra index or count'),
+    'A permit uses pairs':('Stack','Keep unmatched openers in last-in-first-out order','Process openers in arrival order','latest opener must match'),
+    'A city directory branches':('Tree DFS','Return 0 for a missing node, then combine both child depths','Follow only the left branch','base case stops recursive calls'),
+    'Permit bids arrive':('Heap','Keep a min-heap containing at most the best k values','Keep a FIFO queue of only the first k bids','preserves the k largest'),
+
 }
 
 def check_unlabeled_scenario(page,drill,draft,width):
@@ -180,7 +201,7 @@ def check_unlabeled_scenario(page,drill,draft,width):
         assert page.evaluate(RECALL_STATE)==before
     # Vary actual first answers across concepts, including a wrong Hash Map
     # on the narrow phone and a correct one on the wider phone.
-    ok=(pattern not in ('Hash Map','Monotonic Stack','Greedy') or width==390)
+    ok=(pattern not in ('Hash Map','Monotonic Stack','Greedy','Hash Set','Stack','Tree DFS','Heap') or width==390)
     b=body.get_by_role('button',name=correct if ok else wrong,exact=True)
     # Retain the real center-hit assertion, plus explicit size for every
     # answer (even a short distractor), and useful failure diagnostics.
@@ -252,8 +273,20 @@ def check_unlabeled_scenario(page,drill,draft,width):
         assert page.evaluate(RECALL_STATE)==after
         expect(body.locator('.recall-option')).to_have_count(0)
     expect(drill.get_by_role('button',name='Next recall',exact=True)).to_be_visible()
-    if pattern=='Hash Map':
+    if pattern in ('Hash Map','Hash Set','Stack','Tree DFS','Heap'):
         check_optional_after_recall(page,drill,pattern,width)
+        if pattern!='Hash Map':
+            # New drills offer only practice of the exact relevant pattern.
+            # In the real starter city the advanced tree and heap jobs must
+            # stay locked. Early set/stack eligibility follows real gates.
+            link=drill.locator('[data-recall-practice]')
+            eligible=page.evaluate("pattern=>CHALLENGES.filter(c=>c.pattern===pattern&&unlocked(c)).map(c=>c.id)",pattern)
+            if pattern in ('Tree DFS','Heap'):
+                assert not eligible,(pattern,eligible)
+            if eligible:
+                expect(link).to_be_visible()
+                assert link.get_attribute('data-recall-practice') in eligible
+            else:expect(link).to_have_count(0)
     elif pattern!='Two Pointers':
         optional=drill.locator('#recallBinaryPrediction' if pattern=='Binary Search' else '#recallOperationPrediction')
         expect(optional.locator('summary')).to_be_visible()
@@ -280,7 +313,7 @@ def route(browser,url,width,height):
         # Walk through normal quiz questions until the exact concept appears.
         # The current seed may choose any initial weak concept.
         seen_locked=False;tested_remedy=False;tested_advanced=set();tested_scenarios=set()
-        for _ in range(48):
+        for _ in range(56):
             expect(drill.locator('.recall-option').first).to_be_visible(timeout=15000)
             pattern=drill.locator('#recallDrill .tag').inner_text()
             expect(link).to_have_count(0)
