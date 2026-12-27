@@ -14,6 +14,23 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'reverse-list': {
+        'title': 'Reverse Linked List', 'playlist': 'meta',
+        'signature': 'def reverse_list(head):',
+        'order': ('seed','loop','save','reverse','previous','advance','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'word-search',
+        'xp': 100, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('values = []\n'
+                  'while head is not None:\n'
+                  '    values.append(head.val)\n'
+                  '    head = head.next\n'
+                  'out = None\n'
+                  'for value in sorted(values):\n'
+                  '    out = ListNode(value, out)\n'
+                  'return out'),
+        'wrong_hidden_count': 2,
+        'proof': 'examples pass, hidden arbitrary-order lists reject sorting; seven pointer rewiring pieces, Trade once, replay and both drafts after reload',
+    },
     'last-stone': {
         'title': 'Last Stone Weight', 'playlist': 'amazon',
         'signature': 'def last_stone_weight(stones):',
@@ -681,7 +698,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -692,7 +709,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;

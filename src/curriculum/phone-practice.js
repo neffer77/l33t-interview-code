@@ -624,6 +624,21 @@
         tile('over-limit', 1, ['if len(heap) > k:']),
       ],
     },
+    'reverse-list': {
+      id: 'reverse-list', version: 1, mode: 'tiles', mission: true,
+      signature: 'def reverse_list(head):',
+      think: 'Keep the reversed part in previous. Save head.next before changing the link; otherwise you lose the rest of the original list.',
+      hiddenCheck: 'Reversing is about node order, not sorting values. The original first node becomes the tail with next = None; an empty list returns None.',
+      tiles: [
+        tile('reverse', 1, ['head.next = previous']),
+        tile('finish', 0, ['return previous']),
+        tile('save', 1, ['next_node = head.next']),
+        tile('seed', 0, ['previous = None']),
+        tile('advance', 1, ['head = next_node']),
+        tile('loop', 0, ['while head is not None:']),
+        tile('previous', 1, ['previous = head']),
+      ],
+    },
     'last-stone': {
       id: 'last-stone', version: 1, mode: 'tiles', mission: true,
       signature: 'def last_stone_weight(stones):',
