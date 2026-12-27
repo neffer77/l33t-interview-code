@@ -109,6 +109,43 @@ def check_advanced_remedy(page,drill,pattern,draft,width):
 
 
 
+def check_optional_after_recall(page,drill,pattern,width):
+    binary=pattern=='Binary Search'
+    remedy=drill.locator('#recallBinaryPrediction' if binary else '#recallOperationPrediction')
+    expect(remedy.locator('summary')).to_have_text('Try a Python boundary (optional)' if binary else 'Try a Python operation (optional)')
+    assert not remedy.evaluate('el=>el.open'),'a correct or wrong concept answer never forces an operation step'
+    nextq=drill.get_by_role('button',name='Next recall',exact=True)
+    expect(nextq).to_be_visible()
+    before=page.evaluate(RECALL_STATE)
+    points=page.evaluate('()=>state.research')
+    remedy.locator('summary').tap()
+    if binary:
+        choice='lo = mid + 1' if 'for 13:' in remedy.inner_text() else 'hi = mid - 1'
+    else:
+        choice='seen = {}; seen[n] = i'
+    target=remedy.get_by_role('button',name=choice,exact=True)
+    target.scroll_into_view_if_needed()
+    assert target.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+    target.tap()
+    expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+    if not binary:expect(remedy.get_by_role('status')).to_contain_text('dictionary maps each value')
+    expect(target).to_be_disabled()
+    after=page.evaluate(RECALL_STATE)
+    field='binaryBoundaryChoice' if binary else 'operationChoice'
+    assert isinstance(after['pending'][field],int)
+    assert {k:v for k,v in after['pending'].items() if k!=field}==before['pending']
+    assert all(before[k]==after[k] for k in before if k!='pending')
+    assert page.evaluate('()=>state.research')==points
+    page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+    if not drill.is_visible():AGE.tab(page,'learning')
+    expect(remedy).to_have_attribute('open','')
+    expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+    expect(target).to_be_disabled()
+    expect(nextq).to_be_visible()
+    assert page.evaluate(RECALL_STATE)==after
+    print(f'{width}: {pattern} optional Python after conceptual answer, no forced step or reward; cold restored: OK',flush=True)
+
+
 SCENARIOS={
     'A depot receives unsorted crate IDs.':('Hash Map','A dictionary from ID to first index','A set of seen IDs','stores the earlier index'),
     'Two sorted shipping weights':('Two Pointers','A pointer at each end, shrinking toward the target','A dictionary of previous weights','move one endpoint'),
@@ -215,6 +252,12 @@ def check_unlabeled_scenario(page,drill,draft,width):
         assert page.evaluate(RECALL_STATE)==after
         expect(body.locator('.recall-option')).to_have_count(0)
     expect(drill.get_by_role('button',name='Next recall',exact=True)).to_be_visible()
+    if pattern=='Hash Map':
+        check_optional_after_recall(page,drill,pattern,width)
+    elif pattern!='Two Pointers':
+        optional=drill.locator('#recallBinaryPrediction' if pattern=='Binary Search' else '#recallOperationPrediction')
+        expect(optional.locator('summary')).to_be_visible()
+        assert not optional.evaluate('el=>el.open'), 'all other optional operations can be skipped'
     print(f'{width}: fresh unlabeled {pattern} scenario; actual {"correct" if ok else "wrong"} answer, exact feedback and no independent credit: OK',flush=True)
     return pattern
 
@@ -264,7 +307,7 @@ def route(browser,url,width,height):
         assert tested_advanced==set(ADVANCED_OPERATIONS),tested_advanced
         assert tested_scenarios=={v[0] for v in SCENARIOS.values()},tested_scenarios
         expect(nextq).to_be_focused()
-        expect(drill.locator('#recallBinaryPrediction')).to_have_count(0)
+        check_optional_after_recall(page,drill,'Binary Search',width)
         expect(link).to_have_text('Practice: Search Insert Position')
         expect(page.locator('#learningCoachChoice')).to_be_visible()
         link.scroll_into_view_if_needed()

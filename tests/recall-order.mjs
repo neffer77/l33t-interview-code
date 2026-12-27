@@ -23,7 +23,7 @@ assert(predictionStart>=0,'missed Binary Search should offer an optional fresh b
 const predictionEnd=s.indexOf('function renderRecallBinaryPrediction(',predictionStart);
 vm.runInContext(s.slice(predictionStart,predictionEnd)+';globalThis.predict=binaryRecallPrediction;',ctx);
 const binary=ctx.bank.find(q=>q.pattern==='Binary Search');
-assert.equal(ctx.predict({q:binary,ok:true},4),null,'no extra step after correct recall');
+assert.equal(ctx.predict({q:binary,ok:true},4)?.options[ctx.predict({q:binary,ok:true},4)?.answer],'lo = mid + 1','correct concept should still offer optional Python syntax');
 assert.equal(ctx.predict({q:ctx.bank[0],ok:false},4),null,'other patterns unchanged');
 const left=ctx.predict({q:binary,ok:false},4),right=ctx.predict({q:binary,ok:false},5);
 assert.notEqual(left.target,right.target);
@@ -31,7 +31,7 @@ assert.equal(left.mid,2);assert.equal(right.mid,2);
 assert.equal(left.options[left.answer],'lo = mid + 1');
 assert.equal(right.options[right.answer],'hi = mid - 1');
 assert.equal(left.target,13);assert.equal(right.target,5);
-console.log('Missed Binary Search: fresh Python boundary operation, both directions, correct recall unchanged');
+console.log('Missed Binary Search: fresh Python boundary operation, both directions, optional for either outcome');
 const otherStart=s.indexOf('function otherRecallPrediction(');
 assert(otherStart>=0,'missed advanced patterns need concrete fresh Python operation predictions');
 vm.runInContext(s.slice(otherStart,s.indexOf('function renderRecallOperationPrediction(',otherStart))+';globalThis.other=otherRecallPrediction;',ctx);
@@ -40,10 +40,19 @@ for(const [pattern,answer] of [['Monotonic Stack','j = stack.pop()'],['Dynamic P
   assert.equal(model.options[model.answer],answer);
   assert.equal(new Set(model.options).size,3);
   assert(model.question&&model.why);
-  assert.equal(ctx.other({q,ok:true}),null);
+  assert.deepEqual(ctx.other({q,ok:true}),model,'correct and wrong recall can both offer optional Python practice');
 }
 assert.equal(ctx.other({q:binary,ok:false}),null,'binary keeps its existing separate prediction model');
-console.log('Advanced missed Recall operations: correct stack pop, DP recurrence, union roots; no extra step after correct recall');
+const hash=ctx.bank.find(x=>x.pattern==='Hash Map');
+for(const ok of [true,false]){
+  const model=ctx.other({q:hash,ok});
+  assert.equal(model?.options[model.answer],'seen = {}; seen[n] = i');
+  assert.match(model.why,/dictionary.*index/i);
+  assert.equal(new Set(model.options).size,3);
+}
+assert.equal(ctx.other({q:ctx.bank.find(x=>x.pattern==='Two Pointers'),ok:true}),null,'Two Pointers keeps its own prediction card');
+
+console.log('Advanced missed Recall operations: correct stack pop, DP recurrence, union roots; available for correct recall too');
 for(const [pattern,answer] of [
   ['Sliding Window','counts[s[left]] -= 1; left += 1'],
   ['Intervals','out[-1][1] = max(out[-1][1], end)'],
@@ -55,9 +64,9 @@ for(const [pattern,answer] of [
   assert.equal(model.options[model.answer],answer);
   assert.equal(new Set(model.options).size,3);
   assert(model.question&&model.why);
-  assert.equal(ctx.other({q,ok:true}),null);
+  assert.deepEqual(ctx.other({q,ok:true}),model,'correct and wrong recall can both offer optional Python practice');
 }
-console.log('Remaining missed Recall patterns: real window shrink, interval merge, BFS queue, greedy reach; no extra step for correct recall');
+console.log('Remaining missed Recall patterns: real window shrink, interval merge, BFS queue, greedy reach; available for correct recall too');
 
 const scenarios=ctx.bank.filter(q=>q.scenario===true);
 const originals=ctx.bank.filter(q=>!q.scenario);
