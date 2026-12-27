@@ -3450,6 +3450,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if catalog_only:
         check_placed_building_count(page, 0, 'paid but not placed')
         expect(instruction).to_be_visible()
+    if map_entry_check:
+        page.wait_for_function("""()=>{const layer=Codeopolis.phaserCity?.game?.scene?.getScene('CodeopolisCity')?.systemVenueLayer;
+          return layer?.active&&layer.visible===false}""",timeout=8000)
     # Let the placement layout settle before calculating tap coordinates.
     page.wait_for_timeout(600)
     if first_placement and out:
@@ -3490,6 +3493,9 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     if not starter_resume and not check_reopen:
         starter_price_matches_purchase(page, building, starter_prices, viewport)
     expect(placement_prompt).not_to_be_visible()
+    if map_entry_check:
+        page.wait_for_function("""()=>{const layer=Codeopolis.phaserCity?.game?.scene?.getScene('CodeopolisCity')?.systemVenueLayer;
+          return layer?.active&&layer.visible===true}""",timeout=8000)
     print(f'Starter placement prompt {building} {viewport}: visible step, map pass-through, 44px Cancel, dismissed on successful placement: OK', flush=True)
     final = snapshot(page)
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
