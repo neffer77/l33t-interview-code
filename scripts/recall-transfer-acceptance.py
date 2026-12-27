@@ -52,6 +52,48 @@ def check_binary_remedy(page,drill,draft,width):
     print(f'{width}: new optional Binary Search Python boundary prediction, original wrong score/research/draft unchanged and feedback cold-restored: OK',flush=True)
 
 
+ADVANCED_OPERATIONS={
+    'Monotonic Stack':('Hash collisions','j = stack.pop()'),
+    'Dynamic Programming':('Only recursion and trees','best = max(prev1, prev2 + 9)'),
+    'Union Find':('Substring frequencies','parent[2] = 0'),
+}
+
+def check_advanced_remedy(page,drill,pattern,draft):
+    wrong,correct=ADVANCED_OPERATIONS[pattern]
+    drill.get_by_role('button',name=wrong,exact=True).tap()
+    expect(drill.locator('#recallDrill')).to_contain_text('Not quite')
+    remedy=drill.locator('#recallOperationPrediction')
+    expect(remedy.locator('summary')).to_have_text('Try a Python operation (optional)')
+    before=page.evaluate(RECALL_STATE)
+    research=page.evaluate('()=>state.research')
+    assert before['draft']==draft
+    remedy.locator('summary').tap()
+    target=remedy.get_by_role('button',name=correct,exact=True)
+    target.scroll_into_view_if_needed()
+    assert target.evaluate('el=>{const r=el.getBoundingClientRect();return r.height>=44&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+    target.tap()
+    expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+    expect(target).to_be_disabled()
+    after=page.evaluate(RECALL_STATE)
+    for key in before:
+        if key!='pending':assert after[key]==before[key],(pattern,key,before,after)
+    assert after['pending']['question']==before['pending']['question'] and after['pending']['selected']==before['pending']['selected']
+    assert isinstance(after['pending']['operationChoice'],int)
+    assert page.evaluate('()=>state.research')==research
+    if pattern=='Monotonic Stack':
+        # This early city does not unlock a monotonic-stack coding challenge.
+        expect(drill.locator('[data-recall-practice]')).to_have_count(0)
+        page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+        if not drill.is_visible():AGE.tab(page,'learning')
+        expect(remedy).to_have_attribute('open','')
+        expect(remedy.get_by_role('status')).to_contain_text('Correct.')
+        expect(target).to_be_disabled()
+        assert page.evaluate(RECALL_STATE)==after
+        expect(drill.locator('[data-recall-practice]')).to_have_count(0)
+    expect(drill.get_by_role('button',name='Next recall',exact=True)).to_be_visible()
+    print(f'{pattern}: missed concept → actual Python operation, original score/research/draft unchanged: OK',flush=True)
+
+
 def route(browser,url,width,height):
     with AGE.PHONE.mobile_context(browser,width,height,None,reduced_motion='reduce') as ctx:
         page=ctx.new_page();AGE.MOVE.build_actual_park(page,url)
@@ -69,7 +111,7 @@ def route(browser,url,width,height):
         nextq=drill.get_by_role('button',name='Next recall',exact=True)
         # Walk through normal quiz questions until the exact concept appears.
         # The current seed may choose any initial weak concept.
-        seen_locked=False;tested_remedy=False
+        seen_locked=False;tested_remedy=False;tested_advanced=set()
         for _ in range(24):
             expect(drill.locator('.recall-option').first).to_be_visible(timeout=15000)
             pattern=drill.locator('#recallDrill .tag').inner_text()
@@ -83,11 +125,16 @@ def route(browser,url,width,height):
                     drill.get_by_role('button',name='Every midpoint comparison must let you discard a guaranteed region',exact=True).tap()
                     if seen_locked and tested_remedy:break
             else:
-                drill.locator('.recall-option').first.tap()
+                if pattern in ADVANCED_OPERATIONS and pattern not in tested_advanced:
+                    check_advanced_remedy(page,drill,pattern,draft)
+                    tested_advanced.add(pattern)
+                else:
+                    drill.locator('.recall-option').first.tap()
                 if pattern=='Monotonic Stack':
                     expect(link).to_have_count(0);seen_locked=True
             nextq.tap()
         else:raise AssertionError('No actual Binary Search recall after locked Monotonic Stack')
+        assert tested_advanced==set(ADVANCED_OPERATIONS),tested_advanced
         expect(nextq).to_be_focused()
         expect(drill.locator('#recallBinaryPrediction')).to_have_count(0)
         expect(link).to_have_text('Practice: Search Insert Position')
