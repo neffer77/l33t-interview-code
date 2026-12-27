@@ -176,6 +176,41 @@ def assert_city_footer(page):
     }""", timeout=12000)
 
 
+def assert_world_label_layer(page, shell, tap_venue=False):
+    page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),layer=s?.systemVenueLayer;
+      if(!layer?.active||!layer.visible||!s.p6CityMarker?.active)return false;
+      const terrainMax=s.iso.depth(s.snapshot.width-1,s.snapshot.height-1,99);
+      return layer.depth>terrainMax&&s.p6CityMarker.depth>terrainMax&&
+        !s.p6CityAura&&layer.list.filter(o=>o.type==='Text'&&o.visible).length===5;
+    }""",timeout=15000)
+    if not tap_venue:return
+    # Invert the real DOM-to-camera input mapping and select a visible
+    # interactive venue label, not its terrain tile or an overlapping HUD.
+    point=page.wait_for_function("""() => {
+      const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),canvas=s.game.canvas,
+        r=canvas.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
+      const map=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+      const origin=map(r.left,r.top),right=map(r.right,r.top),down=map(r.left,r.bottom);
+      const ax=right.x-origin.x,ay=right.y-origin.y,bx=down.x-origin.x,by=down.y-origin.y,det=ax*by-bx*ay;
+      if(!det)return false;
+      for(const t of s.systemVenueLayer.list){
+        if(t.type!=='Text')continue;
+        const view=t.text.includes('Interview Academy')?'mock':t.text.includes('Great Works Monument')?'stats':null;
+        if(!view)continue;
+        const dx=t.x-origin.x,dy=t.y-origin.y,x=Math.round(r.left+(dx*by-dy*bx)/det*r.width),y=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
+        if(x<r.left+8||x>r.right-8||y<r.top+8||y>r.bottom-8||document.elementFromPoint(x,y)!==canvas)continue;
+        return {x,y,view,label:t.text};
+      }
+      return false;
+    }""",timeout=10000).json_value()
+    page.touchscreen.tap(point['x'],point['y'])
+    expect(shell).to_have_attribute('data-view',point['view'],timeout=15000)
+    tap_tab(shell,'City','city')
+    expect(shell).to_have_attribute('data-view','city')
+    print(f"Readable venue foreground: actual {point['label']} touch and City return: OK",flush=True)
+
+
 def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=False, default_home=False):
     with browser.new_context(viewport={'width':width,'height':height}, is_mobile=True,
                              has_touch=True, service_workers='block', reduced_motion='reduce') as context:
@@ -245,6 +280,8 @@ def city_preview(browser, url, width, height, keyboard=False, delay_bootstrap=Fa
             b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
         }""")
         assert_city_footer(p)
+        if default_home:
+            assert_world_label_layer(p,shell,tap_venue=height>=800)
         if keyboard:
             earn.focus()
             p.keyboard.press('Enter')
