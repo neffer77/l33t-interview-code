@@ -92,3 +92,19 @@ console.log('Ten unlabeled Recall scenarios: original identity, balanced choice 
 const recallCSS=fs.readFileSync('styles.css','utf8');
 assert.match(recallCSS,/#recallDrill\s+\.recall-option\s*\{[^}]*min-height:\s*44px/,'all Recall choices need a 44px minimum');
 console.log('Recall controls: explicit 44px minimum, including short single-line choices');
+
+// Reward receipts describe only actual new answer records. Legacy pending
+// feedback has no historical receipt, so never infer a payout from correctness.
+const receiveStart=s.indexOf('function recallRewardReceipt(');
+assert(receiveStart>=0,'Recall should display a durable actual payout receipt');
+vm.runInContext(s.slice(receiveStart,s.indexOf('function recallPending(',receiveStart))+';globalThis.receipt=recallRewardReceipt;globalThis.receiptText=recallRewardText;',ctx);
+assert.equal(ctx.receipt({},true),null);
+assert.equal(ctx.receipt({rewardReceipt:{baseResearch:4,dailyResearch:0}},false),null);
+assert.equal(ctx.receipt({rewardReceipt:{baseResearch:0,dailyResearch:30}},false),null);
+const base=ctx.receipt({rewardReceipt:{baseResearch:4,dailyResearch:0}},true);
+assert.match(ctx.receiptText(base),/\+4 Research points/);
+assert.doesNotMatch(ctx.receiptText(base),/Memory Calibration/);
+const bonus=ctx.receipt({rewardReceipt:{baseResearch:4,dailyResearch:30}},true);
+assert.match(ctx.receiptText(bonus),/\+30 Research points.*Memory Calibration/);
+assert.match(ctx.receiptText(ctx.receipt({rewardReceipt:{baseResearch:0,dailyResearch:0}},false)),/No Research points/);
+console.log('Recall receipt: base, actual daily bonus, wrong answer and legacy pending remain distinct');

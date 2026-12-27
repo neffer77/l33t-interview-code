@@ -2,6 +2,7 @@
 /* A short answer is still a full thumb target; longer choices can wrap. */
 #recallDrill .recall-option{min-height:44px;justify-content:center;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
 #recallDrill [data-recall-next]{min-height:44px;touch-action:manipulation}
+#recallRewardReceipt{margin:8px 0;padding:8px 10px;border:1px solid #526b78;border-radius:9px;background:#152938;color:#d9eff9;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
 /* This optional Recall exercise follows Next and the score in reading order. */
 :is(#recallPointerPrediction,#recallBinaryPrediction,#recallOperationPrediction){margin-top:8px;border-top:1px solid var(--border)}
 :is(#recallPointerPrediction,#recallBinaryPrediction,#recallOperationPrediction) summary{min-height:44px;padding:11px 4px;color:var(--blue);cursor:pointer}

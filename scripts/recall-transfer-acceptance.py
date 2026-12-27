@@ -20,6 +20,7 @@ def check_binary_remedy(page,drill,draft,width):
     drill.get_by_role('button',name='You must use recursion',exact=True).tap()
     expect(nextq).to_be_focused()
     expect(drill.locator('#recallDrill')).to_contain_text('Not quite')
+    expect(drill.locator('#recallRewardReceipt')).to_contain_text('No Research points')
     remedy=drill.locator('#recallBinaryPrediction')
     expect(remedy.locator('summary')).to_have_text('Try a Python boundary (optional)')
     before=page.evaluate(RECALL_STATE)
@@ -69,6 +70,7 @@ def check_advanced_remedy(page,drill,pattern,draft,width):
     wrong,correct=ADVANCED_OPERATIONS[pattern]
     drill.get_by_role('button',name=wrong,exact=True).tap()
     expect(drill.locator('#recallDrill')).to_contain_text('Not quite')
+    expect(drill.locator('#recallRewardReceipt')).to_contain_text('No Research points')
     remedy=drill.locator('#recallOperationPrediction')
     expect(remedy.locator('summary')).to_have_text('Try a Python operation (optional)')
     before=page.evaluate(RECALL_STATE)
@@ -193,14 +195,23 @@ def check_unlabeled_scenario(page,drill,draft,width):
     assert reward['discoveriesBefore']==reward['discoveriesAfter'],reward
     expected=4*int(ok)+30*len(reached)
     assert reward['after']==reward['before']+expected,(width,pattern,ok,expected,reward)
+    receipt=body.locator('#recallRewardReceipt')
+    expect(receipt).to_be_visible()
+    expect(receipt).to_contain_text('+4 Research points' if ok else 'No Research points')
+    expect(receipt).to_contain_text('coding jobs earn city supplies')
+    if reached:expect(receipt).to_contain_text('+30 Research points from Memory Calibration')
+    else:expect(receipt).not_to_contain_text('Memory Calibration')
+    assert after['pending']['rewardReceipt']=={'baseResearch':4*int(ok),'dailyResearch':30*len(reached)},after
+    receipt_text=receipt.inner_text()
     print(f'{width}: {pattern} actual click Research {reward["before"]} → {reward["after"]} (daily Recall bonus {30*len(reached)})',flush=True)
     for k in ('draft','binary','rewards','solved','independent'):
         assert after[k]==before[k],(pattern,k,before,after)
-    if persist_scenario:
+    if persist_scenario or reached:
         page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
         if not drill.is_visible():AGE.tab(page,'learning')
         expect(body).to_contain_text(pattern)
         expect(body).to_contain_text(reason)
+        expect(receipt).to_have_text(receipt_text)
         assert page.evaluate(RECALL_STATE)==after
         expect(body.locator('.recall-option')).to_have_count(0)
     expect(drill.get_by_role('button',name='Next recall',exact=True)).to_be_visible()
