@@ -14,6 +14,25 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'merge-two-lists': {
+        'title': 'Merge Two Sorted Lists', 'playlist': 'amazon',
+        'signature': 'def merge_two_lists(list1, list2):',
+        'order': ('dummy','loop','left','right','advance','remaining','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'reverse-list',
+        'xp': 100, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('dummy = tail = ListNode()\n'
+                  'while list1 and list2:\n'
+                  '    tail.next = list1\n'
+                  '    list1 = list1.next\n'
+                  '    tail = tail.next\n'
+                  '    tail.next = list2\n'
+                  '    list2 = list2.next\n'
+                  '    tail = tail.next\n'
+                  'tail.next = list1 or list2\n'
+                  'return dummy.next'),
+        'wrong_hidden_count': 2,
+        'proof': 'original examples pass, uneven hidden lists reject alternating nodes; seven dummy-head merge tiles, Trade once, replay and both drafts after reload',
+    },
     'reverse-list': {
         'title': 'Reverse Linked List', 'playlist': 'meta',
         'signature': 'def reverse_list(head):',
@@ -698,7 +717,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -709,7 +728,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
