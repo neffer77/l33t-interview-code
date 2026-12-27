@@ -489,6 +489,12 @@ def delayed_scene_atlas(browser,url):
                              has_touch=True,service_workers='block',reduced_motion='reduce') as context:
         p=context.new_page()
         held=[]
+        renderer=[]
+        # Use the same proven first-run welcome lifecycle as city_preview.
+        # Fast renderer initialization may retire the welcome before a tap.
+        # Hold Phaser itself until real onboarding is accepted; *then* hold
+        # the map atlas during actual scene preload for the timing assertion.
+        p.route(PHASER,lambda route:renderer.append(route),times=1)
         p.route(re.compile(r'/assets/city\.png(?:\?.*)?$'),lambda route:held.append(route),times=1)
         p.goto(url,wait_until='commit')
         shell=p.locator(SHELL)
@@ -496,6 +502,8 @@ def delayed_scene_atlas(browser,url):
         p.locator('#qualityOnboarding').get_by_role('button',name='Start building',exact=True).tap(timeout=25000)
         card=shell.locator('[data-city-preview-loading]')
         expect(card.get_by_role('status')).to_have_text('Loading your city map…')
+        wait_for_held_renderer(p,renderer,'Slow City atlas after actual welcome')
+        renderer.pop().continue_()
         # The atlas is requested by Phaser's actual preload, not a script
         # before scene creation. Hold this one response for longer than the
         # historical 5000ms scene budget; never replace or synthesize art.
@@ -530,7 +538,12 @@ def delayed_scene_atlas(browser,url):
         assert p.locator('#phaserCityHost').count()==1
         tap_tab(shell,'Code','challenge')
         expect(editor).to_have_value(draft)
-        print('Slow real City atlas >5s: single host, no legacy/fallback, first job touch and draft intact: OK',flush=True)
+        p.reload(wait_until='commit')
+        expect(shell).to_have_attribute('data-view','challenge',timeout=30000)
+        expect(editor).to_have_value(draft)
+        expect(p.locator('#qualityOnboarding')).not_to_be_visible()
+        expect(p.locator(LEGACY)).not_to_be_visible()
+        print('Slow real City atlas >5s: single host, no legacy/fallback, first job touch and cold draft intact: OK',flush=True)
 
 
 def failed_load(browser, url):
