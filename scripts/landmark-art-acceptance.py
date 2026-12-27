@@ -54,8 +54,14 @@ def choose_target(page, landmark_id, anchor=False):
       };
       if(anchor){
         const b=w.placedBuildings().find(x=>x.id===id);
-        const child=project(s.toWorld(b.x+1,b.y+1));
-        return {...child,x:b.x+1,y:b.y+1,visible:hit(child,b.x+1,b.y+1)};
+        const child=project(s.toWorld(b.x+1,b.y+1)),target=document.elementFromPoint(child.px,child.py);
+        const input=s.scale.gameSize,point=camera.getWorldPoint(
+          (child.px-box.left)*input.width/box.width,(child.py-box.top)*input.height/box.height);
+        const tile=s.fromWorld(point.x,point.y);
+        return {...child,x:b.x+1,y:b.y+1,visible:hit(child,b.x+1,b.y+1),
+          receiver:target===canvas?'city canvas':{tag:target?.tagName,id:target?.id,className:String(target?.className||'')},
+          inverseTile:{x:tile.x,y:tile.y},canvasRect:box.toJSON(),view:{x:W.x,y:W.y,w:W.width,h:W.height},
+          scale:{w:input.width,h:input.height}};
       }
       const choices=[];
       for(let y=0;y<w.world.height;y++)for(let x=0;x<w.world.width;x++){
@@ -100,16 +106,21 @@ def crop(page, landmark_id, out):
     page.screenshot(clip=box, path=str(out))
 
 
-def focus_landmark(page, landmark_id):
-    # Compare the same zoom and focus without moving the saved world objects.
-    page.evaluate("""id => {
+def focus_landmark(page, landmark_id, inspect_child=False):
+    # Art screenshots need the silhouette framed above its footprint. Child-cell
+    # inspection after reload instead frames the *same exact* occupied cell in
+    # the center of the map: on a short phone the art composition can put it
+    # under the bottom controls. This only changes test camera staging, not
+    # the actual trusted touch, target identity, world state or art assertions.
+    page.evaluate("""({id,inspectChild}) => {
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
-      const b=w.placedBuildings().find(x=>x.id===id),p=s.iso.footprintCenter(b,b.x,b.y,s.layout);
+      const b=w.placedBuildings().find(x=>x.id===id);
+      const p=inspectChild?s.toWorld(b.x+1,b.y+1):s.iso.footprintCenter(b,b.x,b.y,s.layout);
       w.world.selected=null;
       C.phaserCity.manager.close();
       s.refresh();
-      s.cameras.main.setZoom(1.15).centerOn(p.x,p.y-30);
-    }""", landmark_id)
+      s.cameras.main.setZoom(1.15).centerOn(p.x,p.y-(inspectChild?0:30));
+    }""", {"id":landmark_id,"inspectChild":inspect_child})
     page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
 
 
@@ -359,7 +370,7 @@ def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors, out):
     placed(snapshot(page, landmark_id), 2)
     assert snapshot(page, landmark_id) == upgraded, "same Tier II art and anchor after reload"
 
-    focus_landmark(page, landmark_id)
+    focus_landmark(page, landmark_id, inspect_child=True)
     wait_for_map_frame(page)
     child = choose_target(page, landmark_id, anchor=True)
     assert child["visible"], child
