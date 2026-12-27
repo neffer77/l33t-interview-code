@@ -13,4 +13,17 @@ ok(R.conceptKey({pattern:'mystery topic'})==='materials','unknown concepts shoul
 const easy=R.rewardFor({district:'graphs',diff:'Easy'}),medium=R.rewardFor({district:'graphs',diff:'Medium'}),hard=R.rewardFor({district:'graphs',diff:'Hard'});ok(easy.amount<medium.amount&&medium.amount<hard.amount,'difficulty should scale resource rewards');const repeat=R.rewardFor({district:'graphs',diff:'Medium',repeat:true});ok(repeat.amount<medium.amount,'repeat solves should earn reduced resources');
 let a=R.award(state,{challenge:{id:'course-schedule',district:'graphs',pattern:'Topological Sort',diff:'Medium'}});ok(a.resourceId==='research'&&state.learningResources.balances.research===a.amount,'award should persist research balance');R.award(state,{challenge:{id:'house-robber',district:'dp',diff:'Medium'}});ok(state.learningResources.balances.compute>0,'dp award should persist compute');const saved=JSON.parse(JSON.stringify(state));const restored={learningResources:saved.learningResources};R.ensure(restored);ok(restored.learningResources.balances.research===state.learningResources.balances.research,'resource balances should survive save/reload');ok(Object.keys(restored.learningResources.balances).length===6,'all canonical balances should exist after normalization');
 const before=restored.learningResources.balances.trade;R.award(restored,{challenge:{district:'hash',diff:'Easy'}});ok(restored.learningResources.balances.trade>before,'direct award API should support existing challenge metadata');
+// The map guide uses the actual registry and live wallet, not a second currency.
+vm.runInContext(fs.readFileSync(path.join(root,'src/progression/concept-resource-ui.js'),'utf8'),context);
+restored.research=123;
+const savedWallet=JSON.stringify(restored);
+const guide=Codeopolis.ConceptResourceUI.guideSnapshot(restored);
+ok(guide.rows.length===6,'guide includes empty supplies');
+ok(guide.rows.every(r=>r.balance===R.balances(restored)[r.id]&&r.capacity===R.capacities(restored)[r.id]&&r.desc===R.RESOURCE_DEFS[r.id].desc),'guide matches actual wallet and registry');
+ok(guide.researchPoints===123&&guide.rows.find(r=>r.id==='research').balance!==123,'Research points are separate from spendable supplies');
+ok(JSON.stringify(restored)===savedWallet,'reading an initialized wallet must not change it');
+const fresh={research:0},freshGuide=Codeopolis.ConceptResourceUI.guideSnapshot(fresh);
+ok(freshGuide.rows.every(r=>r.balance===0&&r.capacity===R.DEFAULT_CAP),'fresh read includes all six zero supplies with default capacity');
+ok(!fresh.learningResources,'guide snapshot must not initialize or mutate a fresh wallet');
+
 if(failures.length){console.error('CONCEPT RESOURCE TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('Concept resources passed: taxonomy, curriculum mapping, difficulty/repeat scaling, awards, fallback, and persistence verified.');

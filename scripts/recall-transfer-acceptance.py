@@ -6,6 +6,9 @@ from playwright.sync_api import expect, sync_playwright
 
 spec=importlib.util.spec_from_file_location('age',Path(__file__).with_name('age-one-transfer-acceptance.py'))
 AGE=importlib.util.module_from_spec(spec);spec.loader.exec_module(AGE)
+guide_spec=importlib.util.spec_from_file_location('supplies',Path(__file__).with_name('mobile-startup-acceptance.py'))
+SUPPLIES=importlib.util.module_from_spec(guide_spec);guide_spec.loader.exec_module(SUPPLIES)
+
 
 RECALL_STATE="""()=>({pending:state.learning.pendingRecall,order:state.learning.recallPresentation,
   correct:state.learning.recallCorrect,total:state.learning.recallTotal,solved:state.solved.slice(),
@@ -209,6 +212,7 @@ def route(browser,url,width,height):
         page=ctx.new_page();AGE.MOVE.build_actual_park(page,url)
         manager=page.locator('#p1BuildingManager')
         if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap(timeout=12000)
+        SUPPLIES.assert_supplies_guide(page,earned=True,keyboard=width==390)
         AGE.tab(page,'learning')
         playlist=page.locator('#learningTab select.learning-select')
         playlist.select_option(label='Foundations Mix')
@@ -290,6 +294,10 @@ def route(browser,url,width,height):
         AGE.dismiss(page);AGE.tab(page,'learning');expect(nextq).to_be_visible()
         assert page.evaluate(RECALL_STATE)['pending']==before['pending']
         nextq.tap();expect(drill.locator('.recall-option').first).to_be_visible()
+        # The new independently judged practice paid real supplies. Cold restore
+        # the city, and read the current wallet again without changing the draft.
+        page.reload(wait_until='domcontentloaded');AGE.R14.wait_city(page)
+        SUPPLIES.assert_supplies_guide(page,earned=True,keyboard=False)
         print(f'{width}x{height}: locked stack no unrelated link, Binary Search recall → existing Search Insert draft → real independent Python, pending quiz and score survive reload: OK',flush=True)
 
 if __name__=='__main__':
