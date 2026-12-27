@@ -4,7 +4,7 @@ import argparse
 import base64
 from pathlib import Path
 import re
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
 STARTUP = '#mobileStartup'
 LEGACY = 'main.app > .top'
@@ -553,6 +553,58 @@ def delayed_scene_atlas(browser,url):
         print('Slow real City atlas >5s: single host, no legacy/fallback, first job touch and cold draft intact: OK',flush=True)
 
 
+def assert_transient_renderer_ready(page, timeout=25000):
+    # Phaser inserts its canvas while pendingRenderer is still loading.
+    # Wait for actual publication, not a visible canvas or arbitrary sleep.
+    snapshot = """()=>({
+      game: !!window.Codeopolis?.phaserCity?.game,
+      fallback: window.Codeopolis?.R1ProductionAudit?.runtime?.fallbackReason || null,
+      modules: document.querySelectorAll('script[type="module"][data-codeopolis-ionic]').length,
+      hosts: document.querySelectorAll('#phaserCityHost').length
+    })"""
+    initial=page.evaluate(snapshot)
+    assert initial['fallback'] is None and initial['modules']==1 and initial['hosts']==1,(
+        f'Renderer entry invariants failed before publication; initial={initial}')
+    try:
+        page.wait_for_function("""()=>!!window.Codeopolis?.phaserCity?.game ||
+          !!window.Codeopolis?.R1ProductionAudit?.runtime?.fallbackReason""",timeout=timeout)
+    except PlaywrightTimeoutError as error:
+        raise AssertionError(f'Renderer publication timed out; initial={initial}, final={page.evaluate(snapshot)}') from error
+    ready=page.evaluate(snapshot)
+    assert ready=={'game':True,'fallback':None,'modules':1,'hosts':1},(
+        f'Renderer readiness invariants failed; initial={initial}, final={ready}')
+    print(f'Renderer publication: initial={initial}, final={ready}',flush=True)
+
+
+def renderer_readiness_regression(browser):
+    # Isolate the acceptance assertion, not a replacement for the genuine
+    # startup route: the browser publishes a canvas before the game handle.
+    with browser.new_context() as context:
+        page=context.new_page()
+        page.set_content('<div id="phaserCityHost"><canvas></canvas></div>'
+                         '<script type="module" data-codeopolis-ionic></script>')
+        page.evaluate("""()=>{window.Codeopolis={R1ProductionAudit:{runtime:{}}};
+          setTimeout(()=>{Codeopolis.phaserCity={game:{}}},1000)}""")
+        assert page.locator('#phaserCityHost canvas').count()==1
+        assert not page.evaluate('()=>!!Codeopolis.phaserCity?.game')
+        assert_transient_renderer_ready(page,timeout=3000)
+        assert page.evaluate('()=>!!Codeopolis.phaserCity?.game')
+        for bad in ('fallback','duplicate','missing'):
+            page.set_content('<div id="phaserCityHost"><canvas></canvas></div>'
+                             '<script type="module" data-codeopolis-ionic></script>')
+            page.evaluate("""bad=>{window.Codeopolis={R1ProductionAudit:{runtime:{}},phaserCity:{game:{}}};
+              if(bad==='fallback')Codeopolis.R1ProductionAudit.runtime.fallbackReason='test failure';
+              if(bad==='duplicate'){const s=document.createElement('script');s.type='module';s.dataset.codeopolisIonic='true';document.head.append(s)}
+              if(bad==='missing')delete Codeopolis.phaserCity}""",bad)
+            try:
+                assert_transient_renderer_ready(page,timeout=100)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError('Strict readiness accepted '+bad)
+        print('Renderer readiness gate: delayed publication passes; fallback, duplicate module and missing game fail: OK',flush=True)
+
+
 def transient_entry_errors(browser, url):
     # A single actual network entry failure is different from a slow scene.
     with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,
@@ -573,10 +625,7 @@ def transient_entry_errors(browser, url):
         expect(shell).to_have_attribute('data-view','city',timeout=30000)
         expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
         assert attempts=={'ionic':2,'phaser':2},attempts
-        assert p.locator('#phaserCityHost').count()==1
-        assert p.evaluate("""()=>!!Codeopolis.phaserCity?.game &&
-          !Codeopolis.R1ProductionAudit?.runtime?.fallbackReason &&
-          document.querySelectorAll('script[type="module"][data-codeopolis-ionic]').length===1""")
+        assert_transient_renderer_ready(p)
         welcome=p.get_by_role('button',name='Start building',exact=True)
         earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)
         p.wait_for_function("""()=>Array.from(document.querySelectorAll('button')).some(b=>
@@ -650,13 +699,18 @@ if __name__ == '__main__':
     parser.add_argument('--short-welcome-only', action='store_true')
     parser.add_argument('--city-preview-only', action='store_true')
     parser.add_argument('--city-home-only', action='store_true')
+    parser.add_argument('--readiness-gate-only', action='store_true')
     parser.add_argument('--delay-preview-bootstrap', action='store_true')
     args = parser.parse_args()
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.executable)
+        if args.readiness_gate_only:
+            renderer_readiness_regression(browser)
+            raise SystemExit
         if args.city_home_only:
+            renderer_readiness_regression(browser)
             city_preview(browser,args.url,320,390,default_home=True)
             city_preview(browser,args.url,390,500,default_home=True)
             city_preview(browser,args.url,390,844,default_home=True)
@@ -678,6 +732,7 @@ if __name__ == '__main__':
         short_welcome(browser, args.url, args.out, 740, 320)
         short_welcome(browser, args.url, None, 320, 390, keyboard=True)
         if not args.short_welcome_only:
+            renderer_readiness_regression(browser)
             slow_launch(browser, args.url, args.out)
             failed_load(browser, args.url)
             desktop(browser, args.url)
