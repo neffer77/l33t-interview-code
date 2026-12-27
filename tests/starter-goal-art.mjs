@@ -1,0 +1,14 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const src=fs.readFileSync('src/civilization/manual-construction-loop.js','utf8');
+const start=src.indexOf('function renderStarterGoalArt(');assert(start>=0,'First City goal should render both real starter atlas choices');
+const end=src.indexOf('function installUI(',start);const calls=[];
+const C={BuildingTierVisuals:{atlasPreview(scene,key){calls.push(key);return scene.available.includes(key)?{dataset:{},className:''}:null}}};
+const ctx=vm.createContext({C});vm.runInContext(src.slice(start,end)+';globalThis.render=renderStarterGoalArt;',ctx);
+const well={hidden:true,children:[],get childElementCount(){return this.children.length},replaceChildren(...nodes){this.children=nodes}};
+const scene={available:['bld-house-1']};
+assert.equal(ctx.render(well,scene,true),false);assert(well.hidden);assert.equal(well.children.length,0,'do not show only one choice');
+scene.available.push('bld-park-1');assert.equal(ctx.render(well,scene,true),true);assert(!well.hidden);assert.deepEqual(well.children.map(n=>n.dataset.goalFrame),['bld-house-1','bld-park-1']);
+const original=well.children[0],count=calls.length;ctx.render(well,scene,true);assert.equal(calls.length,count);assert.equal(well.children[0],original,'avoid repeated repaint throughout 150ms render');
+ctx.render(well,scene,false);assert(well.hidden);assert.equal(well.children.length,0,'paid/build/desktop flow owns no preview');
+assert.equal(ctx.render(well,null,true),false);assert(well.hidden);
+console.log('Starter goal art: simultaneous real House/Park keys, late readiness, no duplicate redraw, hidden when ineligible');
