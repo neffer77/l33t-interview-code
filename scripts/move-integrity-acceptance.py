@@ -183,17 +183,49 @@ def build_actual_park(page,url):
     expect(hud).to_be_hidden()
     page.wait_for_function("({x,y})=>Codeopolis.game.world.tile(x,y)?.buildingId==='park'&&!Codeopolis.game.world.constructionJobAt(x,y)",arg=site,timeout=45000)
     page.locator('.r4-start-panel').get_by_role('button',name='Start next coding job',exact=True).tap()
-    def solve_and_return(code):
+    def solve_and_return(code,challenge_id):
         expect(editor).to_be_visible(timeout=20000)
-        editor.fill(code);expect(submit).to_be_enabled(timeout=45000);submit.tap()
+        # Observe the actual draft/model at input, possible DOM replacements
+        # and the trusted Submit click. Never refill or synthesize a pass.
+        page.evaluate("""({id,expected})=>{
+          window.__neighborhoodJudgeProbe?.stop?.();
+          const rows=[],ids=new WeakMap();let n=0;
+          const current=()=>document.querySelector('#challengeTab #editor');
+          function capture(kind,el=current()){
+            if(el&&!ids.has(el))ids.set(el,++n);
+            if(rows.length<80)rows.push({kind,node:el?ids.get(el):null,connected:!!el?.isConnected,
+              mission:state.current,expectedMission:state.current===id,editorMatches:el?.value===expected,
+              draftMatches:state.attempts?.[id]===expected,editorLength:el?.value?.length??null,
+              draftLength:state.attempts?.[id]?.length??null,active:document.activeElement===el});
+          }
+          const onInput=e=>{if(e.target?.id==='editor'){capture('input-capture',e.target);queueMicrotask(()=>capture('input-after',e.target));}};
+          const onClick=e=>{if(e.target.closest?.('#challengeTab .code-action-row button'))capture('submit-capture');};
+          let last=current();
+          const observer=new MutationObserver(()=>{if(current()!==last){last=current();capture('editor-replaced')}});
+          observer.observe(document.querySelector('#challengeTab'),{childList:true,subtree:true});
+          document.addEventListener('input',onInput,true);document.addEventListener('click',onClick,true);
+          window.__neighborhoodJudgeProbe={rows,capture,stop(){observer.disconnect();
+            document.removeEventListener('input',onInput,true);document.removeEventListener('click',onClick,true)}};
+          capture('start');
+        }""",{'id':challenge_id,'expected':code})
         try:
+            page.wait_for_function('id=>state.current===id',arg=challenge_id,timeout=15000)
+            editor.fill(code)
+            expect(submit).to_be_enabled(timeout=45000)
+            expect(editor).to_have_value(code)
+            page.evaluate("()=>window.__neighborhoodJudgeProbe.capture('before-submit')")
+            assert page.evaluate("({id,code})=>state.attempts[id]===code",{'id':challenge_id,'code':code}), 'Typed mission draft must match actual editor'
+            submit.tap()
             reward.get_by_role('button',name='Back to your block →',exact=True).tap(timeout=25000)
-        except PlaywrightTimeout:
+        except (PlaywrightTimeout,AssertionError):
+            print('Real neighborhood judge/return failed, trace:',page.evaluate('()=>window.__neighborhoodJudgeProbe.rows'),flush=True)
             print('Real neighborhood judge/return failed:',page.locator('body').inner_text()[:9000],flush=True)
             raise
+        finally:
+            page.evaluate('()=>window.__neighborhoodJudgeProbe?.stop?.()')
         expect(shell).to_have_attribute('data-view','city')
         expect(page.locator('#p1BuildingManager')).to_contain_text('Park route signs checked')
-    solve_and_return(starter.SECOND_SOLUTION)
+    solve_and_return(starter.SECOND_SOLUTION,'valid-parens')
     manager=page.locator('#p1BuildingManager')
     expect(manager).to_contain_text('Park route signs checked')
     manager.get_by_role('button',name=re.compile('^Start: Best Time to Buy and Sell Stock')).tap()
@@ -203,9 +235,9 @@ def build_actual_park(page,url):
         best = max(best, n-low)
         low = min(low,n)
     return best
-""")
+""",'max-profit')
     manager.get_by_role('button',name='Start: Supply shelf lookup',exact=True).tap()
-    solve_and_return(starter.SHELF_SOLUTION)
+    solve_and_return(starter.SHELF_SOLUTION,'binary-search')
     expect(manager).to_contain_text('Supply shelf locations verified')
     assert status(page,site)['level']==3,status(page,site)
     print('Real Two Sum, paid Park, Valid Parentheses, Stock and Binary Search neighborhood jobs earned Level 3 and receipts: OK',flush=True)

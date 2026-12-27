@@ -200,6 +200,36 @@ function retryRecallPointerPrediction(button){
   prediction.querySelector('.recall-prediction-options button').focus({preventScroll:true});
   button.hidden=true;
 }
+// Optional operation prediction after a missed conceptual recall.
+// A retry never changes the scored recall or the active Python mission.
+function binaryRecallPrediction(pending,ordinal){
+  if(pending?.q?.pattern!=='Binary Search'||pending.ok)return null;
+  const lower=Math.max(0,Math.floor(Number(ordinal)||0))%2===1;
+  return {target:lower?5:13,mid:2,options:['lo = mid + 1','hi = mid - 1','lo = mid'],answer:lower?1:0,
+    why:lower?'9 is greater than 5, so the midpoint and everything to its right cannot be the answer. Move hi to mid - 1.':'9 is less than 13, so the midpoint and everything to its left cannot be the answer. Move lo to mid + 1.'};
+}
+function renderRecallBinaryPrediction(pending){
+  const q=binaryRecallPrediction(pending,state.learning.recallTotal);
+  if(!q)return '';
+  const stored=state.learning.pendingRecall?.binaryBoundaryChoice;
+  const selected=Number.isInteger(stored)&&stored>=0&&stored<q.options.length?stored:null;
+  return `<details id="recallBinaryPrediction"${selected!==null?' open':''}>
+    <summary>Try a Python boundary (optional)</summary>
+    <p>Searching sorted <code>[2, 5, 9, 13, 18]</code> for ${q.target}: <code>lo = 0</code>, <code>hi = 4</code>, <code>mid = 2</code>. The value at mid is 9. Which update safely removes the midpoint and its irrelevant half?</p>
+    <div class="recall-prediction-options">${q.options.map((option,i)=>`<button type="button" class="btn" data-binary-boundary="${i}" aria-pressed="${selected===i}"${selected!==null?' disabled':''} onclick="answerRecallBinaryPrediction(${i},this)"><code>${esc(option)}</code></button>`).join('')}</div>
+    <div class="recall-prediction-result" role="status" tabindex="-1">${selected!==null?`<strong>${selected===q.answer?'Correct.':'Not quite.'}</strong> ${esc(q.why)}`:''}</div>
+    <p class="muted">Optional practice · does not change your Recall score or city rewards.</p>
+  </details>`;
+}
+function answerRecallBinaryPrediction(index,button){
+  const details=$('#recallBinaryPrediction'),pending=recallPending(),q=binaryRecallPrediction(pending,state.learning.recallTotal);
+  if(!q||!details?.open||!details.contains(button)||button.disabled||Number(button.dataset.binaryBoundary)!==index||
+    !Number.isInteger(index)||index<0||index>=q.options.length||Number.isInteger(state.learning.pendingRecall.binaryBoundaryChoice))return;
+  state.learning.pendingRecall.binaryBoundaryChoice=index;
+  persist(false);
+  details.outerHTML=renderRecallBinaryPrediction(pending);
+  $('#recallBinaryPrediction [role="status"]')?.focus({preventScroll:true});
+}
 function recallPending(){
   const p=state.learning.pendingRecall;
   const q=p&&RECALL_QUESTIONS.find(x=>x.q===p.question);
@@ -259,6 +289,8 @@ function answerRecall(index,button){
   const accuracy=$('#recallAccuracy');
   accuracy.textContent=recallAccuracy();
   if(q.pattern==='Two Pointers')accuracy.insertAdjacentHTML('afterend',renderRecallPointerPrediction());
+  const binaryPrediction=renderRecallBinaryPrediction(recallPending());
+  if(binaryPrediction)accuracy.insertAdjacentHTML('afterend',binaryPrediction);
   renderRecallPractice();
   drill.querySelector('button').focus({preventScroll:true});
 }
@@ -366,7 +398,7 @@ function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue
   <section class="learning-card"><h3>🧭 Adaptive Coach</h3><p class="muted">Scores problems using mastery strength, time decay, failures, district weakness, and whether a problem is new.</p><div id="learningCoachChoice"></div><div id="learningCoachStatus" class="muted" role="status"></div><div class="adaptive-list">${queue.map((c,i)=>{const m=masteryFor(c.id);return `<button class="adaptive-row" onclick="selectChallenge('${c.id}')"><b>${i+1}. ${esc(c.title)}</b><span>${esc(c.pattern)} · strength ${effectiveStrength(c)}% ${dueForAdaptive(c)?'· REVIEW DUE':''}</span></button>`}).join('')}</div></section>
   <section class="learning-card"><h3>🗂️ Practice Playlist</h3><select class="learning-select" onchange="setPlaylist(this.value)">${playlistOptions}</select><p class="muted">${esc(playlist.description)}</p><div id="learningPlaylistChoices"></div><div id="learningPlaylistStatus" class="muted" role="status"></div></section>
   <section class="learning-card"><h3>⏱️ Interview Mode</h3><div id="interviewTimer"></div><p class="muted">Timer is deliberately client-side and does not auto-fail you. The goal is realistic pacing plus post-session reflection.</p></section>
-  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending,presentation)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}<div id="recallPractice" hidden></div></section>
+  <section class="learning-card" data-recall-card="${esc((pending?'feedback:':'question:')+q.q)}" data-recall-question="${esc(q.q)}"><h3>🧠 Recall Drill</h3><div id="recallDrill">${recallCardContent(q,pending,presentation)}</div><div id="recallAccuracy" class="muted" role="status">${recallAccuracy()}</div>${pending&&q.pattern==='Two Pointers'?renderRecallPointerPrediction():''}${pending?renderRecallBinaryPrediction(pending):''}<div id="recallPractice" hidden></div></section>
 </div>`;
   // Update the other Learn cards without ever detaching the same Recall
   // card. This preserves focus, the pending explanation and optional retry.
