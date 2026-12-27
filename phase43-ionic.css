@@ -164,6 +164,10 @@ body.codeopolis-ionic-mobile:has(#codeopolisIonicShell[data-view]:not([data-view
   overflow-y:auto;
   overscroll-behavior:contain;
 }
+/* City jobs is an explicit foreground panel, too. The paid receipt is a
+   body portal (above the isolated map), so increasing a child z-index cannot
+   make the job controls reachable. Restore the receipt immediately on Done. */
+.codeopolis-ionic-mobile:has(#phaserCityHost > .r13-campaign-panel.show) .r4-start-panel[data-starter-building],
 .codeopolis-ionic-mobile:has(#phaserCityHost > .hud-dock-open) .r4-start-panel[data-starter-building] {
   visibility:hidden;
   pointer-events:none;
