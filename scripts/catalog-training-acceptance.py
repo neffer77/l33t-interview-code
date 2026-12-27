@@ -92,6 +92,10 @@ def actual_code(p,name,id,check_board=True):
 def complete(p,name,id,building,before,out,label,resource='materials',allow_bonus=None):
     code=p.locator('#challengeTab')
     submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+    if allow_bonus:
+        p.evaluate("""()=>{window.__catalogGrowthSpends=[];Codeopolis.events.on('economy:spent',e=>{
+          if(/^(building|upgrade):/.test(e.source||''))window.__catalogGrowthSpends.push(e);
+        })}""")
     expect(submit).to_be_enabled(timeout=60000);press(p,submit)
     reward=p.locator('#rewardOverlay.show');expect(reward).to_be_visible(timeout=35000)
     expect(reward).to_contain_text(name)
@@ -113,7 +117,10 @@ def complete(p,name,id,building,before,out,label,resource='materials',allow_bonu
         from collections import Counter
         delta=Counter(after['owned'])-Counter(before['owned'])
         assert set(delta)<=set([allow_bonus]) and sum(delta.values())<=1
-        if added or delta:expect(reward).to_contain_text('New Recovery Park')
+        assert p.evaluate('()=>window.__catalogGrowthSpends')==[], 'free growth must not debit construction or upgrade'
+        if added or delta:
+            expect(reward).to_contain_text('Bonus Recovery Park')
+            expect(reward).to_contain_text('Free bonus · construction started')
     else:assert before['owned']==after['owned'] and before['placed']==after['placed']
     if before['crisis']:assert after['crisis']['id']==before['crisis']['id'] and after['worldJob']['crisisId']==before['crisis']['id']
     if out:crisis.capture(p,out,label+'-receipt.png')
