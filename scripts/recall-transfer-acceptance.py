@@ -147,18 +147,22 @@ def check_unlabeled_scenario(page,drill,draft,width):
     b.scroll_into_view_if_needed()
     hit=b.evaluate("""el=>{const r=el.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {height:r.height,owned:el.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}""")
     assert hit['height']>=44 and hit['owned'],(width,pattern,hit)
-    # Research is also a live city balance (offline production and the
-    # periodic economy render can change it between Playwright commands).
-    # Observe this actual trusted click in the same event turn, before and
-    # after its existing inline handler. Do not pause the economy or invoke
-    # answerRecall directly. The two observers are read-only and run once.
+    # Capture the actual trusted click before/after its existing handler.
+    # The established Phase 6/7 reward chain can also auto-claim Memory
+    # Calibration (two correct Recalls, +30 Research). Count that explicitly
+    # only if the real contract was crossed and claimed on this tap. Do not
+    # pause the economy or invoke answerRecall directly.
     b.evaluate('''el=>{
         window.__recallClickReward=null;
         el.addEventListener('click',e=>{
-            window.__recallClickReward={trusted:e.isTrusted,before:state.research};
+            window.__recallClickReward={trusted:e.isTrusted,before:state.research,correct:state.learning.recallCorrect,
+              questsBefore:structuredClone(state.questMeta?.contracts||[]),
+              discoveriesBefore:[...(state.discoveryMeta?.unlocked||[])]};
         },{capture:true,once:true});
         el.addEventListener('click',e=>{
             window.__recallClickReward.after=state.research;
+            window.__recallClickReward.questsAfter=structuredClone(state.questMeta?.contracts||[]);
+            window.__recallClickReward.discoveriesAfter=[...(state.discoveryMeta?.unlocked||[])];
         },{once:true});
     }''')
     b.tap()
@@ -170,8 +174,23 @@ def check_unlabeled_scenario(page,drill,draft,width):
     assert after['total']==before['total']+1 and after['correct']==before['correct']+int(ok)
     assert after['pending']['question']==prompt
     reward=page.evaluate('()=>window.__recallClickReward')
-    assert reward and reward['trusted'] and reward['after']==reward['before']+4*int(ok),(width,pattern,ok,reward)
-    print(f'{width}: {pattern} actual click Research {reward["before"]} → {reward["after"]}',flush=True)
+    assert reward and reward['trusted'],(width,pattern,reward)
+    assert reward['correct']==before['correct'],reward
+    quest_before={q['id']:q for q in reward['questsBefore']}
+    quest_after={q['id']:q for q in reward['questsAfter']}
+    assert quest_before.keys()==quest_after.keys(),reward
+    # The only newly eligible contract is the Recall daily quest, as actual
+    # coding progress is unchanged. Use its real target and base, and prove
+    # that it auto-claims exactly once with the established +30 bonus.
+    reached=[q for q in quest_before.values() if ok and q['type']=='recall'
+             and not q['claimed'] and reward['correct']+1-q.get('base',0)>=q['target']]
+    claimed=[q for q in quest_after.values() if q['claimed'] and not quest_before[q['id']]['claimed']]
+    assert [q['id'] for q in claimed]==[q['id'] for q in reached],reward
+    assert all(q['rewardResearch']==30 and q['progress']==q['target'] for q in claimed),reward
+    assert reward['discoveriesBefore']==reward['discoveriesAfter'],reward
+    expected=4*int(ok)+30*len(reached)
+    assert reward['after']==reward['before']+expected,(width,pattern,ok,expected,reward)
+    print(f'{width}: {pattern} actual click Research {reward["before"]} → {reward["after"]} (daily Recall bonus {30*len(reached)})',flush=True)
     for k in ('draft','binary','rewards','solved','independent'):
         assert after[k]==before[k],(pattern,k,before,after)
     if persist_scenario:
