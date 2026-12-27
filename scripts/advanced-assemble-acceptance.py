@@ -14,6 +14,26 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'remove-nth': {
+        'title': 'Remove Nth Node From End', 'playlist': 'meta',
+        'signature': 'def remove_nth_from_end(head, n):',
+        'order': ('dummy','seed','gap','advance','together','skip','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'middle-list',
+        'xp': 150, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('if head.next is None:\n'
+                  '    return None\n'
+                  'dummy = ListNode(0, head)\n'
+                  'fast = slow = dummy\n'
+                  'for _ in range(n):\n'
+                  '    fast = fast.next\n'
+                  'while fast.next is not None:\n'
+                  '    fast = fast.next\n'
+                  '    slow = slow.next\n'
+                  'slow.next = slow.next.next\n'
+                  'return head'),
+        'wrong_hidden_count': 1,
+        'proof': 'existing examples pass, hidden head removal rejects old head; seven gap/pointer tiles, Trade once, replay and both drafts after reload',
+    },
     'middle-list': {
         'title': 'Middle of the Linked List', 'playlist': 'meta',
         'signature': 'def middle_node(head):',
@@ -733,7 +753,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -744,7 +764,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;

@@ -2238,9 +2238,67 @@ print(checks)
   console.log('Middle of Linked List: real suffix adapter judge, empty guard and second-middle checks, 21,845 identity/nonmutation oracle lists: OK');
 }
 
+{
+  const board=M.get('remove-nth'),task=registry.find(x=>x.id==='remove-nth');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='remove-nth')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'middle-list','Preserve actual Age III predecessor');
+  assert.ok(board?.mission&&board.mode==='tiles','Remove Nth Node needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.diff,'Medium');
+  assert.equal(task.inputAdapter,'list_first');
+  assert.equal(task.outputAdapter,'listnode');
+  assert.ok(run("PRACTICE_PLAYLISTS.meta.ids.includes('remove-nth')",regs));
+  const order=['dummy','seed','gap','advance','together','skip','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases,inputAdapter:task.inputAdapter,outputAdapter:task.outputAdapter})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(task.hidden.some(([args,want])=>args==='([1,2,3],3)'&&want==='[2,3]'));
+  assert.ok(task.hidden.some(([args,want])=>args==='([-2,0,0,3],2)'&&want==='[-2,0,3]'));
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Actual ListNode judge passes valid n cases');
+  const wrong=code.replace('    dummy = ListNode(0, head)','    if head.next is None:\n        return None\n    dummy = ListNode(0, head)').replace('return dummy.next','return head');
+  assert.ok(judge(wrong,task.public).every(Boolean),'Returning old head shortcut passes original public cases');
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,1,'Hidden removal of original head rejects returning old head');
+  const oracle=`from itertools import product
+class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val=val
+        self.next=next
+checks=0
+for length in range(1,7):
+    for xs in product((-2,0,3),repeat=length):
+        for n in range(1,length+1):
+            nodes=[ListNode(x) for x in xs]
+            for i in range(length-1):
+                nodes[i].next=nodes[i+1]
+            expected=nodes[:length-n]+nodes[length-n+1:]
+            actual=remove_nth_from_end(nodes[0],n)
+            got=[]
+            while actual is not None:
+                assert actual not in got,(xs,n,'cycle')
+                got.append(actual)
+                actual=actual.next
+            assert got==expected,(xs,n)
+            checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(Number(p.stdout.trim()),6015);
+  console.log('Remove Nth Node: real list_first/listnode worker, hidden head removal, and 6,015 original-node identity/cycle checks: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
