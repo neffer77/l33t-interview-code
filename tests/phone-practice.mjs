@@ -612,3 +612,40 @@ assert.equal(replay.stdout.trim(), 'Clinic Pump');
 assert.equal(T.scenario.correct, 'clinic-pump');
 assert.equal(T.ready(brokenStorage, opens), false);
 console.log('Delayed dispatch learning: exact first-answer delay, one local answer and executable Python trace: OK');
+
+// The true editor enhancement with a minimal DOM boundary. The editor
+// simulates native setRangeText/selection; handlers and text changes are
+// production code, and the dispatched input is the persistence signal.
+function editorFixture(value,start,end=start,direction='none'){
+  const nodes=[],handlers={},inputs=[];
+  const editor={id:'editor',className:'',dataset:{},value,selectionStart:start,selectionEnd:end,selectionDirection:direction,
+    matches:()=>true,parentNode:{insertBefore(bar){nodes.push(bar)}},
+    addEventListener(n,f){handlers[n]=f},focus(){},
+    setSelectionRange(a,b,d='none'){this.selectionStart=a;this.selectionEnd=b;this.selectionDirection=d},
+    setRangeText(t,a,b,mode){this.value=this.value.slice(0,a)+t+this.value.slice(b);
+      if(mode==='end')this.setSelectionRange(a+t.length,a+t.length);else if(mode==='select')this.setSelectionRange(a,a+t.length);
+    },dispatchEvent(e){if(e.type==='input')inputs.push(this.value)}};
+  const makeNode=()=>({className:'',classList:{add(){}},children:[],labels:{},setAttribute(k,v){this.labels[k]=v},append(...v){this.children.push(...v)},appendChild(v){this.children.push(v)},addEventListener(k,f){this[k]=f}});
+  vm.runInNewContext(readFileSync('src/platform/phase43-p0-runtime.js','utf8'),{
+    window:{},location:{search:''},URLSearchParams,document:{readyState:'complete',body:{},
+       querySelectorAll:()=>[editor],querySelector:()=>null,createElement:makeNode},
+    matchMedia:()=>({matches:false}),MutationObserver:class{observe(){}},Worker:class{},setTimeout(){},
+    Event:class{constructor(type){this.type=type}}
+  });
+  const buttons=nodes.flatMap(n=>n.children.flatMap(v=>[v,...v.children]));
+  return {editor,inputs,shiftTab:()=>handlers.keydown({key:'Tab',shiftKey:true,preventDefault(){}}),
+    outdent:()=>{const b=buttons.find(x=>x.labels['aria-label']==='Outdent');assert.ok(b,'Outdent toolbar action');b.click()}};
+}
+{
+  const a=editorFixture('    pass',6);
+  a.shiftTab();assert.equal(a.editor.value,'pass');assert.equal(a.editor.selectionStart,2);
+  assert.equal(a.inputs.length,1,'single-caret Shift+Tab persists via one input event');
+  a.outdent();assert.equal(a.inputs.length,1,'outdenting an unindented line is a no-op');
+  const b=editorFixture('    x\n        y\n    z',0,16,'backward');
+  b.outdent();assert.equal(b.editor.value,'x\n    y\n    z','selected lines only (trailing newline excludes next line)');
+  assert.deepEqual([b.editor.selectionStart,b.editor.selectionEnd,b.editor.selectionDirection],[0,8,'backward']);
+  assert.equal(b.inputs.length,1);
+  const c=editorFixture('    x',0);
+  c.outdent();assert.equal(c.editor.value,'x');assert.equal(c.editor.selectionStart,0);
+  assert.equal(c.inputs.length,1);
+}
