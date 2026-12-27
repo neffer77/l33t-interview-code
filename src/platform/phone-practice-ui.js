@@ -473,6 +473,10 @@
       else unsavedScratch.delete(problem);
       updateScratch(view);
     });
+    // Bound the sticky Python shortcut row to its own editor, not the
+    // whole practice panel: it must never float over the problem picker.
+    const workspace = el('div', 'pp-scratch-workspace');
+    workspace.append(field);
     const tools = el('div', 'pp-row code-action-row');
     view.scratchCheck = button('Check Python', 'scratch-check', { style: 'pp-button pp-primary' });
     tools.append(view.scratchCheck);
@@ -484,7 +488,7 @@
     view.scratchFeedback.setAttribute('role', 'status');
     view.scratchFeedback.tabIndex = -1;
     view.approach.replaceChildren(top, choices, el('p', 'pp-prompt', problem.prompt), el('h4', null, 'Examples'), examples,
-      tools, view.scratchRuntime, field, view.scratchFeedback, view.scratchFirst, view.scratchSaveNote,
+      tools, view.scratchRuntime, workspace, view.scratchFeedback, view.scratchFirst, view.scratchSaveNote,
       el('p', 'pp-think', 'Practice only. This does not change your city or interview score.'));
     updateScratch(view);
     if (focus) heading.focus();
