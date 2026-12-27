@@ -61,11 +61,27 @@ def route(browser,url,width,height):
         link.tap();expect(editor).to_have_value(draft)
         editor.fill(AGE.SOLUTIONS['Search Insert Position']);editor.blur()
         submit=code.get_by_role('button',name='Submit mission',exact=True)
+        growth_before=page.evaluate('()=>state.simCityGrowth?.history?.length||0')
+        page.evaluate("""()=>{window.__growthSpends=[];Codeopolis.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__growthSpends.push(e)})}""")
         expect(submit).to_be_enabled(timeout=60000);submit.tap()
         expect(code.locator('#feedback')).to_contain_text('✅ Mission cleared',timeout=45000)
         after=page.evaluate(RECALL_STATE)
         assert after['rewards']==before['rewards']+1 and set(after['solved'])==set(before['solved'])|{'search-insert'},after
         assert 'search-insert' in after['independent'] and after['pending']==before['pending'] and after['total']==before['total'],after
+        growth=page.evaluate('()=>state.simCityGrowth?.history||[]');assert len(growth)==growth_before+1,growth
+        discovery=page.locator('#discoveryOverlay')
+        for _ in range(8):
+            if not discovery.evaluate("el=>el.classList.contains('show')"):break
+            discovery.locator('button.btn.primary').tap(timeout=10000)
+        expect(page.locator('#rewardOverlay')).to_have_class(re.compile(r'\bshow\b'),timeout=25000)
+        row=page.locator('#rewardCard .reward-city-growth')
+        expect(row).to_be_visible();row.scroll_into_view_if_needed()
+        assert row.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        expect(row).to_contain_text(growth[-1]['name'])
+        expect(row).to_contain_text('Free bonus')
+        expect(row).to_contain_text('upgraded automatically' if growth[-1]['kind']=='upgrade' else 'construction started')
+        expect(page.locator('#rewardCard .reward-city-resource')).to_contain_text('for your city')
+        assert page.evaluate('()=>window.__growthSpends')==[]
         AGE.dismiss(page);AGE.tab(page,'learning');expect(nextq).to_be_visible()
         assert page.evaluate(RECALL_STATE)['pending']==before['pending']
         nextq.tap();expect(drill.locator('.recall-option').first).to_be_visible()

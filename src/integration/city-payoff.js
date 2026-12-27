@@ -67,7 +67,7 @@
     if(!m||m.type!=='solve')return[];const rows=[];
     if(m.resource)rows.push({key:'resource',icon:m.resource.icon,ico:m.resource.id,text:`+${m.resource.amount} ${m.resource.name}`,detail:'for your city'});
     if(m.growth?.kind==='upgrade'){
-      rows.push({key:'growth',icon:'⬆️',text:`${m.growth.name} → Level ${m.growth.level}`,detail:'upgraded'});
+      rows.push({key:'growth',icon:'⬆️',text:`${m.growth.name} → Level ${m.growth.level}`,detail:'Free bonus · upgraded automatically'});
     }else if(m.growth){
       // Only successful applied growth makes it here; distinguish a separate
       // construction job from the exact paid plot used by Back to your block.
@@ -75,8 +75,8 @@
       const separateBonus=g.kind==='build'&&returnPlot&&Number.isInteger(g.x)&&Number.isInteger(g.y)
         &&Number.isInteger(returnPlot.x)&&Number.isInteger(returnPlot.y)&&(g.x!==returnPlot.x||g.y!==returnPlot.y);
       rows.push(separateBonus
-        ?{key:'growth',icon:'🏗️',text:`Bonus ${g.name}`,detail:'Construction started automatically on another lot',separateBonus:true}
-        :{key:'growth',icon:'🏗️',text:`New ${g.name}`,detail:'under construction'});
+        ?{key:'growth',icon:'🏗️',text:`Bonus ${g.name}`,detail:'Construction started automatically on another lot · free',separateBonus:true}
+        :{key:'growth',icon:'🏗️',text:`Bonus ${g.name}`,detail:'Free bonus · construction started'});
     }
     if(m.boostMs>0)rows.push({key:'boost',icon:'⚡',ico:'build-boost',text:`+${Math.round(m.boostMs/1000)}s build boost`,detail:'banked for your crew'});
     if(m.unlock)rows.push({key:'unlock',icon:'🏛️',text:`${m.unlock.name} unlocked`,detail:'ready to place'});
