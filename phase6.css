@@ -75,3 +75,16 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 .reward-overlay:not(.show){visibility:hidden;transition:none}
 .reward-close{min-width:44px;min-height:44px}
 .reward-overlay button:focus-visible,.reward-overlay summary:focus-visible{outline:2px solid #93d9ff;outline-offset:2px}
+
+/* Construction completion is local, short and pass-through, never a modal. */
+.city-completion-cue{position:absolute;left:0;top:0;z-index:30;max-width:min(220px,calc(100% - 16px));width:max-content;box-sizing:border-box;padding:5px 9px;border-radius:8px;border:1px solid #8ee3c188;background:#173728f5;color:#e1ffea;font:700 13px/1.25 system-ui,-apple-system,sans-serif;text-align:center;pointer-events:none;visibility:hidden;box-shadow:0 3px 8px #0006}
+.city-completion-cue[data-motion="subtle"]{animation:construction-cue-in .18s ease-out both}
+@keyframes construction-cue-in{from{opacity:.5}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.city-completion-cue{animation:none!important}}
+
+/* The compact City title lane can briefly host the status without changing
+   the title's DOM/accessibility, header height, map size or navigation. */
+#codeopolisIonicShell[data-view="city"] > ion-header.city-completion-header-active #codeopolisIonicTitle{opacity:0}
+.city-completion-cue--header{z-index:90;font-size:12px;line-height:1.2;padding:3px 6px;overflow-wrap:anywhere;box-shadow:none}
+
+#codeopolisIonicShell:not([data-view="city"]) .city-completion-cue--header{display:none!important}

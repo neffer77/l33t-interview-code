@@ -128,6 +128,107 @@ def cold(page):
         if shell.get_attribute('data-view')!='city':tab(page,'city')
     close_manager(page)
 
+def complete_paid_farm(page,paid,site,out,mode):
+    # The actual paid Wind Farm was just placed with a trusted map tap. Keep
+    # the real previous neighborhood inspector open using its visible action.
+    close_manager(page)
+    page.get_by_role('button',name='Find my last job',exact=True).tap()
+    manager=page.locator('#p1BuildingManager')
+    expect(manager).to_be_visible()
+    expect(manager).to_contain_text('Park route signs checked')
+    # Wait for the deliberate find-last-job focus (not construction feedback)
+    # to finish, then record the actual player-selected plot and manual camera.
+    page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+      return !s.cameras.main.panEffect.isRunning&&!s.cameras.main.zoomEffect.isRunning}""")
+    page.wait_for_timeout(500)
+    target=page.evaluate("""({x,y})=>{
+      const C=Codeopolis,w=C.game.world,t=w.tile(x,y),job=w.constructionJobAt(x,y);
+      if(!job||t?.buildingId!=='solar')return null;
+      return {id:'solar',x,y,placedAt:t.placedAt,duration:job.durationMs};
+    }""",site)
+    assert target,'real farm construction must still be active'
+    before=page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;
+      const rect=n=>{const r=n?.getBoundingClientRect();return r?[r.left,r.top,r.width,r.height]:null};
+      const geometry=()=>({canvas:rect(C.phaserCity.game.canvas),header:rect(document.querySelector('#codeopolisIonicShell > ion-header')),
+        home:rect(document.querySelector('[data-codeopolis-home]')),more:rect(document.querySelector('#codeopolisMoreButton'))});
+      const snap=()=>({camera:[cam.scrollX,cam.scrollY,cam.zoom],selected:{...w.world.selected},
+        geometry:geometry(),manager:C.phaserCity.manager.isOpen(),solves:C.game.state.codingRewards?.solves||0,xp:C.game.state.xp,
+        solved:[...C.game.state.solved],owned:[...C.game.state.buildings]});
+      window.__ordinaryCompletionGeometry=geometry;
+      const trace=window.__ordinaryCompletion={base:snap(),played:[],completed:[],touches:[]};
+      C.events.on('world:construction-complete',e=>trace.completed.push({...e,at:performance.now()}));
+      C.events.on('city-payoff:played',e=>{if(e.presentation==='ordinary-completion')trace.played.push({...e,snap:snap(),at:performance.now()})});
+      document.addEventListener('pointerdown',e=>{
+        if(e.target.closest?.('ion-tab-button[data-tab="challenge"]')||e.composedPath().some(n=>n?.dataset?.tab==='challenge'))
+          trace.touches.push({trusted:e.isTrusted,type:e.pointerType,active:!!document.querySelector('.city-completion-cue'),at:performance.now()});
+      },true);
+      return trace.base;
+    }""")
+    shown=page.wait_for_function("""p=>{
+      const e=window.__ordinaryCompletion.played.find(e=>e.id===p.id&&e.x===p.x&&e.y===p.y&&e.placedAt===p.placedAt),
+        node=document.querySelector('.city-completion-cue'),tab=document.querySelector('ion-tab-button[data-tab="challenge"]');
+      if(!e||!node||!tab)return null;
+      const r=node.getBoundingClientRect(),tr=tab.getBoundingClientRect(),cs=getComputedStyle(node);
+      const points=[.08,.5,.92].flatMap(a=>[.08,.5,.92].map(b=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b)));
+      const canvas=Codeopolis.phaserCity.game.canvas,allMap=points.every(v=>v===canvas);
+      const cam=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+      const header=node.closest('ion-header'),title=header?.querySelector('#codeopolisIonicTitle'),
+        home=header?.querySelector('[data-codeopolis-home]'),more=header?.querySelector('#codeopolisMoreButton'),
+        hr=header?.getBoundingClientRect(),a=home?.getBoundingClientRect(),b=more?.getBoundingClientRect();
+      const centerOwn=(el,box)=>{const hit=box&&document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);return !!el&&!!hit&&el.contains(hit)};
+      const interactive='button,ion-button,ion-buttons,a,input,select,textarea,[role="button"],[data-codeopolis-home]';
+      const headerProof=header?{allHeader:points.every(v=>v&&header.contains(v)&&!v.closest(interactive)),
+        inLane:!!a&&!!b&&r.left>=a.right+5&&r.right<=b.left-5&&r.top>=hr.top&&r.bottom<=hr.bottom,
+        title:title?.textContent?.trim(),titleOpacity:title&&getComputedStyle(title).opacity,
+        homeOwn:centerOwn(home,a),moreOwn:centerOwn(more,b)}:null;
+      return {e,currentGeometry:window.__ordinaryCompletionGeometry(),headerProof,
+        readable:r.width>0&&r.height>0&&cs.visibility==='visible'&&cs.clipPath==='none'&&Number(cs.opacity)>0
+          &&node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1,
+        cueRect:[r.left,r.top,r.width,r.height],hits:points.map(v=>v?.tagName+'#'+(v?.id||'')),
+        currentCamera:[cam.scrollX,cam.scrollY,cam.zoom],currentInspector:Codeopolis.phaserCity.manager.isOpen(),text:node.textContent,pointer:cs.pointerEvents,role:node.getAttribute('role'),placement:node.dataset.placement,
+        motion:node.dataset.motion,attributes:[node.dataset.buildingId,Number(node.dataset.x),Number(node.dataset.y),Number(node.dataset.placedAt)],
+        allMap,inside:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,
+        tab:{px:tr.left+tr.width/2,py:tr.top+tr.height/2}};
+    }""",arg=target,polling=50,timeout=target['duration']+8000).json_value()
+    # The next trusted touch occurs *during* the actual cue, not once it expires.
+    page.touchscreen.tap(shown['tab']['px'],shown['tab']['py'])
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','challenge')
+    trace=page.evaluate('()=>window.__ordinaryCompletion')
+    assert len([e for e in trace['completed'] if [e['id'],e['x'],e['y'],e['placedAt']]==[target[k] for k in ('id','x','y','placedAt')]])==1,trace
+    assert len([e for e in trace['played'] if e['placedAt']==target['placedAt']])==1,trace
+    assert shown['attributes']==[target[k] for k in ('id','x','y','placedAt')],shown
+    assert shown['role']=='status' and shown['pointer']=='none' and 'Wind Farm complete' in shown['text'],shown
+    print('Actual completion surface measurement:',shown,flush=True)
+    assert shown['inside'] and shown['readable'],shown
+    if shown['placement'] in ('plot','status'):
+        assert shown['allMap'],shown
+    else:
+        # The actual short-phone map can be entirely occupied. The only
+        # alternative is the measured noninteractive title gap, with all nine
+        # points owned by header, normal title DOM intact, and both native
+        # header controls still owning their original center hit.
+        assert shown['placement']=='status-header',shown
+        assert shown['headerProof']=={'allHeader':True,'inLane':True,'title':'City','titleOpacity':'0','homeOwn':True,'moreOwn':True},shown
+    assert shown['motion']==('static' if mode=='reduce' else 'subtle'),shown
+    assert shown['e']['snap']==before,(shown,before)
+    assert shown['currentCamera']==before['camera'] and shown['currentInspector'] is True and shown['currentGeometry']==before['geometry'],(shown,before)
+    assert trace['touches'] and trace['touches'][-1]['trusted'] and trace['touches'][-1]['type']=='touch' and trace['touches'][-1]['active'],trace
+    expect(page.locator('.city-completion-cue')).to_have_count(0,timeout=4000)
+    expect(page.locator('.city-completion-header-active')).to_have_count(0)
+    expect(page.locator('#codeopolisIonicTitle')).to_have_text('Code')
+    # A cold reopen keeps the exact complete farm and never replays its status.
+    tab(page,'city');cold(page)
+    actual=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y);
+      return {id:t?.buildingId,placedAt:t?.placedAt,status:t?.constructionStatus,job:w.constructionJobAt(p.x,p.y),
+        solves:C.game.state.codingRewards?.solves||0,xp:C.game.state.xp,solved:[...C.game.state.solved],owned:[...C.game.state.buildings]}}""",target)
+    assert actual['id']==target['id'] and actual['placedAt']==target['placedAt'] and actual['status']=='complete' and actual['job'] is None,actual
+    for key in ('solves','xp','solved','owned'):assert actual[key]==before[key],(key,actual,before)
+    expect(page.locator('.city-completion-cue')).to_have_count(0)
+    expect(page.locator('.city-completion-header-active')).to_have_count(0)
+    expect(page.locator('#codeopolisIonicTitle')).to_have_text('City')
+    print(f'Ordinary paid Wind Farm {page.viewport_size} {mode}: actual completed plot {target}, {shown["placement"]}, manual camera/inspector and one trusted immediate next tab, same completed saved instance and no coding credit: OK',flush=True)
+
+
 def main(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
         page=ctx.new_page();move.build_actual_park(page,args.url)
@@ -150,6 +251,31 @@ def main(browser,args):
         cold(page);assert snapshot(page)['placed']==new['placed']
         snap(page,args.out,'320-placed-cold.png')
         print('320×390 actual paid inventory resumes, valid map touch places once, reload retains same wind farm/wallet: OK',flush=True)
+    # Keep the original immediate paid-plot cold-reopen route above. Repeat
+    # the actual placement from its genuinely earned paid inventory to let
+    # construction complete in-view on both phone sizes and motion settings.
+    for width,height,mode in [(320,390,'reduce'),(390,500,'normal')]:
+        with browser.new_context(viewport={'width':width,'height':height},is_mobile=True,has_touch=True,
+                                 storage_state=saved,reduced_motion='reduce' if mode=='reduce' else 'no-preference',
+                                 service_workers='block') as completion:
+            page=completion.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page);close_manager(page)
+            if mode=='normal':
+                # The cloned earned save has the previous OS Comfort default.
+                # Use the normal preference setter+persistence, not seeded data.
+                page.wait_for_function("()=>!!Codeopolis.game?.phase11?.ui")
+                page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
+                assert page.evaluate("()=>!matchMedia('(prefers-reduced-motion: reduce)').matches&&!Codeopolis.CityPayoff.reducedMotion()")
+            no_charge(page,paid);resume(page);R14.wait_city(page)
+            R14.observe_placement(page)
+            points=R14.aimed_map_points(page);assert points
+            site=points[0];page.touchscreen.tap(site['px'],site['py']);expect(page.locator('.p1-placement-hud')).to_be_hidden()
+            trace=page.evaluate('()=>window.__r14Placement')
+            assert any(e['trusted'] and e['canvas'] and e['type']=='touch' for e in trace['dom']),trace
+            assert [(e['id'],e['x'],e['y']) for e in trace['receipts'] if e['kind']=='placement:confirmed']==[('solar',site['x'],site['y'])],trace
+            new=snapshot(page);assert new['resources']==paid['resources'] and new['owned']==paid['owned'] and len(new['placed'])==len(paid['placed'])+1
+            assert any(p['id']=='solar' and p['x']==site['x'] and p['y']==site['y'] for p in new['placed'])
+            complete_paid_farm(page,paid,site,args.out,mode)
+            assert snapshot(page)['placed']==new['placed']
     with browser.new_context(viewport={'width':1280,'height':800},storage_state=saved,reduced_motion='reduce',service_workers='block') as desk:
         page=desk.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page);close_manager(page)
         no_charge(page,paid);resume(page);cancel_touch(page,page.locator('.p1-placement-hud'),args.out,'desktop-paid.png',mouse=True);no_charge(page,paid)

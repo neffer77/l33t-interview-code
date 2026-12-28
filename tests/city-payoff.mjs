@@ -28,7 +28,8 @@ assert.notEqual(other.inRewardCard,true,'a reaction to a different challenge kee
 emit('learning:mastered',{challenge:{id:'review',title:'Review'},first:false});
 assert.equal(P.worthShowing(),false,'a solve that changed nothing in the city does not send the player there');
 assert.deepEqual([...P.summary().map(r=>r.key)],['goal']);
-emit('world:construction-complete',{id:'house',x:6,y:3});emit('world:construction-complete',{id:'house',x:6,y:3});
+C.game.world={tile:(x,y)=>x===6&&y===3?{buildingId:'house',placedAt:42,constructionStatus:'complete'}:null};
+emit('world:construction-complete',{id:'house',x:6,y:3,placedAt:42});emit('world:construction-complete',{id:'house',x:6,y:3,placedAt:42});
 assert.equal(P.pending().filter(m=>m.type==='complete').length,1,'one completion is queued once');
 for(let i=0;i<6;i++)emit('learning:mastered',{challenge:{id:'c'+i,title:'C'+i},first:true});
 assert.ok(P.pending().length<=4,'the queue is bounded');
@@ -120,7 +121,7 @@ for(const [id,kind,shape,amount,reduce] of [['house','capacity','roof',25,false]
   C.events.emit('placement:confirmed',{...where,moved:false});
   assert.equal(heard.length,0,'placing does not claim a completed build');
   C.events.emit('world:construction-complete',{id:'market',x:7,y:2});
-  assert.ok(C.CityPayoff.pending().some(m=>m.id==='market'&&m.type==='complete'));
+  assert.ok(!C.CityPayoff.pending().some(m=>m.id==='market'&&m.type==='complete'),'an event without a live completed plot is stale');
   C.events.emit('world:construction-complete',{...where,x:8});
   tile.constructionStatus='complete';
   C.events.emit('world:construction-complete',where);
@@ -201,3 +202,109 @@ console.log('Short starter return keeps the exact plot above its extra receipt r
   assert.equal(heard[0].reducedMotion,true,'saved Comfort preference suppresses motion immediately');
   assert.equal(fx.length,0,'no animated first-placement cue when saved Comfort is on');
 }
+
+// Ordinary completion uses a real completed building, not merely a generic
+// coordinate. The renderer/DOM boundary is mocked; production payoff code,
+// event intake, timers, and identity checks are exercised.
+function ordinaryCompletionFixture({reduce=false,offscreen=false,blocked=false,tight=false}={}){
+  let clock=1000,seq=0;const deadlines=new Map(),intervals=new Map(),calls=[],nodes=[],heard=[];
+  const at={id:'solar',x:6,y:3,placedAt:42},tile={buildingId:at.id,placedAt:at.placedAt,constructionStatus:'complete'};
+  const W=blocked?320:390,H=blocked?288:400;
+  const box={left:0,top:48,width:W,height:H,right:W,bottom:48+H};
+  const canvas={getBoundingClientRect:()=>box};
+  const host={clientWidth:W,getBoundingClientRect:()=>box,contains:n=>n===canvas||nodes.includes(n),
+    appendChild:n=>{if(!nodes.includes(n))nodes.push(n);n.parentElement=host},querySelector:()=>null};
+  const headerBox={left:0,top:0,right:W,bottom:48,width:W,height:48};
+  const title={textContent:'City',getBoundingClientRect:()=>({left:88,top:0,right:W-46,bottom:48,width:W-134,height:48}),closest:()=>null};
+  const home={getBoundingClientRect:()=>({left:0,top:0,right:88,bottom:48,width:88,height:48})};
+  const more={getBoundingClientRect:()=>({left:tight?150:W-46,top:0,right:W,bottom:48,width:tight?W-150:46,height:48})};
+  const classes=new Set(),header={getBoundingClientRect:()=>headerBox,
+    contains:n=>n===title,querySelector:s=>s.includes('home')?home:s.includes('More')?more:s==='ion-toolbar'?header:title,
+    classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},
+    appendChild:n=>{if(!nodes.includes(n))nodes.push(n);n.parentElement=header}};
+  const shell={dataset:{view:'city'},querySelector:()=>header};
+  const blocker={closest:()=>null};
+  const cam={width:W,height:H,zoom:1,scrollX:offscreen?1000:0,scrollY:0,
+    pan:()=>calls.push('pan'),zoomTo:()=>calls.push('zoom'),stopFollow:()=>calls.push('stopFollow')};
+  const sprite={x:192,y:96,scaleX:1,scaleY:1,getBounds:()=>({x:172,y:56,width:40,height:40}),
+    setScale:()=>calls.push('spriteScale'),setAlpha:()=>calls.push('spriteAlpha')};
+  const scene={sys:{isActive:()=>true},game:{canvas},cameras:{main:cam},toWorld:(x,y)=>({x:x*32,y:y*32}),
+    buildingRefs:new Map([['6,3',{image:sprite}]]),add:{},tweens:{add:()=>calls.push('tween')}};
+  const w={world:{selected:{x:1,y:1},tool:{mode:'inspect'}},tile:(x,y)=>x===6&&y===3?tile:null};
+  const createElement=()=>({style:{},dataset:{},attrs:{},textContent:'',className:'',classList:{add(){},remove(){}},
+    setAttribute(k,v){this.attrs[k]=v},getBoundingClientRect(){return {width:132,height:28}},
+    remove(){const i=nodes.indexOf(this);if(i>=0)nodes.splice(i,1)}});
+  const ctx={window:{matchMedia:()=>({matches:reduce})},document:{visibilityState:'visible',createElement,querySelector:()=>shell,elementFromPoint:(x,y)=>y<48?title:blocked?blocker:canvas},
+    console,Date:{now:()=>clock},Math,JSON,innerWidth:W,innerHeight:blocked?390:500,requestAnimationFrame:f=>f(),
+    setTimeout:(fn,ms)=>{deadlines.set(++seq,{fn,at:clock+ms});return seq},clearTimeout:id=>deadlines.delete(id),
+    setInterval:(fn,ms)=>{intervals.set(++seq,fn);return seq},clearInterval:id=>intervals.delete(id)};
+  vm.createContext(ctx);
+  for(const f of ['src/core/namespace.js','src/integration/city-payoff.js'])vm.runInContext(fs.readFileSync(f,'utf8'),ctx);
+  const C=ctx.window.Codeopolis;
+  C.game={world:w,state:{quality:{reducedMotion:reduce}}};C.phaserCity={host,game:{scene:{getScene:()=>scene}},manager:{close:()=>calls.push('close')}};
+  C.events.on('city-payoff:played',e=>heard.push(JSON.parse(JSON.stringify(e))));
+  return {C,w,at,tile,nodes,heard,calls,cam,scene,header,title,shell,classes,advance(ms){clock+=ms;for(const fn of [...intervals.values()])fn();for(const [id,d] of [...deadlines])if(d.at<=clock&&deadlines.delete(id))d.fn()}};
+}
+for(const [reduce,offscreen] of [[false,false],[true,false],[true,true]]){
+  const f=ordinaryCompletionFixture({reduce,offscreen}),{C,at,calls,heard,nodes}=f;
+  const event={...at,type:'complete',name:'Wind Farm',at:1000};
+  assert.equal(C.CityPayoff.play(event),true);
+  assert.deepEqual(calls,[],'ordinary completion never pans, zooms, closes inspector or mutates sprites');
+  assert.equal(nodes.length,1);
+  assert.equal(nodes[0].attrs.role,'status');
+  assert.equal(nodes[0].dataset.placement,offscreen?'status':'plot');
+  assert.equal(nodes[0].dataset.placedAt,'42');
+  assert.equal(nodes[0].dataset.motion,reduce?'static':'subtle');
+  assert.match(nodes[0].textContent,/Wind Farm complete/);
+  assert.equal(heard.length,1);
+  assert.equal(C.CityPayoff.play(event),false,'same event cannot restart its own timer');
+  assert.equal(heard.length,1);
+  f.advance(2500);assert.equal(nodes.length,0,'brief status cleans up');
+}
+{
+  const f=ordinaryCompletionFixture(),{C,at,tile,nodes,heard}=f;
+  C.events.emit('world:construction-complete',at);
+  C.events.emit('world:construction-complete',at);
+  assert.equal(C.CityPayoff.pending().filter(m=>m.type==='complete').length,1);
+  tile.placedAt++;
+  C.events.emit('world:building-placed',{...at,placedAt:tile.placedAt});
+  assert.equal(C.CityPayoff.pending().filter(m=>m.type==='complete').length,0,'replacement retires queued old completion immediately');
+  C.events.emit('world:construction-complete',at);
+  assert.equal(C.CityPayoff.pending().filter(m=>m.type==='complete').length,0,'stale event identity rejected');
+  f.advance(500);
+  assert.equal(heard.length,0,'old completion must not play for a same-ID replacement');
+  assert.equal(nodes.length,0);
+  const fresh={...at,placedAt:tile.placedAt,type:'complete',name:'Wind Farm',at:1500};
+  assert.equal(C.CityPayoff.play(fresh),true);
+  tile.buildingId=null;
+  C.events.emit('world:building-unplaced',at);
+  assert.equal(nodes.length,0,'a removed plot immediately retires its visible cue');
+}
+// The 320×390 actual browser trace showed no free canvas rectangle at
+// completion with the Park inspector open. The title lane is deliberately
+// noninteractive and must make the completion readable without closing it.
+{
+  const f=ordinaryCompletionFixture({reduce:true,blocked:true}),{C,at,nodes,header,title,classes,calls}=f;
+  const event={...at,type:'complete',name:'Wind Farm',at:1000};
+  assert.equal(C.CityPayoff.play(event),true);
+  assert.equal(nodes[0].dataset.placement,'status-header','fully occupied City map must retain visible status in its noninteractive title lane');
+  assert.equal(nodes[0].parentElement,header);
+  assert.ok(classes.has('city-completion-header-active'));
+  assert.equal(title.textContent,'City','visual status leaves actual title text untouched');
+  assert.deepEqual(calls,[]);
+  f.advance(2500);assert.equal(nodes.length,0);assert.ok(!classes.has('city-completion-header-active'),'restore original heading without layout shift');
+}
+{
+  const f=ordinaryCompletionFixture({blocked:true}),{C,at,nodes,classes,shell}=f;
+  assert.equal(C.CityPayoff.play({...at,type:'complete',name:'Wind Farm',at:1000}),true);
+  assert.ok(classes.has('city-completion-header-active'));
+  shell.dataset.view='challenge';f.advance(120);
+  assert.equal(nodes.length,0);assert.ok(!classes.has('city-completion-header-active'),'leaving City immediately retires its title status');
+}
+{
+  const f=ordinaryCompletionFixture({blocked:true,tight:true}),{C,at,nodes,classes}=f;
+  assert.equal(C.CityPayoff.play({...at,type:'complete',name:'Wind Farm',at:1000}),true);
+  assert.equal(nodes[0].dataset.placement,'status-hidden','impossibly tight title gap must not cover a navigation action');
+  assert.ok(!classes.has('city-completion-header-active'));
+}
+console.log('Ordinary construction: exact anchored or unobtrusive status, no camera/inspector/sprite interruption: ok');
