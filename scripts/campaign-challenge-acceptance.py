@@ -1089,18 +1089,27 @@ def check_recurrent_supply(page, editor, out):
       w.select(-1,-1);const pos=s.toWorld(p.x,p.y);s.cameras.main.centerOn(pos.x,pos.y-35);
       s.refresh();
     }""",target)
+    cue_errors=[]
+    def capture_cue_error(message):
+        if message.type=='error':cue_errors.append(message.text[:500])
+    page.on('console',capture_cue_error)
     cue=page.evaluate("""p=>{
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const cycle=C.CitySupplyRuntime.cycle(state,w),actual=cycle.rows.find(r=>r.x===p.x&&r.y===p.y&&r.id==='market')?.row;
       const k=`${p.x},${p.y}`,before=s.productionCues?.get(k),old=before?.label,timer=before?.timer;
+      const beforeDecision=s.productionCueDecision,beforeGate=C.SupplyChainVisuals.gateState(s);
       s.refresh();const after=s.productionCues?.get(k),label=after?.label;
-      return {actual,text:label?.text,static:label?.alpha===1,nonInteractive:!label?.input,replaced:!!old&&old!==label,
+      const afterDecision=s.productionCueDecision,afterGate=C.SupplyChainVisuals.gateState(s);
+      return {actual,beforeDecision,afterDecision,beforeGate,afterGate,installed:!!C.PhaserCityScene.prototype.__r9SupplyVisuals,
+        text:label?.text,static:label?.alpha===1,nonInteractive:!label?.input,replaced:!!old&&old!==label,
         sameTimer:!!timer&&after?.timer===timer,count:s.productionCues?.size||0,comfort:C.CityPayoff.reducedMotion()};
     }""",target)
+    if out:page.screenshot(path=str(out/'actual-map-production-cue-390-500.png'))
+    page.remove_listener('console',capture_cue_error)
+    print('City map actual cue diagnostics:',cue,'console_errors:',cue_errors,flush=True)
     assert cue.get('actual',{}).get('outputs',{}).get('trade',0)>0,cue
     assert cue['text']==f"+{cue['actual']['outputs']['trade']} Trade" and cue['static'] and cue['nonInteractive'] and cue['replaced'] and cue['sameTimer'] and cue['count']<=3 and cue['comfort'],cue
     assert solves()==baseline+2
-    if out:page.screenshot(path=str(out/'actual-map-production-cue-390-500.png'))
     page.wait_for_function("""p=>!Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').productionCues?.has(`${p.x},${p.y}`)""",arg=target,timeout=5000)
     print('City actual map production 390x500: genuine Trade, static Comfort, bounded noninteractive cue survives redraw with original timer then expires; no coding credit: OK',flush=True)
 

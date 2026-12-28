@@ -15,13 +15,17 @@
       }
     }
   }
-  function allowed(scene){
+  function gateState(scene){
     const ui=C.phaserCity,panelOpen=p=>!!p&&!p.classList?.contains('hidden');
-    return C.CityPayoff?.cityVisible?.()===true&&scene.world?.world?.tool?.mode==='inspect'
-      &&scene.adapter?.state?.citySupplyChain?.overlay!==false
-      &&!ui?.manager?.isOpen?.()&&!ui?.economy?.open&&!ui?.campaign?.open
-      &&!panelOpen(ui?.catalog?.panel)&&!panelOpen(ui?.services?.panel);
+    const gate={city:C.CityPayoff?.cityVisible?.()===true,inspect:scene.world?.world?.tool?.mode==='inspect',
+      overlay:scene.adapter?.state?.citySupplyChain?.overlay!==false,manager:!!ui?.manager?.isOpen?.(),
+      economy:!!ui?.economy?.open,campaign:!!ui?.campaign?.open,catalog:panelOpen(ui?.catalog?.panel),services:panelOpen(ui?.services?.panel)};
+    return {...gate,allowed:gate.city&&gate.inspect&&gate.overlay&&!gate.manager&&!gate.economy&&!gate.campaign&&!gate.catalog&&!gate.services};
   }
+  const allowed=scene=>gateState(scene).allowed;
+  // Keep only the last decision. This is local renderer diagnostics, no player
+  // state or logs persist; it distinguishes a gated effect from a bad projection.
+  function decision(scene,code,row,detail={}){scene.productionCueDecision={code,plot:row&&{id:row.id,x:row.x,y:row.y,cycle:row.cycle},...detail};return false}
   function actual(scene,e){
     const row=C.CitySupplyRuntime?.latestProduction?.(scene.adapter?.state,scene.world,e.x,e.y);
     return row&&row.id===e.id&&row.placedAt===e.placedAt&&row.cycle===e.cycle&&row.at===e.at?row:null;
@@ -30,13 +34,17 @@
   // actual CSS canvas and require every sampled point to be unobstructed.
   function clearCanvas(scene,label){
     const canvas=scene.game?.canvas,cam=scene.cameras?.main,r=canvas?.getBoundingClientRect?.(),b=label.getBounds?.();
-    const z=cam?.zoom||1;if(!r||!b||r.width<=0||r.height<=0||!cam.width||!cam.height)return false;
+    const z=cam?.zoom||1;if(!r||!b||r.width<=0||r.height<=0||!cam.width||!cam.height){scene.productionCueProjection={valid:false};return false}
     const wx=cam.scrollX+cam.width/2,wy=cam.scrollY+cam.height/2;
-    return [.08,.5,.92].every(fx=>[.08,.5,.92].every(fy=>{
+    const points=[.08,.5,.92].flatMap(fx=>[.08,.5,.92].map(fy=>{
       const x=r.left+((b.x+b.width*fx-wx)*z+cam.width/2)*r.width/cam.width;
       const y=r.top+((b.y+b.height*fy-wy)*z+cam.height/2)*r.height/cam.height;
-      return x>=r.left&&x<r.left+r.width&&y>=r.top&&y<r.top+r.height&&document.elementFromPoint(x,y)===canvas;
+      const inCanvas=x>=r.left&&x<r.left+r.width&&y>=r.top&&y<r.top+r.height;
+      const hit=inCanvas?document.elementFromPoint(x,y):null;
+      return {x,y,owned:inCanvas&&hit===canvas,hit:hit?{tag:hit.tagName,id:hit.id,cls:String(hit.className||'').slice(0,120)}:null};
     }));
+    scene.productionCueProjection={valid:true,points,viewport:{width:r.width,height:r.height,left:r.left,top:r.top},camera:{scrollX:cam.scrollX,scrollY:cam.scrollY,width:cam.width,height:cam.height,zoom:z},bounds:{x:b.x,y:b.y,width:b.width,height:b.height}};
+    return points.every(p=>p.owned);
   }
   function retire(scene,key,cue){
     if(scene.productionCues?.get(key)!==cue)return;
@@ -44,33 +52,35 @@
     scene.productionCues.delete(key);
   }
   function drawCue(scene,key,cue){
-    if(Date.now()>=cue.expiresAt||!allowed(scene)||!actual(scene,cue.row)){retire(scene,key,cue);return false}
-    if(cue.label?.active&&scene.children?.exists?.(cue.label)!==false){if(clearCanvas(scene,cue.label))return true;retire(scene,key,cue);return false}
+    if(Date.now()>=cue.expiresAt||!allowed(scene)||!actual(scene,cue.row)){
+      const code=Date.now()>=cue.expiresAt?'expired':!allowed(scene)?'draw-gated':'draw-stale';retire(scene,key,cue);return decision(scene,code,cue.row,{gate:gateState(scene)});
+    }
+    if(cue.label?.active&&scene.children?.exists?.(cue.label)!==false){if(clearCanvas(scene,cue.label))return true;retire(scene,key,cue);return decision(scene,'existing-obstructed',cue.row,{projection:scene.productionCueProjection})}
     const b=scene.snapshot?.buildings?.find(v=>v.x===cue.row.x&&v.y===cue.row.y&&v.id===cue.row.id);
-    if(!b){retire(scene,key,cue);return false}
+    if(!b){retire(scene,key,cue);return decision(scene,'missing-building',cue.row)}
     const p=center(scene,b),z=scene.cameras?.main?.zoom||1;
     const label=scene.add.text(p.x,scene.badgeY?.(b,26/z)??p.y-42,cue.text,{
       fontFamily:'system-ui',fontSize:'14px',fontStyle:'bold',color:'#e7ffe7',backgroundColor:'#1c4d38',padding:{x:6,y:3}
     }).setOrigin(.5,1).setScale(1/z).setDepth(10035).setName('supply-production-cue');
     cue.label=label;
-    if(!clearCanvas(scene,label)){retire(scene,key,cue);return false}
+    if(!clearCanvas(scene,label)){retire(scene,key,cue);return decision(scene,'new-obstructed',cue.row,{projection:scene.productionCueProjection})}
     // Only the first display animates; an ordinary map redraw preserves the
     // original timer and never restarts motion. Saved Comfort is static.
     if(!cue.shown&&!C.CityPayoff?.reducedMotion?.()){
       label.setAlpha(.4);scene.tweens?.add?.({targets:label,alpha:1,duration:160,ease:'Sine.easeOut'});
     }
-    cue.shown=true;return true;
+    cue.shown=true;decision(scene,'visible',cue.row,{projection:scene.productionCueProjection});return true;
   }
   function drawProduction(scene){for(const [key,cue] of scene.productionCues||[])drawCue(scene,key,cue)}
   function burst(scene,e){
     if(!scene||!e)return false;
-    if(!allowed(scene)){drawProduction(scene);return false}
-    const row=actual(scene,e);if(!row)return false;
+    if(!allowed(scene)){drawProduction(scene);return decision(scene,'event-gated',e,{gate:gateState(scene)})}
+    const row=actual(scene,e);if(!row)return decision(scene,'event-stale',e,{latest:C.CitySupplyRuntime?.latestProduction?.(scene.adapter?.state,scene.world,e.x,e.y)||null});
     const defs=C.ConceptResources?.RESOURCE_DEFS||{},text=Object.entries(row.outputs||{}).filter(([,n])=>n>0)
       .map(([id,n])=>`+${n} ${defs[id]?.name||id}`).join(' · ');
-    if(!text)return false;
+    if(!text)return decision(scene,'zero-output',row);
     const key=keyFor(row.x,row.y),identity=[row.id,row.placedAt,row.cycle,row.at].join(':');
-    const seen=scene.productionSeen||(scene.productionSeen=new Map());if(seen.get(key)===identity)return false;
+    const seen=scene.productionSeen||(scene.productionSeen=new Map());if(seen.get(key)===identity)return decision(scene,'duplicate',row);
     seen.set(key,identity);if(seen.size>64)seen.delete(seen.keys().next().value);
     const cues=scene.productionCues||(scene.productionCues=new Map()),old=cues.get(key);
     if(old)retire(scene,key,old);
@@ -87,5 +97,5 @@
     if(!install._events){install._events=true;C.events?.on?.('economy:building-produced',e=>burst(C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),e));C.events?.on?.('economy:updated',()=>C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.());C.events?.on?.('economy:overlay',()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.())}
     return true;
   }
-  C.SupplyChainVisuals={install,draw,burst,drawProduction};
+  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState};
 })(window.Codeopolis);
