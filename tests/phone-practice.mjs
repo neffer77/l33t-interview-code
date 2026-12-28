@@ -192,6 +192,32 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const subarrayBrief=approach.getForChallenge('min-subarray-len',null);
+assert.ok(subarrayBrief,'Minimum Size Subarray Sum needs ordinary Think first and actual positive-sum window operations');
+assert.equal(subarrayBrief.correct,'positive-window');
+const subarrayOps=approach.subarrayOps;
+assert.deepEqual(Array.from(subarrayOps.steps,s=>s.correct),['setup','expand','while-valid','measure','drop-left','finish']);
+const subarrayPieces=subarrayOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const subarrayOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1]);body='def min_subarray_len(target, nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines());ns={};exec(body,ns)
+def brute(target,nums):
+    return min((j-i for i in range(len(nums)) for j in range(i+1,len(nums)+1) if sum(nums[i:j])>=target),default=0)
+for n in range(7):
+    for nums in product((1,2,4),repeat=n):
+        for target in range(1,sum(nums)+3):
+            assert ns['min_subarray_len'](target,nums)==brute(target,nums),(target,nums)
+for target,nums in [(7,[2,3,1,2,4,3]),(4,[1,4,4]),(8,[1,1,1,8]),(11,[1]*8),(15,[1,2,3,4,5]),(5,[])]:
+    assert ns['min_subarray_len'](target,nums)==brute(target,nums),(target,nums)
+`,JSON.stringify(subarrayPieces)],{encoding:'utf8'});
+assert.equal(subarrayOracle.status,0,subarrayOracle.stderr);
+const subarrayProgress={money:100,solved:[]};
+assert(approach.expose(subarrayProgress,'min-subarray-len'));assert(approach.choose(subarrayProgress,'min-subarray-len','positive-window'));assert.deepEqual(subarrayProgress.solved,[]);assert.equal(subarrayProgress.money,100);
+let subarrayFirst=subarrayOps.record([],0,'setup');subarrayFirst=subarrayOps.record(subarrayFirst,1,'expand');
+assert.deepEqual(Array.from(subarrayOps.retry(subarrayOps.record(subarrayFirst,2,'if-valid'),2)),Array.from(subarrayFirst));
+assert.equal(subarrayOps.retry(subarrayOps.record(subarrayFirst,2,'while-valid'),2),null);
+
 const replaceBrief=approach.getForChallenge('character-replacement',null);
 assert.ok(replaceBrief,'Character Replacement needs ordinary Think first and actual replacement-budget operations');
 assert.equal(replaceBrief.correct,'frequency-budget');
