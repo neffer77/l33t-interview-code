@@ -2180,6 +2180,94 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_robber_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'house-robber', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def rob(nums):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='House Robber',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'house-robber')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='House Robber',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="rolling-dp"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('two rolling totals')
+            panel.get_by_role('button',name='Practice rolling dp operations',exact=True).tap()
+            choices=panel.locator('[data-robber-choice]')
+            trace=panel.locator('[data-robber-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-robber-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__robberChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-robber-choice]');
+                    window.__robberChoiceTouch={trusted:e.isTrusted,key:b?.dataset.robberChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__robberChoiceTouch')=={'trusted':True,'key':key}
+            for key,result in [('init-zero','two_back = 0; prev = 0'),('skip-prev','skip = 3'),('take-two-back','take = 4'),('max-choice','best_here = 4')]:
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('overwrite-old')
+            expect(trace).to_contain_text('two_back = 3; prev = 3 (wrong)')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('two_back = 3; prev = 3 (wrong)')
+            expect(panel.get_by_role('status')).to_contain_text('3 + 2 = 5')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('tuple-update'); expect(trace).to_contain_text('two_back = 2; prev = 3')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-prev')
+            expect(trace).to_contain_text('[] → 0; [5] → 5; [0] → 0; [2, 1, 1, 2] → 4')
+            expect(panel.get_by_role('status')).to_contain_text('constant number of running totals')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'house-robber-{width}-trace.png'))
+            assert progress(page)==before,'House Robber operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'House Robber operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: House Robber six optional operations, native touch correction, reload, empty/zero/one and mixed-parity cases, both draft modes and no rewards: OK',flush=True)
+
+
 def verify_merge_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -2505,6 +2593,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-robber', action='store_true')
     cli.add_argument('--only-merge', action='store_true')
     cli.add_argument('--only-product', action='store_true')
     cli.add_argument('--only-subarray', action='store_true')
@@ -2512,7 +2601,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_merge:
+        if args.only_robber:
+            verify_robber_operations(browser,args)
+        elif args.only_merge:
             verify_merge_operations(browser,args)
         elif args.only_product:
             verify_product_operations(browser,args)
@@ -2589,3 +2680,4 @@ if __name__ == '__main__':
                 verify_subarray_operations(browser, args)
                 verify_product_operations(browser, args)
                 verify_merge_operations(browser, args)
+                verify_robber_operations(browser, args)

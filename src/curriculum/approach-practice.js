@@ -1567,8 +1567,82 @@
     },
   ], true);
 
+  const robberBrief = {
+    id: 'house-robber', title: 'House Robber',
+    prompt: 'Along a city street, you can collect the amounts in nonadjacent houses only. For [2, 1, 1, 2], the optimal choice is the two end houses for 4. Which plan finds the best total without testing every subset?',
+    correct: 'rolling-dp',
+    choices: [
+      ['parity', 'Compare the total of all even-indexed houses to all odd-indexed houses', 'The two optimal end houses have different index parity. Both fixed parity plans give 3 and miss 4.'],
+      ['rolling-dp', 'For each house, keep the best result if you skip it or take it with the best total two houses back', 'Right. Taking this house excludes the previous house. Skipping keeps the previous best. These two exhaustive choices reduce the problem to two rolling totals.'],
+      ['greedy', 'Always take the largest remaining house first and discard its neighbors', 'A large single house can exclude two smaller houses whose combined value is larger. For [4, 5, 4], taking 5 loses the optimal 8.'],
+    ],
+  };
+
+  const robberOps = operations([
+    {
+      id: 'init', title: 'Initialize both rolling best totals to zero',
+      question: 'Before the first house, no money has been collected. Which Python initialization also works when nums is empty?',
+      before: 'nums = [2, 1, 1, 2]', correct: 'init-zero',
+      choices: [
+        ['first', 'two_back = prev = nums[0]', 'This gives both states credit for a house not yet processed, and nums[0] raises IndexError for an empty list.', 'two_back = prev = 2 (already counted)'],
+        ['init-zero', 'two_back = prev = 0', 'Yes. There are no houses in either earlier prefix. Empty input can return zero without accessing an index.', 'two_back = 0; prev = 0'],
+        ['negative', 'two_back = prev = -1', 'A valid empty collection is worth zero, not negative one. This would undercount the first house.', 'two_back = prev = -1 (wrong)'],
+      ],
+    },
+    {
+      id: 'skip', title: 'Skipping keeps the best total through the previous house',
+      question: 'At the last house worth 2, prev is 3 (best through index 2) and two_back is 2 (best through index 1). Which Python loop takes the current amount and computes the skip option?',
+      before: 'nums = [2, 1, 1, 2]\namount = 2; two_back = 2; prev = 3', correct: 'skip-prev',
+      choices: [
+        ['skip-two', 'for amount in nums:\n    skip = two_back', 'If you skip the current house, you may still collect the previous one. Using two_back needlessly discards that possibility.', 'skip = 2 (too small)'],
+        ['skip-prev', 'for amount in nums:\n    skip = prev', 'Yes. Skipping the current house keeps the best legal total through the previous house.', 'skip = 3'],
+        ['add-prev', 'for amount in nums:\n    skip = prev + amount', 'That is not skipping: it adds the current house and may count the adjacent previous house too.', 'skip = 5 (invalid)'],
+      ],
+    },
+    {
+      id: 'take', title: 'Taking the house must exclude its immediate neighbor',
+      question: 'Two houses back, the best total is 2; the previous-prefix total is 3. To take the last house worth 2, which Python expression guarantees no adjacent houses?',
+      before: 'amount = 2; two_back = 2; prev = 3', correct: 'take-two-back',
+      choices: [
+        ['take-prev', '    take = prev + amount', 'The previous-prefix best might include the house immediately before this one. Adding both can violate the rule.', 'take = 5 (may include adjacent houses)'],
+        ['take-two-back', '    take = two_back + amount', 'Yes. The immediate predecessor is excluded, so the previous legal prefix and this house can coexist.', 'take = 4'],
+        ['take-alone', '    take = amount', 'Taking the current house does not forbid earlier nonadjacent houses, so this misses their profit.', 'take = 2 (too small)'],
+      ],
+    },
+    {
+      id: 'choose', title: 'Keep the better legal option',
+      question: 'At the final house, the skip total is 3 and the take total is 4. Which Python update selects the maximum feasible total?',
+      before: 'skip = 3; take = 4', correct: 'max-choice',
+      choices: [
+        ['both', '    best_here = skip + take', 'These are competing plans, not independent bonuses; adding them counts houses twice and may violate adjacency.', 'best_here = 7 (invalid)'],
+        ['min-choice', '    best_here = min(skip, take)', 'The problem asks for maximum value, so this discards the optimal plan.', 'best_here = 3 (too small)'],
+        ['max-choice', '    best_here = max(skip, take)', 'Yes. The two possible legal decisions are exhaustive. Keep the higher result; the end houses give 4.', 'best_here = 4'],
+      ],
+    },
+    {
+      id: 'update', title: 'Advance both states without overwriting the old prev',
+      question: 'At index 2 of [2, 1, 1, 2], the prior best is 2 and best_here is 3. Which Python update shifts the old prev into two_back, preserving the nonadjacent invariant for the final house?',
+      before: 'i = 2; amount = 1\ntwo_back = 2; prev = 2\nbest_here = 3', correct: 'tuple-update',
+      choices: [
+        ['overwrite-old', '    prev = best_here\n    two_back = prev', 'This overwrites prev before copying the previous value. The next take can incorrectly combine adjacent houses: 3 + 2 = 5.', 'two_back = 3; prev = 3 (wrong)'],
+        ['tuple-update', '    two_back, prev = prev, best_here', 'Yes. Python evaluates the right-hand side first, so two_back receives the old prev (2) and prev receives 3. The next legal take is 2 + 2 = 4.', 'two_back = 2; prev = 3'],
+        ['wrong-shift', '    two_back, prev = best_here, prev', 'This puts the new best in the wrong state and leaves prev stale; the next decision no longer represents the correct prefixes.', 'two_back = 3; prev = 2 (wrong)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the complete-prefix best and count the actual cost',
+      question: 'When all houses are processed, prev is the full-prefix best. What should you return, and how does the cost scale for empty, one-house and zero-amount inputs?',
+      before: 'nums = [] → prev = 0\nnums = [5] → prev = 5\nnums = [0] → prev = 0\nnums = [2, 1, 1, 2] → prev = 4', correct: 'return-prev',
+      choices: [
+        ['return-two', 'return two_back; O(n) time', 'two_back excludes the final house position. It can be stale even for a single house, returning zero instead of five.', '[5] → 0 (wrong)'],
+        ['return-prev', 'return prev; O(n) time, O(1) auxiliary space', 'Yes. There is one pass, and the algorithm keeps only a constant number of running totals and temporaries. Empty and zero-only inputs return 0; a single house returns its amount.', '[] → 0; [5] → 5; [0] → 0; [2, 1, 1, 2] → 4'],
+        ['dp-array', 'return prev; O(n) auxiliary space', 'The result is correct but there is no array of all DP states here. Rolling variables use constant auxiliary space.', 'rolling states O(1), not O(n)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1824,5 +1898,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, scratch, dispatchTransfer };
 })();
