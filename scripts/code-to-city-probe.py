@@ -1054,6 +1054,31 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
     for key in ('structures','solved','xp','resources','starterGrants','placed'):
         assert after[key]==before[key],f'Availability browsing changed {key}'
     print(f'Ordinary catalog Ready filter: {len(ready_ids)}/{len(all_ids)} real enabled actions, no reward or placement, All restores original order',flush=True)
+    if inspect_fallback:
+        # Real City catalog -> jobs -> City. Browse without selecting a
+        # problem or spending supplies; the ordinary Build control returns.
+        page.wait_for_function("()=>typeof Codeopolis.phaserCity?.campaign?.openPanel==='function'")
+        before_job=page.evaluate("()=>JSON.stringify({current:Codeopolis.game.state.current,campaign:Codeopolis.game.state.interviewCityCampaign?.active,history:Codeopolis.game.state.interviewCityCampaign?.history?.length,selected:Codeopolis.game.world.world.selected})")
+        browse=catalog.get_by_role('button',name='Earn supplies',exact=True)
+        expect(browse).to_be_visible()
+        assert browse.evaluate("b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}")
+        browse.tap()
+        expect(catalog).not_to_be_visible()
+        jobs=page.locator('#r13CityJobs')
+        expect(jobs.get_by_role('heading',name=re.compile('City jobs'))).to_be_visible()
+        expect(jobs.get_by_role('button',name='Done',exact=True)).to_be_focused()
+        expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','city')
+        assert page.evaluate("()=>JSON.stringify({current:Codeopolis.game.state.current,campaign:Codeopolis.game.state.interviewCityCampaign?.active,history:Codeopolis.game.state.interviewCityCampaign?.history?.length,selected:Codeopolis.game.world.world.selected})")==before_job
+        jobs.get_by_role('button',name='Done',exact=True).tap()
+        expect(jobs).not_to_be_visible()
+        expect(page.locator('#p1BuildFab')).to_be_focused()
+        page.locator('#p1BuildFab').tap()
+        expect(catalog.get_by_role('heading',name=re.compile('Build in Codeopolis'))).to_be_visible()
+        expect(catalog.locator('[data-catalog-jobs]')).to_be_visible()
+        for key in ('structures','solved','xp','resources','starterGrants','placed'):
+            assert snapshot(page)[key]==before[key],f'Browsing jobs changed {key}'
+        print('Ordinary Build -> Earn supplies opens real City jobs without starting a mission, restores Build focus, no placement/reward',flush=True)
+
 
 
 

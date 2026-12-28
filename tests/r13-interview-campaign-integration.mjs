@@ -188,3 +188,11 @@ navigation.closePanel(false);
 assert.equal(navigation.open,false);assert.deepEqual(focusCalls.at(-1),['render',false]);
 navigation.openPanel();navigation.closePanel(true);
 assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]]);
+
+const buildTrigger={isConnected:true,disabled:false,getClientRects:()=>[{}],focus(opts){focusCalls.push(['build',opts.preventScroll])}};
+navigation.openPanel({returnFocus:buildTrigger});navigation.closePanel(true);
+assert.deepEqual(focusCalls.slice(-2),[['render',false],['build',true]],'Done restores visible Build control after catalog navigation');
+navigation.openPanel({returnFocus:buildTrigger});buildTrigger.isConnected=false;navigation.closePanel(true);
+assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'stale opener falls back to ordinary City jobs trigger');
+navigation.openPanel();navigation.closePanel(true);
+assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catalog opener is not retained for subsequent visits');

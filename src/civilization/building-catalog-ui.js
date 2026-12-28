@@ -31,6 +31,7 @@
         .p1-catalog-filters button{min-height:44px;min-width:0;flex:1;border:1px solid #46616c;border-radius:9px;background:#20343f;color:#d9e7e5;font-weight:800;font-size:13px}
         .p1-catalog-filters button[aria-pressed="true"]{background:#f0c95a;color:#17222a;border-color:#f0c95a}
         .p1-catalog-filters button:focus-visible{outline:2px solid #fff2b6;outline-offset:2px}
+        .p1-catalog-filters button[data-catalog-jobs]{border-color:#a58c55;color:#ffe2a0;background:#2e362b}
         .p1-building-ready{color:#b9edca;background:#214733}
         .p1-catalog-empty{grid-column:1/-1;margin:0;padding:14px;color:#d5e4e0;font-size:14px;line-height:1.35}
         .p1-catalog:not(.p1-catalog--starter) .p1-building-action{min-height:44px}
@@ -93,7 +94,7 @@
       fab.onclick=()=>this.open(null,{focusClose:true,opener:fab});this.host.appendChild(fab);
       const panel=document.createElement('section');panel.className='p1-catalog hidden';panel.id='p1BuildingCatalog';
       panel.setAttribute('aria-labelledby','p1CatalogHeading');
-      panel.innerHTML='<div class="p1-catalog-head"><div><h3 id="p1CatalogHeading">🏗️ Build in Codeopolis</h3><small id="p1CatalogTile">Choose a structure</small></div><button class="p1-catalog-close" aria-label="Close building catalog">×</button></div><div class="p1-catalog-filters" role="group" aria-label="Building availability" hidden><button type="button" data-catalog-filter="all" aria-pressed="true">All buildings</button><button type="button" data-catalog-filter="ready" aria-pressed="false">Ready to build</button></div><div class="p3-learning-feedback" id="p3LearningFeedback"></div><div class="p1-catalog-grid"></div>';
+      panel.innerHTML='<div class="p1-catalog-head"><div><h3 id="p1CatalogHeading">🏗️ Build in Codeopolis</h3><small id="p1CatalogTile">Choose a structure</small></div><button class="p1-catalog-close" aria-label="Close building catalog">×</button></div><div class="p1-catalog-filters" role="group" aria-label="Building availability" hidden><button type="button" data-catalog-filter="all" aria-pressed="true">All buildings</button><button type="button" data-catalog-filter="ready" aria-pressed="false">Ready to build</button><button type="button" data-catalog-jobs>Earn supplies</button></div><div class="p3-learning-feedback" id="p3LearningFeedback"></div><div class="p1-catalog-grid"></div>';
       this.host.appendChild(panel);
       this.fab=fab;this.closeButton=panel.querySelector('.p1-catalog-close');
       this.closeButton.onclick=()=>this.close({returnFocus:true});
@@ -108,7 +109,7 @@
         if(!this.isOrdinaryOpen())return;
         this.catalogFilter=button.dataset.catalogFilter;this.reviewId=null;
         this.render();this.grid.scrollTop=0;
-      });this.tileLabel=panel.querySelector('#p1CatalogTile');this.heading=panel.querySelector('#p1CatalogHeading');this.feedback=panel.querySelector('#p3LearningFeedback');
+      });this.filters.querySelector('[data-catalog-jobs]').onclick=()=>this.openSupplyJobs();this.tileLabel=panel.querySelector('#p1CatalogTile');this.heading=panel.querySelector('#p1CatalogHeading');this.feedback=panel.querySelector('#p3LearningFeedback');
     }
     bind(){
       C.events.on('world:selected',s=>{this.selected=s;const t=s?this.world.selectedTile():null;if(s&&t&&!t.buildingId&&!t.occupiedBy&&!t.road&&this.world.world.tool?.mode==='inspect')this.open(s);else this.render()});
@@ -119,6 +120,20 @@
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
     isOrdinaryOpen(){return !!this.panel&&!this.panel.classList.contains('hidden')&&!this.panel.classList.contains('p1-catalog--starter')}
+    openSupplyJobs(){
+      if(!this.isOrdinaryOpen())return false;
+      const campaign=C.phaserCity?.campaign;
+      if(typeof campaign?.openPanel!=='function'){
+        this.notify('City jobs are still opening. Try again shortly.');
+        return false;
+      }
+      // Browse real eligible jobs without starting a particular problem,
+      // spending supplies, or assigning the currently selected plot.
+      this.close();
+      this.host.querySelector('.hud-dock-open .hud-dock-more')?.click();
+      campaign.openPanel({returnFocus:this.fab});
+      return true;
+    }
     focusReview(){
       const title=this.grid?.querySelector('[data-review-card] .p1-building-title');
       if(!title?.getClientRects().length)return false;
