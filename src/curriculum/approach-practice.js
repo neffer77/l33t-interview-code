@@ -1345,8 +1345,82 @@
     },
   ], true);
 
+  const subarrayBrief = {
+    id: 'min-subarray-len', title: 'Minimum Size Subarray Sum',
+    prompt: 'The city needs a continuous stretch of positive shipments with total at least a target. For target 8 and shipments [1, 1, 1, 8], the shortest stretch has length 1. Which plan finds it in one scan?',
+    correct: 'positive-window',
+    choices: [
+      ['sort', 'Sort the shipments and take the biggest values first', 'Sorting loses original contiguous order. The result must be a continuous stretch.'],
+      ['positive-window', 'Keep a running sum and shrink the left edge repeatedly whenever the sum reaches the target', 'Right. Values are positive, so expanding increases the sum and shrinking decreases it. Each value enters and leaves at most once. This reasoning does not apply to arbitrary negative values.'],
+      ['one-window', 'Return the first window whose sum reaches the target', 'The first valid window may be longer than a later one, or may contain removable values.'],
+    ],
+  };
+
+  const subarrayOps = operations([
+    {
+      id: 'setup', title: 'Initialize the sum, left boundary and missing-answer marker',
+      question: 'Which Python variables start with an empty window and mark the best length as larger than every possible nonempty answer?',
+      before: 'target = 8; nums = [1, 1, 1, 8]', correct: 'setup',
+      choices: [
+        ['zero-best', 'left = total = best = 0', 'A minimum starting at zero can never increase to a positive valid length.', 'best = 0; min(0, 4) stays 0'],
+        ['setup', 'left = total = 0\nbest = len(nums) + 1', 'Yes. The best length is 5, larger than the entire four-item array. It stays at the marker if no window qualifies.', 'left = 0; total = 0; best = 5'],
+        ['full-best', 'left = total = 0\nbest = len(nums)', 'A whole-array length could be a real answer, so this cannot distinguish no qualifying window.', 'best = 4, ambiguous'],
+      ],
+    },
+    {
+      id: 'expand', title: 'Grow the window using its actual values and indices',
+      question: 'At the final shipment, the sum of earlier shipments is 3 and the new value is 8. Which loop provides both index and value and increases the running sum?',
+      before: 'total = 3; incoming value = 8; right = 3', correct: 'expand',
+      choices: [
+        ['reset', 'for right, value in enumerate(nums):\n    total = value', 'Resetting loses every other shipment still inside the window.', 'total = 8 (missing earlier 3)'],
+        ['expand', 'for right, value in enumerate(nums):\n    total += value', 'Yes. The running total now matches the whole interval from left through right.', 'total = 11'],
+        ['index-only', 'for value in range(len(nums)):\n    total += value', 'This adds array indices instead of shipment values, and does not retain the right boundary.', 'adds 3 instead of 8'],
+      ],
+    },
+    {
+      id: 'shrink', title: 'Keep shrinking while the sum meets or exceeds the target',
+      question: 'With [1, 1, 1, 8], total 11 and target 8, which guard can remove all three leading 1s and still evaluate the single exact-match 8?',
+      before: 'total = 11; target = 8; left = 0; right = 3', correct: 'while-valid',
+      choices: [
+        ['if-valid', '    if total >= target:', 'An if only shrinks once at the last index, missing shorter valid windows.', 'left advances once; length 1 missed'],
+        ['while-valid', '    while total >= target:', 'Yes. Continue recording and shrinking until the window stops qualifying; equality also counts.', 'valid lengths 4, 3, 2, 1'],
+        ['strict', '    while total > target:', 'Exactly 8 is a qualifying sum, and this condition would miss the best length of one.', 'stops at total = 8 before recording length 1'],
+      ],
+    },
+    {
+      id: 'measure', title: 'Measure and save each valid window before removing a value',
+      question: 'The currently valid window is just index 3, so left and right are both 3. Which Python update records the length of one?',
+      before: 'left = 3; right = 3; best = 2; total = 8', correct: 'measure',
+      choices: [
+        ['off-by-one', '        best = min(best, right - left)', 'Both endpoints are included. This would record zero for a one-element interval.', 'best = 0 (wrong)'],
+        ['measure', '        best = min(best, right - left + 1)', 'Yes. Save the current valid length while both endpoints still belong to the window.', 'best = 1'],
+        ['max', '        best = max(best, right - left + 1)', 'The task asks for the shortest length, not the longest.', 'best stays 2 (wrong)'],
+      ],
+    },
+    {
+      id: 'drop', title: 'Remove the actual leftmost shipment and move its index',
+      question: 'The leftmost value in the window is 1. Which Python code keeps the running sum and left edge consistent as the window shrinks?',
+      before: 'total = 11; left = 0; nums[left] = 1', correct: 'drop-left',
+      choices: [
+        ['drop-right', '        total -= value\n        left += 1', 'The incoming value is on the right. Removing it while moving left makes the sum inconsistent.', 'total = 3, not 10'],
+        ['drop-left', '        total -= nums[left]\n        left += 1', 'Yes. Subtract the value that actually leaves before advancing the left edge.', 'total = 10; left = 1'],
+        ['skip', '        left += 1', 'Without subtracting the departing number, the sum never decreases and the while loop can run past the array.', 'total falsely stays 11'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return zero only when no qualifying window was found',
+      question: 'If target 11 and the array [1, 1] cannot reach it, best remains the marker 3. Which return translates that marker to zero?',
+      before: 'nums = [1, 1]; best = 3', correct: 'finish',
+      choices: [
+        ['marker', 'return best', 'The internal marker is not a valid result; it is larger than the array.', '3 (wrong)'],
+        ['finish', 'return 0 if best > len(nums) else best', 'Yes. Return zero for the marker, but keep any actual valid minimum including the whole array.', '0'],
+        ['full-failure', 'return 0 if best >= len(nums) else best', 'A window covering the whole array can be a valid answer, so equality must not mean failure.', 'would reject an exact whole-array solution'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1602,5 +1676,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, scratch, dispatchTransfer };
 })();
