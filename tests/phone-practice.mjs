@@ -192,6 +192,37 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const windowBrief=approach.getForChallenge('longest-substring',null);
+assert.ok(windowBrief,'Longest Substring needs ordinary Think first and concrete sliding-window Python operations');
+assert.equal(windowBrief.correct,'shrink-window');
+const windowOps=approach.windowOps;
+assert.deepEqual(Array.from(windowOps.steps,s=>s.correct),['init-window','enumerate-right','shrink-while','add-char','longest']);
+const windowSnippets=windowOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const windowOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+a,b,c,d,e=json.loads(sys.argv[1])
+body='def length_of_longest_substring(s):\n'+'\n'.join('    '+line for line in a.splitlines())+'\n    '+b+'\n'+'\n'.join('        '+line for line in c.splitlines())+'\n        '+d+'\n'+'\n'.join('    '+line for line in e.splitlines())
+ns={};exec(body,ns)
+def brute(s):
+    return max([0]+[j-i for i in range(len(s)) for j in range(i+1,len(s)+1) if len(set(s[i:j]))==j-i])
+for n in range(8):
+    for chars in product('abé',repeat=n):
+        s=''.join(chars)
+        assert ns['length_of_longest_substring'](s)==brute(s),s
+for s in ['abba','pwwkew','é🙂é','a a','dvdf','']:
+    assert ns['length_of_longest_substring'](s)==brute(s),s
+`,JSON.stringify(windowSnippets)],{encoding:'utf8'});
+assert.equal(windowOracle.status,0,windowOracle.stderr);
+const windowProgress={money:100,solved:[]};
+assert(approach.expose(windowProgress,'longest-substring'));
+assert(approach.choose(windowProgress,'longest-substring','shrink-window'));
+assert.deepEqual(windowProgress.solved,[]);assert.equal(windowProgress.money,100);
+const windowFirst=windowOps.record([],0,'init-window');
+const windowSecond=windowOps.record(windowFirst,1,'enumerate-right');
+assert.deepEqual(Array.from(windowOps.retry(windowOps.record(windowSecond,2,'shrink-if'),2)),Array.from(windowSecond));
+assert.equal(windowOps.retry(windowOps.record(windowSecond,2,'shrink-while'),2),null);
+
 const coinBrief=approach.getForChallenge('coin-change',null);
 assert.ok(coinBrief,'Coin Change needs ordinary Think first and concrete bottom-up Python operations');
 assert.equal(coinBrief.correct,'best-smaller');

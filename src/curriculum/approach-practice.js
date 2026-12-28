@@ -1133,8 +1133,72 @@
     },
   ], true);
 
+  const windowBrief = {
+    id: 'longest-substring', title: 'Longest Substring Without Repeating Characters',
+    prompt: 'A city scanner reads a continuous stream of characters. It needs the longest contiguous stretch with no repeat. In "abba", the second b means the old window must shrink. Which plan keeps a valid window while scanning once?',
+    correct: 'shrink-window',
+    choices: [
+      ['reset-window', 'Throw away the whole window at every repeat', 'That loses useful characters that can remain in the next valid stretch, such as in "dvdf".'],
+      ['shrink-window', 'Keep a set and move the left edge until the repeated character is gone', 'Right. Each character enters the window at the right and leaves at most once at the left, so the total scan is linear.'],
+      ['sort-first', 'Sort the characters and count distinct ones', 'Sorting destroys the original order, but the answer must be a contiguous substring.'],
+    ],
+  };
+
+  const windowOps = operations([
+    {
+      id: 'init', title: 'Declare the window and the record',
+      question: 'Before scanning the characters, which Python variables represent an empty window, its left edge, and a longest length of zero?',
+      before: 's = "abba"', correct: 'init-window',
+      choices: [
+        ['init-dict', 'seen = {}\nleft = 0\nbest = 0', 'Empty braces make a dictionary, not a set. This approach needs set membership plus add and remove.', 'type(seen) = dict'],
+        ['init-window', 'seen = set()\nleft = 0\nbest = 0', 'Yes. An empty set supports membership checks, and both the edge and record start at zero.', 'seen = set(); left = 0; best = 0'],
+        ['init-one', 'seen = set()\nleft = 1\nbest = 1', 'The first character is at index zero, and the empty input must return zero.', 'left = 1; empty input would return 1'],
+      ],
+    },
+    {
+      id: 'right', title: 'Advance the right boundary one character at a time',
+      question: 'Which Python loop provides both the index of the incoming character and its value?',
+      before: 's = "abba"', correct: 'enumerate-right',
+      choices: [
+        ['value-only', 'for ch in s:', 'This provides characters but not their indices, which are needed for right-left+1.', 'ch = "a"; no right index'],
+        ['enumerate-right', 'for right, ch in enumerate(s):', 'Yes. enumerate yields (index, value) starting at zero.', '(0, "a"), (1, "b"), (2, "b"), (3, "a")'],
+        ['range-no-value', 'for ch in range(len(s)):', 'The variable ch is an integer index, not the incoming character.', 'ch = 0 (integer)'],
+      ],
+    },
+    {
+      id: 'shrink', title: 'Shrink until the new character fits',
+      question: 'At the second b of "abba", seen is {"a", "b"} and left is 0. Which Python loop removes enough old characters to make adding b safe?',
+      before: 'right = 2; ch = "b"\nseen = {"a", "b"}; left = 0', correct: 'shrink-while',
+      choices: [
+        ['shrink-if', 'if ch in seen:\n    seen.remove(s[left])\n    left += 1', 'An if removes only a; the previous b is still present and the resulting window would contain duplicate b.', 'left = 1; previous b still present'],
+        ['shrink-while', 'while ch in seen:\n    seen.remove(s[left])\n    left += 1', 'Yes. Remove a, then the old b; the new b can enter safely at index 2.', 'left = 2; seen = set()'],
+        ['shrink-new', 'while ch in seen:\n    seen.remove(ch)\n    left += 1', 'Removing b instead of the actual leftmost a makes the set and substring disagree.', 'left = 1; seen = {"a"} (not its substring)'],
+      ],
+    },
+    {
+      id: 'add', title: 'Add the incoming character after shrinking',
+      question: 'The repeated character is gone from the window. How do you insert the incoming character into the Python set?',
+      before: 'seen = set(); ch = "b"', correct: 'add-char',
+      choices: [
+        ['list-append', 'seen.append(ch)', 'append is a list method, not a set method.', 'AttributeError: set has no append'],
+        ['add-char', 'seen.add(ch)', 'Yes. The set again equals the distinct characters in the current window.', 'seen = {"b"}'],
+        ['dict-key', 'seen[ch] = True', 'A set does not support assigning keys like a dictionary.', 'TypeError: set does not support item assignment'],
+      ],
+    },
+    {
+      id: 'longest', title: 'Record the best window, then return after scanning',
+      question: 'The previous best is 2, and the current window spans indices 2 through 3 inclusive. Which code updates the record for every window and returns after the loop?',
+      before: 'left = 2; right = 3; best = 2', correct: 'longest',
+      choices: [
+        ['length-minus-one', '    best = max(best, right - left)\nreturn best', 'Both endpoints are included: indices 2 and 3 make two characters, not one.', 'window length wrongly calculated as 1'],
+        ['longest', '    best = max(best, right - left + 1)\nreturn best', 'Yes. The current length is right-left+1, and the final return stays outside the loop.', 'window length = 2; best = 2'],
+        ['return-early', '    return right - left + 1', 'Returning inside the loop stops at the first character instead of considering later windows.', 'returns before later windows'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1390,5 +1454,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, scratch, dispatchTransfer };
 })();

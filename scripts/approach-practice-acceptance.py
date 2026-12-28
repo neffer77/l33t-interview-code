@@ -2058,6 +2058,67 @@ def verify_coin_operations(browser,args):
             print(f'{width}x{height}: Coin Change five concrete dynamic programming operations, Python negative-index correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_window_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'longest-substring', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def length_of_longest_substring(s):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Longest Substring Without Repeating Characters',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="shrink-window"]').tap()
+            panel.get_by_role('button',name='Practice sliding window operations',exact=True).tap()
+            choices=panel.locator('[data-window-choice]')
+            trace=panel.locator('[data-window-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('init-window','seen = set(); left = 0; best = 0'),('enumerate-right','(0, "a"), (1, "b"), (2, "b"), (3, "a")')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-window-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-window-choice="shrink-if"]').tap()
+            expect(trace).to_contain_text('left = 1; previous b still present')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('left = 1; previous b still present')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-window-choice="shrink-while"]').tap()
+            expect(trace).to_contain_text('left = 2; seen = set()')
+            for key,result in [('add-char','seen = {"b"}'),('longest','window length = 2; best = 2')]:
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-window-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+            assert progress(page)==before,'Sliding window practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Longest Substring five concrete sliding-window operations, while-versus-if correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -2083,11 +2144,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-temperatures', action='store_true')
     cli.add_argument('--only-course', action='store_true')
     cli.add_argument('--only-coin', action='store_true')
+    cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_coin:
+        if args.only_window:
+            verify_window_operations(browser,args)
+        elif args.only_coin:
             verify_coin_operations(browser,args)
         elif args.only_course:
             verify_course_operations(browser,args)
@@ -2146,3 +2210,4 @@ if __name__ == '__main__':
                 verify_temperatures_operations(browser, args)
                 verify_course_operations(browser, args)
                 verify_coin_operations(browser, args)
+                verify_window_operations(browser, args)
