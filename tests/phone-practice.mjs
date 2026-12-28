@@ -192,6 +192,89 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const coinBrief=approach.getForChallenge('coin-change',null);
+assert.ok(coinBrief,'Coin Change needs ordinary Think first and concrete bottom-up Python operations');
+assert.equal(coinBrief.correct,'best-smaller');
+const coinOps=approach.coinOps;
+assert.deepEqual(Array.from(coinOps.steps,s=>s.correct),['zero-base','inclusive-totals','guard-coin','minimum','unreachable-result']);
+const coinSnippets=coinOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const coinOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from collections import deque
+a,b,c,d,e=json.loads(sys.argv[1])
+body='def coin_change(coins, amount):\n'+'\n'.join('    '+line for line in a.splitlines())+'\n    '+b+'\n'+'\n'.join('        '+line for line in c.splitlines())+'\n                '+d+'\n    '+e
+ns={};exec(body,ns)
+def shortest(coins, amount):
+    q=deque([(0,0)]);seen={0}
+    while q:
+        total,count=q.popleft()
+        if total==amount: return count
+        for coin in coins:
+            nxt=total+coin
+            if nxt<=amount and nxt not in seen:
+                seen.add(nxt);q.append((nxt,count+1))
+    return -1
+for mask in product((0,1),repeat=5):
+    coins=[i+1 for i,take in enumerate(mask) if take]
+    for amount in range(13):
+        saved=coins[:]
+        assert ns['coin_change'](coins,amount)==shortest(coins,amount),(coins,amount)
+        assert coins==saved
+for coins,amount in [([4,3,1],6),([2,2],3),([3,3,5],11),([2,2],0)]:
+    assert ns['coin_change'](coins,amount)==shortest(coins,amount)
+`,JSON.stringify(coinSnippets)],{encoding:'utf8'});
+assert.equal(coinOracle.status,0,coinOracle.stderr);
+const coinProgress={money:100,solved:[]};
+assert(approach.expose(coinProgress,'coin-change'));
+assert(approach.choose(coinProgress,'coin-change','best-smaller'));
+assert.deepEqual(coinProgress.solved,[]);
+assert.equal(coinProgress.money,100);
+const coinFirst=coinOps.record([],0,'zero-base');
+const coinSecond=coinOps.record(coinFirst,1,'inclusive-totals');
+assert.deepEqual(Array.from(coinOps.retry(coinOps.record(coinSecond,2,'negative-index'),2)),Array.from(coinSecond));
+assert.equal(coinOps.retry(coinOps.record(coinSecond,2,'guard-coin'),2),null);
+
+const courseBrief=approach.getForChallenge('course-schedule',null);
+assert.ok(courseBrief,'Course Schedule needs ordinary Think first and concrete graph operations');
+assert.equal(courseBrief.correct,'indegree-queue');
+const courseOps=approach.courseOps;
+assert.deepEqual(Array.from(courseOps.steps,s=>s.correct),['independent-lists','forward-edge','zero-ready','decrement','all-finished']);
+const courseSnippets=courseOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const courseOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,permutations
+a,b,c,d,e=json.loads(sys.argv[1])
+body='def can_finish(num_courses, prerequisites):\n    from collections import deque\n'
+body+='\n'.join('    '+line for block in (a,b,c) for line in block.splitlines())
+body+='\n    while ready:\n        course=ready.popleft()\n        finished+=1\n        for dependent in dependents[course]:\n'
+body+='\n'.join('            '+line for line in d.splitlines())+'\n    '+e
+ns={};exec(body,ns)
+def oracle(n,edges):
+    for order in permutations(range(n)):
+        positions={value:i for i,value in enumerate(order)}
+        if all(positions[pre]<positions[course] for course,pre in edges): return True
+    return False
+for n in range(5):
+    possibilities=[(c,p) for c in range(n) for p in range(n) if n<4 or c!=p]
+    for bits in product((0,1),repeat=len(possibilities)):
+        edges=[list(edge) for edge,bit in zip(possibilities,bits) if bit]
+        copy=[row[:] for row in edges]
+        assert ns['can_finish'](n,edges)==oracle(n,edges),(n,edges)
+        assert edges==copy
+for n,edges in [(3,[[2,0],[2,0],[2,1]]),(3,[[1,0],[0,1],[2,0],[2,0]])]:
+    assert ns['can_finish'](n,edges)==oracle(n,edges)
+`,JSON.stringify(courseSnippets)],{encoding:'utf8'});
+assert.equal(courseOracle.status,0,courseOracle.stderr);
+const courseProgress={money:100,solved:[]};
+assert(approach.expose(courseProgress,'course-schedule'));
+assert(approach.choose(courseProgress,'course-schedule','indegree-queue'));
+assert.deepEqual(courseProgress.solved,[]);
+assert.equal(courseProgress.money,100);
+const courseFirst=courseOps.record([],0,'independent-lists');
+assert.deepEqual(Array.from(courseOps.retry(courseOps.record(courseFirst,1,'reversed-edge'),1)),Array.from(courseFirst));
+assert.equal(courseOps.retry(courseOps.record(courseFirst,1,'forward-edge'),1),null);
+
 const tempsBrief=approach.getForChallenge('daily-temperatures',null);
 assert.ok(tempsBrief,'Daily Temperatures needs ordinary Think first and concrete monotonic stack operations');
 assert.equal(tempsBrief.correct,'waiting-indices');
