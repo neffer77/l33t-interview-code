@@ -192,6 +192,48 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const wildcardBrief=approach.getForChallenge('word-dictionary',null);
+assert.ok(wildcardBrief,'Word Dictionary needs its own Think first and concrete Python wildcard DFS operations');
+assert.equal(wildcardBrief.correct,'wildcard-dfs');
+const wildcardOps=approach.wildcardOps;
+assert.ok(wildcardOps);
+assert.deepEqual(Array.from(wildcardOps.steps,s=>s.correct),['base-terminal','all-children','literal-child','root-start']);
+const wildcardSnippets=wildcardOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const wildcardPython=spawnSync('python3',['-c',String.raw`
+import json,sys,copy
+from itertools import product
+body='def search(root,w):\n'+'\n'.join('    '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())
+ns={};exec(body,ns)
+def trie(words):
+    root={}
+    for w in words:
+        node=root
+        for ch in w:node=node.setdefault(ch,{})
+        node['#']=True
+    return root
+def oracle(words,pattern):
+    return any(len(w)==len(pattern) and all(p=='.' or p==c for p,c in zip(pattern,w)) for w in words)
+words=['a','b','aa','ab','ba','bb','aba']
+patterns=[''.join(chars) for k in range(1,4) for chars in product('ab.',repeat=k)]
+for mask in range(1<<len(words)):
+    stored=[w for i,w in enumerate(words) if mask>>i&1]
+    root=trie(stored); before=copy.deepcopy(root)
+    for pattern in patterns:
+        assert ns['search'](root,pattern) is oracle(stored,pattern),(stored,pattern)
+        assert root==before,('search mutated trie',stored,pattern)
+assert ns['search'](trie(['bad','dog']),'.og') is True
+assert ns['search'](trie(['bad','dog']),'.ox') is False
+`,JSON.stringify(wildcardSnippets)],{encoding:'utf8'});
+assert.equal(wildcardPython.status,0,wildcardPython.stderr);
+const wildcardProgress={money:100,solved:[]};
+assert(approach.expose(wildcardProgress,'word-dictionary'));
+assert(approach.choose(wildcardProgress,'word-dictionary','wildcard-dfs'));
+assert.deepEqual(wildcardProgress.solved,[]);
+assert.equal(wildcardProgress.money,100);
+assert.equal(wildcardOps.record([],1,'all-children'),null);
+assert.deepEqual(Array.from(wildcardOps.retry(wildcardOps.record([],0,'path-only'),0)),[]);
+assert.equal(wildcardOps.retry(['base-terminal'],0),null);
+
 const trieBrief=approach.getForChallenge('trie-operations',null);
 assert.ok(trieBrief,'Implement Trie needs its own Think first and concrete Python operations');
 assert.equal(trieBrief.correct,'prefix-tree');

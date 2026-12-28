@@ -843,8 +843,62 @@
     },
   ], true);
 
+  const wildcardBrief = {
+    id: 'word-dictionary', title: 'Design Add and Search Words',
+    prompt: 'The city searches stored names, where a dot can match exactly one letter. A dot can have several possible children. How should the trie decide if any full word matches?',
+    correct: 'wildcard-dfs',
+    choices: [
+      ['one-branch', 'Follow the first child at a dot and stop', 'The first child might fail even though another child matches. Try all real possibilities until one succeeds.'],
+      ['wildcard-dfs', 'Explore each possible child with DFS, consume one character, and require an end-of-word marker', 'Right. At a literal, follow the matching child; at a dot, test each real child. A match must end at a stored word.'],
+      ['skip-dot', 'Skip the dot without moving to another trie node', 'A dot stands for exactly one letter, not zero. It must consume one character and one child edge.'],
+    ],
+  };
+
+  const wildcardOps = operations([
+    {
+      id: 'base', title: 'Stop at an actual stored word',
+      question: 'Only bad is stored. The search has consumed all of ba but ba was never added. Which recursive base case returns the correct result?',
+      before: "w = 'ba'; i = 2\nnode = {'d': {'#': True}}", correct: 'base-terminal',
+      choices: [
+        ['path-only', 'def dfs(i, node):\n    if i == len(w):\n        return True', 'Reaching the end of the pattern is not enough: the node must represent a complete stored word.', 'True (wrong: ba is only a prefix)'],
+        ['base-terminal', 'def dfs(i, node):\n    if i == len(w):\n        return "#" in node', 'Yes. Check the end-of-word marker once the entire pattern is consumed.', 'False; ba was not stored'],
+        ['unconditional', 'def dfs(i, node):\n    return "#" in node', 'This stops at the first trie node even if more pattern characters remain.', 'checks marker before consuming the pattern'],
+      ],
+    },
+    {
+      id: 'dot', title: 'Explore real children at a wildcard',
+      question: 'Bad and dog are stored. Which branch handles .og, including the possibility that the first child fails but a later one succeeds?',
+      before: "w = '.og'; i = 0\nnode has children 'b' and 'd'\nAt some nodes '#' is a terminal marker.", correct: 'all-children',
+      choices: [
+        ['first-child', '    ch = w[i]\n    if ch == ".":\n        return next((dfs(i+1, child) for k, child in node.items() if k != "#"), False)', 'next takes only the first evaluation. The b branch fails, but d could match dog.', 'False on .og (wrong: never tries d)'],
+        ['marker', '    ch = w[i]\n    if ch == ".":\n        return any(dfs(i+1, child) for child in node.values())', 'The terminal value True is not a child dictionary. For a dot after a stored prefix, DFS could try a Boolean and raise TypeError.', 'may traverse the # marker as a child'],
+        ['all-children', '    ch = w[i]\n    if ch == ".":\n        return any(k != "#" and dfs(i+1, child) for k, child in node.items())', 'Yes. Exclude the terminal marker, advance one character, and accept if any real branch matches.', 'b fails; d succeeds; True for .og'],
+      ],
+    },
+    {
+      id: 'literal', title: 'Follow one matching literal child',
+      question: 'The current node represents d in dog. The next character is o. Which line checks that the child exists and searches the remaining suffix?',
+      before: "w = 'dog'; i = 1; ch = 'o'\nnode = {'o': {'g': {'#': True}}}", correct: 'literal-child',
+      choices: [
+        ['exists-only', '    return ch in node', 'This checks o but does not check the rest of the pattern. Dox could incorrectly succeed.', 'True even if the remaining suffix fails'],
+        ['literal-child', '    return ch in node and dfs(i+1, node[ch])', 'Yes. Python short-circuits if the child is missing; otherwise consume the character and move to its node.', 'moves to o, then g, then checks terminal'],
+        ['same-node', '    return ch in node and dfs(i+1, node)', 'The index advances but the trie node stays at d. The next character is looked up at the wrong depth.', 'still checks children of d'],
+      ],
+    },
+    {
+      id: 'start', title: 'Start at the root and first character',
+      question: 'The nested DFS function is ready. Which code starts a new lookup without skipping characters or losing the stored trie?',
+      before: "root contains bad and dog\nw = '.og'\ndfs(i, node) is defined", correct: 'root-start',
+      choices: [
+        ['skip-first', 'return dfs(1, root)', 'Starting at index 1 skips the leading dot without following an edge.', 'tries o at root; False'],
+        ['empty-root', 'return dfs(0, {})', 'An empty dictionary contains no stored names. Start from the real root.', 'False; stored paths ignored'],
+        ['root-start', 'return dfs(0, root)', 'Yes. Start at index zero and the actual root, leaving the trie unchanged.', 'True; dog matches .og'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1100,5 +1154,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, scratch, dispatchTransfer };
 })();

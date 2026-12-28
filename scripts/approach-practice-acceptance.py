@@ -1758,6 +1758,70 @@ def verify_trie_operations(browser,args):
             print(f'{width}x{height}: Implement Trie four concrete trie operations, prefix-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_wildcard_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'word-dictionary', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def word_dictionary(operations, values):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Design Add and Search Words',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="wildcard-dfs"]').tap()
+            panel.get_by_role('button',name='Practice wildcard dfs',exact=True).tap()
+            choices=panel.locator('[data-wildcard-choice]')
+            trace=panel.locator('[data-wildcard-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="base-terminal"]').tap()
+            expect(trace).to_contain_text('False; ba was not stored')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="first-child"]').tap()
+            expect(trace).to_contain_text('False on .og')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('False on .og')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-wildcard-choice="all-children"]').tap()
+            expect(trace).to_contain_text('b fails; d succeeds')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="literal-child"]').tap()
+            expect(trace).to_contain_text('moves to o, then g')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="root-start"]').tap()
+            expect(trace).to_contain_text('True; dog matches .og')
+            assert progress(page)==before,'Design Add and Search Words practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Design Add and Search Words four concrete DFS operations, first-sibling correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1778,11 +1842,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-linked', action='store_true')
     cli.add_argument('--only-schedule', action='store_true')
     cli.add_argument('--only-trie', action='store_true')
+    cli.add_argument('--only-wildcard', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_trie:
+        if args.only_wildcard:
+            verify_wildcard_operations(browser,args)
+        elif args.only_trie:
             verify_trie_operations(browser,args)
         elif args.only_schedule:
             verify_schedule_operations(browser,args)
@@ -1826,3 +1893,4 @@ if __name__ == '__main__':
                 verify_linked_operations(browser, args)
                 verify_schedule_operations(browser, args)
                 verify_trie_operations(browser, args)
+                verify_wildcard_operations(browser, args)
