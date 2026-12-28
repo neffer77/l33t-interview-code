@@ -103,6 +103,37 @@ class StartupFailureEvidence(unittest.TestCase):
         self.assertNotIn('private',proof)
         self.assertNotIn('dependency-0.js',proof)
 
+class OrdinaryAssemblePartition(unittest.TestCase):
+    def test_exact_ordinary_cases_across_two_parts(self):
+        import ast
+        script=ast.parse((ROOT/'scripts/advanced-assemble-acceptance.py').read_text())
+        board=next(n for n in script.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='BOARDS' for t in n.targets))
+        cases=next((n for n in script.body if isinstance(n,ast.FunctionDef) and n.name=='ordinary_cases'),None)
+        self.assertIsNotNone(cases,'split real ordinary boards into independent exact subsets')
+        boards=ast.literal_eval(board.value)
+        scope={'BOARDS':boards}
+        exec(compile(ast.Module(body=[cases],type_ignores=[]),'<ordinary_cases>','exec'),scope)
+        select=scope['ordinary_cases']
+        before=[(name,None) for name in boards]+[('min-subarray-len',(390,500))]
+        self.assertEqual(select(),before,'default manual run keeps full original route')
+        first,second=select(1),select(2)
+        self.assertEqual(len(set(first)&set(second)),0)
+        self.assertCountEqual(first+second,before)
+        self.assertGreaterEqual(len(second),len(boards)//4)
+        self.assertLess(len(second),len(first))
+        self.assertIn(('min-subarray-len',(390,500)),first)
+        self.assertNotIn(('min-subarray-len',(390,500)),second)
+        with self.assertRaises(ValueError):select(3)
+
+    def test_ordinary_part_and_learn_move_keep_receipt_contract(self):
+        source=(ROOT/'.github/workflows/validate.yml').read_text()
+        self.assertEqual(source.count('--ordinary-part 1'),1)
+        self.assertEqual(source.count('--ordinary-part 2'),1)
+        self.assertRegex(source,r"(?s)name: Solve ordinary Code missions with advanced Assemble boards\s+if: \$\{\{ matrix\.shard == 'a' \}\}\s+run: [^\n]*--ordinary-part 1")
+        self.assertRegex(source,r"(?s)name: Solve remaining ordinary Code missions with advanced Assemble boards\s+if: \$\{\{ matrix\.shard == 'd' \}\}\s+run: [^\n]*--ordinary-part 2")
+        self.assertRegex(source,r"(?s)name: Choose regular or named City practice from Learn on short phones\s+if: \$\{\{ matrix\.shard == 'b' \}\}")
+        self.assertEqual(source.count('--library --url'),1)
+
 class WorkflowContract(unittest.TestCase):
     def test_full_aggregate_and_route_ownership(self):
         source=(ROOT/'.github/workflows/validate.yml').read_text()
