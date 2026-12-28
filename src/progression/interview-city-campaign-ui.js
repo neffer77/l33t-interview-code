@@ -35,7 +35,9 @@
     const service=K.serviceReceipt(this.state,this.world,completed);
     receipt.classList.toggle('r13-service-receipt',!!service);
     const credit=receipt.querySelector('[data-campaign-credit]');
-    const receiptText=completed?service?`Python passed · ${completed.need?.title||'Campaign job'}`:`Completed: ${completed.need?.title||'Campaign job'} · ${completed.origin?.name||'City'}`:'';
+    const earned=K.rewardReceiptLabel?.(completed)||'';
+    const title=completed?service?`Python passed · ${completed.need?.title||'Campaign job'}`:`Completed: ${completed.need?.title||'Campaign job'} · ${completed.origin?.name||'City'}`:'';
+    const receiptText=title&&earned?title+' · '+earned:title;
     if(credit.textContent!==receiptText)credit.textContent=receiptText;
     const connection=receipt.querySelector('[data-campaign-connection]');
     const connectionText=service?[service.status,service.next].filter(Boolean).join(' '):'';
