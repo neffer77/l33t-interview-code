@@ -1,0 +1,5 @@
+# Keep Town Center next-step feedback stable (#584)
+
+Real protected Age I route found See Town Center requirements but the button became unstable and detached. Confirmed mechanism: renderChallenge replaces #feedback, and previously the explicit Next gate existed only as DOM text and click handler, while redraw restored old typed feedback. Keep the gate as the existing in-memory current-typed-job feedback record, resolve its genuine target only while it remains locked, repaint the real action after replacement. New check, Hint, actual mission/plot or state change or unlocked target retires it. No automatic navigation; explicit click opens City and Town Center exactly as before.
+
+Red fails on original actual feedback controller after replacing its DOM, green verifies stale intent/plot/save guards. Extend real Age I route at both initial gate and originally failing side-job gate to force normal renderChallenge, then require visible genuine action and touch, no synthetic progress. Original protected intermittent cause not proven; no forced click/longer timeout, separate exact normal and public gates.

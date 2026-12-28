@@ -18,6 +18,9 @@ try{
 }catch{}
 
 function syncPythonActionAvailability(){
+  // Worker and main-thread fallback both use this path, including boot failure.
+  pyStatus=judgeWorkerStatus;
+  syncPassivePythonFeedback();
   // Readiness changes must not replace the open editor or Approaches panel.
   // Replacing the editor drops mobile keyboard focus during cold startup.
   for(const button of document.querySelectorAll('#challengeTab .code-action-row button')){

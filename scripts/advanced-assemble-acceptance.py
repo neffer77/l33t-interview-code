@@ -1585,21 +1585,41 @@ def run(browser, url, id, out, configure=None, size=None):
     context.close()
 
 
+def ordinary_cases(part=None):
+    # Each run() owns a fresh browser context and normal persisted prerequisites.
+    # Distribute every fourth case to a second shard, including future boards;
+    # the default command keeps the full sequence for local debugging.
+    if part not in (None, 1, 2):
+        raise ValueError('ordinary Assemble part must be 1 or 2')
+    cases=[(name,None) for index,name in enumerate(BOARDS)
+           if part is None or (index % 4 == 0) == (part == 2)]
+    if part != 2:
+        cases.append(('min-subarray-len',(390,500)))
+    return cases
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url',required=True)
     parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--library',action='store_true',help='Exercise the shared Library/Code boards')
+    parser.add_argument('--ordinary-part',type=int,choices=(1,2),help='Run one non-overlapping subset of the ordinary Code boards')
     args=parser.parse_args()
+    if args.library and args.ordinary_part is not None:
+        parser.error('--library and --ordinary-part are mutually exclusive')
     args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch()
-        for id in (LIBRARY if args.library else BOARDS):
-            run(browser,args.url,id,args.out)
-        if not args.library:
-            second=args.out/'min-subarray-390'
-            second.mkdir(parents=True,exist_ok=True)
-            run(browser,args.url,'min-subarray-len',second,size=(390,500))
+        if args.library:
+            for id in LIBRARY:
+                run(browser,args.url,id,args.out)
+        else:
+            for id,size in ordinary_cases(args.ordinary_part):
+                out=args.out
+                if size is not None:
+                    out=out/'min-subarray-390'
+                    out.mkdir(parents=True,exist_ok=True)
+                run(browser,args.url,id,out,size=size)
         browser.close()
 
 

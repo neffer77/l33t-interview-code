@@ -5,7 +5,7 @@
   'use strict';
 
   const VERSION = '314.0.3';
-  const BASE = `https://cdn.jsdelivr.net/pyodide/v${VERSION}/full/`;
+  const BASE = new URL('vendor/pyodide/'+VERSION+'/', document.baseURI).href;
   let fallbackAllowed = false;
   let releaseFallback;
   let runtimeBoot = null;
@@ -33,7 +33,7 @@
     if (!runtimeBoot) {
       runtimeBoot = (async () => {
         const mod = await import(`${BASE}pyodide.mjs`);
-        return mod.loadPyodide(Object.assign({ indexURL: BASE }, options));
+        return mod.loadPyodide(Object.assign({}, options, { indexURL: BASE, packageBaseUrl: BASE }));
       })();
     }
     return runtimeBoot;

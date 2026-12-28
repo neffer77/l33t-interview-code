@@ -39,7 +39,7 @@ const indexPath = path.join(root, 'index.html');
 if (!fs.existsSync(indexPath)) violations.push('index.html: missing deploy entrypoint');
 else {
   const html = fs.readFileSync(indexPath, 'utf8');
-  if (/https:\/\/cdn\.jsdelivr\.net\/pyodide\/[^"']*pyodide\.js/i.test(html)) {
+  if (/<script[^>]+src=["'][^"']*pyodide[^"']*["']/i.test(html)) {
     violations.push('index.html: eager main-thread Pyodide loader is forbidden; normal browsers must use python-worker.js');
   }
 
@@ -111,12 +111,25 @@ if (fs.existsSync(swPath)) {
 
 const rows = files.map(file => ({ file, bytes: fs.statSync(path.join(root, file)).size }));
 const totalBytes = rows.reduce((sum, row) => sum + row.bytes, 0);
-const vendorRows=rows.filter(row=>row.file.startsWith('vendor/'));
+const pythonPrefix='vendor/pyodide/'+JSON.parse(fs.readFileSync('package.json','utf8')).dependencies.pyodide+'/';
+const pythonFiles=['pyodide.mjs','pyodide.asm.mjs','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json','LICENSE.txt','CPYTHON-LICENSE.txt','SOURCE.txt'];
+const pythonRows=rows.filter(row=>row.file.startsWith('vendor/pyodide/'));
+const pythonBytes=pythonRows.reduce((sum,row)=>sum+row.bytes,0);
+if(pythonBytes>14*1024*1024||pythonRows.length!==pythonFiles.length)violations.push('Pinned Python core exceeds 14 MiB or exact eight-file inventory');
+for(const name of pythonFiles)if(!files.includes(pythonPrefix+name))violations.push(pythonPrefix+name+': required Python core or notice missing');
+const worker=fs.readFileSync(path.join(root,'python-worker.js'),'utf8');
+const runtime=fs.readFileSync(runtimePath,'utf8');
+for(const [name,source] of [['python-worker.js',worker],['codeopolis-runtime.js',runtime]]){
+  if(/https:\/\/cdn\.jsdelivr\.net\/pyodide\//.test(source))violations.push(name+': third-party Python boot remains');
+  if(!source.includes('vendor/pyodide/'))violations.push(name+': first-party Python core path missing');
+}
+const vendorRows=rows.filter(row=>row.file.startsWith('vendor/')&&!row.file.startsWith('vendor/pyodide/'));
 const vendorBytes=vendorRows.reduce((sum,row)=>sum+row.bytes,0);
 if(vendorBytes>4*1024*1024||vendorRows.length>1600)violations.push('Pinned browser runtime payload exceeds 4 MiB or 1600 assets');
 for(const name of ['vendor/@ionic/core/css/ionic.bundle.css','vendor/@ionic/core/dist/ionic/ionic.esm.js','vendor/@ionic/core/LICENSE.txt','vendor/@ionic/core/IONICONS-LICENSE.txt','vendor/phaser/dist/phaser.min.js','vendor/phaser/LICENSE.txt']){
   if(!files.includes(name))violations.push(name+': required first-party runtime asset missing');
 }
+console.log(`Python core: ${pythonRows.length} files, ${(pythonBytes/1024/1024).toFixed(2)} MiB (separate 14 MiB cap).`);
 const top = rows.sort((a, b) => b.bytes - a.bytes).slice(0, 12);
 console.log(`Deploy bloat audit: ${files.length} files, ${(totalBytes / 1024).toFixed(1)} KiB repository-hosted payload.`);
 console.log('Largest repository-hosted assets:');

@@ -22,6 +22,19 @@ copy(ionic+'LICENSE','@ionic/core/LICENSE.txt');
 copy('node_modules/ionicons/LICENSE','@ionic/core/IONICONS-LICENSE.txt');
 copy('node_modules/phaser/dist/phaser.min.js','phaser/dist/phaser.min.js');
 copy('node_modules/phaser/LICENSE.md','phaser/LICENSE.txt');
+// Pyodide ships its CPython interpreter, WebAssembly core, standard library
+// and lock together. Only these unmodified runtime bytes are needed for the
+// interview judge; no package wheels, demo consoles, source maps or typings.
+// Version the path so future package upgrades cannot mix cached core versions.
+const pythonVersion=manifest.dependencies.pyodide;
+const pythonDir='pyodide/'+pythonVersion+'/';
+for(const asset of ['pyodide.mjs','pyodide.asm.mjs','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json']){
+  copy('node_modules/pyodide/'+asset,pythonDir+asset);
+}
+copy('scripts/runtime-licenses/PYODIDE-LICENSE.txt',pythonDir+'LICENSE.txt');
+copy('scripts/runtime-licenses/CPYTHON-LICENSE.txt',pythonDir+'CPYTHON-LICENSE.txt');
+copy('scripts/runtime-licenses/PYODIDE-SOURCE.txt',pythonDir+'SOURCE.txt');
+
 // The known distribution module actually registers ion-icon itself. Keep all
 // its relative chunks and packaged SVGs; do not run another duplicate loader.
 const entry=fs.readFileSync(path.join(vendor,'@ionic/core/dist/ionic/ionic.esm.js'),'utf8');
@@ -29,4 +42,4 @@ if(!entry.includes('"ion-icon"'))throw Error('Ionic bundle must include the real
 for(const glyph of ['business-outline','code-slash-outline','school-outline','mic-outline','stats-chart-outline','home-outline','ellipsis-horizontal','ellipsis-horizontal-circle-outline']){
   if(!fs.existsSync(path.join(vendor,'@ionic/core/dist/ionic/svg',glyph+'.svg')))throw Error('Missing shell icon '+glyph);
 }
-console.log('Pinned local browser runtime assets: Ionic '+manifest.dependencies['@ionic/core']+', Phaser '+manifest.dependencies.phaser+'; complete packaged relative chunks and icons.');
+console.log('Pinned local browser runtime assets: Ionic '+manifest.dependencies['@ionic/core']+', Phaser '+manifest.dependencies.phaser+', Pyodide '+pythonVersion+'; complete packaged relative chunks, icons and bounded Python core.');
