@@ -264,17 +264,36 @@ assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catal
   const campaign=cc.InterviewCityCampaign, resources=cc.ConceptResources, supply=cc.CitySupplyRuntime;
   const initial=campaign.supplyNeeds(s,w)[0];
   assert.equal(initial.supplyState,'shortage');assert.equal(initial.resource,'materials');
-  const first=campaign.start(s,w,initial);assert.equal(first.challenge.id,'materials-first');
+  const origin={id:'market',x:1,y:1,placedAt:100};
+  assert.equal(typeof campaign.plotSupplyOffer,'function','selected operating shortage needs an exact-plot offer');
+  assert.equal(campaign.plotSupplyOffer(s,w,{...origin,placedAt:101}),null,'replacement cannot inherit an old preview');
+  const offer=campaign.plotSupplyOffer(s,w,origin);
+  assert.equal(offer.challenge.id,'materials-first');assert.equal(offer.resource,'materials');
+  assert.equal(offer.missing.materials,2);
+  s.townCenterAdvancement={practiceId:'existing'};
+  const blocked=campaign.plotSupplyOffer(s,w,origin);
+  assert.equal(blocked.challenge,null,'another active origin must not advertise a direct launch');
+  assert.equal(blocked.blockedByActive,true);
+  delete s.townCenterAdvancement;
+  const beforeOffer=JSON.stringify(s),beforeSelection=JSON.stringify(w.world.selected);
+  assert.equal(campaign.startPlotSupply(s,w,origin,'materials-first').ok,false,'stale selection cannot start a plot job');
+  assert.equal(JSON.stringify(s),beforeOffer);assert.equal(JSON.stringify(w.world.selected),beforeSelection);
+  w.select(1,1);
+  assert.equal(campaign.startPlotSupply(s,w,origin,'other-fresh').ok,false,'changed suggestion cannot silently start a job');
+  assert.equal(s.codingRewards,undefined,'viewing a shortage and rejecting stale launch do not credit a solve');
+  const first=campaign.startPlotSupply(s,w,origin,'materials-first');assert.equal(first.challenge.id,'materials-first');
   const credit=cc.CodingRewardPipeline.process(s,{challenge:first.challenge,correct:true});
   const receipt=campaign.complete(s,w,credit);assert.ok(receipt);assert.equal(receipt.codingReward.granted,8);
   s.solved.push(first.challenge.id);
   assert.equal(campaign.supplyNeeds(s,w).length,0,'sufficient balance needs no new job');
+  assert.equal(campaign.plotSupplyOffer(s,w,origin),null,'no shortage CTA after enough supplies');
   for(let i=0;i<4;i++)supply.cycle(s,w);
   assert.equal(resources.balances(s).materials,0);
   assert.equal(supply.summary(s,w).rows[0].state,'shortage');
   const next=campaign.supplyNeeds(s,w)[0];
   assert.ok(next,'actual production depleted the prior reward; a fresh matching job should return');
   assert.equal(campaign.previewChallenge(s,w,next).id,'materials-next');
+  assert.equal(campaign.plotSupplyOffer(s,w,origin).challenge.id,'materials-next','plot preview follows fresh recurrence');
   assert.equal(campaign.previewReward(next,campaign.previewChallenge(s,w,next)).matchesNeed,true);
   assert.equal(s.codingRewards.solves,1,'preview adds no credit');
   // The prior receipt remains intact; only a new accepted problem can pay.
@@ -292,4 +311,8 @@ assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catal
   for(let i=0;i<4;i++)supply.cycle(s,w);
   assert.equal(resources.balances(s).materials,0);
   assert.equal(campaign.supplyNeeds(s,w).length,0,'no solved or mismatched practice offered after prior receipts');
+  const exhausted=campaign.plotSupplyOffer(s,w,origin);
+  assert.equal(exhausted.missing.materials,2);assert.equal(exhausted.challenge,null,'shortage remains visible without a fake matching job');
+  roadPresent=false;
+  assert.equal(campaign.plotSupplyOffer(s,w,origin),null,'disconnected plot should plan roads, not supply practice');
 }
