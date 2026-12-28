@@ -128,8 +128,21 @@ function readyFeedback(c) {
     +(state.solved.includes(c.id)?' · ✅ completed':'');
 }
 function paintTypedFeedback(c) {
-  const fb=$('#feedback'),result=typedFeedbackFor(c);
-  if(fb){fb.className='feedback '+(result?.tone??'muted');fb.innerHTML=result?.html??readyFeedback(c);}
+  const fb=$('#feedback');let result=typedFeedbackFor(c);
+  if(!fb)return;
+  // A deliberate Next Mission gate is a current-session feedback message.
+  // The normal City/economy redraw replaces #feedback, so rebuild the genuine
+  // action for this exact current job instead of reverting to a stale result.
+  if(result?.nextGateId){
+    const target=CHALLENGES.find(item=>item.id===result.nextGateId);
+    if(target&&!unlocked(target)){
+      fb.className='feedback muted';
+      renderLockedNextMission(target);
+      return;
+    }
+    typedCheck=null;result=null;
+  }
+  fb.className='feedback '+(result?.tone??'muted');fb.innerHTML=result?.html??readyFeedback(c);
 }
 function beginTypedCheck(c,code,html) {
   const run={owner:state,id:c.id,job:typedJobKey(c),source:code,pending:true,tone:'',html};
@@ -182,6 +195,7 @@ async function submitCode(request) {
   if (assembly && (!practice?.get(c.id)?.mission || request.challengeId!==c.id
       || typeof request.source!=='string' || typeof request.isCurrent!=='function')) return {status:'stale',recorded:false};
   if(assembly&&!request.isCurrent())return {status:'stale',recorded:false};
+  if(assembly&&typedCheck?.nextGateId)typedCheck=null;
   const code=assembly?request.source:$('#editor').value;
   if(!assembly)state.attempts[c.id]=code;
   const run=assembly?null:beginTypedCheck(c,code,'Running visible + hidden tests…');
@@ -271,12 +285,20 @@ function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted
   if(graph?.recordAccepted(state,c,row))window.Codeopolis?.events?.emit?.('skill-graph:updated');
 }
 function showHint(){
+  if(typedCheck?.nextGateId)typedCheck=null;
   state.hints++;
   const id=current()?.id;
   if(id){const h=state.hintsByChallenge||(state.hintsByChallenge={});h[id]=(h[id]||0)+1}
   persist(false);$('#feedback').innerHTML='💡 '+esc(current().hint)
 }
 function showLockedNextMission(c){
+  if(!$('#feedback')||!challengeUnlockRequirements(c))return;
+  const from=current();
+  if(!from||unlocked(c))return;
+  typedCheck={owner:state,id:from.id,job:typedJobKey(from),pending:false,tone:'muted',nextGateId:c.id};
+  paintTypedFeedback(from);
+}
+function renderLockedNextMission(c){
   const f=$('#feedback'),gate=challengeUnlockRequirements(c);
   if(!f||!gate)return;
   const age=Number(state.eraLevel)||1, ageLabel='Age '+(['I','II','III','IV','V','VI'][gate.age-1]||gate.age);
