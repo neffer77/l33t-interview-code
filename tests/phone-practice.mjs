@@ -192,6 +192,46 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const courseBrief=approach.getForChallenge('course-schedule',null);
+assert.ok(courseBrief,'Course Schedule needs ordinary Think first and concrete graph operations');
+assert.equal(courseBrief.correct,'indegree-queue');
+const courseOps=approach.courseOps;
+assert.deepEqual(Array.from(courseOps.steps,s=>s.correct),['independent-lists','forward-edge','zero-ready','decrement','all-finished']);
+const courseSnippets=courseOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const courseOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,permutations
+a,b,c,d,e=json.loads(sys.argv[1])
+body='def can_finish(num_courses, prerequisites):\n    from collections import deque\n'
+body+='\n'.join('    '+line for block in (a,b,c) for line in block.splitlines())
+body+='\n    while ready:\n        course=ready.popleft()\n        finished+=1\n        for dependent in dependents[course]:\n'
+body+='\n'.join('            '+line for line in d.splitlines())+'\n    '+e
+ns={};exec(body,ns)
+def oracle(n,edges):
+    for order in permutations(range(n)):
+        positions={value:i for i,value in enumerate(order)}
+        if all(positions[pre]<positions[course] for course,pre in edges): return True
+    return False
+for n in range(5):
+    possibilities=[(c,p) for c in range(n) for p in range(n) if n<4 or c!=p]
+    for bits in product((0,1),repeat=len(possibilities)):
+        edges=[list(edge) for edge,bit in zip(possibilities,bits) if bit]
+        copy=[row[:] for row in edges]
+        assert ns['can_finish'](n,edges)==oracle(n,edges),(n,edges)
+        assert edges==copy
+for n,edges in [(3,[[2,0],[2,0],[2,1]]),(3,[[1,0],[0,1],[2,0],[2,0]])]:
+    assert ns['can_finish'](n,edges)==oracle(n,edges)
+`,JSON.stringify(courseSnippets)],{encoding:'utf8'});
+assert.equal(courseOracle.status,0,courseOracle.stderr);
+const courseProgress={money:100,solved:[]};
+assert(approach.expose(courseProgress,'course-schedule'));
+assert(approach.choose(courseProgress,'course-schedule','indegree-queue'));
+assert.deepEqual(courseProgress.solved,[]);
+assert.equal(courseProgress.money,100);
+const courseFirst=courseOps.record([],0,'independent-lists');
+assert.deepEqual(Array.from(courseOps.retry(courseOps.record(courseFirst,1,'reversed-edge'),1)),Array.from(courseFirst));
+assert.equal(courseOps.retry(courseOps.record(courseFirst,1,'forward-edge'),1),null);
+
 const tempsBrief=approach.getForChallenge('daily-temperatures',null);
 assert.ok(tempsBrief,'Daily Temperatures needs ordinary Think first and concrete monotonic stack operations');
 assert.equal(tempsBrief.correct,'waiting-indices');

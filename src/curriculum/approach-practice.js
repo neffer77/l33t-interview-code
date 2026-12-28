@@ -1005,8 +1005,72 @@
     },
   ], true);
 
+  const courseBrief = {
+    id: 'course-schedule', title: 'Course Schedule',
+    prompt: 'City construction permits have prerequisite approvals. A permit can be completed only after every prerequisite. What lets you find whether all permits can finish, even if a cycle hides in one part of the network?',
+    correct: 'indegree-queue',
+    choices: [
+      ['input-order', 'Process the permits in their listed order', 'The input order need not be a valid approval order. A permit with unmet prerequisites has to wait.'],
+      ['indegree-queue', 'Track each permit’s unmet prerequisites and queue the ones with none', 'Right. Kahn’s algorithm repeatedly takes a ready permit, reduces its dependents’ remaining prerequisites, and checks that every permit finished. A cycle leaves some waiting forever.'],
+      ['seen-pair', 'Use only a set of prerequisite pairs', 'A set may remove repeated pairs, but it does not tell you which permits can be completed or which remain blocked.'],
+    ],
+  };
+
+  const courseOps = operations([
+    {
+      id: 'setup', title: 'Build separate adjacency lists and indegree counters',
+      question: 'There are three permits. Which Python setup creates an independent list of dependents for every permit and starts their unmet prerequisites at zero?',
+      before: 'num_courses = 3', correct: 'independent-lists',
+      choices: [
+        ['aliased', 'dependents = [[]] * num_courses\nindegree = [0] * num_courses', 'Multiplication repeats the same mutable list reference. Adding a dependent to permit 0 would add it to every list.', 'After dependents[0].append(2): [[2], [2], [2]]'],
+        ['independent-lists', 'dependents = [[] for _ in range(num_courses)]\nindegree = [0] * num_courses', 'Yes. The comprehension makes a distinct empty list for each permit. The zero integers are immutable.', 'After dependents[0].append(2): [[2], [], []]'],
+        ['flat', 'dependents = [0] * num_courses\nindegree = [0] * num_courses', 'Each adjacency entry must be a list; an integer cannot accept dependents with append.', 'dependents[0].append(2): AttributeError'],
+      ],
+    },
+    {
+      id: 'edges', title: 'Point from prerequisite to dependent',
+      question: 'Each pair is [course, prerequisite]. Permit 2 needs both 0 and 1. Which Python block records the dependents and counts the two unmet prerequisites of permit 2?',
+      before: 'prerequisites = [[2, 0], [2, 1]]\ndependents = [[], [], []]\nindegree = [0, 0, 0]', correct: 'forward-edge',
+      choices: [
+        ['reversed-edge', 'for course, prereq in prerequisites:\n    dependents[course].append(prereq)\n    indegree[prereq] += 1', 'This reverses the approval relationship. Reversing all edges preserves cycle existence, but it makes the queue represent the opposite schedule rather than ready permits.', 'indegree = [1, 1, 0]; would start with 2 before 0 and 1'],
+        ['wrong-counter', 'for course, prereq in prerequisites:\n    dependents[prereq].append(course)\n    indegree[prereq] += 1', 'The adjacency direction is right, but the prerequisite count belongs to the dependent course, not the prerequisite.', 'indegree = [1, 1, 0]; counters disagree with links'],
+        ['forward-edge', 'for course, prereq in prerequisites:\n    dependents[prereq].append(course)\n    indegree[course] += 1', 'Yes. When a prerequisite finishes, visit its dependents. Every edge increases the dependent course’s unmet prerequisite count.', 'dependents = [[2], [2], []]; indegree = [0, 0, 2]'],
+      ],
+    },
+    {
+      id: 'ready', title: 'Start a FIFO queue with zero-indegree permits',
+      question: 'Which Python code queues only permits that currently have no unmet prerequisites and begins the completed counter at zero?',
+      before: 'from collections import deque\nindegree = [0, 0, 2]', correct: 'zero-ready',
+      choices: [
+        ['positive-ready', 'ready = deque(i for i, count in enumerate(indegree) if count > 0)\nfinished = 0', 'Positive indegree means the permit still has prerequisites, so it is blocked.', 'ready = deque([2]) (blocked)'],
+        ['zero-ready', 'ready = deque(i for i, count in enumerate(indegree) if count == 0)\nfinished = 0', 'Yes. A deque stores the ready indices and supports efficient popleft for the next permit.', 'ready = deque([0, 1]); finished = 0'],
+        ['all-ready', 'ready = deque(range(len(indegree)))\nfinished = 0', 'This includes blocked permit 2, incorrectly allowing it before 0 and 1 finish.', 'ready = deque([0, 1, 2]) (2 is blocked)'],
+      ],
+    },
+    {
+      id: 'decrement', title: 'Unblock a dependent only when its last prerequisite finishes',
+      question: 'Permit 0 has just finished; 2 depends on both 0 and 1. Which loop body reduces the remaining count and adds 2 to the queue only when it is actually ready?',
+      before: 'course = ready.popleft()  # 0\nfinished += 1\ndependent = 2\nindegree = [0, 0, 2]\nready = deque([1])', correct: 'decrement',
+      choices: [
+        ['early-ready', 'indegree[dependent] -= 1\nready.append(dependent)', 'After only one prerequisite completes, permit 2 still needs permit 1. Queueing it now loses that requirement.', 'indegree[2] = 1; ready = deque([1, 2]) (too early)'],
+        ['wrong-direction', 'indegree[dependent] += 1\nif indegree[dependent] == 0:\n    ready.append(dependent)', 'Completing a prerequisite removes a requirement, not adds one. The remaining count should decrease.', 'indegree[2] = 3 (wrong)'],
+        ['decrement', 'indegree[dependent] -= 1\nif indegree[dependent] == 0:\n    ready.append(dependent)', 'Yes. At count 1 it stays blocked; after permit 1 completes, the count reaches zero and 2 is queued exactly once.', 'after 0: indegree[2] = 1; after 1: zero, queue 2'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Check every permit completed, not just queue empty',
+      question: 'There are three permits; 0 is independent and 1 and 2 depend on each other. After processing 0 the queue is empty. Which return detects that hidden cycle?',
+      before: 'num_courses = 3\nfinished = 1\nready = deque()\nindegree = [0, 1, 1]', correct: 'all-finished',
+      choices: [
+        ['queue-empty', 'return not ready', 'A queue ends empty both when every permit finishes and when a cycle prevents further progress.', 'True (misses the cycle)'],
+        ['some-finished', 'return finished > 0', 'Finishing one independent permit does not prove the remaining permits can finish.', 'True (misses the cycle)'],
+        ['all-finished', 'return finished == num_courses', 'Yes. Since only ready permits are processed, finishing all of them proves completion is possible; here 1 != 3.', 'False; two permits remain blocked'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1262,5 +1326,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, scratch, dispatchTransfer };
 })();
