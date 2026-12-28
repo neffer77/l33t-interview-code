@@ -50,3 +50,68 @@ C.CitySupplyRuntime.setEnabled(productionState,false);C.CitySupplyRuntime.cycle(
 plot.tile.placedAt=124;assert.equal(latest(),undefined,'same-id replacement must not inherit the result');
 C.CitySupplyRuntime.cycle(productionState,productionWorld);assert.equal(Object.keys(productionState.citySupplyChain.lastProduction).length,0,'remove stale plots even during paused cycles');
 console.log('R9 exact actual production receipt: ok');
+
+// Real capacity-limited output is a bounded map cue, not a forecast. A scene
+// redraw destroys Phaser children, but must not restart the cue's lifetime.
+const cueState={money:100,population:0};C.ConceptResources.ensure(cueState);
+const cueWorld=new W(cueState,['market','market','market','market']);
+cueWorld.items.forEach((b,i)=>b.tile.placedAt=500+i);cueWorld.world={tool:{mode:'inspect'}};
+C.CitySupplyModel.grant(cueState,{materials:12},'fixture');
+const cueCycle=C.CitySupplyRuntime.cycle(cueState,cueWorld);const outputs=cueCycle.rows.map(r=>r.row);
+const canvas={getBoundingClientRect:()=>({left:0,top:0,width:390,height:500})};
+let hit=canvas,visible=true,reduced=true,tweens=0;
+ctx.window.document={elementFromPoint:()=>hit};ctx.document=ctx.window.document;
+C.CityPayoff={cityVisible:()=>visible,reducedMotion:()=>reduced};
+vm.runInContext(fs.readFileSync('src/civilization/phaser/supply-chain-visuals.js','utf8'),ctx);
+const scene={adapter:{state:cueState},world:cueWorld,snapshot:{buildings:cueWorld.items},toWorld:(x,y)=>({x:80+x*25,y:200}),badgeY:()=>170,
+  game:{canvas},cameras:{main:{width:390,height:500,scrollX:0,scrollY:0,zoom:1}},time:{delayedCall:(ms,fn)=>({ms,fn,remove(){}})},
+  tweens:{add(){tweens++},killTweensOf(){}},add:{text(x,y,text){return {x,y,text,active:true,setOrigin(){return this},setDepth(){return this},setName(){return this},setScale(){return this},setAlpha(){return this},setPosition(a,b){this.x=a;this.y=b;return this},getBounds(){return{x:this.x-35,y:this.y-22,width:70,height:22}},destroy(){this.active=false}}}}};
+const V=C.SupplyChainVisuals;
+assert.equal(V.burst(scene,outputs[0]),true,'actual committed producer output creates a readable cue');
+const k='0,1',firstCue=scene.productionCues.get(k),firstLabel=firstCue.label,timer=firstCue.timer;
+assert.equal(firstLabel.text,'+3 Trade');assert.equal(tweens,0,'saved Comfort is static');
+assert.equal(V.burst(scene,outputs[0]),false,'duplicate event cannot restart cue');
+firstLabel.active=false;V.drawProduction(scene);assert.notEqual(firstCue.label,firstLabel);assert.equal(firstCue.timer,timer,'ordinary redraw keeps original lifetime');
+for(const row of outputs.slice(1))V.burst(scene,row);
+assert.equal(scene.productionCues.size,3,'only three visible output cues at once');
+assert.equal(scene.productionCues.has(k),false,'oldest cue retired');
+const expired=scene.productionCues.get('2,1');expired.timer.fn();assert.equal(scene.productionCues.has('2,1'),false,'cue expires without a redraw');
+assert.equal(V.burst(scene,outputs[1]),false,'expired event cannot restart');
+const newest=scene.productionCues.get('6,1');cueWorld.items[3].tile.placedAt=900;
+V.drawProduction(scene);assert.equal(scene.productionCues.has('6,1'),false,'replacement cannot inherit cue');
+C.phaserCity={manager:{isOpen:()=>true}};V.drawProduction(scene);assert.equal(scene.productionCues.size,0,'open inspector owns attention');
+assert.equal(scene.productionCueDecision.code,'draw-gated');assert.equal(scene.productionCueDecision.gate.manager,true);
+C.phaserCity=null;visible=false;V.drawProduction(scene);assert.equal(scene.productionCues.size,0,'hidden City cannot retain cues');
+visible=true;hit={tagName:'BUTTON',id:'fixture-control'};
+C.CitySupplyModel.grant(cueState,{materials:10},'fixture');
+const blocked=C.CitySupplyRuntime.cycle(cueState,cueWorld).rows[0].row;
+assert.equal(V.burst(scene,blocked),false,'do not paint a new actual output under a map control');
+assert.equal(scene.productionCueDecision.code,'new-obstructed');assert.ok(scene.productionCueDecision.projection.points.every(p=>!p.owned&&p.hit.id==='fixture-control'));
+C.CitySupplyModel.grant(cueState,{materials:10,trade:10000},'fixture');
+const zero=C.CitySupplyRuntime.cycle(cueState,cueWorld).rows[0].row;
+assert.deepEqual(Object.keys(zero.outputs),[]);assert.equal(V.burst(scene,zero),false);assert.equal(scene.productionCueDecision.code,'zero-output');
+C.ConceptResources.spend(cueState,{trade:5},'fixture');C.CitySupplyModel.grant(cueState,{materials:10},'fixture');
+const next=C.CitySupplyRuntime.cycle(cueState,cueWorld).rows[0].row;hit=canvas;reduced=false;
+assert.equal(V.burst(scene,next),true);assert.equal(tweens,1,'one gentle animation outside Comfort');
+const nextCue=scene.productionCues.get(k);nextCue.label.active=false;V.drawProduction(scene);assert.equal(tweens,1,'redraw does not restart animation');
+nextCue.expiresAt=Date.now()-1;V.drawProduction(scene);assert.equal(scene.productionCues.size,0,'wall expiry holds even after suspended scene timer');
+// Reproduce the hosted 390×500 edge: the above-roof badge projects partly
+// outside the canvas and into the top resource strip (y45..64). The actual
+// producer itself is visible below it. Recover at a nearby safe plot anchor,
+// without moving the camera or weakening the full nine-point hit test.
+C.ConceptResources.spend(cueState,{trade:5},'fixture');C.CitySupplyModel.grant(cueState,{materials:10},'fixture');
+const edge=C.CitySupplyRuntime.cycle(cueState,cueWorld).rows[0].row;
+canvas.getBoundingClientRect=()=>({left:0,top:48,width:390,height:397});
+scene.cameras.main={width:390,height:397,scrollX:101,scrollY:0,zoom:1};
+scene.toWorld=()=>({x:296,y:74});scene.badgeY=()=>18;
+scene.buildingRefs=new Map([[k,{image:{getBounds:()=>({x:268,y:16,width:56,height:61})}}]]);
+ctx.document.elementFromPoint=(x,y)=>y<90?{tagName:'SPAN',className:'p2-resource-chip'}:canvas;
+reduced=true;const cameraBefore=JSON.stringify(scene.cameras.main);
+assert.equal(V.burst(scene,edge),true,'visible edge producer deserves a nearby clear fallback when roof badge is covered');
+const edgeCue=scene.productionCues.get(k);assert.notEqual(edgeCue.placement,'badge');
+assert.ok(edgeCue.label.getBounds().y>=77,'fallback below the actual building avoids the roof and top resource strip');
+assert.ok(scene.productionCueDecision.projection.points.every(p=>p.owned));
+assert.equal(JSON.stringify(scene.cameras.main),cameraBefore,'production never pans the camera');
+const edgeTimer=edgeCue.timer;edgeCue.label.active=false;V.drawProduction(scene);assert.equal(edgeCue.timer,edgeTimer);
+assert.ok(scene.productionCueDecision.projection.points.every(p=>p.owned));
+console.log('R9 bounded actual map production cues: ok');
