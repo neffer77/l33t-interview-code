@@ -27,7 +27,15 @@
     const b=developedBounds(s),c=s?.cameras?.main;if(!b||!c)return null;
     return{zoom:c.zoom,widthRatio:(b.width*c.zoom)/Math.max(1,c.width),heightRatio:(b.height*c.zoom)/Math.max(1,c.height),buildingCount:b.buildingCount,roadCount:b.roadCount,bounds:b};
   }
-  function scheduleResponsiveFit(s=scene(),delay=90){clearTimeout(responsiveFitTimer);responsiveFitTimer=setTimeout(()=>{const width=window.visualViewport?.width||innerWidth,view=document.querySelector('#codeopolisIonicShell')?.dataset?.view||document.querySelector('.tabs button.active[data-tab]')?.dataset?.tab||'city';if(width>=900&&view==='city'&&s?.snapshot?.buildings?.length)fitDeveloped(s);else clampCamera()},delay)}
+  function scheduleResponsiveFit(s=scene(),delay=90){clearTimeout(responsiveFitTimer);responsiveFitTimer=setTimeout(()=>{
+    const width=window.visualViewport?.width||innerWidth,view=document.querySelector('#codeopolisIonicShell')?.dataset?.view||document.querySelector('.tabs button.active[data-tab]')?.dataset?.tab||'city';
+    // Evaluate the tool at callback time, not when resize queued the fit:
+    // a player may have entered paid placement / relocation in the meantime.
+    // Keep bounds synchronized, but never auto-reframe land under their cursor.
+    // Explicit focus/reset/drag/zoom and the next post-placement fit are unchanged.
+    const placing=s?.world?.world?.tool?.mode==='building';
+    if(width>=900&&view==='city'&&s?.snapshot?.buildings?.length&&!placing)fitDeveloped(s);else clampCamera()
+  },delay)}
   function resize(){const p=C.phaserCity;if(!p?.host)return;const vv=window.visualViewport;if(vv&&document.querySelector('#codeopolisIonicShell')?.dataset.view==='city'){const footer=document.querySelector('#codeopolisIonicShell ion-tab-bar'),header=document.querySelector('#codeopolisIonicShell ion-header'),reserved=(header?.getBoundingClientRect().height||52)+(footer?.getBoundingClientRect().height||64)+(vv.height<500?6:18),minimum=vv.height<500?280:300;p.host.style.height=`${Math.max(minimum,Math.floor(vv.height-reserved))}px`}p.resize?.();requestAnimationFrame(()=>{syncBounds();scheduleResponsiveFit(scene(),70)})}
   function frameUpgradeComparison(plot,sheet){
     const s=scene(),c=s?.cameras?.main,box=s?.game?.canvas?.getBoundingClientRect();

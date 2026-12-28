@@ -152,3 +152,39 @@ console.log('Map-first header: contextual icon, label and real routed destinatio
 // preserves the dynamic accessible name on the actual interactive element.
 const headerSource=readFileSync('src/platform/ionic-home-nav.js','utf8').split('function installHeaderButton()')[1].split('function installWorkspaceButton()')[0];
 assert.match(headerSource,/const home=document\.createElement\('button'\);\s*home\.type='button';/,'header shortcut must own its native accessible name');
+
+// A delayed resize/building fit may be queued while inspecting, then fire
+// after entering a paid placement/relocation. The world under the cursor must
+// not jump to the automatically developed-city framing while editing.
+{
+  const callbacks=new Map();let next=0,clamps=0;
+  const cam={width:1256,height:713,zoom:1.2,scrollX:-140,scrollY:-70,
+    setZoom(z){this.zoom=z},centerOn(x,y){this.scrollX=x-this.width/2;this.scrollY=y-this.height/2}};
+  const world={world:{tool:{mode:'inspect',buildingId:null}}};
+  const scene={world,snapshot:{buildings:[{x:4,y:5,footprint:{w:1,h:1}},{x:6,y:4,footprint:{w:1,h:1}}],roads:[]},
+    iso:{},tilePolygon(x,y){return [{x:x*32-32,y:y*16-16},{x:x*32+32,y:y*16+16}]},
+    cameras:{main:cam},syncCameraBounds(){clamps++;return true},persistCamera(){}};
+  let module;
+  const C={phaserCity:{game:{scene:{getScene:()=>scene}}},register(_name,value){module=value}};
+  const ctx=vm.createContext({window:{Codeopolis:C,visualViewport:{width:1280}},
+    document:{querySelector:()=>({dataset:{view:'city'}})},innerWidth:1280,
+    setTimeout(fn){callbacks.set(++next,fn);return next},clearTimeout(id){callbacks.delete(id)}});
+  vm.runInContext(camera,ctx);
+  const tick=()=>{const work=[...callbacks.values()];callbacks.clear();for(const fn of work)fn()};
+  const state=()=>[cam.zoom,cam.scrollX,cam.scrollY];
+  const before=state();
+  module.scheduleResponsiveFit(scene);
+  world.world.tool={mode:'building',buildingId:'park'};
+  tick();
+  assert.deepEqual(state(),before,'an already-queued responsive fit cannot reframe an active paid move');
+  module.scheduleResponsiveFit(scene);tick();
+  assert.deepEqual(state(),before,'resize during active placement preserves current framed position');
+  assert.ok(clamps>=2,'bounds still clamp on resize during active placement');
+  assert.equal(module.fitDeveloped(scene),true,'explicit user-requested fit remains available');
+  assert.notDeepEqual(state(),before);
+  cam.zoom=1.2;cam.scrollX=-140;cam.scrollY=-70;
+  world.world.tool={mode:'inspect',buildingId:null};
+  module.scheduleResponsiveFit(scene);tick();
+  assert.notDeepEqual(state(),before,'after placement, ordinary responsive fit still runs');
+  console.log('Desktop placement camera: queued resize fit respects active edit, explicit reset and after-place fit preserved');
+}
