@@ -30,8 +30,16 @@ def move_checks(page,site,out):
     cancel=hud.get_by_role('button',name='Cancel',exact=True)
     def touch_cancel(mouse=False):
         expect(cancel).to_be_visible()
-        hit=cancel.evaluate("""b=>{const r=b.getBoundingClientRect();return {
-          height:r.height,clear:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}""")
+        hit=cancel.evaluate("""b=>{const r=b.getBoundingClientRect(),host=b.closest('.phaser-city-host'),
+          hitPoints=[.1,.5,.9].flatMap(x=>[.15,.5,.85].map(y=>{
+            const px=r.left+r.width*x,py=r.top+r.height*y,el=document.elementFromPoint(px,py);
+            return {x:px,y:py,owned:b.contains(el),interceptor:el?.outerHTML?.slice(0,180)||null};
+          }));
+          const rect=el=>{const b=el?.getBoundingClientRect();return b?{x:b.x,y:b.y,width:b.width,height:b.height,bottom:b.bottom}:null};
+          return {height:r.height,clear:hitPoints.every(p=>p.owned),hitPoints,button:rect(b),host:rect(host),
+            tab:rect(document.querySelector('#codeopolisIonicShell ion-tab-bar')),view:{width:innerWidth,height:innerHeight},
+            moveClass:host?.classList.contains('p1-moving-building'),clippedBottom:b.closest('.p1-placement-hud')?.style.getPropertyValue('--city-move-clipped-bottom')};}""")
+        if not hit['clear']:capture(page,out,'move-cancel-intercept.png')
         assert hit['clear'] and hit['height']>=44,hit
         if mouse: cancel.click()
         else: cancel.tap()
@@ -91,6 +99,10 @@ def move_checks(page,site,out):
     cold()
     expect(hud).to_contain_text('Move Recovery Park')
     same(status(page,site),base)
+    assert hud.evaluate("""el=>{
+      const h=el.closest('.phaser-city-host'),dock=h.querySelector('.hud-dock');
+      return h.classList.contains('p1-moving-building')&&(!dock||getComputedStyle(dock).visibility==='hidden');
+    }"""),'cold move must own City controls'
     touch_cancel()
     same(status(page,site),base)
     inspect()

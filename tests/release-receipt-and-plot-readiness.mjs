@@ -148,4 +148,24 @@ if (process.argv[2] !== 'reward') {
   assert.equal(vars.get('--p1-preview-height'),'431px');
   assert.equal(vars.get('--p1-plot-bottom'),'8px');
 }
+// The actual inspector's Close can race an economy/construction redraw
+// between pointerdown and click; do not replace its pressed DOM target.
+{
+  const m=Object.create(C.BuildingManagementUI.prototype);
+  let open=true,renders=0;const callbacks=[];
+  ctx.setTimeout=fn=>{callbacks.push(fn);return callbacks.length};
+  ctx.clearTimeout=()=>{};
+  m.isOpen=()=>open;m.render=()=>renders++;
+  assert.equal(m.deferCloseRedraw(),false);
+  m.beginClosePress(7);
+  assert.equal(m.deferCloseRedraw(),true,'redraw is deferred while the real Close target is pressed');
+  m.endClosePress(8);assert.equal(callbacks.length,0,'unrelated pointer cannot release the guard');
+  m.endClosePress(7);assert.equal(callbacks.length,1);
+  m.clearClosePress();open=false;callbacks.shift()();
+  assert.equal(renders,0,'click Close cancels any deferred redraw');
+  open=true;m.beginClosePress(9);assert.equal(m.deferCloseRedraw(),true);
+  m.endClosePress(9);callbacks.shift()();
+  assert.equal(renders,1,'an abandoned Close press safely refreshes an open receipt');
+  assert.equal(m.deferCloseRedraw(),false);
+}
 console.log('Earned reward dismissal and visible plot comparison: passed');

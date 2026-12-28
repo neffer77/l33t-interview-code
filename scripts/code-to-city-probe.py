@@ -3057,6 +3057,11 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
     # The job can be earned while the building is still under construction.
     # Wait for normal completion before attempting this test-only replacement:
     # the real world API correctly refuses to unplace an active build.
+    # Simulate a real construction refresh from the selected plot between
+    # pointerdown and click. Close must keep its original pointer target.
+    manager.evaluate("""(el,plot)=>el.addEventListener('pointerdown',e=>{
+      if(e.target.closest('.p1-manager-close'))Codeopolis.events.emit('world:construction-complete',plot);
+    },{once:true})""",placed)
     manager.get_by_role('button', name='Close', exact=True).tap()
     expect(manager).not_to_be_visible()
     expect(shortcut).to_be_visible()

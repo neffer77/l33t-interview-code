@@ -25,3 +25,21 @@ mode='road';assert(!ctx.set(h,stacks,true),'never obscure active tools');
 mode='inspect';modal=true;assert(!ctx.can(h,stacks));
 modal=false;placed=0;assert(!ctx.can(h,stacks),'starter is not interrupted');
 console.log('Map clear: explicit guarded toggle, collapse and restore focus, no active tool or starter occlusion.');
+
+// Move is the exclusive City interaction, even on a cold resume. The
+// canvas and its exact Move HUD are exempt; overlay descendants cannot
+// regain hit testing via their own visibility rules.
+assert.match(s,/\.phaser-city-host\.p1-moving-building>\s*:not\(canvas\):not\(\.p1-placement-hud--move\),[\s\S]*?\.phaser-city-host\.p1-moving-building>\s*:not\(canvas\):not\(\.p1-placement-hud--move\)\s+\*\s*\{\s*visibility:hidden!important;pointer-events:none!important/);
+
+// The cold restored City host may extend under a hydrated tab bar. Keep
+// the actual Cancel strip inside the visible host rather than just raising z.
+const placementSource=fs.readFileSync('src/civilization/phaser/placement-controller.js','utf8');
+const vars=new Map();let hostRect={width:390,height:447,top:48,bottom:495},tabRect={top:445,height:55};
+const doc={querySelector:()=>({getBoundingClientRect:()=>tabRect})};
+const pctx=vm.createContext({window:{Codeopolis:{},visualViewport:{offsetTop:0,height:500},matchMedia:()=>({matches:true})},document:doc,innerHeight:500});
+vm.runInContext(placementSource,pctx);
+const placement=Object.create(pctx.window.Codeopolis.PlacementController.prototype);
+placement.hud={classList:{contains:()=>true},parentElement:{getBoundingClientRect:()=>hostRect},style:{setProperty:(k,v)=>vars.set(k,v),removeProperty:k=>vars.delete(k)}};
+placement.fitMoveHud();assert.equal(vars.get('--city-move-clipped-bottom'),'50px');
+hostRect={width:390,height:397,top:48,bottom:445};placement.fitMoveHud();assert.equal(vars.get('--city-move-clipped-bottom'),'0px');
+hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(vars.has('--city-move-clipped-bottom'),false);
