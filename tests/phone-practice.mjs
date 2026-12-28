@@ -192,6 +192,29 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const productBrief=approach.getForChallenge('product-except-self',null);
+assert.ok(productBrief,'Product of Array Except Self needs its own optional Think first');
+assert.equal(productBrief.correct,'prefix-suffix');
+const productOps=approach.productOps;
+assert.deepEqual(Array.from(productOps.steps,s=>s.correct),['ones','store-prefix','reverse-range','combine-first','zero-index','two-zeros']);
+const productPieces=productOps.steps.slice(0,4).map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const productOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,math
+from itertools import product
+parts=json.loads(sys.argv[1]);body='def product_except_self(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())+'\n    return out';ns={};exec(body,ns)
+for n in range(7):
+    for nums in product((-2,-1,0,1,2),repeat=n):
+        assert ns['product_except_self'](list(nums))==[math.prod(nums[:i]+nums[i+1:]) for i in range(n)],nums
+`,JSON.stringify(productPieces)],{encoding:'utf8'});
+assert.equal(productOracle.status,0,productOracle.stderr);
+const productProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(productProgress,'product-except-self'));assert(approach.choose(productProgress,'product-except-self','prefix-suffix'));
+assert.deepEqual(productProgress.solved,[]);assert.deepEqual(productProgress.mastery,{});assert.deepEqual(productProgress.history,[]);assert.equal(productProgress.money,100);
+let productFirst=productOps.record([],0,'ones');
+assert.deepEqual(Array.from(productOps.retry(productOps.record(productFirst,1,'include-self'),1)),Array.from(productFirst));
+assert.equal(productOps.retry(productOps.record(productFirst,1,'store-prefix'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='product-except-self'),'same-job practice must not change mixed review');
+
 const subarrayBrief=approach.getForChallenge('min-subarray-len',null);
 assert.ok(subarrayBrief,'Minimum Size Subarray Sum needs ordinary Think first and actual positive-sum window operations');
 assert.equal(subarrayBrief.correct,'positive-window');

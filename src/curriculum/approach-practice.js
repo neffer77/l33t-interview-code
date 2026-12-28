@@ -1419,8 +1419,82 @@
     },
   ], true);
 
+  const productBrief = {
+    id: 'product-except-self', title: 'Product of Array Except Self',
+    prompt: 'Each city warehouse needs the product of every other warehouse’s stock count. For [2, 0, 4], the result is [0, 8, 0]. Which plan works in linear time without division, even with zeros?',
+    correct: 'prefix-suffix',
+    choices: [
+      ['divide', 'Multiply everything, then divide by the current count', 'Division is forbidden. A zero count also makes that quotient undefined, and zero total alone cannot recover the nonzero product at the zero index.'],
+      ['prefix-suffix', 'Store the product to the left, then multiply by the product to the right', 'Right. Neither product includes the current index. Two passes take O(n) time, and two running products need O(1) extra space apart from the required O(n) output list.'],
+      ['repeat', 'For each warehouse, multiply all the other counts from scratch', 'That is correct but repeats almost the same scan n times, making it O(n²) time.'],
+    ],
+  };
+
+  const productOps = operations([
+    {
+      id: 'ones', title: 'Start with the multiplication identity',
+      question: 'An empty product is 1. Which Python setup allocates one answer slot per number, and initializes both running products?',
+      before: 'nums = [2, 3, 4]', correct: 'ones',
+      choices: [
+        ['zeros', 'out = [0] * len(nums)\nprefix = suffix = 0', 'Multiplying from zero wipes out every product, even when there are no zero inputs.', 'out = [0, 0, 0]; prefix = suffix = 0'],
+        ['ones', 'out = [1] * len(nums)\nprefix = suffix = 1', 'Yes. Each running product starts at one, so the boundary with no numbers on one side is handled naturally.', 'out = [1, 1, 1]; prefix = suffix = 1'],
+        ['empty', 'out = []\nprefix = suffix = 1', 'An empty list has no writable answer slots. Assigning out[0] would raise IndexError.', 'out = []; out[0] does not exist'],
+      ],
+    },
+    {
+      id: 'prefix', title: 'Save the left product before including this number',
+      question: 'At index 1, prefix is 2 and nums[1] is 3. Which forward loop stores only numbers strictly to the left at each index?',
+      before: 'nums = [2, 3, 4]\ni = 1; prefix = 2\nout = [1, 1, 1]', correct: 'store-prefix',
+      choices: [
+        ['include-self', 'for i in range(len(nums)):\n    prefix *= nums[i]\n    out[i] = prefix', 'Updating first includes nums[i] in its own answer. Save the prefix before multiplying the current value.', 'out[1] = 6 (includes 3); prefix = 6'],
+        ['store-prefix', 'for i in range(len(nums)):\n    out[i] = prefix\n    prefix *= nums[i]', 'Yes. Store 2 at index 1, then include 3 in prefix for the following index.', 'out[1] = 2; prefix = 6'],
+        ['add', 'for i in range(len(nums)):\n    out[i] = prefix\n    prefix += nums[i]', 'Addition tracks a sum rather than a product; the next index would have an incorrect left product.', 'out[1] = 2; prefix = 5 (wrong)'],
+      ],
+    },
+    {
+      id: 'reverse', title: 'Visit every index from right to left',
+      question: 'The forward pass has stored [1, 2, 6]. Which Python range visits indices 2, 1, and 0 in exactly that order?',
+      before: 'nums = [2, 3, 4]\nout = [1, 2, 6]; suffix = 1', correct: 'reverse-range',
+      choices: [
+        ['stop-zero', 'for i in range(len(nums) - 1, 0, -1):', 'The stop is exclusive. This omits index 0 and would never multiply its right product.', 'indices: 2, 1 (0 missed)'],
+        ['reverse-range', 'for i in range(len(nums) - 1, -1, -1):', 'Yes. Start at the final valid index, step backward, and stop just before -1.', 'indices: 2, 1, 0'],
+        ['start-length', 'for i in range(len(nums), -1, -1):', 'The first index would be 3, outside a list of length 3.', 'indices: 3, 2, 1, 0 (3 is invalid)'],
+      ],
+    },
+    {
+      id: 'suffix', title: 'Combine the stored left product with the current right product',
+      question: 'During the reverse pass at index 1, the stored left product is 2 and suffix is 4. Which update excludes the current value 3?',
+      before: 'nums = [2, 3, 4]\ni = 1; suffix = 4\nout = [1, 2, 6]', correct: 'combine-first',
+      choices: [
+        ['update-first', '    suffix *= nums[i]\n    out[i] *= suffix', 'Updating suffix first includes nums[i] in the answer, so the result is multiplied by its own value.', 'out[1] = 24 (includes 3); suffix = 12'],
+        ['overwrite', '    out[i] = suffix\n    suffix *= nums[i]', 'Overwriting discards the left product. We need both sides.', 'out[1] = 4 (missing 2); suffix = 12'],
+        ['combine-first', '    out[i] *= suffix\n    suffix *= nums[i]', 'Yes. Multiply the left and right products first, then include the current number for the next index to the left.', 'out[1] = 8; suffix = 12'],
+      ],
+    },
+    {
+      id: 'zero', title: 'Predict a zero-index answer without division',
+      question: 'After the forward pass on [2, 0, 4], the answer slots contain [1, 2, 0]. On the reverse pass at index 1, suffix is 4. What are the new out[1] and suffix?',
+      before: 'nums = [2, 0, 4]\ni = 1; suffix = 4\nout = [1, 2, 0]', correct: 'zero-index',
+      choices: [
+        ['zero-answer', 'out[1] = 0; suffix = 0', 'The zero belongs to the current index, which must be excluded. Multiplying the other two counts gives 8.', 'out[1] = 0 (wrong)'],
+        ['zero-index', 'out[1] = 8; suffix = 0', 'Yes. Save 2 × 4 before incorporating the zero into the right product. The other two output slots will be zero.', 'out = [0, 8, 0] after the pass'],
+        ['keep-suffix', 'out[1] = 8; suffix = 4', 'The answer at index 1 is right, but failing to include its zero leaves the next index with a false nonzero right product.', 'suffix = 4 (wrong)'],
+      ],
+    },
+    {
+      id: 'cost', title: 'Handle two zeros and account for space honestly',
+      question: 'For [0, 3, 0], every index still has at least one zero among the other numbers. Which result and cost describe the two-pass method?',
+      before: 'nums = [0, 3, 0]\noutput has three slots; prefix and suffix each hold one number', correct: 'two-zeros',
+      choices: [
+        ['zero-positions', '[3, 0, 3]; O(n) time', 'Excluding one zero still leaves the other zero in the product. Both zero positions must also return zero.', 'output [3, 0, 3] (wrong)'],
+        ['two-zeros', '[0, 0, 0]; O(n) time, O(1) extra space excluding output', 'Yes. Both scans are linear; only the two running products (and loop index) are extra storage. Including the required n-element output list, space is O(n).', 'out = [0, 0, 0]; two passes; output O(n)'],
+        ['constant-total', '[0, 0, 0]; O(1) total space including output', 'The result is correct but an n-element output list occupies O(n) space. Constant space applies only when we exclude that required list.', 'output O(n), not O(1)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1676,5 +1750,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, scratch, dispatchTransfer };
 })();
