@@ -9,6 +9,7 @@ const suites = [
   ['keyboard board focus across redraw', 'tests/phone-board-focus.mjs'],
   ['ready to build catalog filter', 'tests/catalog-ready-filter.mjs'],
   ['first City goal atlas choices', 'tests/starter-goal-art.mjs'],
+  ['bounded shared City landscape allocation', 'tests/city-surround-allocation.mjs'],
   ['city visual refresh burst batching', 'tests/city-render-batching.mjs'],
   ['same-mission Assemble and canonical submission', 'tests/same-mission-assemble.mjs'],
   ['beta readiness smoke', 'tests/beta-smoke.mjs'],
