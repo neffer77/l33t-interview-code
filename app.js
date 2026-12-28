@@ -98,6 +98,20 @@ let renderedCode = null;
 function rememberRenderedCode(c) {
   renderedCode={owner:state,id:c.id,job:typedJobKey(c),done:state.solved.includes(c.id),editor:$('#editor')};
 }
+// A verified map job deliberately selects/renders the mission *before*
+// recording its plot origin. A dedicated notification at that authoritative
+// attachment point reconciles only this already-current card's identity.
+// Ordinary or unexpected job changes cannot inherit the old card.
+function rememberRenderedCodeOrigin(owner,challengeId) {
+  const c=current(),ed=$('#editor'),prior=renderedCode;
+  if(owner!==state || c?.id!==challengeId || !ed || !prior || prior.owner!==state
+    || prior.editor!==ed || prior.id!==c.id || prior.job!==''
+    || prior.done!==state.solved.includes(c.id) || ed.value!==(state.attempts[c.id]??c.starter))return false;
+  const job=typedJobKey(c);
+  if(!job)return false;
+  prior.job=job;
+  return true;
+}
 function keepCodeDuringEconomyRefresh() {
   const c=current(),ed=$('#editor'),prior=renderedCode;
   return refreshingEconomy && !!c && !!ed && !!prior && prior.owner===state

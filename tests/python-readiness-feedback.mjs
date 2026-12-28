@@ -78,3 +78,30 @@ tickState.solved.push('two-sum');
 vm.runInContext('refreshEconomyTick()',tickCtx);
 assert.equal(codeRebuilds,5,'newly solved state still updates its mission controls');
 console.log('Economy tick keeps exact Code controls, explicit render and changed job/draft/solved state still rebuild: OK');
+
+// Real neighborhood launch ordering: selectChallenge renders with no origin;
+// only after that explicit selection is the verified paid plot attached.
+// The origin attachment is not an unexpected job mutation; it must update
+// the live card's identity without replacing the physical submit control.
+const loop=fs.readFileSync('src/civilization/manual-construction-loop.js','utf8');
+tickCtx.neighborhoodContract=()=>({challengeId:'valid-parens',buildingId:'house',x:2,y:7,placedAt:12345});
+tickCtx.selectChallenge=id=>{
+  delete tickState.r4Construction.neighborhoodJob;
+  tickState.current=id;
+  vm.runInContext('rememberRenderedCode(current())',tickCtx);
+};
+tickState.r4Construction={};
+tickState.attempts['valid-parens']=draft;
+vm.runInContext(cut(app,'function typedJobKey(c)','function typedFeedbackFor(c)')+
+  cut(loop,'function launchNeighborhoodJob(state','// Learn uses the same')+
+  cut(loop,'function rememberNeighborhoodJob(state','function liveJobPlot('),tickCtx);
+assert.equal(vm.runInContext('launchNeighborhoodJob(state,{})',tickCtx),true);
+assert.equal(vm.runInContext('typedJobKey(current())',tickCtx),'["house",2,7,12345]');
+const beforeLaunchTick=codeRebuilds;
+vm.runInContext('refreshEconomyTick()',tickCtx);
+assert.equal(codeRebuilds,beforeLaunchTick,'verified launch attaches origin after rendering; the subsequent economy tick must keep the same Code card');
+assert.equal(vm.runInContext('renderedCode.job',tickCtx),'["house",2,7,12345]');
+// An unverified later origin change still forces an explicit correction.
+tickState.r4Construction.neighborhoodJob.x=4;
+vm.runInContext('refreshEconomyTick()',tickCtx);
+assert.equal(codeRebuilds,beforeLaunchTick+1,'a changed unverified origin must not reuse the previous card');

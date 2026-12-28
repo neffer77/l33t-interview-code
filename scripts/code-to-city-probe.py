@@ -1960,7 +1960,10 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
       const editor=document.querySelector('#challengeTab #editor');
       const feedback=document.querySelector('#challengeTab #feedback');
       const snapshot=()=>({at:Math.round(performance.now()),mission:current()?.id,
-        job:typedJobKey(current()),sourceMatches:document.querySelector('#challengeTab #editor')?.value===source,
+        job:typedJobKey(current()),renderedIdentity:renderedCode?{id:renderedCode.id,job:renderedCode.job,
+          sameOwner:renderedCode.owner===state,sameEditor:renderedCode.editor===document.querySelector('#challengeTab #editor'),done:renderedCode.done}:null,
+        sourceMatches:document.querySelector('#challengeTab #editor')?.value===source,
+        savedSourceMatches:state.attempts[current()?.id]===source,
         submitSame:submit===document.querySelector('#challengeTab button[onclick="submitCode()"]'),
         editorSame:editor===document.querySelector('#challengeTab #editor'),
         feedbackSame:feedback===document.querySelector('#challengeTab #feedback'),
@@ -1991,7 +1994,8 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
         if out: page.screenshot(path=str(out.with_name(f'{out.stem}-typed-followup-failure{out.suffix}')))
         raise
     trace=page.evaluate('()=>({...window.__followupTickTrace,final:window.__followupTickSnapshot()})')
-    assert trace['tick'] and all(trace['tick']['after'][k] for k in ('submitSame','editorSame','feedbackSame','sourceMatches')),trace
+    assert trace['tick'] and trace['tick']['before']['renderedIdentity']['job']==trace['tick']['before']['job'],trace
+    assert all(trace['tick']['after'][k] for k in ('submitSame','editorSame','feedbackSame','sourceMatches','savedSourceMatches')),trace
     assert any(e['event']=='click' and e['same'] and e['trusted'] for e in trace['events']),trace
     assert any(e['job']=='valid-parens' and e['first'] for e in trace['rewards']),trace
     print('Followup native touch through exact economy tick kept Code nodes, actual judge and original plot reward:',json.dumps(trace),flush=True)
