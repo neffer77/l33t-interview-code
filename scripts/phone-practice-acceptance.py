@@ -835,8 +835,18 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         sequence = ('seen', 'loop', 'need', 'found', 'remember', 'no')
         for i, piece in enumerate(sequence, 1):
             if piece == 'no':
+                # Python can still be loading while the player assembles. A
+                # disabled Run control cannot receive focus. Require actual
+                # runtime readiness for this specific keyboard focus check.
+                page.wait_for_function("typeof pyStatus !== 'undefined' && pyStatus === 'ready'", timeout=60000)
                 tile(piece).press('Enter')
-                assert panel.locator('[data-pp-action="run"]').evaluate('b => b === document.activeElement')
+                run_examples=panel.locator('[data-pp-action="run"]')
+                expect(run_examples).to_be_enabled()
+                expect(run_examples).to_be_focused(timeout=2000)
+                # Reproduce a real readiness/card refresh after the key press.
+                # The board and actual Run focus must both survive remount.
+                page.evaluate('window.renderChallenge()')
+                expect(run_examples).to_be_focused(timeout=2000)
             else:
                 tile(piece).tap()
             assert order() == list(sequence[:i])

@@ -778,9 +778,15 @@ def check_supply(page, _placed, editor, out):
     job = panel.locator('.r13-mission').filter(has_text='Earn supplies for Housing Block')
     expect(job).to_contain_text('Housing Block is a residence with no road connection.', timeout=4000)
     coding = job.get_by_role('button', name='Start supply practice', exact=True)
+    preview=job.locator('[data-campaign-preview]')
+    expect(preview).to_contain_text('Suggested problem: Valid Parentheses')
+    expected=coding.get_attribute('data-campaign-challenge')
+    assert expected=='valid-parens'
+    assert reward_count()==before and not road(),'reading the suggested problem must not pay or connect the road'
     touch_target(coding)
     coding.tap()
     expect(shell).to_have_attribute('data-view','challenge')
+    assert page.evaluate('()=>state.current')==expected,'started coding mission must match the advertised eligible problem'
     banner = page.locator('#worldMissionContext')
     expect(banner).to_contain_text('Valid Parentheses')
     expect(banner).to_contain_text('Passing Python earns Campaign progress and the usual coding rewards.')

@@ -627,8 +627,332 @@
     trace: 'best = max(best, 5 - 1)  # best becomes 4\nlow = min(low, 5)      # low stays 1\n\n# [7, 6, 4]: no later price is higher, so best stays 0.',
   };
 
+  const heapBrief = {
+    id: 'k-closest', title: 'K Closest Points to Origin',
+    prompt: 'A city planner receives locations one at a time and needs only the k nearest to the origin. If you can retain at most k points, which point should you remove whenever a new one makes the collection too large?',
+    correct: 'bounded-heap',
+    choices: [
+      ['nearest', 'Remove the nearest retained point', 'That would discard the very points you want. Keep the closest points and remove the farthest.'],
+      ['bounded-heap', 'Remove the farthest retained point using a max-heap', 'Right. Keep at most k points, with the farthest of them easy to remove. Python heapq is a min-heap, so use negative squared distances.'],
+      ['latest', 'Always remove the newest point', 'The newest point could be closer than everything already stored. Compare distances, not arrival order.'],
+    ],
+  };
+
+  const heapOps = operations([
+    {
+      id: 'make', title: 'Start a Python heap',
+      question: 'Which code initializes an empty heap that heapq can modify?',
+      before: 'No points retained yet', correct: 'make-list',
+      choices: [
+        ['dict', 'import heapq\nheap = {}', 'A dictionary is not the list that heapq expects. Use an empty list.', 'heap is a dict; heappush raises TypeError'],
+        ['set', 'import heapq\nheap = set()', 'A set does not implement heap indexing. It would also lose duplicates.', 'heap is a set; heappush raises TypeError'],
+        ['make-list', 'import heapq\nheap = []', 'Yes. heapq maintains the heap invariant on a list; an empty list already satisfies it.', 'heap = []'],
+      ],
+    },
+    {
+      id: 'push', title: 'Keep the farthest at the root',
+      question: 'The new point is farther away than either retained point. Which operation makes it easy to remove the farthest using Python’s min-heap?',
+      before: 'heap = [(-4, 2, 0), (-1, 1, 0)]\nx = -3; y = 0; distance = 9', correct: 'negative',
+      choices: [
+        ['negative', 'heapq.heappush(heap, (-distance, x, y))', 'Yes. -9 is the smallest key, so the farthest point becomes the root.', 'heap[0] = (-9, -3, 0); len(heap) = 3'],
+        ['positive', 'heapq.heappush(heap, (distance, x, y))', 'That mixes positive and negative priorities. The new farthest point would not become the root.', 'heap[0] = (-4, 2, 0); len(heap) = 3'],
+        ['append', 'heap.append((-distance, x, y))', 'Appending alone does not maintain a heap. The new key needs to move up to the root.', 'heap[0] = (-4, 2, 0); len(heap) = 3'],
+      ],
+    },
+    {
+      id: 'trim', title: 'Remove the farthest when over capacity',
+      question: 'k is 2 and the heap contains 3 points. Which block removes the farthest and keeps exactly 2?',
+      before: 'heap = [(-9, -3, 0), (-1, 1, 0), (-4, 2, 0)]\nk = 2', correct: 'trim',
+      choices: [
+        ['tail', 'if len(heap) > k:\n    heap.pop()', 'list.pop removes the last list item, not the heap root. That would lose the point at (2, 0).', 'retained keys: -9, -1'],
+        ['trim', 'if len(heap) > k:\n    heapq.heappop(heap)', 'Yes. heappop removes the minimum key (-9), which means the farthest point. The two closest remain.', 'retained keys: -4, -1'],
+        ['peek', 'if len(heap) > k:\n    farthest = heap[0]', 'Reading the root leaves all three points in the heap.', 'heap still has 3 points'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return coordinates, not priorities',
+      question: 'The judge expects the original points. Which line extracts x and y without returning the distance keys?',
+      before: 'heap = [(-4, 2, 0), (-1, 1, 0)]', correct: 'coordinates',
+      choices: [
+        ['keys', 'return [-d for d, x, y in heap]', 'That returns squared distances, not the original coordinate pairs.', 'returns [4, 1]'],
+        ['heap', 'return heap', 'That returns three-item tuples with priority keys, not two-coordinate points.', 'returns [(-4, 2, 0), (-1, 1, 0)]'],
+        ['coordinates', 'return [[x, y] for _, x, y in heap]', 'Yes. Unpack each tuple, ignore its priority and keep both original coordinates.', 'returns [[2, 0], [1, 0]]'],
+      ],
+    },
+  ], true);
+
+  const linkedBrief = {
+    id: 'remove-nth', title: 'Remove Nth Node From End',
+    prompt: 'A route is a chain of linked stops. Remove the nth stop from the end, without counting the length first. How can two pointers find the stop immediately before the one to remove?',
+    correct: 'gap',
+    choices: [
+      ['double-speed', 'Move one pointer twice as fast as the other', 'That finds a middle point, not an arbitrary position n from the end. Create a fixed gap of n instead.'],
+      ['gap', 'Keep fast exactly n nodes ahead of slow', 'Right. Start at a dummy node before the head, move fast n steps, then advance both together until fast is at the tail. Slow is just before the removal.'],
+      ['value', 'Compare node values until they match', 'Repeated values do not tell you where a node is in the chain. Move node references using .next instead.'],
+    ],
+  };
+
+  const linkedOps = operations([
+    {
+      id: 'dummy', title: 'Make a sentinel before the head',
+      question: 'Which Python code creates a dummy node that points to the original head and starts both references there?',
+      before: 'head: 1 → 2 → 3 → None\nListNode(val, next)', correct: 'dummy',
+      choices: [
+        ['head-only', 'dummy = head\nfast = slow = dummy', 'That only aliases the original first node. You have no predecessor to update if the head must be removed.', 'dummy/fast/slow all point to node 1'],
+        ['dummy', 'dummy = ListNode(0, head)\nfast = slow = dummy', 'Yes. The sentinel is a new node before head; both pointers start there.', 'dummy(0) → 1 → 2 → 3\nfast = slow = dummy'],
+        ['unlinked', 'dummy = ListNode(0)\nfast = slow = dummy', 'The new dummy has no link to head. Set its next reference to the original head.', 'dummy.next = None; original chain disconnected'],
+      ],
+    },
+    {
+      id: 'gap', title: 'Advance fast by n links',
+      question: 'n is 3, and both pointers start at dummy. Which block gives fast exactly the required lead while leaving slow at dummy?',
+      before: 'dummy → 1 → 2 → 3 → None\nn = 3; fast = slow = dummy', correct: 'gap',
+      choices: [
+        ['short', 'for _ in range(n - 1):\n    fast = fast.next', 'That advances only two links, so the gap is too small. Make n moves, not n−1.', 'fast at 2; slow at dummy'],
+        ['move-slow', 'for _ in range(n):\n    slow = slow.next', 'Slow needs to remain behind the gap. Move fast, not slow.', 'slow at 3; fast at dummy'],
+        ['gap', 'for _ in range(n):\n    fast = fast.next', 'Yes. range(n) makes exactly three advances and leaves slow at its predecessor.', 'fast at 3 (tail); slow at dummy'],
+      ],
+    },
+    {
+      id: 'walk', title: 'Keep the gap while moving together',
+      question: 'n is 2. Fast is at node 2 and slow at dummy. Which loop stops with slow immediately before the second-to-last node (4)?',
+      before: 'dummy → 1 → 2 → 3 → 4 → 5 → None\nfast at 2; slow at dummy', correct: 'walk',
+      choices: [
+        ['walk', 'while fast.next is not None:\n    fast = fast.next\n    slow = slow.next', 'Yes. Three steps preserve the gap. Fast ends at 5 and slow at 3, before node 4.', 'fast at 5; slow at 3'],
+        ['past-end', 'while fast is not None:\n    fast = fast.next\n    slow = slow.next', 'That takes one extra step: fast becomes None, and slow reaches the node to remove, not its predecessor.', 'fast = None; slow at 4'],
+        ['fast-only', 'while fast.next is not None:\n    fast = fast.next', 'The gap becomes larger because slow never advances. Move both references together.', 'fast at 5; slow at dummy'],
+      ],
+    },
+    {
+      id: 'unlink', title: 'Skip a node and return the actual head',
+      question: 'n equals the length (3), so slow is at dummy. Which code removes node 1 and returns the new head, preserving the surviving nodes?',
+      before: 'dummy → 1 → 2 → 3 → None\nslow at dummy; head still points to 1', correct: 'return-dummy',
+      choices: [
+        ['old-head', 'slow.next = slow.next.next\nreturn head', 'The link from dummy has changed, but the original head variable still points to the removed node.', 'returned chain: 1 → 2 → 3'],
+        ['return-dummy', 'slow.next = slow.next.next\nreturn dummy.next', 'Yes. Redirect the predecessor’s link around node 1, and return the new first node.', 'returned chain: 2 → 3'],
+        ['return-sentinel', 'slow.next = slow.next.next\nreturn dummy', 'The extra sentinel is only a tool for manipulating links. Do not include it in the returned list.', 'returned chain: 0 → 2 → 3'],
+      ],
+    },
+  ], true);
+
+  const scheduleBrief = {
+    id: 'task-scheduler', title: 'Task Scheduler',
+    prompt: 'The city runs jobs with a cooldown between identical job types. Idle time is allowed. Which information tells you how many intervals are unavoidable?',
+    correct: 'frequency',
+    choices: [
+      ['input-order', 'Keep every job in its original input order', 'The jobs can be reordered. Input order can create avoidable idle time.'],
+      ['frequency', 'Count each type, then the highest frequency and every type tied for it', 'Right. The most frequent types force cooldown gaps. Every tied type needs a final slot, and other jobs may fill all gaps.'],
+      ['distinct', 'Only count the distinct job types', 'Two queues can have the same distinct labels but very different repetitions and cooldown gaps. Keep frequencies.'],
+    ],
+  };
+
+  const scheduleOps = operations([
+    {
+      id: 'count', title: 'Count repeated task labels',
+      question: 'Which Python code keeps the frequency of each label, including all repeated jobs?',
+      before: "tasks = ['A', 'A', 'B', 'C', 'C']", correct: 'counter',
+      choices: [
+        ['set', 'counts = set(tasks)', 'A set keeps which labels exist, but loses how often each one occurs.', "counts = {'A', 'B', 'C'}; repetitions lost"],
+        ['counter', 'from collections import Counter\ncounts = Counter(tasks)', 'Yes. Counter is a dictionary-like collection that counts each occurrence.', "counts = {'A': 2, 'B': 1, 'C': 2}"],
+        ['dict', 'counts = dict.fromkeys(tasks, 1)', 'This assigns 1 to every distinct label instead of incrementing on each occurrence.', "counts = {'A': 1, 'B': 1, 'C': 1}"],
+      ],
+    },
+    {
+      id: 'maximum', title: 'Find the largest frequency safely',
+      question: 'Which code finds the highest frequency and still works when the task queue is empty?',
+      before: "counts = Counter({'A': 3, 'B': 2})\nEmpty case: Counter()", correct: 'max-default',
+      choices: [
+        ['no-default', 'most = max(counts.values())', 'This finds 3 for the nonempty queue, but max raises ValueError for an empty iterable without a default.', 'nonempty: 3; empty: ValueError'],
+        ['labels', 'most = len(counts)', 'This counts distinct task types, not the largest number of repetitions.', 'nonempty: 2; empty: 0'],
+        ['max-default', 'most = max(counts.values(), default=0)', 'Yes. Look at the frequencies, not the labels; the default handles zero tasks safely.', 'nonempty: 3; empty: 0'],
+      ],
+    },
+    {
+      id: 'ties', title: 'Count every type tied for the most',
+      question: 'Three types each occur three times; D occurs once. Which expression counts exactly the three tied maxima?',
+      before: "counts = Counter({'A': 3, 'B': 3, 'C': 3, 'D': 1})\nmost = 3", correct: 'all-ties',
+      choices: [
+        ['one', 'ties = 1', 'At least one type is most frequent, but there can be more than one. All tied types need a final slot.', 'ties = 1 (misses B and C)'],
+        ['all-ties', 'ties = sum(count == most for count in counts.values())', 'Yes. Each comparison contributes 1 for a tie and 0 otherwise, so all three maximum-frequency labels count.', 'ties = 3'],
+        ['all-labels', 'ties = len(counts)', 'This includes D, which does not have the maximum frequency and need not occupy a final slot.', 'ties = 4'],
+      ],
+    },
+    {
+      id: 'span', title: 'Compare required cooldown span and total work',
+      question: 'Which code handles both a queue with idle gaps and a queue with enough other jobs to fill every gap?',
+      before: 'Idle case: len(tasks)=10, most=3, ties=3, n=4\nFull case: len(tasks)=10, most=2, ties=5, n=1', correct: 'max-span',
+      choices: [
+        ['span-only', 'span = (most - 1) * (n + 1) + ties\nreturn span', 'The cooldown frame is only a lower bound; it can be shorter than the total number of jobs.', 'idle: 13; full: 7 (too short)'],
+        ['count-only', 'return len(tasks)', 'If cooldown gaps cannot be filled, you must count idle intervals too.', 'idle: 10 (too short); full: 10'],
+        ['max-span', 'span = (most - 1) * (n + 1) + ties\nreturn max(len(tasks), span)', 'Yes. The frame counts the required gaps and all last tied slots. Total jobs is the other lower bound.', 'idle: 13; full: 10'],
+      ],
+    },
+  ], true);
+
+  const trieBrief = {
+    id: 'trie-operations', title: 'Implement Trie',
+    prompt: 'The city indexes street names. It must answer exact-name and prefix lookups without scanning all stored names. What should it remember as names share a beginning?',
+    correct: 'prefix-tree',
+    choices: [
+      ['whole-set', 'Store complete names in a set and scan it for each prefix', 'A set is good for exact names, but a prefix lookup would still scan stored names.'],
+      ['prefix-tree', 'Use a dictionary of child characters at each prefix and an end-of-word marker', 'Right. Reuse shared character paths, then distinguish a complete word from a path that is only a prefix.'],
+      ['first-char', 'Keep only the first letter of every name', 'Names can share a first letter while differing later. You need every character along the path.'],
+    ],
+  };
+
+  const trieOps = operations([
+    {
+      id: 'insert', title: 'Keep the common path when inserting',
+      question: 'The trie contains apple. Which Python code inserts the character path for apricot without deleting apple?',
+      before: "root contains apple\nw = 'apricot'", correct: 'insert-path',
+      choices: [
+        ['overwrite', 'node = root\nfor ch in w:\n    node[ch] = {}\n    node = node[ch]', 'Assigning a new dictionary at every step overwrites the shared a branch. Apple would disappear.', 'apricot path exists; apple path lost'],
+        ['look-only', 'node = root\nfor ch in w:\n    node = node[ch]', 'Ordinary indexing follows existing paths but raises KeyError at the missing r branch.', "KeyError: 'r'"],
+        ['insert-path', 'node = root\nfor ch in w:\n    node = node.setdefault(ch, {})', 'Yes. setdefault creates an empty child only if it is missing and returns the existing or new dictionary.', 'both apple and apricot paths exist'],
+      ],
+    },
+    {
+      id: 'terminal', title: 'Mark the end of a word',
+      question: 'Apple already exists, and we have followed the path for app. Which code marks app as a full word while preserving the longer word?',
+      before: "node at app: {'l': {'e': {'#': True}}}", correct: 'terminal',
+      choices: [
+        ['terminal', 'node["#"] = True', 'Yes. The marker is separate from character children, so app and apple can both remain complete words.', "node = {'l': {'e': {'#': True}}, '#': True}"],
+        ['alias', 'node = True', 'Reassigning the local variable does not mark the nested dictionary in the trie.', "node variable is True; app is not marked"],
+        ['clear', 'node.clear()\nnode["#"] = True', 'Clearing this node deletes the children used by apple. Add the marker without clearing anything.', "node = {'#': True}; apple path lost"],
+      ],
+    },
+    {
+      id: 'lookup', title: 'Follow a lookup without changing the trie',
+      question: 'Only cat is stored. Which block rejects a lookup for cax when x is missing, without creating any nodes?',
+      before: "root = {'c': {'a': {'t': {'#': True}}}}\nw = 'cax'", correct: 'read-path',
+      choices: [
+        ['create', 'node = root\nfor ch in w:\n    node = node.setdefault(ch, {})', 'setdefault is useful for insertion, but during lookup it creates the missing x path. A prefix search could then incorrectly succeed.', 'x branch created; trie changed'],
+        ['read-path', 'node = root\nfor ch in w:\n    if ch not in node:\n        return False\n    node = node[ch]', 'Yes. Check each child before following it. The missing x returns False and the stored trie remains unchanged.', 'False; trie unchanged'],
+        ['first', 'node = root[w[0]]', 'This follows only c, not the remaining characters. That cannot distinguish cat from cax.', 'only c checked; missing x not examined'],
+      ],
+    },
+    {
+      id: 'exact', title: 'Distinguish exact search from prefix search',
+      question: 'Only apple is stored. The entire app path exists, but app itself was never inserted. Which result handles both query types correctly?',
+      before: "node at app: {'l': {'e': {'#': True}}}\nop = 'search' or 'startsWith'", correct: 'exact',
+      choices: [
+        ['prefix-only', 'return True', 'A full path is sufficient for startsWith, but not for exact search. App is not a stored word yet.', 'search: True (wrong); startsWith: True'],
+        ['terminal-only', 'return "#" in node', 'This checks whether app is complete for both queries. A prefix may exist without a terminal marker.', 'search: False; startsWith: False (wrong)'],
+        ['exact', 'return "#" in node if op == "search" else True', 'Yes. After a successful path lookup, only exact search requires the end-of-word marker.', 'search: False; startsWith: True'],
+      ],
+    },
+  ], true);
+
+  const wildcardBrief = {
+    id: 'word-dictionary', title: 'Design Add and Search Words',
+    prompt: 'The city searches stored names, where a dot can match exactly one letter. A dot can have several possible children. How should the trie decide if any full word matches?',
+    correct: 'wildcard-dfs',
+    choices: [
+      ['one-branch', 'Follow the first child at a dot and stop', 'The first child might fail even though another child matches. Try all real possibilities until one succeeds.'],
+      ['wildcard-dfs', 'Explore each possible child with DFS, consume one character, and require an end-of-word marker', 'Right. At a literal, follow the matching child; at a dot, test each real child. A match must end at a stored word.'],
+      ['skip-dot', 'Skip the dot without moving to another trie node', 'A dot stands for exactly one letter, not zero. It must consume one character and one child edge.'],
+    ],
+  };
+
+  const wildcardOps = operations([
+    {
+      id: 'base', title: 'Stop at an actual stored word',
+      question: 'Only bad is stored. The search has consumed all of ba but ba was never added. Which recursive base case returns the correct result?',
+      before: "w = 'ba'; i = 2\nnode = {'d': {'#': True}}", correct: 'base-terminal',
+      choices: [
+        ['path-only', 'def dfs(i, node):\n    if i == len(w):\n        return True', 'Reaching the end of the pattern is not enough: the node must represent a complete stored word.', 'True (wrong: ba is only a prefix)'],
+        ['base-terminal', 'def dfs(i, node):\n    if i == len(w):\n        return "#" in node', 'Yes. Check the end-of-word marker once the entire pattern is consumed.', 'False; ba was not stored'],
+        ['unconditional', 'def dfs(i, node):\n    return "#" in node', 'This stops at the first trie node even if more pattern characters remain.', 'checks marker before consuming the pattern'],
+      ],
+    },
+    {
+      id: 'dot', title: 'Explore real children at a wildcard',
+      question: 'Bad and dog are stored. Which branch handles .og, including the possibility that the first child fails but a later one succeeds?',
+      before: "w = '.og'; i = 0\nnode has children 'b' and 'd'\nAt some nodes '#' is a terminal marker.", correct: 'all-children',
+      choices: [
+        ['first-child', '    ch = w[i]\n    if ch == ".":\n        return next((dfs(i+1, child) for k, child in node.items() if k != "#"), False)', 'next takes only the first evaluation. The b branch fails, but d could match dog.', 'False on .og (wrong: never tries d)'],
+        ['marker', '    ch = w[i]\n    if ch == ".":\n        return any(dfs(i+1, child) for child in node.values())', 'The terminal value True is not a child dictionary. For a dot after a stored prefix, DFS could try a Boolean and raise TypeError.', 'may traverse the # marker as a child'],
+        ['all-children', '    ch = w[i]\n    if ch == ".":\n        return any(k != "#" and dfs(i+1, child) for k, child in node.items())', 'Yes. Exclude the terminal marker, advance one character, and accept if any real branch matches.', 'b fails; d succeeds; True for .og'],
+      ],
+    },
+    {
+      id: 'literal', title: 'Follow one matching literal child',
+      question: 'The current node represents d in dog. The next character is o. Which line checks that the child exists and searches the remaining suffix?',
+      before: "w = 'dog'; i = 1; ch = 'o'\nnode = {'o': {'g': {'#': True}}}", correct: 'literal-child',
+      choices: [
+        ['exists-only', '    return ch in node', 'This checks o but does not check the rest of the pattern. Dox could incorrectly succeed.', 'True even if the remaining suffix fails'],
+        ['literal-child', '    return ch in node and dfs(i+1, node[ch])', 'Yes. Python short-circuits if the child is missing; otherwise consume the character and move to its node.', 'moves to o, then g, then checks terminal'],
+        ['same-node', '    return ch in node and dfs(i+1, node)', 'The index advances but the trie node stays at d. The next character is looked up at the wrong depth.', 'still checks children of d'],
+      ],
+    },
+    {
+      id: 'start', title: 'Start at the root and first character',
+      question: 'The nested DFS function is ready. Which code starts a new lookup without skipping characters or losing the stored trie?',
+      before: "root contains bad and dog\nw = '.og'\ndfs(i, node) is defined", correct: 'root-start',
+      choices: [
+        ['skip-first', 'return dfs(1, root)', 'Starting at index 1 skips the leading dot without following an edge.', 'tries o at root; False'],
+        ['empty-root', 'return dfs(0, {})', 'An empty dictionary contains no stored names. Start from the real root.', 'False; stored paths ignored'],
+        ['root-start', 'return dfs(0, root)', 'Yes. Start at index zero and the actual root, leaving the trie unchanged.', 'True; dog matches .og'],
+      ],
+    },
+  ], true);
+
+  const medianBrief = {
+    id: 'median-stream', title: 'Find Median from Data Stream',
+    prompt: 'The city receives a stream of permit prices. After each insertion, it needs the median without sorting every earlier price again. Which structure keeps the middle values accessible?',
+    correct: 'two-heaps',
+    choices: [
+      ['one-heap', 'Only keep a min-heap of all prices and read the root', 'The root is the smallest price, not the median. A single heap does not expose both sides of the middle.'],
+      ['two-heaps', 'Keep a max-heap of the lower half and min-heap of the upper half, balanced', 'Right. The two roots are the middle candidates. Keep lower at the same size or one larger, and every lower value at most every upper value.'],
+      ['average', 'Maintain only the running sum and divide by the count', 'That calculates the mean. The median depends on order and is robust to extreme prices.'],
+    ],
+  };
+
+  const medianOps = operations([
+    {
+      id: 'lower', title: 'Push a value into the lower max-heap',
+      question: 'Python heapq is a min-heap. Lower contains the original value -5. Which code inserts -3 while making the larger original value the root?',
+      before: 'import heapq\nlo = [5]; hi = []; x = -3', correct: 'lower-negative',
+      choices: [
+        ['positive', 'heapq.heappush(lo, x)', 'Storing x directly mixes signed originals and negated priorities. The root would decode to positive 3 instead of -3.', 'lo[0] = -3; decoded root = 3 (wrong)'],
+        ['lower-negative', 'heapq.heappush(lo, -x)', 'Yes. Negate each original so the smallest stored key represents the largest lower value.', 'lo[0] = 3; decoded root = -3'],
+        ['append', 'lo.append(-x)', 'Appending alone does not repair the heap invariant. The root would still represent -5.', 'lo = [5, 3]; decoded root = -5'],
+      ],
+    },
+    {
+      id: 'partition', title: 'Move the largest lower value to upper',
+      question: 'Lower now has -5 and -3, expressed as negated keys. Which code moves only the largest original lower value to the ordinary min-heap upper?',
+      before: 'lo = [3, 5]; hi = []', correct: 'move-largest',
+      choices: [
+        ['same-sign', 'heapq.heappush(hi, heapq.heappop(lo))', 'Upper stores actual values, not negated priorities. Move -3, not positive 3.', 'lo = [5]; hi = [3] (wrong sign)'],
+        ['tail', 'heapq.heappush(hi, -lo.pop())', 'list.pop removes the final array item, which represents -5 here, not the heap root for -3.', 'lo = [3]; hi = [-5] (wrong partition)'],
+        ['move-largest', 'heapq.heappush(hi, -heapq.heappop(lo))', 'Yes. heappop removes the largest lower original via the negative key; negate it back before storing it in upper.', 'lo = [5]; hi = [-3]'],
+      ],
+    },
+    {
+      id: 'balance', title: 'Rebalance the heap sizes',
+      question: 'After moving a value to upper, upper has two and lower has one. Which block restores lower to the same size or one more?',
+      before: 'lo = [5]; hi = [-3, 1]', correct: 'balance-size',
+      choices: [
+        ['balance-size', 'if len(hi) > len(lo):\n    heapq.heappush(lo, -heapq.heappop(hi))', 'Yes. Pop the smallest original upper value and negate when moving it to the lower max-heap.', 'lo = [3, 5]; hi = [1]'],
+        ['wrong-condition', 'if len(lo) > len(hi):\n    heapq.heappush(lo, -heapq.heappop(hi))', 'The imbalance is upper larger, so that condition is false. Lower would incorrectly remain smaller.', 'len(lo) = 1; len(hi) = 2'],
+        ['wrong-sign', 'if len(hi) > len(lo):\n    heapq.heappush(lo, heapq.heappop(hi))', 'Lower needs negated values; pushing -3 directly would decode to positive 3.', 'lo[0] = -3; decoded root = 3 (wrong)'],
+      ],
+    },
+    {
+      id: 'median', title: 'Read the median with the correct sign',
+      question: 'Which expression appends one correct median for both odd and even counts, including negative original values?',
+      before: 'Odd: lo=[3,5], hi=[1]\nEven: lo=[5], hi=[-3]\nout = []', correct: 'median-sign',
+      choices: [
+        ['abs', 'out.append(float(abs(lo[0])) if len(lo)>len(hi) else (abs(lo[0])+hi[0])/2)', 'abs loses the original sign. Negation reverses the stored priority even when the original was negative.', 'odd: 3.0; even: 1.0 (wrong)'],
+        ['always-average', 'out.append((-lo[0] + hi[0]) / 2)', 'With an odd count lower holds the extra middle value. Averaging would use the next larger value and may fail on one item.', 'odd: -1.0; even: -4.0'],
+        ['median-sign', 'out.append(float(-lo[0]) if len(lo)>len(hi) else (-lo[0]+hi[0])/2)', 'Yes. For odd, use the largest lower original; for even, average it with the smallest upper original. Undo negation, never abs.', 'odd: -3.0; even: -4.0'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -884,5 +1208,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, scratch, dispatchTransfer };
 })();

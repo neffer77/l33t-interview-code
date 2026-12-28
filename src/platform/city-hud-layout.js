@@ -163,6 +163,13 @@
         .phaser-city-host:has(>.p1-road-hud.show) .p1-road-help{display:none}
         .phaser-city-host:has(>.p1-road-hud.show) .p1-road-compact-copy{display:block}
       }
+      .phaser-city-host.hud-map-clear>.hud-dock,
+      .phaser-city-host.hud-map-clear>.hud-dock>*{visibility:hidden!important;pointer-events:none!important}
+      .hud-map-clear-control,.hud-map-restore{min-height:44px;border:1px solid #577087;border-radius:10px;
+        padding:8px 12px;background:#183042;color:#eef4ed;font:750 12px system-ui;cursor:pointer}
+      .hud-dock>.hud-map-clear-control[hidden],.hud-map-restore[hidden]{display:none!important}
+      .hud-map-restore{position:absolute;right:6px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:89}
+      .hud-map-clear-control:focus-visible,.hud-map-restore:focus-visible{outline:2px solid #ffe9a3;outline-offset:2px}
       .hud-dock::-webkit-scrollbar{display:none}
       .hud-dock>*{position:static!important;inset:auto!important;top:auto!important;left:auto!important;
         right:auto!important;bottom:auto!important;margin:0!important;transform:none!important;
@@ -329,7 +336,7 @@
       // mutation on a settled dock.
       let overflow = false, attention = false;
       for (const el of s.dock.children) {
-        if (el.classList.contains('hud-dock-more')) continue;
+        if (el.classList.contains('hud-dock-more')||el.classList.contains('hud-map-clear-control')) continue;
         const primary = [...DOCK_PRIMARY].some(c => el.classList.contains(c));
         el.classList.toggle('hud-dock-primary', primary);
         if (primary) continue;
@@ -340,6 +347,7 @@
       }
       ensureMore(s, overflow, attention);
     }
+    ensureMapClear(h, s);
     ensureToggle(h, s);
     if (!dockObserver && s.dock) syncDockHeight(s.dock);
     layoutFloating(h);
@@ -371,6 +379,49 @@
     if (more.textContent !== label) more.textContent = label;
     more.classList.toggle('attention', !!attention && !open);
     if (more.parentNode !== s.dock || more !== s.dock.lastElementChild) s.dock.appendChild(more);
+  }
+
+  // A temporary escape hatch for real tiles beneath the dock. Keep the
+  // resource strip and navigation visible, and never hide active tool controls.
+  let mapClearControl=null,mapRestore=null;
+  function canClearMap(h,s){
+    const world=window.Codeopolis?.game?.world;
+    return isMobile()&&!!s.dock&&world?.world?.tool?.mode==='inspect'
+      &&!!world.placedBuildings?.().length
+      &&!h.querySelector('#p1BuildingManager:not(.hidden),#p1BuildingCatalog:not(.hidden),.p1-road-hud.show');
+  }
+  function setClearMap(h,s,clear,focusReturn=false){
+    if(clear&&!canClearMap(h,s))return false;
+    h.classList.toggle('hud-map-clear',clear);
+    if(mapRestore)mapRestore.hidden=!clear;
+    if(clear){
+      // Keep the dock's collapsed measured height; visibility hides its real
+      // hit targets without moving the map or changing world data.
+      s.dock.classList.remove('hud-dock-open');
+      more?.setAttribute('aria-expanded','false');
+      mapRestore?.focus({preventScroll:true});
+    }else if(focusReturn)more?.focus({preventScroll:true});
+    schedule();
+    return true;
+  }
+  function ensureMapClear(h,s){
+    if(!s.dock){mapClearControl?.remove();mapRestore?.remove();h.classList.remove('hud-map-clear');return;}
+    if(!mapClearControl){
+      mapClearControl=document.createElement('button');mapClearControl.type='button';
+      mapClearControl.className='hud-map-clear-control';mapClearControl.textContent='Clear map controls';
+      mapClearControl.addEventListener('click',()=>{const current=host();if(current&&stacks)setClearMap(current,stacks,true)});
+      mapRestore=document.createElement('button');mapRestore.type='button';
+      mapRestore.className='hud-map-restore';mapRestore.textContent='Show controls';mapRestore.hidden=true;
+      mapRestore.addEventListener('click',()=>{const current=host();if(current&&stacks)setClearMap(current,stacks,false,true)});
+    }
+    if(mapClearControl.parentNode!==s.dock)s.dock.insertBefore(mapClearControl,more?.parentNode===s.dock?more:null);
+    if(mapRestore.parentNode!==h)h.appendChild(mapRestore);
+    const allowed=canClearMap(h,s);
+    if(mapClearControl.hidden===allowed)mapClearControl.hidden=!allowed;
+    // Opening a real building inspector or entering a tool restores controls
+    // without stealing keyboard focus from that new surface.
+    if(!allowed&&h.classList.contains('hud-map-clear'))setClearMap(h,s,false);
+    else if(mapRestore.hidden===h.classList.contains('hud-map-clear'))mapRestore.hidden=!h.classList.contains('hud-map-clear');
   }
 
   // Rail collapse toggle: only meaningful once the info rails have content. On

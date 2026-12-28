@@ -373,10 +373,34 @@ def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors, out):
     focus_landmark(page, landmark_id, inspect_child=True)
     wait_for_map_frame(page)
     child = choose_target(page, landmark_id, anchor=True)
+    if landmark_id == 'knowledge-exchange' or not child["visible"]:
+        # Real player escape hatch: hide the bottom dock, not the target or
+        # the assertion. Keep the exact occupied child tile and trusted tap.
+        more=page.locator('.hud-dock-more')
+        def clear_controls():
+            if more.get_attribute('aria-expanded')!='true':more.tap()
+            clear=page.get_by_role('button',name='Clear map controls',exact=True)
+            expect(clear).to_be_visible()
+            clear.tap()
+            expect(page.locator('.hud-dock')).not_to_be_visible()
+            expect(page.get_by_role('button',name='Show controls',exact=True)).to_be_visible()
+        before_clear=snapshot(page,landmark_id)
+        clear_controls()
+        restore=page.get_by_role('button',name='Show controls',exact=True)
+        restore.tap()
+        expect(more).to_be_visible()
+        expect(restore).not_to_be_visible()
+        clear_controls()
+        wait_for_map_frame(page)
+        child = choose_target(page, landmark_id, anchor=True)
+        assert snapshot(page,landmark_id)==before_clear,'Clearing the dock must not change the landmark'
+        print(f'Exact child-cell access after clearing occupied controls: {child}',flush=True)
     assert child["visible"], child
+    assert [child["x"],child["y"]]==[before["pos"][0]+1,before["pos"][1]+1],child
     page.touchscreen.tap(child["px"], child["py"])
     manager = page.locator("#p1BuildingManager")
     expect(manager.locator(".p1-manager-title")).to_contain_text(name)
+    expect(page.get_by_role('button',name='Show controls',exact=True)).not_to_be_visible()
     expect(manager.locator(".p1-level-pip.on")).to_have_count(2)
     further = manager.locator(".p1-upgrade")
     expect(further).to_be_enabled()
