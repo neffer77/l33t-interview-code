@@ -50,3 +50,36 @@ C.CitySupplyRuntime.setEnabled(productionState,false);C.CitySupplyRuntime.cycle(
 plot.tile.placedAt=124;assert.equal(latest(),undefined,'same-id replacement must not inherit the result');
 C.CitySupplyRuntime.cycle(productionState,productionWorld);assert.equal(Object.keys(productionState.citySupplyChain.lastProduction).length,0,'remove stale plots even during paused cycles');
 console.log('R9 exact actual production receipt: ok');
+
+// Real capacity-limited output is a bounded map cue, not a forecast. A scene
+// redraw destroys Phaser children, but must not restart the cue's lifetime.
+const cueState={money:100,population:0};C.ConceptResources.ensure(cueState);
+const cueWorld=new W(cueState,['market','market','market','market']);
+cueWorld.items.forEach((b,i)=>b.tile.placedAt=500+i);cueWorld.world={tool:{mode:'inspect'}};
+C.CitySupplyModel.grant(cueState,{materials:12},'fixture');
+const cueCycle=C.CitySupplyRuntime.cycle(cueState,cueWorld);const outputs=cueCycle.rows.map(r=>r.row);
+const canvas={getBoundingClientRect:()=>({left:0,top:0,width:390,height:500})};
+let hit=canvas,visible=true,reduced=true,tweens=0;
+ctx.window.document={elementFromPoint:()=>hit};ctx.document=ctx.window.document;
+C.CityPayoff={cityVisible:()=>visible,reducedMotion:()=>reduced};
+vm.runInContext(fs.readFileSync('src/civilization/phaser/supply-chain-visuals.js','utf8'),ctx);
+const scene={adapter:{state:cueState},world:cueWorld,snapshot:{buildings:cueWorld.items},toWorld:(x,y)=>({x:80+x*25,y:200}),badgeY:()=>170,
+  game:{canvas},cameras:{main:{width:390,height:500,scrollX:0,scrollY:0,zoom:1}},time:{delayedCall:(ms,fn)=>({ms,fn,remove(){}})},
+  tweens:{add(){tweens++},killTweensOf(){}},add:{text(x,y,text){return {x,y,text,active:true,setOrigin(){return this},setDepth(){return this},setName(){return this},setScale(){return this},setAlpha(){return this},getBounds(){return{x:x-35,y:y-22,width:70,height:22}},destroy(){this.active=false}}}}};
+const V=C.SupplyChainVisuals;
+assert.equal(V.burst(scene,outputs[0]),true,'actual committed producer output creates a readable cue');
+const k='0,1',firstCue=scene.productionCues.get(k),firstLabel=firstCue.label,timer=firstCue.timer;
+assert.equal(firstLabel.text,'+3 Trade');assert.equal(tweens,0,'saved Comfort is static');
+assert.equal(V.burst(scene,outputs[0]),false,'duplicate event cannot restart cue');
+firstLabel.active=false;V.drawProduction(scene);assert.notEqual(firstCue.label,firstLabel);assert.equal(firstCue.timer,timer,'ordinary redraw keeps original lifetime');
+for(const row of outputs.slice(1))V.burst(scene,row);
+assert.equal(scene.productionCues.size,3,'only three visible output cues at once');
+assert.equal(scene.productionCues.has(k),false,'oldest cue retired');
+const expired=scene.productionCues.get('2,1');expired.timer.fn();assert.equal(scene.productionCues.has('2,1'),false,'cue expires without a redraw');
+assert.equal(V.burst(scene,outputs[1]),false,'expired event cannot restart');
+const newest=scene.productionCues.get('6,1');cueWorld.items[3].tile.placedAt=900;
+V.drawProduction(scene);assert.equal(scene.productionCues.has('6,1'),false,'replacement cannot inherit cue');
+C.phaserCity={manager:{isOpen:()=>true}};V.drawProduction(scene);assert.equal(scene.productionCues.size,0,'open inspector owns attention');
+C.phaserCity=null;visible=false;V.drawProduction(scene);assert.equal(scene.productionCues.size,0,'hidden City cannot retain cues');
+visible=true;hit={};assert.equal(V.burst(scene,outputs[0]),false,'do not paint under a map control');
+console.log('R9 bounded actual map production cues: ok');
