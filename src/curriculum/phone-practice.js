@@ -1021,6 +1021,15 @@
     return exercise.mode === 'gap' ? validGap(draft.gap) : draft.order.length === exercise.tiles.length;
   }
 
+  // The exact executable source (including indentation) and exercise version
+  // are the verdict identity. A City receipt alone is never an acceptance.
+  function acceptedFingerprint(exercise, value, scope) {
+    return ready(exercise, value) ? JSON.stringify([scope, exercise.id, exercise.version, code(exercise, value)]) : null;
+  }
+  function canCelebrateAcceptance({newAcceptance, first, reducedMotion = false, celebrations = true}) {
+    return newAcceptance === true && first === true && !reducedMotion && celebrations !== false;
+  }
+
   const key = (exercise, scope) => exercise.library && scope === 'mission'
     ? 'codeopolis.phonePractice.missionDraft.' + exercise.id
     : 'codeopolis.phonePractice.draft.' + exercise.id;
@@ -1063,5 +1072,5 @@
     return { kind: failed.length ? 'fail' : 'pass', failed, count: expectedCount };
   }
 
-  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, resolveRoute, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, gapKeys, gapLimit, canInsertGapKey });
+  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, resolveRoute, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, acceptedFingerprint, canCelebrateAcceptance, gapKeys, gapLimit, canInsertGapKey });
 })(window);

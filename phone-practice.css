@@ -235,3 +235,35 @@
   font-size: .85rem;
   line-height: 1.4;
 }
+
+/* Judged completion is a finished state, not a dimmed gold action. */
+.pp-button.pp-accepted:disabled {
+  opacity: 1;
+  background: #173e36;
+  color: #c2f7da;
+  border-color: #82d9b4;
+}
+.pp-run { position: relative; }
+.pp-accept-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.pp-accept-confetti > i {
+  position: absolute;
+  top: 50%;
+  left: 75%;
+  width: 5px;
+  height: 9px;
+  border-radius: 2px;
+  background: #ffd77d;
+  animation: pp-accepted-burst .85s ease-out both;
+}
+.pp-accept-confetti > i:nth-child(2n) { background: #8ee3b4; }
+@keyframes pp-accepted-burst {
+  0% { transform: translate(0,0) rotate(0); opacity: .9; }
+  100% { transform: translate(var(--pp-flight-x), var(--pp-flight-y)) rotate(var(--pp-spin)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-accept-confetti { display: none; } }
+.reduced-motion .pp-accept-confetti { display: none; }
