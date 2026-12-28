@@ -1,10 +1,33 @@
 #!/usr/bin/env python3
 import argparse
+from urllib.parse import urljoin, urlparse
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError, expect
 
 
 def fail(message):
     raise AssertionError(message)
+
+
+CORE_FILES = {'pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'}
+
+
+def track_core(context, url):
+    requests, responses = [], []
+    base = urlparse(urljoin(url, 'vendor/pyodide/314.0.3/'))
+    context.on('request', lambda req: requests.append(req.url))
+    context.on('response', lambda res: responses.append((res.url, res.status)))
+    def verify():
+        python_requests = [uri for uri in requests if '/pyodide/' in urlparse(uri).path or
+                           urlparse(uri).path.rsplit('/', 1)[-1] in CORE_FILES]
+        assert python_requests and all(
+            (urlparse(uri).scheme, urlparse(uri).netloc) == (base.scheme, base.netloc)
+            and urlparse(uri).path.startswith(base.path) for uri in python_requests
+        ), python_requests
+        successful = {urlparse(uri).path.rsplit('/', 1)[-1] for uri, status in responses
+                      if urlparse(uri).path.startswith(base.path) and 200 <= status < 300}
+        assert CORE_FILES <= successful, (CORE_FILES - successful, responses[-15:])
+        print('Verified genuine first-party Python core responses: '+', '.join(sorted(successful)))
+    return verify
 
 
 def main():
@@ -19,6 +42,7 @@ def main():
             device_scale_factor=1,
             service_workers='block',
         )
+        verify_core = track_core(context, args.url)
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda exc: errors.append(str(exc)))
@@ -141,8 +165,29 @@ def main():
         if errors:
             fail(f'Page errors during de-bloat acceptance: {errors}')
 
+        verify_core()
         print('De-bloat runtime acceptance passed: compiled bootstrap active, retired hidden surfaces absent, AI NPC core retained, and worker judging works.')
         context.close()
+
+        # Real fallback, not a fake judge: exercise a browser with no Worker
+        # constructor and require real Python results from the same local core.
+        fallback = browser.new_context(viewport={'width': 1440, 'height': 1000}, service_workers='block')
+        fallback.add_init_script("Object.defineProperty(window, 'Worker', {value: undefined, configurable: true})")
+        verify_fallback_core = track_core(fallback, args.url)
+        fallback_page = fallback.new_page()
+        fallback_page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
+        fallback_page.wait_for_function("window.Codeopolis?.phase43P0?.fallbackEnabled === true && window.CodeopolisPythonRuntimeGate?.hasBooted() && window.judgeWorkerStatus === 'ready'", timeout=60000)
+        fallback_editor = fallback_page.locator('#challengeTab textarea').first
+        fallback_editor.fill('def two_sum(nums, target):\n    return []\n')
+        fallback_run = fallback_page.get_by_role('button', name='Run tests').first
+        expect(fallback_run).to_be_enabled()
+        fallback_run.click()
+        expect(fallback_page.locator('#challengeTab #feedback')).to_contain_text('Tests need work', timeout=20000)
+        fallback_editor.fill('def two_sum(nums, target):\n    for i, x in enumerate(nums):\n        for j in range(i+1, len(nums)):\n            if x + nums[j] == target: return [i, j]\n    return []\n')
+        fallback_run.click()
+        expect(fallback_page.locator('#challengeTab #feedback')).to_contain_text('Visible tests passed', timeout=20000)
+        verify_fallback_core()
+        fallback.close()
         browser.close()
 
 
