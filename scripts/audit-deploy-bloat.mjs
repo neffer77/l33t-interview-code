@@ -111,6 +111,12 @@ if (fs.existsSync(swPath)) {
 
 const rows = files.map(file => ({ file, bytes: fs.statSync(path.join(root, file)).size }));
 const totalBytes = rows.reduce((sum, row) => sum + row.bytes, 0);
+const vendorRows=rows.filter(row=>row.file.startsWith('vendor/'));
+const vendorBytes=vendorRows.reduce((sum,row)=>sum+row.bytes,0);
+if(vendorBytes>4*1024*1024||vendorRows.length>1600)violations.push('Pinned browser runtime payload exceeds 4 MiB or 1600 assets');
+for(const name of ['vendor/@ionic/core/css/ionic.bundle.css','vendor/@ionic/core/dist/ionic/ionic.esm.js','vendor/@ionic/core/LICENSE.txt','vendor/@ionic/core/IONICONS-LICENSE.txt','vendor/phaser/dist/phaser.min.js','vendor/phaser/LICENSE.txt']){
+  if(!files.includes(name))violations.push(name+': required first-party runtime asset missing');
+}
 const top = rows.sort((a, b) => b.bytes - a.bytes).slice(0, 12);
 console.log(`Deploy bloat audit: ${files.length} files, ${(totalBytes / 1024).toFixed(1)} KiB repository-hosted payload.`);
 console.log('Largest repository-hosted assets:');

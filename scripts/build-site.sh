@@ -22,6 +22,8 @@ rsync -a \
   --exclude '*.md' \
   --exclude 'docs' \
   --exclude 'node_modules' \
+  --exclude 'package.json' \
+  --exclude 'package-lock.json' \
   --exclude 'tests' \
   --exclude 'scripts' \
   --exclude 'tools' \
@@ -32,6 +34,11 @@ rsync -a \
 # Replace the historical 100+ script / phase-CSS fan-out with two ordered
 # production assets and remove their source copies from the deployed artifact.
 node scripts/bundle-runtime.mjs "$OUT"
+
+# Install official integrity-locked production dependencies in the build, not
+# in the player's browser. Publish only their needed distribution assets.
+npm --cache "${CODEOPOLIS_NPM_CACHE:-${TMPDIR:-/tmp}/codeopolis-npm-cache}" ci --ignore-scripts --no-audit --no-fund
+node scripts/stage-runtime-deps.mjs "$OUT"
 
 # Pages runs Jekyll over the artifact unless told not to.
 touch "$OUT/.nojekyll"

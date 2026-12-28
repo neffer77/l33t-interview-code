@@ -61,6 +61,7 @@ const suites = [
   ['P6-M visual and sensory game feel', 'tests/city-game-feel.mjs'],
   ['P6-N world-first UX and player-experience acceptance', 'tests/world-first-ux-acceptance.mjs'],
   ['R1 production and runtime audit', 'tests/r1-production-audit.mjs'],
+  ['pinned first-party runtime deps', 'tests/runtime-dependencies.mjs'],
   ['startup resource recovery', 'tests/startup-resource-recovery.mjs'],
   ['R2 pixel-art world renderer', 'tests/r2-pixel-art-world-renderer.mjs'],
   ['R3 building asset system', 'tests/r3-building-asset-system.mjs'],

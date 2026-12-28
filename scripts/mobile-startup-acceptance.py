@@ -4,6 +4,7 @@ import argparse
 import base64
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
 STARTUP = '#mobileStartup'
@@ -611,6 +612,8 @@ def transient_entry_errors(browser, url):
                              has_touch=True,service_workers='block') as context:
         p=context.new_page()
         attempts={'ionic':0,'phaser':0}
+        engine_urls=[]
+        p.on('request',lambda req: engine_urls.append(req.url) if re.search(r'/ionic\.esm\.js|/phaser\.min\.js|/ionicons\.esm\.js',req.url) else None)
         def transient(route):
             key='ionic' if '/ionic.esm.js' in route.request.url else 'phaser'
             attempts[key]+=1
@@ -625,6 +628,9 @@ def transient_entry_errors(browser, url):
         expect(shell).to_have_attribute('data-view','city',timeout=30000)
         expect(shell.locator('#phaserCityHost canvas')).to_be_visible(timeout=30000)
         assert attempts=={'ionic':2,'phaser':2},attempts
+        origin=urlsplit(url)
+        assert len(engine_urls)==4 and all((urlsplit(u).scheme,urlsplit(u).netloc)==(origin.scheme,origin.netloc) for u in engine_urls),engine_urls
+        assert all('/vendor/' in u for u in engine_urls),engine_urls
         assert_transient_renderer_ready(p)
         welcome=p.get_by_role('button',name='Start building',exact=True)
         earn=p.get_by_role('button',name='Earn supplies for your first building',exact=True)

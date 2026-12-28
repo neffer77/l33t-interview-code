@@ -2344,9 +2344,69 @@ print(checks)
   console.log('K Closest Points: actual unordered worker, x-sort rejected, 112,305 independent distance/multiplicity/input checks: OK');
 }
 
+{
+  const board=M.get('task-scheduler'),task=registry.find(x=>x.id==='task-scheduler');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='task-scheduler')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'k-closest','Preserve existing Age III prerequisite');
+  assert.ok(board?.mission&&board.mode==='tiles','Task Scheduler needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.diff,'Medium');
+  assert.ok(run("PRACTICE_PLAYLISTS.amazon.ids.includes('task-scheduler')",regs));
+  const order=['import','counts','maximum','ties','span','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Actual task scheduler judge');
+  const wrong=code.replace('ties = sum(count == most for count in counts.values())','ties = min(2, sum(count == most for count in counts.values()))');
+  assert.notEqual(wrong,code);
+  assert.ok(judge(wrong,task.public).every(Boolean));
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,1,'Three equally frequent labels need three final slots');
+  const oracle=`from itertools import product
+from collections import deque
+def optimal(counts,n):
+    start=(counts,(0,)*len(counts))
+    queue=deque([(start,0)]); visited={start}
+    while queue:
+        (remaining,cool),time=queue.popleft()
+        if not any(remaining):
+            return time
+        options=[i for i,r in enumerate(remaining) if r and cool[i]==0]+[-1]
+        for i in options:
+            left=list(remaining); waits=[max(0,c-1) for c in cool]
+            if i>=0:
+                left[i]-=1; waits[i]=n
+            state=(tuple(left),tuple(waits))
+            if state not in visited:
+                visited.add(state); queue.append((state,time+1))
+checks=0
+for types,limit in [(3,4),(4,3)]:
+    for counts in product(range(limit),repeat=types):
+        tasks=[chr(65+i) for i,count in enumerate(counts) for _ in range(count)]
+        for n in range(4):
+            expected=optimal(counts,n)
+            assert least_interval(tasks,n)==expected,(tasks,n,expected)
+            assert least_interval(tasks[::-1],n)==expected,(tasks,n)
+            checks+=2
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(Number(p.stdout.trim()),1160);
+  console.log('Task Scheduler: actual judge rejects capped ties, exhaustive shortest-path scheduling oracle on 1,160 input order/cooldown pairs: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest','task-scheduler', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
