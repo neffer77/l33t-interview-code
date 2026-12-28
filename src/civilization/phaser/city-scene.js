@@ -9,7 +9,7 @@
   // when repacking so a returning browser never mixes new frame coordinates with old pixels.
   const ATLAS_REV='20261212-resilience-center-3';
   class PhaserCityScene extends Phaser.Scene{
-    constructor(){super({key:'CodeopolisCity'});this.tile=64;this.drag=null;this.pinch=null;this.ambient=[];this.propTiles=new Set();this.buildingRefs=new Map();this.lastConstructionTick=0}
+    constructor(){super({key:'CodeopolisCity'});this.tile=64;this.drag=null;this.pinch=null;this.ambient=[];this.terrainSprites=[];this.propTiles=new Set();this.buildingRefs=new Map();this.lastConstructionTick=0}
     init(data){this.adapter=data.adapter;this.world=data.world;this.snapshot=this.adapter.snapshot();this.connectionCues=new Map()}
     preload(){
       this.load.atlas(ATLAS,`assets/city.png?v=${ATLAS_REV}`,`assets/city.json?v=${ATLAS_REV}`);
@@ -162,18 +162,38 @@
        fallback above still runs when it does not, so the game renders with no
        assets/ folder at all. */
     decor(p,d,key){if(!this.hasArt(key))return null;const s=this.sprite(p.x,p.y+9,key).setOrigin(.5,.92).setDepth(d+3);this.ambient.push(s);return s}
-    refresh(){this.snapshot=this.adapter.snapshot();this.layout=this.iso.layout(this.snapshot.width,this.snapshot.height);this.tweens.killTweensOf(this.ambient);for(const cue of this.connectionCues.values())if(cue.label)this.tweens.killTweensOf(cue.label);this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor()}
+    refresh(){this.snapshot=this.adapter.snapshot();this.layout=this.iso.layout(this.snapshot.width,this.snapshot.height);// Phaser List.removeAll(true) only detaches children and skips callbacks.
+      // Retire the scenery owned by this scene (including infinite water
+      // tweens) explicitly, without destroying reusable overlay modules.
+      const scenery=[...this.terrainSprites,...this.ambient];
+      this.tweens.killTweensOf(scenery);
+      for(const object of scenery)if(object.active)object.destroy();
+      for(const cue of this.connectionCues.values())if(cue.label)this.tweens.killTweensOf(cue.label);
+      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor()}
     /* The playable grid is a wide, short diamond and no viewport shares that
        shape, so framing it always leaves empty space around it. Fill that with
        the same grass lattice, behind everything, so the city sits in a
-       landscape rather than a void. It is one tiled sprite, never interactive,
+       landscape rather than a void. The chunks are never interactive,
        and selectPointer already ignores taps outside the grid. */
     renderSurrounds(){
       if(!this.hasArt('terrain-surround'))return null;
-      const l=this.layout,W=4096,H=3072;
-      /* (-2048,-1536) is a whole number of lattice steps from the grid origin,
-         so the fill lands on the same lattice as the playable cells. */
-      return this.add.tileSprite(l.originX-2048,l.originY-1536,W,H,ATLAS,'terrain-surround').setOrigin(0,0).setDepth(-1e5)}
+      const l=this.layout,S=512,key='city-surround-chunk';
+      // Phaser's TileSprite allocates a full-size backing canvas, even for a
+      // repeating 64×32 frame. The old 4096×3072 landscape thus allocated
+      // 48 MiB of RGBA backing on every refresh. Paint one reusable 1 MiB
+      // texture instead, and draw ordinary images sharing that texture.
+      if(!this.textures.exists(key)){
+        const frame=this.textures.getFrame(ATLAS,'terrain-surround');
+        const texture=this.textures.createCanvas(key,S,S);
+        const ctx=texture.getContext();
+        for(let y=0;y<S;y+=frame.cutHeight)for(let x=0;x<S;x+=frame.cutWidth)
+          ctx.drawImage(frame.source.image,frame.cutX,frame.cutY,frame.cutWidth,frame.cutHeight,x,y,frame.cutWidth,frame.cutHeight);
+        texture.refresh();
+      }
+      // Chunk sizes and original offset are exact multiples of the lattice.
+      // Preserve world extent, z-order, zoom behavior, artwork and alignment.
+      for(let y=-1536;y<1536;y+=S)for(let x=-2048;x<2048;x+=S)
+        this.terrainSprites.push(this.add.image(l.originX+x,l.originY+y,key).setOrigin(0,0).setDepth(-1e5).setName('terrain-surround-chunk'));}
     /* Scenery over the fill, so the land beyond the grid reads as countryside
        rather than as an unfinished map. Thickens with distance from the grid,
        which frames the city. Runs after the camera is placed, because how much
@@ -275,8 +295,8 @@
     }
     renderWorld(){
       const s=this.snapshot;this.badgeSlots=new Map();this.renderSurrounds();
-      for(let y=0;y<s.height;y++)for(let x=0;x<s.width;x++){const terrain=s.terrain[y][x],v=this.variant(x,y,this.assets.variants[terrain]||1),p=this.toWorld(x,y),key=`terrain-${terrain}-${v}-${terrain==='water'?this.variant(x,y,2,33):0}`,img=this.sprite(p.x,p.y,key).setDepth(this.iso.depth(x,y,0));if(terrain==='water')this.tweens.add({targets:img,alpha:{from:.88,to:1},duration:1300+v*120,yoyo:true,repeat:-1});const occupied=!!this.world.tile(x,y)?.buildingId||!!this.world.tile(x,y)?.road;this.decorateTile(x,y,terrain,occupied)}
-      for(const r of s.roads){const p=this.toWorld(r.x,r.y);this.sprite(p.x,p.y,`road-${r.mask||0}`).setDepth(this.iso.depth(r.x,r.y,4))}
+      for(let y=0;y<s.height;y++)for(let x=0;x<s.width;x++){const terrain=s.terrain[y][x],v=this.variant(x,y,this.assets.variants[terrain]||1),p=this.toWorld(x,y),key=`terrain-${terrain}-${v}-${terrain==='water'?this.variant(x,y,2,33):0}`,img=this.sprite(p.x,p.y,key).setDepth(this.iso.depth(x,y,0));this.terrainSprites.push(img);if(terrain==='water')this.tweens.add({targets:img,alpha:{from:.88,to:1},duration:1300+v*120,yoyo:true,repeat:-1});const occupied=!!this.world.tile(x,y)?.buildingId||!!this.world.tile(x,y)?.road;this.decorateTile(x,y,terrain,occupied)}
+      for(const r of s.roads){const p=this.toWorld(r.x,r.y);this.terrainSprites.push(this.sprite(p.x,p.y,`road-${r.mask||0}`).setDepth(this.iso.depth(r.x,r.y,4)))}
       for(const b of s.buildings){const p=this.toWorld(b.x,b.y),key=b.known&&this.assets.buildings[b.district]?`building-${b.district}`:b.known?'building-core':'building-unknown',img=this.sprite(p.x,p.y+9,key).setOrigin(.5,.86).setDepth(this.iso.depth(b.x,b.y,30));img.setAlpha(.45+.55*b.progress);let dust=null;if(b.progress<1){dust=this.add.rectangle(p.x,p.y-2,24,6,0xd9b26e,.4).setDepth(this.iso.depth(b.x,b.y,40));this.tweens.add({targets:dust,y:dust.y-11,alpha:0,duration:850,repeat:-1})}this.buildingRefs.set(`${b.x},${b.y}`,{image:img,dust,progress:b.progress,id:b.id})}
       this.syncNeighborhoodJobMarker();
       if(s.selected){const p=this.toWorld(s.selected.x,s.selected.y),g=this.add.graphics().setDepth(9999);g.lineStyle(3,0xffdf72,1);g.strokePoints([{x:p.x,y:p.y-16},{x:p.x+32,y:p.y},{x:p.x,y:p.y+16},{x:p.x-32,y:p.y}],true);const b=s.buildings.find(v=>v.x===s.selected.x&&v.y===s.selected.y);if(b)this.add.text(p.x,this.badgeY(b,13),b.name,{fontFamily:'monospace',fontSize:'10px',color:'#fff3b0',backgroundColor:'#24332bdd',padding:{x:5,y:3}}).setOrigin(.5,1).setDepth(10000)}
