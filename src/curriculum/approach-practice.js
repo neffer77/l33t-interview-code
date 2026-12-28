@@ -1197,8 +1197,82 @@
     },
   ], true);
 
+  const minWindowBrief = {
+    id: 'min-window', title: 'Minimum Window Substring',
+    prompt: 'A city scanner must find the shortest continuous stretch containing an entire order, including repeated letters. AABC needs two As, not just one. Which plan keeps every required count while searching?',
+    correct: 'count-target',
+    choices: [
+      ['presence', 'Use a set of the target letters and stop when they are all present', 'A set loses the second A. ABBC contains the right letters but does not fill AABC.'],
+      ['count-target', 'Count target and window letters, then shrink while every count is met', 'Right. Track the number of distinct requirements met exactly when a count reaches its target; save the best valid window before shrinking.'],
+      ['sort', 'Sort both strings and find a match', 'Sorting destroys contiguity and cannot find the shortest substring of the original order.'],
+    ],
+  };
+
+  const minWindowOps = operations([
+    {
+      id: 'count', title: 'Count the full order, including repeats',
+      question: 'The order is AABC. Which Python setup retains its multiplicities and handles an empty order before scanning?',
+      before: 't = "AABC"', correct: 'count-target',
+      choices: [
+        ['set-target', 'need = set(t)', 'A set stores A once; it cannot represent the two required As.', "need = {'A', 'B', 'C'} (one A lost)"],
+        ['count-target', 'if not t:\n    return ""\nneed = {}\nfor ch in t:\n    need[ch] = need.get(ch, 0) + 1', 'Yes. A dictionary stores each count, and an empty target already has an empty shortest window.', "need = {'A': 2, 'B': 1, 'C': 1}"],
+        ['reset-count', 'need = {}\nfor ch in t:\n    need[ch] = 1', 'Overwriting with one loses repeats just like a set.', 'need["A"] = 1, expected 2'],
+      ],
+    },
+    {
+      id: 'expand', title: 'Grow the right edge and count incoming letters',
+      question: 'Which Python code initializes the window, enumerates incoming characters, and increases their counts?',
+      before: 's = "ABBCBA"; t = "AABC"', correct: 'expand',
+      choices: [
+        ['overwrite', 'have = {}\nfor right, ch in enumerate(s):\n    have[ch] = 1', 'The second occurrence would overwrite the count rather than increment it.', 'second B: have["B"] = 1 (wrong)'],
+        ['expand', 'have = {}\nleft = met = 0\nstart = stop = 0\nfor right, ch in enumerate(s):\n    have[ch] = have.get(ch, 0) + 1', 'Yes. The right edge and counts advance together; left and met start at zero.', 'second B: have["B"] = 2'],
+        ['value-only', 'have = {}\nfor ch in s:\n    have[ch] = have.get(ch, 0) + 1', 'Counts are correct, but right index is needed to record the window boundaries.', 'right index missing'],
+      ],
+    },
+    {
+      id: 'meet', title: 'Count a requirement only when its full count is reached',
+      question: 'AABC requires two As. After the first A enters, which condition leaves met unchanged until the second A?',
+      before: 'need["A"] = 2; have["A"] = 1; met = 0', correct: 'meet-exact',
+      choices: [
+        ['meet-presence', '    if ch in need:\n        met += 1', 'Presence is not enough. The first A has not met the requirement, and later extra As would double-count.', 'first A: met = 1 (wrong)'],
+        ['meet-exact', '    if have[ch] == need.get(ch):\n        met += 1', 'Yes. When the count first equals the target, one distinct requirement becomes met; extra copies do not increase met.', 'first A: met = 0; second A: met = 1'],
+        ['meet-at-least', '    if ch in need and have[ch] >= need[ch]:\n        met += 1', 'This increments for every surplus copy, making met larger than the number of distinct requirements.', 'third A: met = 2 (wrong)'],
+      ],
+    },
+    {
+      id: 'shrink', title: 'Record the shortest valid window before shrinking',
+      question: 'All distinct requirements are met. Which code keeps shrinking while valid, saving a shorter window using an exclusive stop index?',
+      before: 'met = 3; len(need) = 3; left = 0; right = 5', correct: 'shrink-valid',
+      choices: [
+        ['shrink-once', '    if met == len(need):\n        start, stop = left, right + 1', 'Only one shrink would be possible per incoming character, and overwriting may lose a better earlier window.', 'one candidate only; could miss shortest'],
+        ['shrink-valid', '    while met == len(need):\n        size = right - left + 1\n        if start == stop or size < stop - start:\n            start, stop = left, right + 1', 'Yes. Record every valid candidate before advancing left, and use right + 1 for Python slicing.', 'candidate size = 6; exclusive stop = 6'],
+        ['shrink-invalid', '    while met < len(need):\n        start, stop = left, right + 1', 'That shrinks an incomplete order, which can discard letters still needed to become valid.', 'records an invalid candidate'],
+      ],
+    },
+    {
+      id: 'release', title: 'Release a leftmost character and notice a lost requirement',
+      question: 'The window contains exactly two As and needs two. Which code detects that dropping one A breaks the requirement, then moves left?',
+      before: 'old = "A"; have["A"] = 2; need["A"] = 2; met = 3', correct: 'release',
+      choices: [
+        ['release-always', '        old = s[left]\n        met -= 1\n        have[old] -= 1\n        left += 1', 'Dropping a surplus or irrelevant character does not lose a requirement. Only the exact threshold matters.', 'would decrement met for irrelevant letters'],
+        ['release', '        old = s[left]\n        if have[old] == need.get(old):\n            met -= 1\n        have[old] -= 1\n        left += 1', 'Yes. Check before decrementing: exactly enough becomes too few, so the shrink loop stops.', 'met = 2; have["A"] = 1; left = 1'],
+        ['release-after', '        old = s[left]\n        have[old] -= 1\n        if have[old] == need.get(old):\n            met -= 1\n        left += 1', 'Checking equality after removal misses the exact-to-too-few transition and wrongly counts surplus-to-exact as failure.', 'met falsely stays 3'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the saved window, or empty if none exists',
+      question: 'For s = ABBCBA and an order AABC, start is 0 and stop is 6. What Python return retrieves that exact interval and also returns empty when start and stop stayed at zero?',
+      before: 'start = 0; stop = 6', correct: 'finish',
+      choices: [
+        ['finish-off-one', 'return s[start:stop-1]', 'Python already excludes stop. Subtracting one drops the last A.', 'ABBCB (missing A)'],
+        ['finish', 'return s[start:stop]', 'Yes. The stop boundary is exclusive, and an unset zero-to-zero interval gives an empty string.', 'ABBCBA'],
+        ['finish-length', 'return stop - start', 'The task asks for the substring, not just its length.', '6 (integer, not substring)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1454,5 +1528,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, scratch, dispatchTransfer };
 })();
