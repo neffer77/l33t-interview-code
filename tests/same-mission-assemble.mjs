@@ -2451,9 +2451,54 @@ print(checks)
   console.log('Implement Trie: exact judge rejects first-character prefix shortcut; 7,381 independent operation traces against set oracle: OK');
 }
 
+{
+  const board=M.get('word-dictionary'),task=registry.find(x=>x.id==='word-dictionary');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='word-dictionary')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'trie-operations','Preserve existing Age III prerequisite');
+  assert.ok(board?.mission&&board.mode==='tiles','Word Dictionary needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.diff,'Medium');
+  assert.ok(run("PRACTICE_PLAYLISTS.meta.ids.includes('word-dictionary')",regs));
+  const order=['seed','search','base','character','wildcard','literal','start','loop','add','query','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Actual word dictionary judge');
+  const wrong=code.replace('any(dfs(i+1, child) for key, child in node.items() if key != "#")','next((dfs(i+1, child) for key, child in node.items() if key != "#"), False)');
+  assert.notEqual(wrong,code);
+  assert.ok(judge(wrong,task.public).every(Boolean));
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,1,'Wildcard must consider every child until a match');
+  const oracle=`from itertools import product
+options=[("add",w) for w in ("a","ab","ba","bb")]+[("search",p) for p in ("a","ab","ba",".","a.",".a","..","...")]
+checks=0
+for count in range(5):
+    for seq in product(options,repeat=count):
+        words=set(); expected=[]
+        for op,p in seq:
+            if op=="add": words.add(p)
+            else: expected.append(any(len(w)==len(p) and all(c=="." or c==d for c,d in zip(p,w)) for w in words))
+        assert word_dictionary([op for op,p in seq],[p for op,p in seq])==expected,(seq,expected)
+        checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(Number(p.stdout.trim()),22621);
+  console.log('Word Dictionary: actual judge rejects first-branch wildcard shortcut; 22,621 independent exact length/wildcard operation traces: OK');
+}
+
 const coverage = M.coverage(registry);
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest','task-scheduler','trie-operations', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest','task-scheduler','trie-operations','word-dictionary', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);

@@ -14,6 +14,35 @@ from textwrap import indent
 from playwright.sync_api import expect, sync_playwright
 
 BOARDS = {
+    'word-dictionary': {
+        'title': 'Design Add and Search Words', 'playlist': 'meta',
+        'signature': 'def word_dictionary(operations, values):',
+        'order': ('seed','search','base','character','wildcard','literal','start','loop','add','query','finish'),
+        'width': 320, 'height': 390, 'age': 3, 'prerequisite': 'trie-operations',
+        'xp': 150, 'objective_audit_resource': 'trade', 'reward_label': 'Trade',
+        'wrong': ('root = {}\n'
+                  'out = []\n'
+                  'def search(word):\n'
+                  '    def dfs(i, node):\n'
+                  '        if i == len(word):\n'
+                  '            return "#" in node\n'
+                  '        ch = word[i]\n'
+                  '        if ch == ".":\n'
+                  '            return next((dfs(i+1, child) for key, child in node.items() if key != "#"), False)\n'
+                  '        return ch in node and dfs(i+1, node[ch])\n'
+                  '    return dfs(0, root)\n'
+                  'for op, word in zip(operations, values):\n'
+                  '    if op == "add":\n'
+                  '        node = root\n'
+                  '        for ch in word:\n'
+                  '            node = node.setdefault(ch, {})\n'
+                  '        node["#"] = True\n'
+                  '    else:\n'
+                  '        out.append(search(word))\n'
+                  'return out'),
+        'wrong_hidden_count': 1,
+        'proof': 'existing cases pass, hidden later sibling rejects first-branch wildcard shortcut; eleven nested DFS tiles, Trade once, replay/cold',
+    },
     'trie-operations': {
         'title': 'Implement Trie', 'playlist': 'google',
         'signature': 'def trie_operations(operations, values):',
@@ -804,7 +833,7 @@ def run(browser, url, id, out, configure=None, size=None):
         expect(shell.locator('ion-tab-button[data-tab="challenge"]')).to_be_visible()
         page.wait_for_function("() => !!Codeopolis.game?.world?.placedBuildings")
         assert page.evaluate('id => unlocked(CHALLENGES.find(c => c.id === id))', id), 'Saved prerequisite did not unlock '+id
-        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations'):
+        if id in ('partition-subset', 'jump-game', 'group-anagrams', 'search-rotated', 'container-water', 'character-replacement', 'min-window', 'largest-rectangle', 'find-min-rotated', 'valid-palindrome', 'connected-components', 'min-path-sum', 'redundant-connection', 'invert-tree', 'max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations', 'word-dictionary'):
             assert page.evaluate("""id => {
               const task = CHALLENGES.find(c => c.id === id);
               const age = state.eraLevel;
@@ -815,7 +844,7 @@ def run(browser, url, id, out, configure=None, size=None):
                 state.eraLevel = age;
               }
             }""", id), 'The existing mission must still be locked at Age II'
-        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations'):
+        if id in ('max-depth-tree', 'same-tree', 'level-order', 'validate-bst', 'kth-smallest-bst', 'lca-bst', 'subsets', 'combination-sum', 'last-stone', 'reverse-list', 'merge-two-lists', 'middle-list', 'remove-nth', 'k-closest', 'task-scheduler', 'trie-operations', 'word-dictionary'):
             assert page.evaluate("""([id, prerequisite]) => {
               const task = CHALLENGES.find(c => c.id === id);
               const solved = state.solved;
