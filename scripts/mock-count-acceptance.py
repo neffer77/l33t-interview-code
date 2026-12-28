@@ -33,7 +33,11 @@ def tab(page, name):
     page.get_by_text(name, exact=True).filter(visible=True).last.tap(timeout=12000)
 
 
-def start(page, url, failures):
+def start(page, url, failures=None):
+    # Shared with mock-assemble-acceptance. Preserve its two-argument entry
+    # point and install diagnostics before navigation if the caller has none.
+    if failures is None:
+        failures = watch_startup(page)
     try:
         page.goto(url+("&" if "?" in url else "?")+"start=code", wait_until="domcontentloaded", timeout=45000)
         expect(page.locator("#mobileStartup")).to_be_hidden(timeout=40000)
@@ -44,6 +48,7 @@ def start(page, url, failures):
         button.tap(timeout=10000)
     expect(page.get_by_role("heading", name="Two Sum", exact=True)).to_be_visible(timeout=15000)
     expect(page.get_by_text("Attempts 0 · passes 0", exact=True)).to_be_visible()
+    return failures
 
 
 def launch(page, minutes, count):

@@ -103,6 +103,29 @@ class StartupFailureEvidence(unittest.TestCase):
         self.assertNotIn('private',proof)
         self.assertNotIn('dependency-0.js',proof)
 
+class MockStartupContract(unittest.TestCase):
+    def test_shared_mock_start_accepts_existing_two_argument_call_and_instruments_failure(self):
+        import ast
+        module=ast.parse((ROOT/'scripts/mock-count-acceptance.py').read_text())
+        helper=next(node for node in module.body if isinstance(node,ast.FunctionDef) and node.name=='start')
+        watched=[]
+        class Page:
+            def goto(self, *args, **kwargs):
+                raise RuntimeError('test-only startup failure')
+        def watch(page):
+            trace=['bootstrap trace']
+            watched.append((page,trace))
+            return trace
+        scope={'watch_startup':watch,'startup_failure':lambda page,trace: str(trace)}
+        exec(compile(ast.Module(body=[helper],type_ignores=[]),'<mock start>','exec'),scope)
+        page=Page()
+        with self.assertRaisesRegex(AssertionError,'bootstrap trace'):
+            scope['start'](page,'https://example.test/')
+        self.assertEqual(len(watched),1)
+        with self.assertRaisesRegex(AssertionError,'provided trace'):
+            scope['start'](page,'https://example.test/',['provided trace'])
+        self.assertEqual(len(watched),1,'explicit diagnostics must not register duplicate watchers')
+
 class OrdinaryAssemblePartition(unittest.TestCase):
     def test_exact_ordinary_cases_across_two_parts(self):
         import ast
