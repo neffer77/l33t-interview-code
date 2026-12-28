@@ -1535,6 +1535,348 @@ def verify_island_bfs(browser, args):
             assert score()[1]['solves']==base[1]['solves']+1
             print(f'{width}x{height}: alternate BFS answer-first, retry, drafts, real Python 7/7, one coached reward: OK',flush=True)
 
+def verify_heap_operations(browser, args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            # Exercise this authored Code mission without fake accepted solves.
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'k-closest', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def k_closest(points, k):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='K Closest Points to Origin',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="bounded-heap"]').tap()
+            panel.get_by_role('button',name='Practice heap operations',exact=True).tap()
+            choices=panel.locator('[data-heap-choice]')
+            trace=panel.locator('[data-heap-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-heap-choice="dict"]').tap()
+            expect(trace).to_contain_text('TypeError')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('TypeError')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-heap-choice="make-list"]').tap()
+            expect(trace).to_contain_text('heap = []')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            for key,result in [('negative','(-9, -3, 0)'),('trim','retained keys: -4, -1'),('coordinates','[[2, 0], [1, 0]]')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-heap-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                if key!='coordinates':
+                    panel.get_by_role('button',name='Next operation',exact=True).tap()
+            assert progress(page)==before,'Heap operation practice must not earn a payout or Python mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: K Closest heap operations clue-first, wrong retry, real redraw, four concrete Python operations and both drafts with no coding rewards: OK',flush=True)
+
+
+def verify_linked_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'remove-nth', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def remove_nth_from_end(head, n):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Remove Nth Node From End',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="gap"]').tap()
+            panel.get_by_role('button',name='Practice linked list operations',exact=True).tap()
+            choices=panel.locator('[data-linked-choice]')
+            trace=panel.locator('[data-linked-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('dummy','dummy(0)'),('gap','fast at 3'),('walk','slow at 3')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-linked-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-linked-choice="old-head"]').tap()
+            expect(trace).to_contain_text('1 → 2 → 3')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('1 → 2 → 3')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-linked-choice="return-dummy"]').tap()
+            expect(trace).to_contain_text('2 → 3')
+            assert progress(page)==before,'Linked-list practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Remove Nth four concrete pointer operations, head-removal correction and both drafts without coding reward: OK',flush=True)
+
+
+def verify_schedule_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'task-scheduler', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def least_interval(tasks, n):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Task Scheduler',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="frequency"]').tap()
+            panel.get_by_role('button',name='Practice frequency operations',exact=True).tap()
+            choices=panel.locator('[data-schedule-choice]')
+            trace=panel.locator('[data-schedule-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('counter',"'A': 2"),('max-default','empty: 0'),('all-ties','ties = 3')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-schedule-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-schedule-choice="span-only"]').tap()
+            expect(trace).to_contain_text('full: 7')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('full: 7')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-schedule-choice="max-span"]').tap()
+            expect(trace).to_contain_text('full: 10')
+            assert progress(page)==before,'Task Scheduler practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Task Scheduler four concrete frequency operations, span-only correction and both drafts without coding reward: OK',flush=True)
+
+
+def verify_trie_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'trie-operations', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def trie_operations(operations, values):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Implement Trie',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="prefix-tree"]').tap()
+            panel.get_by_role('button',name='Practice trie operations',exact=True).tap()
+            choices=panel.locator('[data-trie-choice]')
+            trace=panel.locator('[data-trie-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('insert-path','both apple and apricot paths exist'),('terminal',"'#': True"),('read-path','False; trie unchanged')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-trie-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-trie-choice="prefix-only"]').tap()
+            expect(trace).to_contain_text('search: True (wrong)')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('search: True (wrong)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-trie-choice="exact"]').tap()
+            expect(trace).to_contain_text('search: False; startsWith: True')
+            assert progress(page)==before,'Implement Trie practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Implement Trie four concrete trie operations, prefix-only correction and both drafts without coding reward: OK',flush=True)
+
+
+def verify_wildcard_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'word-dictionary', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def word_dictionary(operations, values):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Design Add and Search Words',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="wildcard-dfs"]').tap()
+            panel.get_by_role('button',name='Practice wildcard dfs',exact=True).tap()
+            choices=panel.locator('[data-wildcard-choice]')
+            trace=panel.locator('[data-wildcard-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="base-terminal"]').tap()
+            expect(trace).to_contain_text('False; ba was not stored')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="first-child"]').tap()
+            expect(trace).to_contain_text('False on .og')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('False on .og')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-wildcard-choice="all-children"]').tap()
+            expect(trace).to_contain_text('b fails; d succeeds')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="literal-child"]').tap()
+            expect(trace).to_contain_text('moves to o, then g')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-wildcard-choice="root-start"]').tap()
+            expect(trace).to_contain_text('True; dog matches .og')
+            assert progress(page)==before,'Design Add and Search Words practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Design Add and Search Words four concrete DFS operations, first-sibling correction and both drafts without coding reward: OK',flush=True)
+
+
+def verify_median_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'median-stream', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def median_stream(nums):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Find Median from Data Stream',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="two-heaps"]').tap()
+            panel.get_by_role('button',name='Practice two heap operations',exact=True).tap()
+            choices=panel.locator('[data-median-choice]')
+            trace=panel.locator('[data-median-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('lower-negative','decoded root = -3'),('move-largest','hi = [-3]'),('balance-size','hi = [1]')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-median-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-median-choice="abs"]').tap()
+            expect(trace).to_contain_text('odd: 3.0; even: 1.0')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('odd: 3.0; even: 1.0')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-median-choice="median-sign"]').tap()
+            expect(trace).to_contain_text('odd: -3.0; even: -4.0')
+            assert progress(page)==before,'Find Median from Data Stream practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Find Median from Data Stream four concrete heap operations, sign correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1551,11 +1893,29 @@ if __name__ == '__main__':
     cli.add_argument('--only-island-bfs', action='store_true')
     cli.add_argument('--only-three-sum', action='store_true')
     cli.add_argument('--only-final-stack', action='store_true')
+    cli.add_argument('--only-heap', action='store_true')
+    cli.add_argument('--only-linked', action='store_true')
+    cli.add_argument('--only-schedule', action='store_true')
+    cli.add_argument('--only-trie', action='store_true')
+    cli.add_argument('--only-wildcard', action='store_true')
+    cli.add_argument('--only-median', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_dispatch:
+        if args.only_median:
+            verify_median_operations(browser,args)
+        elif args.only_wildcard:
+            verify_wildcard_operations(browser,args)
+        elif args.only_trie:
+            verify_trie_operations(browser,args)
+        elif args.only_schedule:
+            verify_schedule_operations(browser,args)
+        elif args.only_linked:
+            verify_linked_operations(browser,args)
+        elif args.only_heap:
+            verify_heap_operations(browser,args)
+        elif args.only_dispatch:
             verify_dispatch(browser, args)
         elif args.only_final_stack:
             verify_final_stack(browser, args)
@@ -1587,3 +1947,9 @@ if __name__ == '__main__':
                 verify_island_bfs(browser, args)
                 verify_final_stack(browser, args)
                 verify_three_sum(browser, args)
+                verify_heap_operations(browser, args)
+                verify_linked_operations(browser, args)
+                verify_schedule_operations(browser, args)
+                verify_trie_operations(browser, args)
+                verify_wildcard_operations(browser, args)
+                verify_median_operations(browser, args)
