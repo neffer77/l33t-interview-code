@@ -32,7 +32,12 @@ def startup_failure(page, failures):
             tabsHydrated:!!s?.querySelector('ion-tab-bar.hydrated'),
             resources:C?.ionicShell?.resourceStatus?.()||null,
             bootstrap:C?.GameBootstrapStatus||null,
-            phaser:!!window.Phaser};
+            phaser:!!window.Phaser,
+            pythonWorker:window.judgeWorkerStatus||null,
+            pythonStatus:document.querySelector('#pythonStatus')?.textContent||null,
+            pythonActions:[...document.querySelectorAll('#challengeTab .code-action-row button')].map(b=>({disabled:b.disabled})),
+            passivePythonFeedback:(()=>{const t=document.querySelector('#challengeTab #feedback')?.textContent||'';
+              return /^(Ready[.] |Python runtime (loading|is loading|unavailable))/i.test(t)?t.slice(0,160):null})()};
         }""")
     except Exception as error:
         state = {'unavailable': type(error).__name__}

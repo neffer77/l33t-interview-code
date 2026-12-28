@@ -64,11 +64,14 @@ def launch(page, minutes, count):
     return page.locator("#mockTab .mock-problem").all_text_contents()
 
 
-def submit(page, source):
+def submit(page, source, failures):
     editor = page.locator("#challengeTab #editor")
     editor.fill(source)
     editor.blur()
-    expect(page.get_by_text(re.compile(r"^Ready\. \d+ visible tests"))).to_be_visible(timeout=65000)
+    try:
+        expect(page.get_by_text(re.compile(r"^Ready\. \d+ visible tests"))).to_be_visible(timeout=65000)
+    except Exception as error:
+        raise AssertionError(f"Mock Python readiness failed: {startup_failure(page, failures)}") from error
     page.get_by_role("button", name="Submit mission", exact=True).tap()
     overlay = page.locator("#rewardOverlay.show")
     expect(overlay).to_contain_text("MISSION SOLVED", timeout=35000)
@@ -115,7 +118,7 @@ def main():
             expect(page.locator("#mockTab .mock-header")).to_contain_text("0/1 solved · 30 minute block")
             assert page.locator("#mockTab .mock-problem").all_text_contents() == problems
             page.locator("#mockTab .mock-problem").first.tap()
-            submit(page, TWO_SUM)
+            submit(page, TWO_SUM, failures)
             tab(page, "Interview")
             expect(page.locator("#mockTab .mock-header")).to_contain_text("1/1 solved · 30 minute block")
             finish(page)
@@ -125,7 +128,7 @@ def main():
             tab(page, "Learn")
             page.get_by_role("button", name="Practice highest priority", exact=True).tap(timeout=15000)
             expect(page.get_by_role("heading", name="Valid Parentheses", exact=True)).to_be_visible(timeout=15000)
-            submit(page, PARENS)
+            submit(page, PARENS, failures)
             for progressed_minutes in DURATIONS:
                 visible = launch(page, progressed_minutes, min(3, CAPS[progressed_minutes]))
                 assert len(visible) == len(set(visible)), visible

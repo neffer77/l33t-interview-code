@@ -59,6 +59,7 @@
       window.judgeWorkerStatus = 'error'; window.pyStatus = 'error';
       const el = document.querySelector('#pythonStatus');
       if (el) { el.className='tag error'; el.textContent='Python runtime unavailable'; }
+      if (typeof window.syncPythonActionAvailability === 'function') window.syncPythonActionAvailability();
     });
   }
 

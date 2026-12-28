@@ -1,0 +1,5 @@
+# Truthful Python readiness feedback (#590)
+
+The exact Median Stream normal run E timed out waiting for visible Ready in a resumed mock. Cause unknown. Confirmed separate deterministic real worker UI defect: status/buttons update without repainting the passive Code loading sentence; fallback can also fail without updating actions. Synchronize lexical pyStatus and only the exact passive feedback node previously authored, same save/mission/plot and unchanged text, never hint/typed verdict/gate/new job or editor. Show clear unavailable/reload guidance on failure. No readiness relaxation or forced submit.
+
+Red fails on actual production status synchronization ready transition; green tests loading/error/ready, hint and accepted/pending verdict preserved, stale mission, no card replacement. Worker-only hosted probe holds genuine local worker entry then releases; require loading, disabled controls, actual Ready and enabled, same edited draft, real judge and no eager main-thread runtime. Extend bounded query-redacted mock timeout diagnostics with Python worker/status/action fields; no test timeout change. Fresh hosted gate required.

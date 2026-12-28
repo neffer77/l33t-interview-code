@@ -115,6 +115,7 @@ function renderCityTab(){const r=productionRates();cityTab.innerHTML=`<div class
 
 // Keep feedback in memory rather than on a DOM node that the city redraws.
 let typedCheck = null;
+let passiveReadyFeedback = null;
 function typedJobKey(c) {
   const job=state.r4Construction?.neighborhoodJob;
   return job?.challengeId===c.id ? JSON.stringify([job.buildingId,job.x,job.y,job.placedAt]) : '';
@@ -124,11 +125,13 @@ function typedFeedbackFor(c) {
   return typedCheck;
 }
 function readyFeedback(c) {
-  return (pyStatus==='ready'?`Ready. ${c.public.length} visible tests + ${c.hidden.length} hidden tests.`:'Python runtime is loading…')
+  return (pyStatus==='ready'?`Ready. ${c.public.length} visible tests + ${c.hidden.length} hidden tests.`
+    :pyStatus==='error'?'Python runtime unavailable. Reload Codeopolis to try again.':'Python runtime is loading…')
     +(state.solved.includes(c.id)?' · ✅ completed':'');
 }
 function paintTypedFeedback(c) {
   const fb=$('#feedback');let result=typedFeedbackFor(c);
+  passiveReadyFeedback=null;
   if(!fb)return;
   // A deliberate Next Mission gate is a current-session feedback message.
   // The normal City/economy redraw replaces #feedback, so rebuild the genuine
@@ -143,6 +146,17 @@ function paintTypedFeedback(c) {
     typedCheck=null;result=null;
   }
   fb.className='feedback '+(result?.tone??'muted');fb.innerHTML=result?.html??readyFeedback(c);
+  if(!result)passiveReadyFeedback={node:fb,owner:state,id:c.id,job:typedJobKey(c),html:fb.innerHTML};
+}
+function syncPassivePythonFeedback(){
+  const c=current(),fb=$('#feedback'),passive=passiveReadyFeedback;
+  // Only repaint the passive readiness sentence we actually authored. A hint,
+  // judged result, gate action, new job or new save must not be overwritten.
+  if(!c||!fb||!passive||passive.node!==fb||passive.owner!==state
+    ||passive.id!==c.id||passive.job!==typedJobKey(c)||typedFeedbackFor(c)
+    ||fb.innerHTML!==passive.html)return;
+  const html=readyFeedback(c);
+  if(fb.innerHTML!==html){fb.innerHTML=html;passive.html=fb.innerHTML;}
 }
 function beginTypedCheck(c,code,html) {
   const run={owner:state,id:c.id,job:typedJobKey(c),source:code,pending:true,tone:'',html};

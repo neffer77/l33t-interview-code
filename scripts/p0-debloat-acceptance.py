@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import argparse
-from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError, expect
 
 
 def fail(message):
@@ -22,8 +22,24 @@ def main():
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda exc: errors.append(str(exc)))
+        # Hold the genuine local worker entry request for a cold-start probe.
+        # Do not replace its code, simulate readiness, or inject a result.
+        held=[]
+        context.route('**/python-worker.js',lambda route:held.append(route),times=1)
         page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
         page.wait_for_selector('#challengeTab textarea', state='visible', timeout=20000)
+        for _ in range(100):
+            if held: break
+            page.wait_for_timeout(100)
+        assert len(held)==1,'expected one real worker entry request'
+        feedback=page.locator('#challengeTab #feedback')
+        expect(feedback).to_contain_text('Python runtime is loading')
+        cold_run=page.get_by_role('button',name='Run tests').first
+        expect(cold_run).to_be_disabled()
+        editor=page.locator('#challengeTab textarea').first
+        draft=editor.input_value()+'\n    # cold worker draft'
+        editor.fill(draft)
+        held.pop().continue_()
 
         try:
             page.wait_for_function(
@@ -35,6 +51,11 @@ def main():
             )
         except PlaywrightTimeoutError:
             fail('Python worker did not become ready')
+
+        expect(feedback).to_contain_text('Ready. ')
+        expect(cold_run).to_be_enabled()
+        expect(editor).to_have_value(draft)
+        print('Genuine held Python worker transitioned passive Code status and actions without dropping the draft: OK')
 
         before = page.evaluate(r"""() => {
           const sameOrigin = src => { try { return new URL(src, location.href).origin === location.origin; } catch { return false; } };
