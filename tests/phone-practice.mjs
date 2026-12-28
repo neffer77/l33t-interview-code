@@ -192,6 +192,36 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const minWindowBrief=approach.getForChallenge('min-window',null);
+assert.ok(minWindowBrief,'Minimum Window needs ordinary Think first and concrete multiset window operations');
+assert.equal(minWindowBrief.correct,'count-target');
+const minWindowOps=approach.minWindowOps;
+assert.deepEqual(Array.from(minWindowOps.steps,s=>s.correct),['count-target','expand','meet-exact','shrink-valid','release','finish']);
+const minWindowPieces=minWindowOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const minWindowOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from collections import Counter
+parts=json.loads(sys.argv[1]);body='def min_window(s, t):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines());ns={};exec(body,ns)
+def brute(s,t):
+    if not t:return ''
+    want=Counter(t)
+    return min((s[i:j] for i in range(len(s)) for j in range(i+1,len(s)+1) if not(want-Counter(s[i:j]))),key=len,default='')
+for n in range(6):
+    for a in product('abé',repeat=n):
+        s=''.join(a)
+        for m in range(4):
+            for b in product('abé',repeat=m):
+                t=''.join(b);assert ns['min_window'](s,t)==brute(s,t),(s,t)
+for s,t in [('ADOBECODEBANC','ABC'),('ABBCBA','AABC'),('é🙂é','éé'),('abc',''),('a','aa')]:
+    assert ns['min_window'](s,t)==brute(s,t),(s,t)
+`,JSON.stringify(minWindowPieces)],{encoding:'utf8'});
+assert.equal(minWindowOracle.status,0,minWindowOracle.stderr);
+const minWindowProgress={money:100,solved:[]};assert(approach.expose(minWindowProgress,'min-window'));assert(approach.choose(minWindowProgress,'min-window','count-target'));assert.deepEqual(minWindowProgress.solved,[]);assert.equal(minWindowProgress.money,100);
+let minWindowFirst=minWindowOps.record([],0,'count-target');minWindowFirst=minWindowOps.record(minWindowFirst,1,'expand');
+assert.deepEqual(Array.from(minWindowOps.retry(minWindowOps.record(minWindowFirst,2,'meet-presence'),2)),Array.from(minWindowFirst));
+assert.equal(minWindowOps.retry(minWindowOps.record(minWindowFirst,2,'meet-exact'),2),null);
+
 const windowBrief=approach.getForChallenge('longest-substring',null);
 assert.ok(windowBrief,'Longest Substring needs ordinary Think first and concrete sliding-window Python operations');
 assert.equal(windowBrief.correct,'shrink-window');
