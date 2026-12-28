@@ -192,6 +192,45 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const trieBrief=approach.getForChallenge('trie-operations',null);
+assert.ok(trieBrief,'Implement Trie needs its own Think first and concrete Python operations');
+assert.equal(trieBrief.correct,'prefix-tree');
+const trieOps=approach.trieOps;
+assert.ok(trieOps);
+assert.deepEqual(Array.from(trieOps.steps,s=>s.correct),['insert-path','terminal','read-path','exact']);
+const trieSnippets=trieOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const triePython=spawnSync('python3',['-c',String.raw`
+import json,sys,copy
+from itertools import product
+snips=json.loads(sys.argv[1])
+def build(name, args, blocks):
+    return 'def '+name+'('+args+'):\n'+'\n'.join('    '+line for block in blocks for line in block.splitlines())
+ns={}
+exec(build('insert','root,w',snips[:2])+'\n'+build('lookup','root,w,op',snips[2:]),ns)
+words=['a','ab','ac','b','ba']
+ops=list(product(('insert','search','startsWith'),words))
+for seq in product(ops,repeat=3):
+    root={}; seen=set()
+    for op,w in seq:
+        if op=='insert':
+            ns['insert'](root,w);seen.add(w)
+        else:
+            before=copy.deepcopy(root)
+            actual=ns['lookup'](root,w,op)
+            expected=w in seen if op=='search' else any(x.startswith(w) for x in seen)
+            assert actual is expected,(seq,op,w)
+            assert root==before,('lookup changed trie',seq,op,w)
+`,JSON.stringify(trieSnippets)],{encoding:'utf8'});
+assert.equal(triePython.status,0,triePython.stderr);
+const trieProgress={money:100,solved:[]};
+assert(approach.expose(trieProgress,'trie-operations'));
+assert(approach.choose(trieProgress,'trie-operations','prefix-tree'));
+assert.deepEqual(trieProgress.solved,[]);
+assert.equal(trieProgress.money,100);
+assert.equal(trieOps.record([],1,'terminal'),null);
+assert.deepEqual(Array.from(trieOps.retry(trieOps.record([],0,'overwrite'),0)),[]);
+assert.equal(trieOps.retry(['insert-path'],0),null);
+
 const schedulingBrief=approach.getForChallenge('task-scheduler',null);
 assert.ok(schedulingBrief,'Task Scheduler needs its own Think first and Python operations');
 assert.equal(schedulingBrief.correct,'frequency');

@@ -789,8 +789,62 @@
     },
   ], true);
 
+  const trieBrief = {
+    id: 'trie-operations', title: 'Implement Trie',
+    prompt: 'The city indexes street names. It must answer exact-name and prefix lookups without scanning all stored names. What should it remember as names share a beginning?',
+    correct: 'prefix-tree',
+    choices: [
+      ['whole-set', 'Store complete names in a set and scan it for each prefix', 'A set is good for exact names, but a prefix lookup would still scan stored names.'],
+      ['prefix-tree', 'Use a dictionary of child characters at each prefix and an end-of-word marker', 'Right. Reuse shared character paths, then distinguish a complete word from a path that is only a prefix.'],
+      ['first-char', 'Keep only the first letter of every name', 'Names can share a first letter while differing later. You need every character along the path.'],
+    ],
+  };
+
+  const trieOps = operations([
+    {
+      id: 'insert', title: 'Keep the common path when inserting',
+      question: 'The trie contains apple. Which Python code inserts the character path for apricot without deleting apple?',
+      before: "root contains apple\nw = 'apricot'", correct: 'insert-path',
+      choices: [
+        ['overwrite', 'node = root\nfor ch in w:\n    node[ch] = {}\n    node = node[ch]', 'Assigning a new dictionary at every step overwrites the shared a branch. Apple would disappear.', 'apricot path exists; apple path lost'],
+        ['look-only', 'node = root\nfor ch in w:\n    node = node[ch]', 'Ordinary indexing follows existing paths but raises KeyError at the missing r branch.', "KeyError: 'r'"],
+        ['insert-path', 'node = root\nfor ch in w:\n    node = node.setdefault(ch, {})', 'Yes. setdefault creates an empty child only if it is missing and returns the existing or new dictionary.', 'both apple and apricot paths exist'],
+      ],
+    },
+    {
+      id: 'terminal', title: 'Mark the end of a word',
+      question: 'Apple already exists, and we have followed the path for app. Which code marks app as a full word while preserving the longer word?',
+      before: "node at app: {'l': {'e': {'#': True}}}", correct: 'terminal',
+      choices: [
+        ['terminal', 'node["#"] = True', 'Yes. The marker is separate from character children, so app and apple can both remain complete words.', "node = {'l': {'e': {'#': True}}, '#': True}"],
+        ['alias', 'node = True', 'Reassigning the local variable does not mark the nested dictionary in the trie.', "node variable is True; app is not marked"],
+        ['clear', 'node.clear()\nnode["#"] = True', 'Clearing this node deletes the children used by apple. Add the marker without clearing anything.', "node = {'#': True}; apple path lost"],
+      ],
+    },
+    {
+      id: 'lookup', title: 'Follow a lookup without changing the trie',
+      question: 'Only cat is stored. Which block rejects a lookup for cax when x is missing, without creating any nodes?',
+      before: "root = {'c': {'a': {'t': {'#': True}}}}\nw = 'cax'", correct: 'read-path',
+      choices: [
+        ['create', 'node = root\nfor ch in w:\n    node = node.setdefault(ch, {})', 'setdefault is useful for insertion, but during lookup it creates the missing x path. A prefix search could then incorrectly succeed.', 'x branch created; trie changed'],
+        ['read-path', 'node = root\nfor ch in w:\n    if ch not in node:\n        return False\n    node = node[ch]', 'Yes. Check each child before following it. The missing x returns False and the stored trie remains unchanged.', 'False; trie unchanged'],
+        ['first', 'node = root[w[0]]', 'This follows only c, not the remaining characters. That cannot distinguish cat from cax.', 'only c checked; missing x not examined'],
+      ],
+    },
+    {
+      id: 'exact', title: 'Distinguish exact search from prefix search',
+      question: 'Only apple is stored. The entire app path exists, but app itself was never inserted. Which result handles both query types correctly?',
+      before: "node at app: {'l': {'e': {'#': True}}}\nop = 'search' or 'startsWith'", correct: 'exact',
+      choices: [
+        ['prefix-only', 'return True', 'A full path is sufficient for startsWith, but not for exact search. App is not a stored word yet.', 'search: True (wrong); startsWith: True'],
+        ['terminal-only', 'return "#" in node', 'This checks whether app is complete for both queries. A prefix may exist without a terminal marker.', 'search: False; startsWith: False (wrong)'],
+        ['exact', 'return "#" in node if op == "search" else True', 'Yes. After a successful path lookup, only exact search requires the end-of-word marker.', 'search: False; startsWith: True'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1046,5 +1100,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, scratch, dispatchTransfer };
 })();

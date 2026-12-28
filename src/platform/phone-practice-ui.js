@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    trie: { id: 'trie-operations', label: 'Trie operations', choices: 'trieChoice', trace: 'trieTrace', model: A?.trieOps, codingNav: true, leadRetry: true, revealFirst: true },
     schedule: { id: 'task-scheduler', label: 'Frequency operations', choices: 'scheduleChoice', trace: 'scheduleTrace', model: A?.scheduleOps, codingNav: true, leadRetry: true, revealFirst: true },
     linked: { id: 'remove-nth', label: 'Linked list operations', choices: 'linkedChoice', trace: 'linkedTrace', model: A?.linkedOps, codingNav: true, leadRetry: true, revealFirst: true },
     heap: { id: 'k-closest', label: 'Heap operations', choices: 'heapChoice', trace: 'heapTrace', model: A?.heapOps, codingNav: true, leadRetry: true, revealFirst: true },
