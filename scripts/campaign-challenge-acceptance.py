@@ -1097,9 +1097,9 @@ def check_recurrent_supply(page, editor, out):
       const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity');
       const cycle=C.CitySupplyRuntime.cycle(state,w),actual=cycle.rows.find(r=>r.x===p.x&&r.y===p.y&&r.id==='market')?.row;
       const k=`${p.x},${p.y}`,before=s.productionCues?.get(k),old=before?.label,timer=before?.timer;
-      const beforeDecision=s.productionCueDecision,beforeGate=C.SupplyChainVisuals.gateState(s);
+      const beforeDecision=before?.lastDecision||s.productionCueDecision,beforeGate=C.SupplyChainVisuals.gateState(s);
       s.refresh();const after=s.productionCues?.get(k),label=after?.label;
-      const afterDecision=s.productionCueDecision,afterGate=C.SupplyChainVisuals.gateState(s);
+      const afterDecision=after?.lastDecision||s.productionCueDecision,afterGate=C.SupplyChainVisuals.gateState(s);
       return {actual,beforeDecision,afterDecision,beforeGate,afterGate,installed:!!C.PhaserCityScene.prototype.__r9SupplyVisuals,
         text:label?.text,static:label?.alpha===1,nonInteractive:!label?.input,replaced:!!old&&old!==label,
         sameTimer:!!timer&&after?.timer===timer,count:s.productionCues?.size||0,comfort:C.CityPayoff.reducedMotion()};
@@ -1108,10 +1108,15 @@ def check_recurrent_supply(page, editor, out):
     page.remove_listener('console',capture_cue_error)
     print('City map actual cue diagnostics:',cue,'console_errors:',cue_errors,flush=True)
     assert cue.get('actual',{}).get('outputs',{}).get('trade',0)>0,cue
+    for key in ('beforeDecision','afterDecision'):
+        placement=cue[key]
+        assert placement['code']=='visible' and placement['projection']['fullFit'] and all(p['owned'] for p in placement['projection']['points']),cue
+        if placement['placement']!='badge':
+            assert placement['placement'] in ('below','left','right') and (not placement['primaryProjection']['fullFit'] or not all(p['owned'] for p in placement['primaryProjection']['points'])),cue
     assert cue['text']==f"+{cue['actual']['outputs']['trade']} Trade" and cue['static'] and cue['nonInteractive'] and cue['replaced'] and cue['sameTimer'] and cue['count']<=3 and cue['comfort'],cue
     assert solves()==baseline+2
     page.wait_for_function("""p=>!Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').productionCues?.has(`${p.x},${p.y}`)""",arg=target,timeout=5000)
-    print('City actual map production 390x500: genuine Trade, static Comfort, bounded noninteractive cue survives redraw with original timer then expires; no coding credit: OK',flush=True)
+    print('City actual map production 390x500: genuine Trade, fully visible nine-point cue, safe nearby edge fallback, static Comfort, survives redraw with original timer then expires; no coding credit: OK',flush=True)
 
 
 def main():

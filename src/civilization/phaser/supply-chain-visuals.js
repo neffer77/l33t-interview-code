@@ -36,15 +36,47 @@
     const canvas=scene.game?.canvas,cam=scene.cameras?.main,r=canvas?.getBoundingClientRect?.(),b=label.getBounds?.();
     const z=cam?.zoom||1;if(!r||!b||r.width<=0||r.height<=0||!cam.width||!cam.height){scene.productionCueProjection={valid:false};return false}
     const wx=cam.scrollX+cam.width/2,wy=cam.scrollY+cam.height/2;
+    const px=x=>r.left+((x-wx)*z+cam.width/2)*r.width/cam.width;
+    const py=y=>r.top+((y-wy)*z+cam.height/2)*r.height/cam.height;
+    const fullFit=px(b.x)>=r.left&&px(b.x+b.width)<=r.left+r.width&&py(b.y)>=r.top&&py(b.y+b.height)<=r.top+r.height;
     const points=[.08,.5,.92].flatMap(fx=>[.08,.5,.92].map(fy=>{
-      const x=r.left+((b.x+b.width*fx-wx)*z+cam.width/2)*r.width/cam.width;
-      const y=r.top+((b.y+b.height*fy-wy)*z+cam.height/2)*r.height/cam.height;
+      const x=px(b.x+b.width*fx),y=py(b.y+b.height*fy);
       const inCanvas=x>=r.left&&x<r.left+r.width&&y>=r.top&&y<r.top+r.height;
       const hit=inCanvas?document.elementFromPoint(x,y):null;
       return {x,y,owned:inCanvas&&hit===canvas,hit:hit?{tag:hit.tagName,id:hit.id,cls:String(hit.className||'').slice(0,120)}:null};
     }));
-    scene.productionCueProjection={valid:true,points,viewport:{width:r.width,height:r.height,left:r.left,top:r.top},camera:{scrollX:cam.scrollX,scrollY:cam.scrollY,width:cam.width,height:cam.height,zoom:z},bounds:{x:b.x,y:b.y,width:b.width,height:b.height}};
-    return points.every(p=>p.owned);
+    scene.productionCueProjection={valid:true,fullFit,points,viewport:{width:r.width,height:r.height,left:r.left,top:r.top},camera:{scrollX:cam.scrollX,scrollY:cam.scrollY,width:cam.width,height:cam.height,zoom:z},bounds:{x:b.x,y:b.y,width:b.width,height:b.height}};
+    return fullFit&&points.every(p=>p.owned);
+  }
+  function isVisiblePlot(scene,p){
+    const cam=scene.cameras?.main,z=cam?.zoom||1;
+    if(!cam?.width||!cam?.height)return false;
+    const x=(p.x-cam.scrollX-cam.width/2)*z+cam.width/2;
+    const y=(p.y-cam.scrollY-cam.height/2)*z+cam.height/2;
+    return x>=0&&x<cam.width&&y>=0&&y<cam.height;
+  }
+  function placeCue(scene,cue,b,p,z){
+    const label=cue.label;
+    cue.placement='badge';cue.primaryProjection=null;
+    if(!isVisiblePlot(scene,p)){scene.productionCueProjection={valid:false,reason:'plot-offscreen'};return false}
+    if(clearCanvas(scene,label))return true;
+    cue.primaryProjection=scene.productionCueProjection;
+    // An otherwise visible edge building can have its entire badge column
+    // behind the top resource strip. Try only adjacent positions outside its
+    // real sprite, not a detached HUD notification or automatic camera pan.
+    const sprite=scene.buildingRefs?.get(keyFor(b.x,b.y))?.image?.getBounds?.(),box=label.getBounds?.();
+    if(!sprite||!box||!box.width||!box.height)return false;
+    const gap=7/z,midY=sprite.y+sprite.height*.7+box.height/2;
+    const tries=[
+      ['below',p.x,sprite.y+sprite.height+gap+box.height],
+      ['right',sprite.x+sprite.width+gap+box.width/2,midY],
+      ['left',sprite.x-gap-box.width/2,midY]
+    ];
+    for(const [placement,x,y] of tries){
+      label.setPosition(x,y);
+      if(clearCanvas(scene,label)){cue.placement=placement;return true}
+    }
+    return false;
   }
   function retire(scene,key,cue){
     if(scene.productionCues?.get(key)!==cue)return;
@@ -63,13 +95,13 @@
       fontFamily:'system-ui',fontSize:'14px',fontStyle:'bold',color:'#e7ffe7',backgroundColor:'#1c4d38',padding:{x:6,y:3}
     }).setOrigin(.5,1).setScale(1/z).setDepth(10035).setName('supply-production-cue');
     cue.label=label;
-    if(!clearCanvas(scene,label)){retire(scene,key,cue);return decision(scene,'new-obstructed',cue.row,{projection:scene.productionCueProjection})}
+    if(!placeCue(scene,cue,b,p,z)){retire(scene,key,cue);return decision(scene,'new-obstructed',cue.row,{projection:scene.productionCueProjection,primaryProjection:cue.primaryProjection})}
     // Only the first display animates; an ordinary map redraw preserves the
     // original timer and never restarts motion. Saved Comfort is static.
     if(!cue.shown&&!C.CityPayoff?.reducedMotion?.()){
       label.setAlpha(.4);scene.tweens?.add?.({targets:label,alpha:1,duration:160,ease:'Sine.easeOut'});
     }
-    cue.shown=true;decision(scene,'visible',cue.row,{projection:scene.productionCueProjection});return true;
+    cue.shown=true;decision(scene,'visible',cue.row,{placement:cue.placement,projection:scene.productionCueProjection,primaryProjection:cue.primaryProjection});cue.lastDecision=scene.productionCueDecision;return true;
   }
   function drawProduction(scene){for(const [key,cue] of scene.productionCues||[])drawCue(scene,key,cue)}
   function burst(scene,e){
