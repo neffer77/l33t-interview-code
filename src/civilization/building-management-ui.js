@@ -46,6 +46,12 @@
         .p1-plot-peek.p1-park-upgrade-details-open>.p1-manager-next-job{display:none}
       }
 
+      .p1-manager-supply{display:grid;gap:5px;margin:8px 0;padding:9px;border:1px solid #80694b;
+        border-radius:9px;background:#2b2920;color:#f7e9cd;font:13px/1.35 system-ui}
+      .p1-manager-supply p{margin:0}
+      .p1-manager-supply button{min-height:44px;padding:8px;border:0;border-radius:8px;
+        background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
+      .p1-manager-supply button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
       .p1-manager-next-job{background:#1c2d25;border-color:#687d53}
       .p1-manager-next-job button{background:#f3d08a;color:#271d12;font-weight:750}
       .p1-manager-next-job button:focus-visible,.p1-manager-title:focus-visible{outline:2px solid #fff0bf;outline-offset:2px}
@@ -127,6 +133,12 @@
       const b=this.selected();
       if(this.isOpen()&&b?.x===e.x&&b?.y===e.y)this.render();
     });C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('challenge:solved',()=>this.render());C.events.on('world:building-unplaced',()=>this.close());C.events.on('world:building-demolished',()=>this.close());C.events.on('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect')this.close()});
+      const refreshSupply=()=>{
+        const b=this.selected();
+        if(this.isOpen()&&b&&(this.el.querySelector('.p1-manager-supply')
+          ||this.world.buildingSupplyStatus?.(b.x,b.y)?.state==='shortage'))this.render();
+      };
+      C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
       const fit=()=>this.fitPeek();window.addEventListener('resize',fit,{passive:true});
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
       if(window.ResizeObserver)new ResizeObserver(fit).observe(this.host);
@@ -372,7 +384,7 @@
       anchor.after(receipt);
     }
     describeNextJob(b){
-      const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y};
+      const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt};
       const job=flow?.nextNeighborhoodJob?.(this.state,this.world,plot);
       if(!job)return;
       const card=document.createElement('section');
@@ -473,13 +485,46 @@
       }
       this.el.querySelector('.p1-manager-head').after(pane);
     }
+    describeSupplyShortage(plot){
+      const campaign=C.InterviewCityCampaign,offer=campaign?.plotSupplyOffer?.(this.state,this.world,plot);
+      if(!offer)return;
+      const defs=C.ConceptResources?.RESOURCE_DEFS||{};
+      const pane=document.createElement('section');pane.className='p1-manager-supply';
+      pane.setAttribute('aria-label','Operating supplies');
+      const heading=document.createElement('strong');heading.textContent='📦 Operating supplies';
+      const missing=document.createElement('p');missing.textContent='Needs: '+Object.entries(offer.missing)
+        .filter(([,count])=>count>0).map(([id,count])=>count+' '+(defs[id]?.name||id)).join(' · ');
+      pane.append(heading,missing);
+      if(offer.challenge){
+        const info=document.createElement('p'),resource=defs[offer.resource]?.name||offer.resource;
+        info.textContent='Suggested problem: '+(offer.challenge.title||offer.challenge.id)
+          +(offer.challenge.diff||offer.challenge.difficulty?' · '+(offer.challenge.diff||offer.challenge.difficulty):'');
+        const button=document.createElement('button');button.type='button';
+        button.dataset.supplyJob=offer.challenge.id;button.textContent='Earn '+resource;
+        button.onclick=()=>{
+          if(!this.isOpen())return;
+          const result=campaign.startPlotSupply(this.state,this.world,plot,offer.challenge.id);
+          if(result?.ok)this.close();else{this.notify('⚠️ '+(result?.reason||'Supply job unavailable'));this.render();}
+        };
+        pane.append(info,button);
+      }else{
+        const info=document.createElement('p');
+        info.textContent=offer.blockedByActive?'Finish your active city job before starting another.'
+          :'No fresh matching coding job is available here right now. Review production in Economy.';
+        pane.append(info);
+      }
+      this.el.querySelector('.p1-plot-details')?.prepend(pane);
+    }
     render(){const b=this.selected();if(!b||!this.el)return;
-      const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y};
+      const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt};
       // Construction/resource events can redraw the inspector after a keyboard
       // return. Keep heading focus only for the same placed instance.
       const headingPlot=Number.isFinite(b.tile.placedAt)?[plot.id,plot.x,plot.y,b.tile.placedAt].join(':'):null;
       const keepHeadingFocus=headingPlot&&headingPlot===this.headingPlot&&this.isOpen()
         &&document.activeElement===this.el.querySelector('.p1-manager-title');
+      const oldSupplyButton=this.el.querySelector('.p1-manager-supply button');
+      const focusedSupply=headingPlot&&headingPlot===this.headingPlot&&this.isOpen()
+        &&document.activeElement===oldSupplyButton?oldSupplyButton?.dataset.supplyJob:null;
       this.headingPlot=headingPlot;
       const starter=flow?.neighborhoodContract?.(this.state,this.world);
       const jobs=flow?.completedNeighborhoodJobs?.(this.state,this.world,plot)||[];
@@ -501,11 +546,16 @@
         toggle.onclick=()=>{this.earnedCompare=null;this.render();this.el.querySelector('.p1-earned-compare')?.focus({preventScroll:true})};
       }else{
         this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer,plot);
+        this.describeSupplyShortage(plot);
         toggle.onclick=()=>this.togglePlotDetails();
       }
       if(keepHeadingFocus&&document.activeElement===document.body){
         const title=this.el.querySelector('.p1-manager-title');
         title.tabIndex=-1;title.focus({preventScroll:true});
+      }
+      if(focusedSupply&&document.activeElement===document.body){
+        const button=this.el.querySelector('.p1-manager-supply button');
+        if(button?.dataset.supplyJob===focusedSupply)button.focus({preventScroll:true});
       }
       this.fitPeek();this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
   }
