@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 
 const suites = [
   ['assisted phone Python practice', 'tests/phone-practice.mjs'],
+  ['truthful passive Python readiness feedback', 'tests/python-readiness-feedback.mjs'],
   ['balanced stable recall choices', 'tests/recall-order.mjs'],
   ['matching eligible recall practice', 'tests/recall-transfer.mjs'],
   ['first City goal atlas choices', 'tests/starter-goal-art.mjs'],

@@ -23,7 +23,7 @@ def press(page, control, keyboard=False):
 
 
 def attempt(page, url, out, copy=False, ordinary=False, baseline=False):
-    mock.start(page, url)
+    failures = mock.start(page, url)
     board = page.locator('[data-phone-practice]')
     code = page.locator('#challengeTab')
     editor = code.locator('#editor')
@@ -97,7 +97,10 @@ def attempt(page, url, out, copy=False, ordinary=False, baseline=False):
         expect(editor).to_have_value(DRAFT)
     assert page.evaluate('() => state.mock.active.endsAt') == deadline
     expect(code.get_by_role('heading', name='Two Sum', exact=True)).to_be_visible()
-    expect(page.get_by_text(re.compile(r'^Ready\. \d+ visible tests'))).to_be_visible(timeout=65000)
+    try:
+        expect(page.get_by_text(re.compile(r'^Ready\. \d+ visible tests'))).to_be_visible(timeout=65000)
+    except Exception as error:
+        raise AssertionError(f'Mock Assemble Python readiness failed: {mock.startup_failure(page, failures)}') from error
     submit = code.get_by_role('button', name=re.compile(r'^(Submit mission|Re-submit)$'))
     submit.tap()
     overlay = page.locator('#rewardOverlay.show')

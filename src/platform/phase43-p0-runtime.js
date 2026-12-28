@@ -26,7 +26,7 @@
     if (fallbackPyodide) return fallbackPyodide;
     if (!fallbackBoot) fallbackBoot = (async () => {
       if (typeof loadPyodide !== 'function') throw new Error('Pyodide failed to load. Check the network connection and reload Codeopolis.');
-      fallbackPyodide = await loadPyodide({ indexURL: `https://cdn.jsdelivr.net/pyodide/v${window.PYODIDE_VERSION || '314.0.3'}/full/` });
+      fallbackPyodide = await loadPyodide();
       return fallbackPyodide;
     })();
     return fallbackBoot;
@@ -59,6 +59,7 @@
       window.judgeWorkerStatus = 'error'; window.pyStatus = 'error';
       const el = document.querySelector('#pythonStatus');
       if (el) { el.className='tag error'; el.textContent='Python runtime unavailable'; }
+      if (typeof window.syncPythonActionAvailability === 'function') window.syncPythonActionAvailability();
     });
   }
 

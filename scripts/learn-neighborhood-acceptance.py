@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from startup_diagnostics import watch_startup, startup_failure
 
 spec = importlib.util.spec_from_file_location('city_probe', Path(__file__).with_name('code-to-city-probe.py'))
 PROBE = importlib.util.module_from_spec(spec)
@@ -88,6 +89,7 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     # viewport rather than exposing legacy or unfinished game controls.
     held=[]
     startup=page.locator('#mobileStartup')
+    failures=watch_startup(page)
     ionic_module=re.compile(r"/(?:dist/ionic/)?ionic\.esm\.js$")
     if slow_shell:
         page.route(ionic_module, lambda route: held.append(route))
@@ -107,8 +109,14 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
         finally:
             for request in held: request.continue_()
             page.unroute(ionic_module)
-        expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
-    expect(startup).not_to_be_visible(timeout=20000)
+        try:
+            expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
+        except Exception as error:
+            raise AssertionError(f'Learn cold Ionic hydration failed after releasing {len(held)} held request(s): {startup_failure(page, failures)}') from error
+    try:
+        expect(startup).not_to_be_visible(timeout=20000)
+    except Exception as error:
+        raise AssertionError(f'Learn reload startup failed: {startup_failure(page, failures)}') from error
     expect(editor).to_have_value(PROBE.SECOND_SOLUTION,timeout=23000)
     if slow_shell:
         expect(shell.get_by_role('tab', name='City', exact=True)).to_be_visible()
