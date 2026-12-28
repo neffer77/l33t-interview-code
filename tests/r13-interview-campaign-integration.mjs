@@ -1,6 +1,6 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
 const emitted=[];let focused=0,missionCompleted=0,worldJob=null,started=null,launchedLegacy=0;const C={events:{on(){},emit(n,p){emitted.push([n,p])}},InterviewReadiness:{snapshot:s=>s.mockReadiness},AgeProgression:{current:s=>({level:s.eraLevel||1})},AdaptiveChallengeSelector:{ranked:()=>[{challenge:{id:'systems-1',pattern:'systems',difficulty:'medium'}},{challenge:{id:'array-1',pattern:'array',difficulty:'medium'}}],startChallenge:()=>{launchedLegacy++;return true}},LearningCityLoop:{challengeConcepts:c=>[c.pattern].filter(Boolean),navigator:()=>null},WorldOriginMissions:{begin(_s,model){worldJob=model},completion(){missionCompleted++}},get:n=>n==='Phase44MobileCamera'?{focusSelection(){focused++}}:null,phaserCity:{game:{scene:{getScene:()=>({refresh(){}})}},campaign:{render(){}}}};
-const challenges=[{id:'systems-1',pattern:'systems',difficulty:'medium'},{id:'array-1',pattern:'arrays',difficulty:'medium'},{id:'locked',pattern:'systems',difficulty:'medium'}];
+const challenges=[{id:'systems-1',pattern:'systems',district:'systems',difficulty:'medium'},{id:'array-1',pattern:'arrays',district:'arrays',difficulty:'medium'},{id:'locked',pattern:'systems',district:'systems',difficulty:'medium'}];
 const ctx={window:{Codeopolis:C},console,CHALLENGES:challenges,unlocked:c=>c.id!=='locked',
   selectChallenge:id=>{started=id;if(id!=='array-1')state.current=id},persist(){},setTimeout:fn=>{fn();return 1}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/progression/interview-city-campaign.js','utf8'),ctx);const K=C.InterviewCityCampaign;
 const state={eraLevel:2,money:100,solved:{keep:true},conceptMastery:{concepts:{arrays:{keep:true}}},mockReadiness:{percent:22,verifiedConcepts:1,falseMastery:0,weakest:[{id:'arrays'}],band:'Building foundations'}};
@@ -25,6 +25,23 @@ C.AdaptiveChallengeSelector.ranked=rank;
 const advertisedSupply={...snap.needs[0],kind:'supply',title:'Earn city supplies'};
 assert.equal(typeof K.previewChallenge,'function','City supply practice needs a current eligible coding-job preview');
 assert.equal(K.previewChallenge(state,world,advertisedSupply)?.id,'systems-1');
+vm.runInContext(fs.readFileSync('src/progression/concept-resources.js','utf8'),ctx);
+const shortage={...advertisedSupply,supplyState:'shortage',resource:'materials',concepts:['systems']};
+const priorState=JSON.stringify(state),priorSelection=JSON.stringify(world.world.selected);
+assert.equal(K.previewChallenge(state,world,shortage)?.id,'array-1','a fresh actual resource match wins over a merely related concept');
+const quote=K.previewReward(shortage,K.previewChallenge(state,world,shortage));
+assert.equal(quote.resourceId,'materials');assert.equal(quote.name,'Materials');assert.equal(quote.matchesNeed,true);
+const other=K.previewReward(shortage,challenges[0]);assert.equal(other.resourceId,'infrastructure');assert.equal(other.matchesNeed,false);assert.equal(other.needName,'Materials');
+assert.equal(K.previewReward({kind:'repair'},challenges[0]),null,'specialist jobs retain their own previews');
+assert.equal(K.previewReward(shortage,null),null);
+assert.equal(JSON.stringify(state),priorState);assert.equal(JSON.stringify(world.world.selected),priorSelection);
+C.AdaptiveChallengeSelector.ranked=(_s,_w,opts)=>opts?.ignoreAgePool?rank():[{challenge:challenges[0]}];
+assert.equal(K.previewChallenge(state,world,shortage)?.id,'array-1','look beyond the preferred age pool for an unlocked fresh resource match');
+C.AdaptiveChallengeSelector.ranked=rank;
+const freshSave=state.solved;state.solved=['array-1'];
+assert.equal(K.previewChallenge(state,world,shortage)?.id,'systems-1','do not chase a repeat instead of fresh interview practice');
+state.solved=freshSave;
+
 assert.equal(K.previewChallenge(state,world,{...advertisedSupply,challenge:challenges[2]}),null,'never advertise a locked explicit challenge');
 const previewState=JSON.stringify(state),previewSelection=JSON.stringify(world.world.selected);
 assert.equal(K.start(state,world,advertisedSupply,{expectedChallengeId:'array-1'}).ok,false,'an old preview must not silently launch a different challenge');

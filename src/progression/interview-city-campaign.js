@@ -22,7 +22,7 @@
     const challenge=CHALLENGES.find(c=>c.id===id);
     return challenge&&unlocked(challenge)?challenge:null;
   }
-  function chooseChallenge(state,world,concepts=[]){
+  function chooseChallenge(state,world,concepts=[],resource=null){
     const wanted=new Set(concepts.map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_')));
     // Adaptive age pools can include a challenge behind an unsolved prerequisite.
     // Campaign offers only what the current editor can actually select.
@@ -30,9 +30,21 @@
       .map(row=>editorChallenge((row.challenge||row).id)).filter(Boolean);
     const unsolved=challenge=>!state.solved?.includes?.(challenge.id);
     const preferred=ranked(),fresh=preferred.filter(unsolved);
+    let wider;
+    const widerRanked=()=>wider??=ranked({ignoreAgePool:true});
+    // Only a real fresh resource match should outrank the ordinary adaptive
+    // suggestion. The resource type comes from the actual coding reward model,
+    // not a guessed pattern-to-building pairing or a future reward estimate.
+    if(resource&&C.ConceptResources?.RESOURCE_DEFS?.[resource]&&C.ConceptResources?.rewardFor){
+      const matches=challenge=>C.ConceptResources.rewardFor({challenge}).resourceId===resource;
+      const preferredMatch=fresh.find(matches);
+      if(preferredMatch)return preferredMatch;
+      const fallbackMatch=widerRanked().filter(unsolved).find(matches);
+      if(fallbackMatch)return fallbackMatch;
+    }
     // The Age I adaptive pool excludes the Stack prerequisite that Code has
     // already unlocked. Fall back to fresh, editor-eligible prerequisites.
-    const all=fresh.length?[]:ranked({ignoreAgePool:true});
+    const all=fresh.length?[]:widerRanked();
     const fallbackFresh=all.filter(unsolved);
     const available=fresh.length?fresh:fallbackFresh.length?fallbackFresh:preferred.length?preferred:all;
     return available.find(challenge=>challengeConcepts(challenge).some(x=>wanted.has(x)))||available[0]||null;
@@ -254,8 +266,17 @@
     C.WorldOriginMissions?.begin?.(state,model,origin?.id||'city');
   }
   function resolveCampaignChallenge(state,world,need,active=null){
-    return active?editorChallenge(active.challengeId)||chooseChallenge(state,world,need.concepts||[])
-      :need.challenge?editorChallenge(need.challenge.id):chooseChallenge(state,world,need.concepts||[]);
+    const resource=need.kind==='supply'&&need.supplyState==='shortage'?need.resource:null;
+    return active?editorChallenge(active.challengeId)||chooseChallenge(state,world,need.concepts||[],resource)
+      :need.challenge?editorChallenge(need.challenge.id):chooseChallenge(state,world,need.concepts||[],resource);
+  }
+  function previewReward(need,challenge){
+    if(!challenge||!need||!['supply','readiness'].includes(need.kind))return null;
+    const model=C.ConceptResources,quote=model?.rewardFor?.({challenge});
+    if(!quote?.resourceId||!quote.resource?.name)return null;
+    const needed=need.kind==='supply'&&need.supplyState==='shortage'?model.RESOURCE_DEFS?.[need.resource]:null;
+    return {resourceId:quote.resourceId,name:quote.resource.name,needName:needed?.name||null,
+      matchesNeed:needed?quote.resourceId===need.resource:null};
   }
   function previewChallenge(state,world,need){
     // Resource and readiness jobs suggest a problem, not a hard-coded pairing.
@@ -309,5 +330,5 @@
       ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
   function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,start,eligible,complete,snapshot,install};
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);

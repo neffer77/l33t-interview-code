@@ -782,6 +782,10 @@ def check_supply(page, _placed, editor, out):
     expect(preview).to_contain_text('Suggested problem: Valid Parentheses')
     expected=coding.get_attribute('data-campaign-challenge')
     assert expected=='valid-parens'
+    resource_preview=job.locator('[data-campaign-resource]')
+    expect(resource_preview).to_contain_text('Reward type: Trade')
+    expect(resource_preview).to_contain_text('amount varies')
+    assert resource_preview.get_attribute('data-campaign-resource')=='trade'
     assert reward_count()==before and not road(),'reading the suggested problem must not pay or connect the road'
     touch_target(coding)
     coding.tap()
@@ -807,6 +811,7 @@ def check_supply(page, _placed, editor, out):
     touch_target(original)
     expect(reward.get_by_role('button',name='Inspect bonus Recovery Park')).to_be_visible()
     assert not road() and reward_count() == before + 1
+    assert page.evaluate('()=>state.codingRewards.history.at(-1).resourceId')=='trade', 'actual reward type must match the advertised category'
     original.tap()
     expect(shell).to_have_attribute('data-view','city')
     expect(page.locator('#p1BuildingManager .p1-manager-title')).to_contain_text('Housing Block')
