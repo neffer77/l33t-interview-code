@@ -871,6 +871,109 @@ def check_supply(page, _placed, editor, out):
         out.mkdir(parents=True,exist_ok=True)
         page.screenshot(path=str(out/'campaign-supply-390-500.png'))
     print('Campaign supply 390x500: real Python credit and bonus separate from original road, no duplicate card or credit, reload and focused real road action: OK',flush=True)
+    check_recurrent_supply(page, editor, out)
+
+
+def check_recurrent_supply(page, editor, out):
+    # Isolated browser fixture: unlock the two intended Materials problems and
+    # place a connected market after the preceding genuinely earned route.
+    # Do not count the fixture's gates or building as player progression.
+    shell=page.locator('#codeopolisIonicShell')
+    panel=page.locator('.r13-campaign-panel.show')
+    panel.get_by_role('button',name='Done',exact=True).tap()
+    fixture=page.evaluate("""()=>{
+      const C=Codeopolis,w=C.game.world;
+      for(const b of w.placedBuildings())if(b.id!=='camp')w.unplaceBuilding(b.x,b.y);
+      state.buildings=['market'];
+      state.eraLevel=Math.max(2,state.eraLevel);state.ageProgression=Object.assign({},state.ageProgression,{level:Math.max(2,state.ageProgression?.level||1)});
+      state.tech=[...new Set([...state.tech,'maps','arrays'])];
+      const fresh=new Set(['max-profit','longest-substring']);
+      state.solved=CHALLENGES.filter(c=>!fresh.has(c.id)).map(c=>c.id);
+      let target=null;
+      for(let y=1;y<w.world.height&&!target;y++)for(let x=1;x<w.world.width&&!target;x++){
+        const v=w.canPlaceBuilding('market',x,y),adj=w.tile(x-1,y);
+        if(v.ok&&!adj?.buildingId&&!adj?.occupiedBy)target={x,y};
+      }
+      if(!target)return {error:'no valid market fixture plot'};
+      const placed=w.placeBuilding('market',target.x,target.y,{construction:false});
+      const road=w.setRoad(target.x-1,target.y,true);
+      const materials=C.ConceptResources.balances(state).materials;
+      if(materials)C.ConceptResources.spend(state,{materials},'test:initial-stock');
+      C.phaserCity?.manager?.close?.();C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();
+      C.phaserCity?.campaign?.render?.();
+      const market=w.buildingSupplyStatus(target.x,target.y);
+      return {target,placed,road,market,eligible:CHALLENGES.filter(c=>fresh.has(c.id)&&unlocked(c)).map(c=>c.id)};
+    }""")
+    assert fixture.get('placed',{}).get('ok') and fixture.get('road',{}).get('ok'),fixture
+    assert fixture['market']['state']=='shortage' and fixture['market']['missing']=={'materials':2},fixture
+    assert set(fixture['eligible'])=={'max-profit','longest-substring'},fixture
+    target=fixture['target']
+    def open_jobs():
+        if not panel.is_visible():
+            page.get_by_role('button',name=CAMPAIGN).filter(visible=True).tap(timeout=12000)
+        expect(panel).to_be_visible()
+    job=panel.locator('.r13-mission[data-campaign-supply]').filter(has_text='Earn supplies for Hash Market')
+    def start_job():
+        button=job.get_by_role('button',name='Start supply practice',exact=True)
+        expect(job.locator('[data-campaign-resource]')).to_contain_text('Reward type: Materials')
+        button.scroll_into_view_if_needed()
+        assert button.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+        chosen=button.get_attribute('data-campaign-challenge')
+        button.tap()
+        expect(shell).to_have_attribute('data-view','challenge')
+        assert page.evaluate('()=>state.current')==chosen
+        return chosen
+    solutions={
+        'max-profit':'def max_profit(prices):\n    low = float("inf")\n    best = 0\n    for p in prices:\n        low = min(low, p)\n        best = max(best, p - low)\n    return best',
+        'longest-substring':'def length_of_longest_substring(s):\n    left = 0\n    seen = set()\n    best = 0\n    for ch in s:\n        while ch in seen:\n            seen.remove(s[left])\n            left += 1\n        seen.add(ch)\n        best = max(best, len(seen))\n    return best',
+    }
+    def solves():
+        return page.evaluate('()=>state.codingRewards.solves')
+    baseline=solves()
+    open_jobs()
+    first=start_job()
+    assert first in solutions and solves()==baseline
+    editor.fill(solutions[first])
+    submit=page.locator('#challengeTab').get_by_role('button',name=CHALLENGE)
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    reward=page.locator('#rewardOverlay.show')
+    expect(reward).to_contain_text('CAMPAIGN · PYTHON PASSED',timeout=45000)
+    assert solves()==baseline+1
+    earned=page.evaluate('()=>state.interviewCityCampaign.lastCompleted')
+    assert earned['challengeId']==first and earned['codingReward']['resourceId']=='materials' and earned['codingReward']['granted']>0,earned
+    reward.get_by_role('button',name='Show original plot',exact=True).tap()
+    expect(shell).to_have_attribute('data-view','city')
+    close=page.locator('#p1BuildingManager').get_by_role('button',name='Close',exact=True)
+    if close.is_visible(): close.tap()
+    # Execute actual supply-chain cycles, not a fabricated balance. The market
+    # consumes Materials independently of whether its power service is connected.
+    depletion=page.evaluate("""p=>{
+      const C=Codeopolis,w=C.game.world,before=C.ConceptResources.balances(state).materials;
+      // Isolate the market's real conversion. Any unrelated bonus structure
+      // from the first accepted job is not part of this economy fixture.
+      for(const b of w.placedBuildings())if(b.id!=='camp'&&(b.x!==p.x||b.y!==p.y))w.unplaceBuilding(b.x,b.y);
+      let cycles=0;
+      while(C.ConceptResources.balances(state).materials>=2&&cycles<40){C.CitySupplyRuntime.cycle(state,w);cycles++}
+      C.phaserCity?.campaign?.render?.();
+      return {before,cycles,after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
+    }""",target)
+    assert depletion['cycles']>0 and depletion['after']<2 and depletion['status']=='shortage',depletion
+    open_jobs()
+    expect(job).to_contain_text('Try a fresh matching problem.')
+    assert solves()==baseline+1
+    expect(panel.locator('[data-campaign-receipt]')).to_contain_text('Materials earned')
+    if out:page.screenshot(path=str(out/'campaign-recurrent-materials-390-500.png'))
+    second=start_job()
+    assert second in solutions and second!=first and solves()==baseline+1
+    editor.fill(solutions[second])
+    expect(submit).to_be_enabled(timeout=60000)
+    submit.tap()
+    expect(reward).to_contain_text('CAMPAIGN · PYTHON PASSED',timeout=45000)
+    assert solves()==baseline+2
+    paid=page.evaluate('()=>state.interviewCityCampaign.lastCompleted')
+    assert paid['challengeId']==second and paid['codingReward']['resourceId']=='materials' and paid['codingReward']['granted']>0,paid
+    print('Campaign recurrent supply 390x500 (seeded market/gates): two genuine distinct Materials Python submissions, production depletion between, exact follow-up preview and no browsing credit: OK',flush=True)
 
 
 def main():
