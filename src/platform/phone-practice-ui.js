@@ -70,6 +70,47 @@
   // can share an exercise ID with a scored mission without sharing its mode.
   const quickAppendBoards = new Set();
   const boardKey = (exercise, scope) => scope + ':' + exercise.id;
+  const fingerprint = view => M.acceptedFingerprint(view.exercise, view.draft, view.scope);
+  const isAccepted = view => !!view.exercise && !!view.accepted && view.accepted === fingerprint(view);
+  // Practice-only boards do not have a reward ledger. Remember their first
+  // successful check for the lifetime of the tab, including a reload.
+  const celebratedBoards = new Set();
+  function firstPracticeAcceptance(view) {
+    const key = 'codeopolis.phonePractice.celebrated.' + boardKey(view.exercise, view.scope);
+    if (celebratedBoards.has(key)) return false;
+    celebratedBoards.add(key);
+    try {
+      const store = storage('sessionStorage');
+      if (store?.getItem(key)) return false;
+      store?.setItem(key, '1');
+    } catch { /* memory fallback remains authoritative for this page */ }
+    return true;
+  }
+  function acceptBoard(view, first) {
+    const identity = fingerprint(view);
+    if (!identity) return;
+    const fresh = !isAccepted(view);
+    view.accepted = identity;
+    const quality = state.quality || {};
+    if (!M.canCelebrateAcceptance({newAcceptance: fresh, first,
+      reducedMotion: quality.reducedMotion === true || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+      celebrations: quality.celebrations})) return;
+    // Render only on the transition, not in draw/updateButtons. The burst is
+    // decorative, never steals focus or intercepts a touch, and self-cleans.
+    const row = view.panel.querySelector('.pp-run');
+    if (!row) return;
+    const confetti = el('span', 'pp-accept-confetti');
+    confetti.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 12; i++) {
+      const piece = el('i');
+      piece.style.setProperty('--pp-flight-x', ((i % 6) * 12 - 30) + 'px');
+      piece.style.setProperty('--pp-flight-y', (-18 - (i % 3) * 18) + 'px');
+      piece.style.setProperty('--pp-spin', ((i % 4) * 80 - 120) + 'deg');
+      confetti.append(piece);
+    }
+    row.append(confetti);
+    setTimeout(() => confetti.remove(), 1000);
+  }
 
   function storage(name) {
     try { return window[name]; } catch { return null; }
@@ -206,7 +247,17 @@
     const ready = M.ready(view.exercise, view.draft);
     const status = runtimeStatus();
     const disabled = view.busy || status !== 'ready' || !ready;
-    for (const node of view.panel.querySelectorAll('[data-pp-action="run"],[data-pp-action="check"]')) node.disabled = disabled;
+    const accepted = isAccepted(view);
+    const check = view.panel.querySelector('[data-pp-action="check"]');
+    const run = view.panel.querySelector('[data-pp-action="run"]');
+    if (run) run.disabled = disabled || accepted;
+    if (check) {
+      check.disabled = disabled || accepted;
+      check.classList.toggle('pp-accepted', accepted);
+      check.classList.toggle('pp-primary', !accepted);
+      text(check, accepted ? '✓ Solution accepted' : 'Check solution');
+    }
+    if (view.cityReturn) view.cityReturn.hidden = !(accepted && sameMission(view));
     if (view.preview) text(view.preview, M.code(view.exercise, view.draft));
     paintNotice(view);
     if (view.missionReward) text(view.missionReward, missionRewardText(view.parent));
@@ -236,6 +287,8 @@
     view.ticket += 1;
     view.busy = false;
     view.passed = false;
+    view.accepted = null;
+    view.panel.querySelector('.pp-accept-confetti')?.remove();
     view.starterWaiting = false;
     setNotice(view, '');
   }
@@ -1055,7 +1108,9 @@
       'Starter supplies already earned. Check solution to test this draft.') : null;
     result.append(view.runNote, view.notice, view.saveNote);
     if (view.starterReceipt) result.append(view.starterReceipt);
-    result.append(view.build, view.follow);
+    view.cityReturn = button('Return to City', 'return-city', { style: 'pp-button pp-primary' });
+    view.cityReturn.hidden = true;
+    result.append(view.build, view.cityReturn, view.follow);
     panel.append(result);
     if (exercise.mode === 'tiles') drawAssembly(view);
     else if (exercise.mode === 'choice') drawChoice(view);
@@ -1092,10 +1147,18 @@
       if (!live || result?.status === 'stale') return;
       const failure = result?.failure;
       if (result?.status === 'passed') {
+        // submitCode can synchronously redraw the board on reward. Match the
+        // real judged source against the replacement, never mark another draft.
+        if (M.code(live.exercise, live.draft) !== source) return;
         live.passed = true;
         setNotice(live, result.recorded
           ? 'Mission cleared. This was an assisted solve.'
           : 'All Python tests passed. Replay complete. No Daily Quest credit.', 'pass');
+        // A scored first pass has the existing full City reward celebration.
+        // The accepted button is still visible when its overlay closes.
+        acceptBoard(live, false);
+        live.busy = false;
+        updateButtons(live);
       } else if (result?.status === 'visible' && failure) {
         setNotice(live, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
       } else if (result?.status === 'hidden') {
@@ -1137,14 +1200,17 @@
       setNotice(view, STARTER_RETRY, 'pass');
     } else if (starterCityReady()) {
       view.starterWaiting = false;
-      if (construction().currentView() === 'challenge') finishStarter(view, getPracticeChallenge(view.exercise));
+      if (construction().currentView() === 'challenge') {
+        finishStarter(view, getPracticeChallenge(view.exercise));
+        if (!view.starterWaiting) acceptBoard(view, !view.starterEarnedBefore && earnedWithTiles());
+      }
       else setNotice(view, 'City is ready. Go back to Two Sum and check your solution to claim supplies.', 'pass');
       updateButtons(view);
     }
   }
 
   async function run(view, includePrivate) {
-    if (!view.exercise || view.busy || runtimeStatus() !== 'ready' || !M.ready(view.exercise, view.draft)) return;
+    if (!view.exercise || isAccepted(view) || view.busy || runtimeStatus() !== 'ready' || !M.ready(view.exercise, view.draft)) return;
     const challenge = getPracticeChallenge(view.exercise);
     const source = M.code(view.exercise, view.draft);
     if (!challenge || typeof judge !== 'function') return;
@@ -1153,6 +1219,7 @@
     const currentRun = () => active === view && view.panel.isConnected && view.ticket === ticket && liveChallenge()?.id === view.parent.id;
     view.busy = true;
     view.passed = false;
+    view.starterEarnedBefore = earnedWithTiles();
     view.starterWaiting = false;
     if (view.follow) view.follow.hidden = true;
     setNotice(view, 'Running Python…');
@@ -1176,6 +1243,8 @@
           else setNotice(view, starterDrill(view)
             ? 'All checks passed. Looking first means only earlier crates can match.'
             : 'Assisted practice complete. All Python tests passed.', 'pass');
+          if (!view.starterWaiting) acceptBoard(view, sameStarter(view)
+            ? !view.starterEarnedBefore && earnedWithTiles() : firstPracticeAcceptance(view));
           if (view.follow) view.follow.hidden = !followReady(view);
         } else {
           setNotice(view, checked.kind === 'fail'
@@ -1305,6 +1374,10 @@
     }
     if (action === 'transfer' && view.transferConfirm) return writePython(view, true);
     if (action === 'build') return construction()?.openStarterBuild(city()?.state, city()?.world);
+    if (action === 'return-city' && sameMission(view) && isAccepted(view)) {
+      if (window.Codeopolis?.ionicShell?.go) return window.Codeopolis.ionicShell.go('city');
+      return window.switchTab?.('city');
+    }
     if (action === 'exercise') {
       start(view, M.get(id), view.scope === 'library');
       view.panel.querySelector('[data-pp-title]')?.focus({ preventScroll: true });
@@ -1511,6 +1584,8 @@
       view.history = previous.history;
       view.selected = previous.selected;
       view.passed = previous.passed;
+      view.accepted = previous.accepted;
+      view.starterEarnedBefore = previous.starterEarnedBefore;
       view.starterWaiting = previous.starterWaiting;
       view.saveBlocked = previous.saveBlocked;
       view.transferConfirm = previous.transferConfirm;

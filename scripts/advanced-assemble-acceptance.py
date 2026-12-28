@@ -1527,6 +1527,14 @@ def run(browser, url, id, out, configure=None, size=None):
     expect(shell).to_have_attribute('data-view','challenge')
     if not panel.is_visible():
         assemble.tap()
+    accepted_control=panel.get_by_role('button',name='✓ Solution accepted',exact=True)
+    if accepted_control.count():
+        expect(accepted_control).to_be_disabled()
+        # Explicitly reset the exact verdict without changing saved Python.
+        last=panel.locator('[data-pp-piece]').last
+        if last.get_attribute('aria-pressed')!='true': last.tap()
+        panel.get_by_role('button',name='Remove',exact=True).tap()
+        panel.get_by_role('button',name='Undo',exact=True).tap()
     expect(check).to_be_enabled(timeout=60000)
     check.tap()
     expect(status).to_contain_text('All Python tests passed. Replay complete.',timeout=20000)

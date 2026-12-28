@@ -148,14 +148,30 @@ def move_checks(page,site,out):
     touch_cancel(mouse=True)
     same(status(page,site),base)
     start_move()
+    # Retain trusted DOM and Phaser input evidence before cold reload destroys
+    # the old scene. Do not wait for an automatic camera jump or retry a move.
+    starter.R14.observe_placement(page)
     valid=[p for p in starter.R14.aimed_map_points(page) if (p['x'],p['y'])!=(site['x'],site['y'])]
     assert valid
-    dest=valid[0];page.mouse.click(dest['px'],dest['py']);expect(hud).to_be_hidden()
-    cold()
+    dest=valid[0];before_click=starter.R14.placement_geometry(page)
+    print('Desktop move aimed',dest,before_click,flush=True)
+    page.mouse.click(dest['px'],dest['py'])
     try:
+        expect(hud).to_be_hidden()
+        after_click=starter.R14.placement_geometry(page)
+        print('Desktop move trusted input',dest,after_click,flush=True)
+        # Assert the accepted receipt actually identifies the aimed tile, prior
+        # to cold reload, in addition to the original saved-instance assertion.
+        trace=after_click['trace']
+        assert any(row['trusted'] and row['canvas'] and row['type']=='mouse'
+                   for row in trace['dom']),trace
+        confirmed=[r for r in trace['receipts'] if r['kind']=='placement:confirmed']
+        assert len(confirmed)==1 and (confirmed[0]['x'],confirmed[0]['y'])==(dest['x'],dest['y']), (dest,trace)
+        same(status(page,dest),base)
+        cold()
         same(status(page,dest),base)
     except AssertionError:
-        print('Desktop move destination diagnostics',dest,starter.R14.placement_geometry(page),flush=True)
+        print('Desktop move destination diagnostics',dest,before_click,starter.R14.placement_geometry(page),flush=True)
         raise
     inspect()
     assert status(page,dest)['receipt']['x']==dest['x'] and status(page,dest)['receipt']['y']==dest['y']

@@ -1948,8 +1948,57 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
     editor.fill(SECOND_SOLUTION)
     expect(submit).to_be_enabled(timeout=60000)
+    expect(editor).to_have_value(SECOND_SOLUTION)
+    expect(shell).to_have_attribute('data-view','challenge')
+    # The failed hosted route reached the first payoff at 29.546 seconds,
+    # immediately before the 30-second economy redraw. Force exactly that
+    # real background callback during the genuine native Submit touch; it
+    # must neither replace the tapped control nor lose the accepted receipt.
+    page.evaluate("""source=>{
+      const trace=window.__followupTickTrace={events:[],tick:null,rewards:[],errors:[]};
+      const submit=document.querySelector('#challengeTab button[onclick="submitCode()"]');
+      const editor=document.querySelector('#challengeTab #editor');
+      const feedback=document.querySelector('#challengeTab #feedback');
+      const snapshot=()=>({at:Math.round(performance.now()),mission:current()?.id,
+        job:typedJobKey(current()),renderedIdentity:renderedCode?{id:renderedCode.id,job:renderedCode.job,
+          sameOwner:renderedCode.owner===state,sameEditor:renderedCode.editor===document.querySelector('#challengeTab #editor'),done:renderedCode.done}:null,
+        sourceMatches:document.querySelector('#challengeTab #editor')?.value===source,
+        savedSourceMatches:state.attempts[current()?.id]===source,
+        submitSame:submit===document.querySelector('#challengeTab button[onclick="submitCode()"]'),
+        editorSame:editor===document.querySelector('#challengeTab #editor'),
+        feedbackSame:feedback===document.querySelector('#challengeTab #feedback'),
+        pendingSubmission,check:typedCheck?{id:typedCheck.id,job:typedCheck.job,pending:typedCheck.pending,tone:typedCheck.tone}:null,
+        pyStatus,solved:[...state.solved],feedback:document.querySelector('#challengeTab #feedback')?.innerText?.slice(0,250),
+        overlay:document.querySelector('#rewardOverlay')?.className,
+        overlayActions:[...document.querySelectorAll('#rewardOverlay button')].map(b=>b.textContent.trim()).slice(0,10)});
+      window.__followupTickSnapshot=snapshot;
+      const note=(event)=>{if(trace.events.length<16)trace.events.push({event:event.type,at:Math.round(performance.now()),
+        target:event.target.closest?.('button')?.textContent?.trim()?.slice(0,70),same:event.target.closest?.('button')===submit,
+        trusted:event.isTrusted,pointer:event.pointerType||null});};
+      for(const event of ['pointerdown','pointerup','click'])document.addEventListener(event,note,true);
+      document.addEventListener('pointerdown',function tick(event){
+        if(event.target.closest?.('button')!==submit)return;
+        document.removeEventListener('pointerdown',tick,true);
+        trace.tick={before:snapshot()};
+        refreshEconomyTick();
+        trace.tick.after=snapshot();
+      },true);
+      Codeopolis.events.on('reward:celebration',e=>{if(trace.rewards.length<5)trace.rewards.push({job:e.challenge?.id,first:e.first});});
+      window.addEventListener('error',e=>{if(trace.errors.length<5)trace.errors.push(String(e.message).slice(0,200));});
+    }""",SECOND_SOLUTION)
     submit.tap()
-    expect(back).to_be_visible(timeout=25000)
+    try:
+        expect(back).to_be_visible(timeout=25000)
+    except AssertionError:
+        print('Followup native touch diagnostic:',json.dumps(page.evaluate("()=>({...window.__followupTickTrace,final:window.__followupTickSnapshot()})")),flush=True)
+        if out: page.screenshot(path=str(out.with_name(f'{out.stem}-typed-followup-failure{out.suffix}')))
+        raise
+    trace=page.evaluate('()=>({...window.__followupTickTrace,final:window.__followupTickSnapshot()})')
+    assert trace['tick'] and trace['tick']['before']['renderedIdentity']['job']==trace['tick']['before']['job'],trace
+    assert all(trace['tick']['after'][k] for k in ('submitSame','editorSame','feedbackSame','sourceMatches','savedSourceMatches')),trace
+    assert any(e['event']=='click' and e['same'] and e['trusted'] for e in trace['events']),trace
+    assert any(e['job']=='valid-parens' and e['first'] for e in trace['rewards']),trace
+    print('Followup native touch through exact economy tick kept Code nodes, actual judge and original plot reward:',json.dumps(trace),flush=True)
     back.tap()
     expect(shell).to_have_attribute('data-view','city')
     # A fading receipt can stay painted, but its old action must not remain
@@ -3087,6 +3136,34 @@ def find_last_neighborhood_job(page, placed, placed_card, editor, submit, viewpo
     print(f"Find my last job {placed['id']} {viewport[0]}x{viewport[1]} touch: real solve, reload, 44px shortcut, original receipt and focus, next job, no new credit, replacement excluded: OK", flush=True)
 
 
+def check_surround_backing(page, *, phase):
+    # Passive proof on the actual Phaser Canvas renderer, not a synthetic save
+    # or an injected scene refresh. The placement path must retain the same
+    # shared texture across real world redraws.
+    observed=page.wait_for_function("""() => {
+      const scene=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+      const texture=scene?.textures?.get('city-surround-chunk');
+      const image=texture?.getSourceImage?.();
+      const chunks=scene?.children?.list?.filter(o=>o.name==='terrain-surround-chunk')||[];
+      if(!image||chunks.length!==48)return null;
+      const previous=window.__surroundBacking, oldChunks=window.__surroundChunks||[];
+      const retired=oldChunks.every(c=>chunks.includes(c)||!c.active);
+      window.__surroundBacking=texture;window.__surroundChunks=chunks;
+      const textures=Object.values(scene.textures.list);
+      return {retired,landscapeTextures:textures.filter(t=>t.key==='city-surround-chunk').length,
+        oldLandscape:textures.filter(t=>{const src=t.getSourceImage?.();return src?.width===4096&&src?.height===3072}).length,
+        dimensions:[image.width,image.height],same:!previous||previous===texture,
+        backend:Codeopolis.phaserCity.rendererBackend,
+        shared:chunks.every(c=>c.texture===texture&&!c.input),
+        aligned:chunks.every(c=>((c.x-scene.layout.originX)%512)===0&&((c.y-scene.layout.originY)%512)===0),
+        oversized:scene.children.list.some(o=>o.type==='TileSprite'&&o.canvas?.width*o.canvas?.height>512*512)};
+    }""",timeout=12000).json_value()
+    assert observed=={'dimensions':[512,512],'same':True,'backend':'canvas',
+                       'shared':True,'aligned':True,'oversized':False,'retired':True,
+                       'landscapeTextures':1,'oldLandscape':0},(phase,observed)
+    print(f'City allocation {page.viewport_size} {phase}: one shared 512×512 landscape texture, no world-sized TileSprite: OK',flush=True)
+
+
 def check_placement_reopen(page, shell, placed_card, editor, final, source, assemble_piece, later_view, preview_url=None):
     orig = final['structures'][0]
     page.reload(wait_until='domcontentloaded')
@@ -3097,6 +3174,7 @@ def check_placement_reopen(page, shell, placed_card, editor, final, source, asse
     for key in ('cash', 'resources', 'solved', 'xp', 'starterGrants', 'structures'):
         assert reloaded[key] == final[key], (key, final, reloaded)
     assert reloaded['structures'] == [orig]
+    check_surround_backing(page,phase='cold reopen of paid plot')
     assert page.evaluate('() => Codeopolis.game.state.current') == 'two-sum'
     page.locator('#codeopolisIonicTabs ion-tab-button[data-tab="challenge"]').tap()
     expect(shell).to_have_attribute('data-view', 'challenge')
@@ -3544,6 +3622,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
           return layer?.active&&layer.visible===false}""",timeout=8000)
     # Let the placement layout settle before calculating tap coordinates.
     page.wait_for_timeout(600)
+    check_surround_backing(page,phase='before paid placement')
     if first_placement and out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-before.png')))
     page.evaluate("""() => {
@@ -3589,6 +3668,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     final = snapshot(page)
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final
+    check_surround_backing(page,phase='after paid placement')
     placed_card = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')

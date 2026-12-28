@@ -108,7 +108,7 @@ def gap_comparison_keys(page, panel, gap, check, width, out):
 
 
 def run(browser, url, width, height, out, pyodide_dir=None):
-    context = mobile_context(browser, width, height, pyodide_dir)
+    context = mobile_context(browser, width, height, pyodide_dir, reduced_motion='reduce' if width==320 else 'no-preference')
     page = context.new_page()
     page.on('pageerror', lambda error: print(f'PAGEERROR {width}: {error}', flush=True))
     page.on('console', lambda msg: print(f'CONSOLE {width}: {msg.text[:350]}', flush=True) if msg.type == 'error' else None)
@@ -159,6 +159,8 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     check.tap()
     expect(panel.get_by_role('status')).to_contain_text('Example 1', timeout=20000)
     expect(panel.get_by_role('status')).to_contain_text('Expected True', timeout=20000)
+    expect(check).to_be_enabled()
+    expect(panel.get_by_role('button', name='✓ Solution accepted', exact=True)).to_have_count(0)
     panel.locator('[data-pp-piece="no"]').tap()
     panel.get_by_role('button', name='Move down', exact=True).tap()
     panel.get_by_role('button', name='Undo', exact=True).tap()
@@ -169,8 +171,35 @@ def run(browser, url, width, height, out, pyodide_dir=None):
     if out:
         image = out / f'phone-assemble-{width}.png'
         page.screenshot(path=str(image), full_page=False)
+    # Observe the actual animation insertion, even if Python is slow. The
+    # counter cannot be incremented by a CSS redraw or animated screenshot.
+    page.evaluate('''() => {
+      window.__acceptBursts=0;
+      new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)
+        if(n.nodeType===1&&n.matches('.pp-accept-confetti'))window.__acceptBursts++;})
+      .observe(document.querySelector('#challengeTab'),{subtree:true,childList:true});
+    }''')
     check.tap()
     expect(panel.get_by_role('status')).to_contain_text('Assisted practice complete', timeout=20000)
+    accepted=panel.get_by_role('button',name='✓ Solution accepted',exact=True)
+    expect(accepted).to_be_disabled()
+    expect(accepted).to_have_css('opacity','1')
+    expect(accepted).to_have_css('background-color','rgb(23, 62, 54)')
+    expect(check).to_have_count(0)
+    assert page.evaluate('window.__acceptBursts')==(0 if width==320 else 1)
+    # Selection and card refresh do not change the verdict or replay motion.
+    panel.locator('[data-pp-piece="no"]').tap()
+    page.evaluate('window.renderChallenge()')
+    expect(accepted).to_be_disabled()
+    # A true edit or Undo must always require a new check.
+    panel.get_by_role('button',name='Move up',exact=True).tap()
+    expect(check).to_be_enabled()
+    expect(accepted).to_have_count(0)
+    panel.get_by_role('button',name='Undo',exact=True).tap()
+    expect(check).to_be_enabled()
+    check.tap()
+    expect(accepted).to_be_disabled(timeout=20000)
+    assert page.evaluate('window.__acceptBursts')==(0 if width==320 else 1), 'replay may not celebrate again'
     assert game_progress(page) == before, 'Assisted result changed authored draft or progression'
     panel.get_by_role('button', name='Fill the gap', exact=True).tap()
     gap = panel.get_by_role('textbox', name='Missing condition')
@@ -287,8 +316,16 @@ def run_action_reach(browser, url, out, cache, width=390):
     page.set_viewport_size({'width':width,'height':844})
     page.wait_for_timeout(650)
     assert_reachable([assisted_run,assisted_check])
+    page.evaluate('''() => {window.__starterBursts=0; new MutationObserver(records=>{
+      for(const r of records)for(const n of r.addedNodes)
+        if(n.nodeType===1&&n.matches('.pp-accept-confetti'))window.__starterBursts++;
+    }).observe(document.querySelector('#challengeTab'),{subtree:true,childList:true});}''')
     assisted_check.tap()
     expect(panel.get_by_role('status')).to_contain_text('Supply order filled',timeout=20000)
+    accepted=panel.get_by_role('button',name='✓ Solution accepted',exact=True)
+    expect(accepted).to_be_disabled()
+    expect(assisted_check).to_have_count(0)
+    assert page.evaluate('window.__starterBursts')==1
     quest = page.locator('#dailyQuest')
     expect(quest).to_contain_text('The assisted starter and assisted replays do not count.')
     expect(quest.locator('small')).to_contain_text('0/2')
@@ -1342,8 +1379,17 @@ def run_desktop_starter(browser, url):
             won = page.evaluate(ledger)
             assert won['money']==143 and won['grant'] and won['counts']>0,won
             assert {k:won[k] for k in ('solved','xp','quest')} == {k:before[k] for k in ('solved','xp','quest')}
+            accepted=panel.get_by_role('button',name='✓ Solution accepted',exact=True)
+            expect(accepted).to_be_disabled()
+            # To genuinely replay, change the board and undo the edit. A
+            # finished board is no longer a second clickable reward button.
+            panel.locator('[data-pp-piece="no"]').click()
+            panel.get_by_role('button',name='Remove',exact=True).click()
+            panel.get_by_role('button',name='Undo',exact=True).click()
+            expect(check).to_be_enabled()
             check.click()
             expect(status).to_contain_text('Supply order filled',timeout=20000)
+            expect(accepted).to_be_disabled()
             assert page.evaluate(ledger) == won
             page.reload(wait_until='domcontentloaded')
             page.wait_for_function('() => !!Codeopolis.phaserCity?.catalog',timeout=25000)

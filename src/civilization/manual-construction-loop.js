@@ -178,6 +178,10 @@ function rememberNeighborhoodJob(state,challengeId,buildingId,x,y,placedAt){
   const origin={challengeId,buildingId,x,y};
   if(Number.isFinite(placedAt))origin.placedAt=placedAt;
   state.r4Construction.neighborhoodJob=origin;
+  // The mission was just explicitly selected/rendered before this verified
+  // plot identity was attached. Reconcile that exact Code card, without
+  // replacing a physical tap target or changing the saved draft.
+  if(typeof rememberRenderedCodeOrigin==='function')rememberRenderedCodeOrigin(state,challengeId);
   if(typeof persist==='function')persist(false);
 }
 function liveJobPlot(state,world,expected){

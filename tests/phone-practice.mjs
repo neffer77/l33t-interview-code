@@ -1108,3 +1108,17 @@ function editorFixture(value,start,end=start,direction='none'){
   c.outdent();assert.equal(c.editor.value,'x');assert.equal(c.editor.selectionStart,0);
   assert.equal(c.inputs.length,1);
 }
+
+// A verdict belongs to the exact board and scope, not the mission's reward ledger.
+const correctBoard = ['seen','loop','repeat','yes','remember','no'].reduce((d,id,index)=>M.change(dup,d,{type:'put',id,index}),M.fresh(dup));
+const acceptedBoard = M.acceptedFingerprint(dup,correctBoard,'mission');
+assert.ok(acceptedBoard);
+assert.equal(M.acceptedFingerprint(dup,correctBoard,'library')===acceptedBoard,false);
+assert.equal(M.acceptedFingerprint(dup,M.change(dup,correctBoard,{type:'move',id:'no',delta:-1}),'mission')===acceptedBoard,false);
+assert.equal(M.acceptedFingerprint(dup,M.change(dup,correctBoard,{type:'indent',id:'no',delta:1}),'mission')===acceptedBoard,false);
+assert.equal(M.acceptedFingerprint(dup,M.change(dup,correctBoard,{type:'remove',id:'no'}),'mission'),null);
+assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:true}),true);
+assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:false}),false);
+assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:true,reducedMotion:true}),false);
+assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:true,celebrations:false}),false);
+assert.equal(M.canCelebrateAcceptance({newAcceptance:false,first:true}),false);
