@@ -1948,8 +1948,53 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     expect(editor).to_have_value(re.compile(r'^def is_valid\('))
     editor.fill(SECOND_SOLUTION)
     expect(submit).to_be_enabled(timeout=60000)
+    expect(editor).to_have_value(SECOND_SOLUTION)
+    expect(shell).to_have_attribute('data-view','challenge')
+    # The failed hosted route reached the first payoff at 29.546 seconds,
+    # immediately before the 30-second economy redraw. Force exactly that
+    # real background callback during the genuine native Submit touch; it
+    # must neither replace the tapped control nor lose the accepted receipt.
+    page.evaluate("""source=>{
+      const trace=window.__followupTickTrace={events:[],tick:null,rewards:[],errors:[]};
+      const submit=document.querySelector('#challengeTab button[onclick="submitCode()"]');
+      const editor=document.querySelector('#challengeTab #editor');
+      const feedback=document.querySelector('#challengeTab #feedback');
+      const snapshot=()=>({at:Math.round(performance.now()),mission:current()?.id,
+        job:typedJobKey(current()),sourceMatches:document.querySelector('#challengeTab #editor')?.value===source,
+        submitSame:submit===document.querySelector('#challengeTab button[onclick="submitCode()"]'),
+        editorSame:editor===document.querySelector('#challengeTab #editor'),
+        feedbackSame:feedback===document.querySelector('#challengeTab #feedback'),
+        pendingSubmission,check:typedCheck?{id:typedCheck.id,job:typedCheck.job,pending:typedCheck.pending,tone:typedCheck.tone}:null,
+        pyStatus,solved:[...state.solved],feedback:document.querySelector('#challengeTab #feedback')?.innerText?.slice(0,250),
+        overlay:document.querySelector('#rewardOverlay')?.className,
+        overlayActions:[...document.querySelectorAll('#rewardOverlay button')].map(b=>b.textContent.trim()).slice(0,10)});
+      window.__followupTickSnapshot=snapshot;
+      const note=(event)=>{if(trace.events.length<16)trace.events.push({event:event.type,at:Math.round(performance.now()),
+        target:event.target.closest?.('button')?.textContent?.trim()?.slice(0,70),same:event.target.closest?.('button')===submit,
+        trusted:event.isTrusted,pointer:event.pointerType||null});};
+      for(const event of ['pointerdown','pointerup','click'])document.addEventListener(event,note,true);
+      document.addEventListener('pointerdown',function tick(event){
+        if(event.target.closest?.('button')!==submit)return;
+        document.removeEventListener('pointerdown',tick,true);
+        trace.tick={before:snapshot()};
+        refreshEconomyTick();
+        trace.tick.after=snapshot();
+      },true);
+      Codeopolis.events.on('reward:celebration',e=>{if(trace.rewards.length<5)trace.rewards.push({job:e.challenge?.id,first:e.first});});
+      window.addEventListener('error',e=>{if(trace.errors.length<5)trace.errors.push(String(e.message).slice(0,200));});
+    }""",SECOND_SOLUTION)
     submit.tap()
-    expect(back).to_be_visible(timeout=25000)
+    try:
+        expect(back).to_be_visible(timeout=25000)
+    except AssertionError:
+        print('Followup native touch diagnostic:',json.dumps(page.evaluate("()=>({...window.__followupTickTrace,final:window.__followupTickSnapshot()})")),flush=True)
+        if out: page.screenshot(path=str(out.with_name(f'{out.stem}-typed-followup-failure{out.suffix}')))
+        raise
+    trace=page.evaluate('()=>({...window.__followupTickTrace,final:window.__followupTickSnapshot()})')
+    assert trace['tick'] and all(trace['tick']['after'][k] for k in ('submitSame','editorSame','feedbackSame','sourceMatches')),trace
+    assert any(e['event']=='click' and e['same'] and e['trusted'] for e in trace['events']),trace
+    assert any(e['job']=='valid-parens' and e['first'] for e in trace['rewards']),trace
+    print('Followup native touch through exact economy tick kept Code nodes, actual judge and original plot reward:',json.dumps(trace),flush=True)
     back.tap()
     expect(shell).to_have_attribute('data-view','city')
     # A fading receipt can stay painted, but its old action must not remain

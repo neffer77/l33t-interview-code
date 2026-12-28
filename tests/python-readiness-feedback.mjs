@@ -37,3 +37,44 @@ mission={id:'other',public:[],hidden:[]};
 call("judgeWorkerStatus='ready';syncPythonActionAvailability()");
 assert.match(fb.innerHTML,/loading/,'late state must not rewrite old mission feedback');
 console.log('Python status: real action availability and passive feedback synchronize; hint, judge receipt, stale mission and editor preserved.');
+
+// A passive 30s economy tick must keep the live same-mission Code subtree.
+// A deliberate render must still re-render it, and a changed mission or job
+// must never inherit an old card. This exercises the actual render routine.
+let codeRebuilds=0, cityRefreshes=0;
+const draft='def two_sum(nums, target):\n    return []';
+const editor={value:draft};
+const card={};
+const tickState={money:100,research:0,population:12,energy:5,happiness:72,level:1,streak:0,current:'two-sum',solved:[],attempts:{'two-sum':draft}};
+const noop=()=>{};
+const tickCtx=vm.createContext({state:tickState,typedJobKey:()=>tickState.job||'',current:()=>({id:tickState.current,starter:'pass'}),$:selector=>selector==='#editor'?editor:null,
+  document:{querySelector:()=>card},window:{},console,Math,applyOfflineProduction:noop,ensureDaily:noop,maybeEvent:noop,eraName:()=> 'Age I',
+  money:{},research:{},population:{},energy:{},happiness:{},level:{},streak:{},era:{},
+  renderCityCanvas:()=>{cityRefreshes++},renderCitySummary:noop,renderChallenge:()=>{codeRebuilds++},renderCityTab:noop,renderBuild:noop,
+  renderResearch:noop,renderEvents:noop,renderStats:noop,renderMission:noop,renderDaily:noop,renderBoss:noop,renderPythonStatus:noop,persist:noop});
+vm.runInContext(cut(app,'function render(){','function renderCitySummary()').split('\n')[0],tickCtx);
+if (app.includes('function refreshEconomyTick()')) vm.runInContext(cut(app,'// Economy ticks must not replace','function render(){'),tickCtx);
+vm.runInContext("typeof rememberRenderedCode==='function'&&rememberRenderedCode(current())",tickCtx);
+vm.runInContext("typeof refreshEconomyTick==='function'?refreshEconomyTick():render()",tickCtx);
+assert.equal(codeRebuilds,0,'passive economy render must preserve the exact live Code card during a tap');
+assert.equal(cityRefreshes,1,'economy still refreshes City');
+vm.runInContext('render()',tickCtx);
+assert.equal(codeRebuilds,1,'explicit render still rebuilds Code');
+tickState.current='valid-parens';
+vm.runInContext('refreshEconomyTick()',tickCtx);
+assert.equal(codeRebuilds,2,'changed mission cannot retain previous card');
+tickState.current='two-sum';
+vm.runInContext('rememberRenderedCode(current())',tickCtx);
+tickState.job='different-paid-plot';
+vm.runInContext('refreshEconomyTick()',tickCtx);
+assert.equal(codeRebuilds,3,'changed job cannot retain previous card');
+vm.runInContext('rememberRenderedCode(current())',tickCtx);
+tickState.attempts['two-sum']='changed elsewhere';
+vm.runInContext('refreshEconomyTick()',tickCtx);
+assert.equal(codeRebuilds,4,'changed saved source must not hide the new draft');
+tickState.attempts['two-sum']=draft;
+vm.runInContext('rememberRenderedCode(current())',tickCtx);
+tickState.solved.push('two-sum');
+vm.runInContext('refreshEconomyTick()',tickCtx);
+assert.equal(codeRebuilds,5,'newly solved state still updates its mission controls');
+console.log('Economy tick keeps exact Code controls, explicit render and changed job/draft/solved state still rebuild: OK');
