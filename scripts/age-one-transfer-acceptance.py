@@ -85,6 +85,11 @@ def route(browser,args,width,height):
         expect(feedback).not_to_contain_text('Beat the era boss')
         gate=feedback.get_by_role('button',name='See Town Center requirements')
         expect(gate).to_be_visible()
+        # Simulate the real ordinary render replacing the challenge card,
+        # not a mission change or a save mutation. Require the new real
+        # action to remain visible and touchable.
+        page.evaluate('window.renderChallenge()')
+        expect(gate).to_be_visible()
         gate.tap(timeout=12000)
         panel=page.get_by_role('dialog',name='Town Center')
         expect(panel).to_be_visible(timeout=20000)
@@ -145,7 +150,10 @@ def route(browser,args,width,height):
             tab(page,'learning');page.locator('#learningTab select').first.select_option(label='Adaptive Coach')
             tab(page,'challenge');code.get_by_role('button',name='Next Mission',exact=True).tap(timeout=12000)
             expect(feedback).to_contain_text('Longest Substring Without Repeating Characters opens at Age II')
-            feedback.get_by_role('button',name='See Town Center requirements').tap(timeout=12000)
+            page.evaluate('window.renderChallenge()')
+            gate=feedback.get_by_role('button',name='See Town Center requirements')
+            expect(gate).to_be_visible()
+            gate.tap(timeout=12000)
             panel=page.get_by_role('dialog',name='Town Center');expect(panel).to_be_visible(timeout=20000)
             final=state(page)
             print(f'{width}x{height}: novel set job grew the actual district gate: OK',json.dumps(final),flush=True)

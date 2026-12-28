@@ -1,0 +1,5 @@
+Pyodide 314.0.3 (MPL-2.0), unmodified official npm distribution.
+Corresponding source: https://github.com/pyodide/pyodide/tree/314.0.3
+Official package: https://registry.npmjs.org/pyodide/-/pyodide-314.0.3.tgz
+Bundled CPython 3.14.2: https://github.com/python/cpython/tree/v3.14.2
+The Pyodide and CPython notices are included in this directory.

@@ -1,4 +1,3 @@
-const PYODIDE_VERSION='314.0.3';
 const CHALLENGES=[
 {id:'two-sum',title:'Two Sum',diff:'Easy',pattern:'Hash Map',district:'hash',fn:'two_sum',money:100,rp:15,prompt:'Given nums and target, return the indices of two numbers that add to target.',starter:'def two_sum(nums, target):\n    # Return two indices whose values add to target\n    pass',hint:'Store each number you have seen in a dictionary mapping value → index. For x, look for target - x.',lesson:'Hash maps trade memory for fast lookup. This turns a nested O(n²) search into O(n).',complexity:'O(n) time · O(n) space',public:[['([2,7,11,15], 9)','[0,1]'],['([3,2,4], 6)','[1,2]']],hidden:[['([3,3], 6)','[0,1]'],['([-1,-2,-3,-4,-5], -8)','[2,4]']]},
 {id:'valid-parens',title:'Valid Parentheses',diff:'Easy',pattern:'Stack',district:'structures',fn:'is_valid',money:110,rp:18,prompt:'Return True when (), {}, and [] are correctly nested and closed.',starter:'def is_valid(s):\n    pass',hint:'Push opening brackets onto a stack. For each closer, verify it matches the most recent opener.',lesson:'Stacks model nested state: the last thing opened must be the first thing closed.',complexity:'O(n) time · O(n) space',public:[["('()[]{}',)",'True'],["('(]',)",'False']],hidden:[["('([{}])',)",'True'],["('(',)",'False'],["('',)",'True'],["('([)]',)",'False']]},
@@ -83,7 +82,7 @@ function unlocked(c){
 }
 function eraName(){return state.eraLevel===1?'Settlement Era':state.eraLevel===2?'Industrial Algorithm Era':'Metropolitan AI Era'}
 
-async function initPython(){try{pyStatus='loading';renderPythonStatus();pyodide=await loadPyodide({indexURL:`https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`});pyStatus='ready'}catch(e){console.error(e);pyStatus='error'}renderPythonStatus();renderChallenge()}
+async function initPython(){try{pyStatus='loading';renderPythonStatus();pyodide=await loadPyodide();pyStatus='ready'}catch(e){console.error(e);pyStatus='error'}renderPythonStatus();renderChallenge()}
 function renderPythonStatus(){const el=$('#pythonStatus');if(!el)return;el.className='tag '+(pyStatus==='ready'?'ready':pyStatus==='error'?'error':'loading');el.textContent=pyStatus==='ready'?'Python ready':pyStatus==='error'?'Python unavailable':'Loading Python…'}
 
 function productionRates(){let moneyRate=0,researchRate=0,energyDelta=0,popBonus=0,happyBonus=0;for(const id of state.buildings){const b=BUILDINGS.find(x=>x.id===id);if(!b)continue;moneyRate+=b.moneyRate||0;researchRate+=b.researchRate||0;energyDelta+=b.energy||0;popBonus+=b.population||0;happyBonus+=b.happiness||0}const auto=state.tech.includes('automation')?1.25:1;const happinessMod=.5+Math.max(25,state.happiness)/200;const powerMod=state.energy<0?.35:1;return{moneyRate:moneyRate*auto*happinessMod*powerMod,researchRate:researchRate*auto*happinessMod*powerMod,energyDelta,popBonus,happyBonus}}
@@ -115,6 +114,7 @@ function renderCityTab(){const r=productionRates();cityTab.innerHTML=`<div class
 
 // Keep feedback in memory rather than on a DOM node that the city redraws.
 let typedCheck = null;
+let passiveReadyFeedback = null;
 function typedJobKey(c) {
   const job=state.r4Construction?.neighborhoodJob;
   return job?.challengeId===c.id ? JSON.stringify([job.buildingId,job.x,job.y,job.placedAt]) : '';
@@ -124,12 +124,38 @@ function typedFeedbackFor(c) {
   return typedCheck;
 }
 function readyFeedback(c) {
-  return (pyStatus==='ready'?`Ready. ${c.public.length} visible tests + ${c.hidden.length} hidden tests.`:'Python runtime is loading…')
+  return (pyStatus==='ready'?`Ready. ${c.public.length} visible tests + ${c.hidden.length} hidden tests.`
+    :pyStatus==='error'?'Python runtime unavailable. Reload Codeopolis to try again.':'Python runtime is loading…')
     +(state.solved.includes(c.id)?' · ✅ completed':'');
 }
 function paintTypedFeedback(c) {
-  const fb=$('#feedback'),result=typedFeedbackFor(c);
-  if(fb){fb.className='feedback '+(result?.tone??'muted');fb.innerHTML=result?.html??readyFeedback(c);}
+  const fb=$('#feedback');let result=typedFeedbackFor(c);
+  passiveReadyFeedback=null;
+  if(!fb)return;
+  // A deliberate Next Mission gate is a current-session feedback message.
+  // The normal City/economy redraw replaces #feedback, so rebuild the genuine
+  // action for this exact current job instead of reverting to a stale result.
+  if(result?.nextGateId){
+    const target=CHALLENGES.find(item=>item.id===result.nextGateId);
+    if(target&&!unlocked(target)){
+      fb.className='feedback muted';
+      renderLockedNextMission(target);
+      return;
+    }
+    typedCheck=null;result=null;
+  }
+  fb.className='feedback '+(result?.tone??'muted');fb.innerHTML=result?.html??readyFeedback(c);
+  if(!result)passiveReadyFeedback={node:fb,owner:state,id:c.id,job:typedJobKey(c),html:fb.innerHTML};
+}
+function syncPassivePythonFeedback(){
+  const c=current(),fb=$('#feedback'),passive=passiveReadyFeedback;
+  // Only repaint the passive readiness sentence we actually authored. A hint,
+  // judged result, gate action, new job or new save must not be overwritten.
+  if(!c||!fb||!passive||passive.node!==fb||passive.owner!==state
+    ||passive.id!==c.id||passive.job!==typedJobKey(c)||typedFeedbackFor(c)
+    ||fb.innerHTML!==passive.html)return;
+  const html=readyFeedback(c);
+  if(fb.innerHTML!==html){fb.innerHTML=html;passive.html=fb.innerHTML;}
 }
 function beginTypedCheck(c,code,html) {
   const run={owner:state,id:c.id,job:typedJobKey(c),source:code,pending:true,tone:'',html};
@@ -182,6 +208,7 @@ async function submitCode(request) {
   if (assembly && (!practice?.get(c.id)?.mission || request.challengeId!==c.id
       || typeof request.source!=='string' || typeof request.isCurrent!=='function')) return {status:'stale',recorded:false};
   if(assembly&&!request.isCurrent())return {status:'stale',recorded:false};
+  if(assembly&&typedCheck?.nextGateId)typedCheck=null;
   const code=assembly?request.source:$('#editor').value;
   if(!assembly)state.attempts[c.id]=code;
   const run=assembly?null:beginTypedCheck(c,code,'Running visible + hidden tests…');
@@ -271,12 +298,20 @@ function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted
   if(graph?.recordAccepted(state,c,row))window.Codeopolis?.events?.emit?.('skill-graph:updated');
 }
 function showHint(){
+  if(typedCheck?.nextGateId)typedCheck=null;
   state.hints++;
   const id=current()?.id;
   if(id){const h=state.hintsByChallenge||(state.hintsByChallenge={});h[id]=(h[id]||0)+1}
   persist(false);$('#feedback').innerHTML='💡 '+esc(current().hint)
 }
 function showLockedNextMission(c){
+  if(!$('#feedback')||!challengeUnlockRequirements(c))return;
+  const from=current();
+  if(!from||unlocked(c))return;
+  typedCheck={owner:state,id:from.id,job:typedJobKey(from),pending:false,tone:'muted',nextGateId:c.id};
+  paintTypedFeedback(from);
+}
+function renderLockedNextMission(c){
   const f=$('#feedback'),gate=challengeUnlockRequirements(c);
   if(!f||!gate)return;
   const age=Number(state.eraLevel)||1, ageLabel='Age '+(['I','II','III','IV','V','VI'][gate.age-1]||gate.age);

@@ -39,6 +39,7 @@ node scripts/bundle-runtime.mjs "$OUT"
 # in the player's browser. Publish only their needed distribution assets.
 npm --cache "${CODEOPOLIS_NPM_CACHE:-${TMPDIR:-/tmp}/codeopolis-npm-cache}" ci --ignore-scripts --no-audit --no-fund
 node scripts/stage-runtime-deps.mjs "$OUT"
+node scripts/pinned-python-smoke.mjs "$OUT"
 
 # Pages runs Jekyll over the artifact unless told not to.
 touch "$OUT/.nojekyll"

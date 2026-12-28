@@ -3,12 +3,12 @@
 // importScripts() of pyodide.js fails with NetworkError. worker-bridge.js starts
 // this file with {type:'module'} and we import the ESM entrypoint instead.
 const PYODIDE_VERSION='314.0.3';
-const PYODIDE_BASE=`https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 let pyodide=null;
 
 async function boot(){
+  const PYODIDE_BASE=new URL('vendor/pyodide/'+PYODIDE_VERSION+'/',self.location.href).href;
   const {loadPyodide}=await import(`${PYODIDE_BASE}pyodide.mjs`);
-  pyodide=await loadPyodide({indexURL:PYODIDE_BASE});
+  pyodide=await loadPyodide({indexURL:PYODIDE_BASE,packageBaseUrl:PYODIDE_BASE});
   self.postMessage({type:'ready'});
 }
 
