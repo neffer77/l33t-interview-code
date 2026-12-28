@@ -206,14 +206,25 @@ console.log('Short starter return keeps the exact plot above its extra receipt r
 // Ordinary completion uses a real completed building, not merely a generic
 // coordinate. The renderer/DOM boundary is mocked; production payoff code,
 // event intake, timers, and identity checks are exercised.
-function ordinaryCompletionFixture({reduce=false,offscreen=false}={}){
+function ordinaryCompletionFixture({reduce=false,offscreen=false,blocked=false,tight=false}={}){
   let clock=1000,seq=0;const deadlines=new Map(),intervals=new Map(),calls=[],nodes=[],heard=[];
   const at={id:'solar',x:6,y:3,placedAt:42},tile={buildingId:at.id,placedAt:at.placedAt,constructionStatus:'complete'};
-  const box={left:0,top:48,width:390,height:400,right:390,bottom:448};
+  const W=blocked?320:390,H=blocked?288:400;
+  const box={left:0,top:48,width:W,height:H,right:W,bottom:48+H};
   const canvas={getBoundingClientRect:()=>box};
-  const host={clientWidth:390,getBoundingClientRect:()=>box,contains:n=>n===canvas||nodes.includes(n),
-    appendChild:n=>nodes.push(n),querySelector:()=>null};
-  const cam={width:390,height:400,zoom:1,scrollX:offscreen?1000:0,scrollY:0,
+  const host={clientWidth:W,getBoundingClientRect:()=>box,contains:n=>n===canvas||nodes.includes(n),
+    appendChild:n=>{if(!nodes.includes(n))nodes.push(n);n.parentElement=host},querySelector:()=>null};
+  const headerBox={left:0,top:0,right:W,bottom:48,width:W,height:48};
+  const title={textContent:'City',getBoundingClientRect:()=>({left:88,top:0,right:W-46,bottom:48,width:W-134,height:48}),closest:()=>null};
+  const home={getBoundingClientRect:()=>({left:0,top:0,right:88,bottom:48,width:88,height:48})};
+  const more={getBoundingClientRect:()=>({left:tight?150:W-46,top:0,right:W,bottom:48,width:tight?W-150:46,height:48})};
+  const classes=new Set(),header={getBoundingClientRect:()=>headerBox,
+    contains:n=>n===title,querySelector:s=>s.includes('home')?home:s.includes('More')?more:s==='ion-toolbar'?header:title,
+    classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},
+    appendChild:n=>{if(!nodes.includes(n))nodes.push(n);n.parentElement=header}};
+  const shell={dataset:{view:'city'},querySelector:()=>header};
+  const blocker={closest:()=>null};
+  const cam={width:W,height:H,zoom:1,scrollX:offscreen?1000:0,scrollY:0,
     pan:()=>calls.push('pan'),zoomTo:()=>calls.push('zoom'),stopFollow:()=>calls.push('stopFollow')};
   const sprite={x:192,y:96,scaleX:1,scaleY:1,getBounds:()=>({x:172,y:56,width:40,height:40}),
     setScale:()=>calls.push('spriteScale'),setAlpha:()=>calls.push('spriteAlpha')};
@@ -223,8 +234,8 @@ function ordinaryCompletionFixture({reduce=false,offscreen=false}={}){
   const createElement=()=>({style:{},dataset:{},attrs:{},textContent:'',className:'',classList:{add(){},remove(){}},
     setAttribute(k,v){this.attrs[k]=v},getBoundingClientRect(){return {width:132,height:28}},
     remove(){const i=nodes.indexOf(this);if(i>=0)nodes.splice(i,1)}});
-  const ctx={window:{matchMedia:()=>({matches:reduce})},document:{visibilityState:'visible',createElement,elementFromPoint:()=>canvas},
-    console,Date:{now:()=>clock},Math,JSON,innerWidth:390,innerHeight:500,requestAnimationFrame:f=>f(),
+  const ctx={window:{matchMedia:()=>({matches:reduce})},document:{visibilityState:'visible',createElement,querySelector:()=>shell,elementFromPoint:(x,y)=>y<48?title:blocked?blocker:canvas},
+    console,Date:{now:()=>clock},Math,JSON,innerWidth:W,innerHeight:blocked?390:500,requestAnimationFrame:f=>f(),
     setTimeout:(fn,ms)=>{deadlines.set(++seq,{fn,at:clock+ms});return seq},clearTimeout:id=>deadlines.delete(id),
     setInterval:(fn,ms)=>{intervals.set(++seq,fn);return seq},clearInterval:id=>intervals.delete(id)};
   vm.createContext(ctx);
@@ -232,7 +243,7 @@ function ordinaryCompletionFixture({reduce=false,offscreen=false}={}){
   const C=ctx.window.Codeopolis;
   C.game={world:w,state:{quality:{reducedMotion:reduce}}};C.phaserCity={host,game:{scene:{getScene:()=>scene}},manager:{close:()=>calls.push('close')}};
   C.events.on('city-payoff:played',e=>heard.push(JSON.parse(JSON.stringify(e))));
-  return {C,w,at,tile,nodes,heard,calls,cam,scene,advance(ms){clock+=ms;for(const fn of [...intervals.values()])fn();for(const [id,d] of [...deadlines])if(d.at<=clock&&deadlines.delete(id))d.fn()}};
+  return {C,w,at,tile,nodes,heard,calls,cam,scene,header,title,shell,classes,advance(ms){clock+=ms;for(const fn of [...intervals.values()])fn();for(const [id,d] of [...deadlines])if(d.at<=clock&&deadlines.delete(id))d.fn()}};
 }
 for(const [reduce,offscreen] of [[false,false],[true,false],[true,true]]){
   const f=ordinaryCompletionFixture({reduce,offscreen}),{C,at,calls,heard,nodes}=f;
@@ -268,5 +279,32 @@ for(const [reduce,offscreen] of [[false,false],[true,false],[true,true]]){
   tile.buildingId=null;
   C.events.emit('world:building-unplaced',at);
   assert.equal(nodes.length,0,'a removed plot immediately retires its visible cue');
+}
+// The 320×390 actual browser trace showed no free canvas rectangle at
+// completion with the Park inspector open. The title lane is deliberately
+// noninteractive and must make the completion readable without closing it.
+{
+  const f=ordinaryCompletionFixture({reduce:true,blocked:true}),{C,at,nodes,header,title,classes,calls}=f;
+  const event={...at,type:'complete',name:'Wind Farm',at:1000};
+  assert.equal(C.CityPayoff.play(event),true);
+  assert.equal(nodes[0].dataset.placement,'status-header','fully occupied City map must retain visible status in its noninteractive title lane');
+  assert.equal(nodes[0].parentElement,header);
+  assert.ok(classes.has('city-completion-header-active'));
+  assert.equal(title.textContent,'City','visual status leaves actual title text untouched');
+  assert.deepEqual(calls,[]);
+  f.advance(2500);assert.equal(nodes.length,0);assert.ok(!classes.has('city-completion-header-active'),'restore original heading without layout shift');
+}
+{
+  const f=ordinaryCompletionFixture({blocked:true}),{C,at,nodes,classes,shell}=f;
+  assert.equal(C.CityPayoff.play({...at,type:'complete',name:'Wind Farm',at:1000}),true);
+  assert.ok(classes.has('city-completion-header-active'));
+  shell.dataset.view='challenge';f.advance(120);
+  assert.equal(nodes.length,0);assert.ok(!classes.has('city-completion-header-active'),'leaving City immediately retires its title status');
+}
+{
+  const f=ordinaryCompletionFixture({blocked:true,tight:true}),{C,at,nodes,classes}=f;
+  assert.equal(C.CityPayoff.play({...at,type:'complete',name:'Wind Farm',at:1000}),true);
+  assert.equal(nodes[0].dataset.placement,'status-hidden','impossibly tight title gap must not cover a navigation action');
+  assert.ok(!classes.has('city-completion-header-active'));
 }
 console.log('Ordinary construction: exact anchored or unobtrusive status, no camera/inspector/sprite interruption: ok');

@@ -351,21 +351,77 @@
     return true}
   function completionCityVisible(){
     if(typeof document==='undefined'||document.visibilityState==='hidden')return false;
+    const shell=document.querySelector?.('body.codeopolis-ionic-mobile #codeopolisIonicShell');
+    if(shell?.dataset?.view&&shell.dataset.view!=='city')return false;
     const s=scene(),r=C.phaserCity?.host?.getBoundingClientRect?.();
     return !!s?.sys?.isActive?.()&&r?.width>0&&r?.height>0&&r.bottom>0&&r.top<innerHeight;
+  }
+  function releaseCompletionHeader(p){
+    p.header?.classList.remove('city-completion-header-active');p.header=null;
   }
   function clearCompletion(p=activeCompletion){
     if(!p||activeCompletion!==p)return;
     clearInterval(p.follow);clearTimeout(p.timer);
-    p.node.remove();activeCompletion=null;
+    releaseCompletionHeader(p);p.node.remove();activeCompletion=null;
+  }
+  function completionMapNode(p){
+    releaseCompletionHeader(p);
+    const node=p.node,host=C.phaserCity?.host;
+    if(node.parentElement!==host)host?.appendChild(node);
+    node.classList.remove('city-completion-cue--header');node.style.maxWidth='';
+  }
+  function completionHeaderStatus(p){
+    // On a compact phone the HUD and open inspector can leave no contiguous
+    // map rectangle. The existing City title lane is noninteractive and
+    // can yield its visual label briefly without resizing the map or changing
+    // the actual title, navigation, inspector or their accessibility semantics.
+    const shell=document.querySelector?.('#codeopolisIonicShell[data-view="city"]'),
+      header=shell?.querySelector?.(':scope > ion-header'),title=header?.querySelector?.('#codeopolisIonicTitle'),
+      home=header?.querySelector?.('[data-codeopolis-home]'),more=header?.querySelector?.('#codeopolisMoreButton'),
+      toolbar=header?.querySelector?.('ion-toolbar');
+    const hr=header?.getBoundingClientRect?.(),bar=toolbar?.getBoundingClientRect?.(),
+      a=home?.getBoundingClientRect?.(),b=more?.getBoundingClientRect?.();
+    if(!title||!hr?.width||!bar?.height||!a?.width||!b?.width)return false;
+    const left=Math.max(hr.left,bar.left,a.right)+6,right=Math.min(hr.right,bar.right,b.left)-6,
+      top=Math.max(hr.top,bar.top)+3,bottom=Math.min(hr.bottom,bar.bottom)-3,gap=right-left;
+    if(gap<80||bottom-top<24)return false;
+    const node=p.node;
+    if(p.header!==header){releaseCompletionHeader(p);p.header=header}
+    if(node.parentElement!==header)header.appendChild(node);
+    node.classList.add('city-completion-cue--header');node.style.maxWidth=gap+'px';
+    node.style.visibility='hidden';node.style.clipPath='none';
+    const box=node.getBoundingClientRect?.(),w=box?.width,h=box?.height;
+    const fullyReadable=!!w&&!!h&&w<=gap&&h<=bottom-top
+      &&!(node.scrollWidth>node.clientWidth+1||node.scrollHeight>node.clientHeight+1);
+    if(fullyReadable){
+      const x=(left+right-w)/2,y=(top+bottom-h)/2;
+      const interactive='button,ion-button,ion-buttons,a,input,select,textarea,[role="button"],[data-codeopolis-home]';
+      const owns=[.08,.5,.92].every(i=>[.08,.5,.92].every(j=>{
+        const hit=document.elementFromPoint(x+w*i,y+h*j);
+        return !!hit&&header.contains(hit)&&!hit.closest?.(interactive);
+      }));
+      if(owns){
+        header.classList.add('city-completion-header-active');
+        node.style.left=(x-hr.left)+'px';node.style.top=(y-hr.top)+'px';
+        node.style.visibility='visible';node.dataset.placement='status-header';return true;
+      }
+    }
+    completionMapNode(p);return false;
   }
   function updateCompletion(p){
     if(activeCompletion!==p)return false;
     if(!completeTile(p.m)||scene()!==p.scene||!completionCityVisible()){clearCompletion(p);return false}
-    const node=p.node,s=p.scene,canvas=s.game?.canvas,cam=s.cameras?.main,
+    const node=p.node;
+    node.dataset.motion=reducedMotion()?'static':'subtle';
+    // Once the title fallback is visible, keep it in that stable lane until
+    // the cue expires, unless an actual layout change makes it unsafe.
+    if(p.header&&completionHeaderStatus(p))return true;
+    completionMapNode(p);
+    const s=p.scene,canvas=s.game?.canvas,cam=s.cameras?.main,
       bounds=canvas?.getBoundingClientRect?.(),host=C.phaserCity?.host?.getBoundingClientRect?.(),
       size=node.getBoundingClientRect?.(),point=s.toWorld?.(p.m.x,p.m.y);
     if(!cam?.width||!cam.height||!bounds?.width||!bounds.height||!host||!size?.width||!size.height||!point){
+      if(completionHeaderStatus(p))return true;
       node.style.visibility='visible';node.style.clipPath='inset(50%)';node.dataset.placement='status-hidden';return true
     }
     const z=cam.zoom||1,cx=cam.scrollX+cam.width/2,cy=cam.scrollY+cam.height/2;
@@ -381,7 +437,6 @@
       node.style.left=(x-host.left)+'px';node.style.top=(y-host.top)+'px';
       node.style.visibility='visible';node.style.clipPath='none';node.dataset.placement=placement;return true
     };
-    node.dataset.motion=reducedMotion()?'static':'subtle';
     // A real on-screen plot gets an adjacent capsule. Never project a
     // detached label from an offscreen lot or put it over an inspector/HUD.
     if(q.x>=area.left&&q.x<=area.right&&q.y>=area.top&&q.y<=area.bottom){
@@ -395,8 +450,11 @@
     for(let y=area.top+8;y+h<=area.bottom;y+=h+8)
       for(const x of [(area.left+area.right-w)/2,area.left+8,area.right-w-8])
         if(clear(x,y))return show(x,y,'status');
-    // An entirely covered map has no readable slot; retain accessible
-    // announcement rather than visually covering the active controls.
+    // The real City header, if present, already has a noninteractive title
+    // lane and can show a readable status even on a fully occupied short map.
+    if(completionHeaderStatus(p))return true;
+    // Only if both surfaces are unavailable, retain an accessible status
+    // rather than visually covering active controls.
     node.style.visibility='visible';node.style.clipPath='inset(50%)';node.dataset.placement='status-hidden';return true;
   }
   function playComplete(s,m){
