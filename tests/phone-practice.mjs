@@ -192,6 +192,267 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const tempsBrief=approach.getForChallenge('daily-temperatures',null);
+assert.ok(tempsBrief,'Daily Temperatures needs ordinary Think first and concrete monotonic stack operations');
+assert.equal(tempsBrief.correct,'waiting-indices');
+const tempsOps=approach.temperaturesOps;
+assert.ok(tempsOps);
+assert.deepEqual(Array.from(tempsOps.steps,s=>s.correct),['initialize','strict-warmer','distance','remember-index']);
+const tempSnippets=tempsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const tempsPython=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+a,b,c,d=json.loads(sys.argv[1])
+body='def daily_temperatures(temperatures):\n'+'\n'.join('    '+line for line in a.splitlines())+'\n    for i,t in enumerate(temperatures):\n        '+b+'\n'+'\n'.join('            '+line for line in c.splitlines())+'\n        '+d+'\n    return out'
+ns={};exec(body,ns)
+for length in range(8):
+    for seq in product(range(30,33),repeat=length):
+        values=list(seq)
+        expected=[next((j-i for j in range(i+1,len(values)) if values[j]>value),0) for i,value in enumerate(values)]
+        assert ns['daily_temperatures'](values)==expected,(values,expected)
+        assert values==list(seq),('input mutated',seq)
+`,JSON.stringify(tempSnippets)],{encoding:'utf8'});
+assert.equal(tempsPython.status,0,tempsPython.stderr);
+const temperaturesProgress={money:100,solved:[]};
+assert(approach.expose(temperaturesProgress,'daily-temperatures'));
+assert(approach.choose(temperaturesProgress,'daily-temperatures','waiting-indices'));
+assert.deepEqual(temperaturesProgress.solved,[]);
+assert.equal(temperaturesProgress.money,100);
+assert.equal(tempsOps.record([],1,'strict-warmer'),null);
+const first=tempsOps.record([],0,'initialize');
+assert.deepEqual(Array.from(tempsOps.retry(tempsOps.record(first,1,'equal-warmer'),1)),Array.from(first));
+assert.equal(tempsOps.retry(tempsOps.record(first,1,'strict-warmer'),1),null);
+
+const medianBrief=approach.getForChallenge('median-stream',null);
+assert.ok(medianBrief,'Median Stream needs its own Think first and concrete Python heap balancing');
+assert.equal(medianBrief.correct,'two-heaps');
+const medianOps=approach.medianOps;
+assert.ok(medianOps);
+assert.deepEqual(Array.from(medianOps.steps,s=>s.correct),['lower-negative','move-largest','balance-size','median-sign']);
+const medianSnippets=medianOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const medianPython=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+body='def median_stream(nums):\n    import heapq\n    lo=[]; hi=[]; out=[]\n    for x in nums:\n'+'\n'.join('        '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())+'\n    return out'
+ns={};exec(body,ns)
+for length in range(6):
+    for stream in product(range(-2,3),repeat=length):
+        nums=list(stream);expected=[]
+        for i in range(1,len(nums)+1):
+            ordered=sorted(nums[:i]);m=i//2
+            expected.append(float(ordered[m]) if i%2 else (ordered[m-1]+ordered[m])/2)
+        assert ns['median_stream'](nums)==expected,(nums,expected)
+        assert nums==list(stream),('input mutated',stream)
+`,JSON.stringify(medianSnippets)],{encoding:'utf8'});
+assert.equal(medianPython.status,0,medianPython.stderr);
+const medianProgress={money:100,solved:[]};
+assert(approach.expose(medianProgress,'median-stream'));
+assert(approach.choose(medianProgress,'median-stream','two-heaps'));
+assert.deepEqual(medianProgress.solved,[]);
+assert.equal(medianProgress.money,100);
+assert.equal(medianOps.record([],1,'move-largest'),null);
+assert.deepEqual(Array.from(medianOps.retry(medianOps.record([],0,'positive'),0)),[]);
+assert.equal(medianOps.retry(['lower-negative'],0),null);
+
+const wildcardBrief=approach.getForChallenge('word-dictionary',null);
+assert.ok(wildcardBrief,'Word Dictionary needs its own Think first and concrete Python wildcard DFS operations');
+assert.equal(wildcardBrief.correct,'wildcard-dfs');
+const wildcardOps=approach.wildcardOps;
+assert.ok(wildcardOps);
+assert.deepEqual(Array.from(wildcardOps.steps,s=>s.correct),['base-terminal','all-children','literal-child','root-start']);
+const wildcardSnippets=wildcardOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const wildcardPython=spawnSync('python3',['-c',String.raw`
+import json,sys,copy
+from itertools import product
+body='def search(root,w):\n'+'\n'.join('    '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())
+ns={};exec(body,ns)
+def trie(words):
+    root={}
+    for w in words:
+        node=root
+        for ch in w:node=node.setdefault(ch,{})
+        node['#']=True
+    return root
+def oracle(words,pattern):
+    return any(len(w)==len(pattern) and all(p=='.' or p==c for p,c in zip(pattern,w)) for w in words)
+words=['a','b','aa','ab','ba','bb','aba']
+patterns=[''.join(chars) for k in range(1,4) for chars in product('ab.',repeat=k)]
+for mask in range(1<<len(words)):
+    stored=[w for i,w in enumerate(words) if mask>>i&1]
+    root=trie(stored); before=copy.deepcopy(root)
+    for pattern in patterns:
+        assert ns['search'](root,pattern) is oracle(stored,pattern),(stored,pattern)
+        assert root==before,('search mutated trie',stored,pattern)
+assert ns['search'](trie(['bad','dog']),'.og') is True
+assert ns['search'](trie(['bad','dog']),'.ox') is False
+`,JSON.stringify(wildcardSnippets)],{encoding:'utf8'});
+assert.equal(wildcardPython.status,0,wildcardPython.stderr);
+const wildcardProgress={money:100,solved:[]};
+assert(approach.expose(wildcardProgress,'word-dictionary'));
+assert(approach.choose(wildcardProgress,'word-dictionary','wildcard-dfs'));
+assert.deepEqual(wildcardProgress.solved,[]);
+assert.equal(wildcardProgress.money,100);
+assert.equal(wildcardOps.record([],1,'all-children'),null);
+assert.deepEqual(Array.from(wildcardOps.retry(wildcardOps.record([],0,'path-only'),0)),[]);
+assert.equal(wildcardOps.retry(['base-terminal'],0),null);
+
+const trieBrief=approach.getForChallenge('trie-operations',null);
+assert.ok(trieBrief,'Implement Trie needs its own Think first and concrete Python operations');
+assert.equal(trieBrief.correct,'prefix-tree');
+const trieOps=approach.trieOps;
+assert.ok(trieOps);
+assert.deepEqual(Array.from(trieOps.steps,s=>s.correct),['insert-path','terminal','read-path','exact']);
+const trieSnippets=trieOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const triePython=spawnSync('python3',['-c',String.raw`
+import json,sys,copy
+from itertools import product
+snips=json.loads(sys.argv[1])
+def build(name, args, blocks):
+    return 'def '+name+'('+args+'):\n'+'\n'.join('    '+line for block in blocks for line in block.splitlines())
+ns={}
+exec(build('insert','root,w',snips[:2])+'\n'+build('lookup','root,w,op',snips[2:]),ns)
+words=['a','ab','ac','b','ba']
+ops=list(product(('insert','search','startsWith'),words))
+for seq in product(ops,repeat=3):
+    root={}; seen=set()
+    for op,w in seq:
+        if op=='insert':
+            ns['insert'](root,w);seen.add(w)
+        else:
+            before=copy.deepcopy(root)
+            actual=ns['lookup'](root,w,op)
+            expected=w in seen if op=='search' else any(x.startswith(w) for x in seen)
+            assert actual is expected,(seq,op,w)
+            assert root==before,('lookup changed trie',seq,op,w)
+`,JSON.stringify(trieSnippets)],{encoding:'utf8'});
+assert.equal(triePython.status,0,triePython.stderr);
+const trieProgress={money:100,solved:[]};
+assert(approach.expose(trieProgress,'trie-operations'));
+assert(approach.choose(trieProgress,'trie-operations','prefix-tree'));
+assert.deepEqual(trieProgress.solved,[]);
+assert.equal(trieProgress.money,100);
+assert.equal(trieOps.record([],1,'terminal'),null);
+assert.deepEqual(Array.from(trieOps.retry(trieOps.record([],0,'overwrite'),0)),[]);
+assert.equal(trieOps.retry(['insert-path'],0),null);
+
+const schedulingBrief=approach.getForChallenge('task-scheduler',null);
+assert.ok(schedulingBrief,'Task Scheduler needs its own Think first and Python operations');
+assert.equal(schedulingBrief.correct,'frequency');
+const scheduleOps=approach.scheduleOps;
+assert.ok(scheduleOps);
+assert.deepEqual(Array.from(scheduleOps.steps,s=>s.correct),['counter','max-default','all-ties','max-span']);
+const scheduleSnippets=scheduleOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const schedulePython=spawnSync('python3',['-c',String.raw`
+import json,sys
+from functools import lru_cache
+from itertools import product
+body='def f(tasks,n):\n'+'\n'.join('    '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())
+ns={}; exec(body,ns)
+# Independent scheduler: enumerate legal next tasks; idle only when blocked.
+def optimum(counts,n):
+    @lru_cache(None)
+    def solve(left, cooldown):
+        if not any(left): return 0
+        choices=[i for i,c in enumerate(left) if c and cooldown[i]==0]
+        tick=tuple(max(0,x-1) for x in cooldown)
+        if not choices: return 1+solve(left,tick)
+        results=[]
+        for i in choices:
+            rem=list(left); rem[i]-=1
+            next_cd=list(tick); next_cd[i]=n
+            results.append(1+solve(tuple(rem),tuple(next_cd)))
+        return min(results)
+    return solve(tuple(counts),(0,)*len(counts))
+for counts in product(range(4),repeat=3):
+    tasks=[chr(65+i) for i,c in enumerate(counts) for _ in range(c)]
+    for n in range(4):
+        assert ns['f'](tasks,n)==optimum(counts,n),(counts,n)
+`,JSON.stringify(scheduleSnippets)],{encoding:'utf8'});
+assert.equal(schedulePython.status,0,schedulePython.stderr);
+const schedulingProgress={money:100,solved:[]};
+assert(approach.expose(schedulingProgress,'task-scheduler'));
+assert(approach.choose(schedulingProgress,'task-scheduler','frequency'));
+assert.deepEqual(schedulingProgress.solved,[]);
+assert.equal(schedulingProgress.money,100);
+assert.equal(scheduleOps.record([],1,'max-default'),null);
+assert.deepEqual(Array.from(scheduleOps.retry(scheduleOps.record([],0,'set'),0)),[]);
+assert.equal(scheduleOps.retry(['counter'],0),null);
+
+const removeBrief=approach.getForChallenge('remove-nth',null);
+assert.ok(removeBrief,'Remove Nth needs its own Think first and Python operations');
+assert.equal(removeBrief.correct,'gap');
+const linkedOps=approach.linkedOps;
+assert.ok(linkedOps);
+assert.deepEqual(Array.from(linkedOps.steps,s=>s.correct),['dummy','gap','walk','return-dummy']);
+const linkedSnippets=linkedOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const linkedPython=spawnSync('python3',['-c',String.raw`
+import json,sys
+class ListNode:
+    def __init__(self,val=0,next=None):
+        self.val=val
+        self.next=next
+body='def f(head,n):\n'+'\n'.join('    '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())
+ns={'ListNode':ListNode}
+exec(body,ns)
+for length in range(1,10):
+    for n in range(1,length+1):
+        nodes=[ListNode(i%3-1) for i in range(length)]
+        for a,b in zip(nodes,nodes[1:]): a.next=b
+        result=ns['f'](nodes[0],n)
+        seen=[]
+        while result is not None:
+            assert result not in seen
+            seen.append(result)
+            result=result.next
+        target=length-n
+        assert seen==nodes[:target]+nodes[target+1:], (length,n)
+`,JSON.stringify(linkedSnippets)],{encoding:'utf8'});
+assert.equal(linkedPython.status,0,linkedPython.stderr);
+const pointerProgress={money:100,solved:[]};
+assert(approach.expose(pointerProgress,'remove-nth'));
+assert(approach.choose(pointerProgress,'remove-nth','gap'));
+assert.deepEqual(pointerProgress.solved,[]);
+assert.equal(pointerProgress.money,100);
+assert.equal(linkedOps.record([],1,'gap'),null);
+assert.deepEqual(Array.from(linkedOps.retry(linkedOps.record([],0,'head-only'),0)),[]);
+assert.equal(linkedOps.retry(['dummy'],0),null);
+
+const heapBrief=approach.getForChallenge('k-closest', null);
+assert.ok(heapBrief,'K Closest needs its own optional Think first');
+assert.equal(heapBrief.correct,'bounded-heap');
+const heapOps=approach.heapOps;
+assert.ok(heapOps,'K Closest needs real Python heap operations');
+assert.deepEqual(Array.from(heapOps.steps,s=>s.correct),['make-list','negative','trim','coordinates']);
+const snippets=heapOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const pythonHeap=spawnSync('python3',['-c',String.raw`
+import json,sys
+make,push,trim,finish=json.loads(sys.argv[1])
+ns={}
+exec(make,ns)
+assert ns['heap']==[]
+ns.update(distance=4,x=2,y=0)
+exec(push,ns)
+ns.update(distance=1,x=1,y=0)
+exec(push,ns)
+ns.update(distance=9,x=-3,y=0)
+exec(push,ns)
+assert ns['heap'][0]==(-9,-3,0)
+ns['k']=2
+exec(trim,ns)
+assert len(ns['heap'])==2 and set(ns['heap'])=={(-4,2,0),(-1,1,0)}
+exec('def result(heap):\n    '+finish,ns)
+assert {tuple(p) for p in ns['result'](ns['heap'])}=={(2,0),(1,0)}
+`,JSON.stringify(snippets)],{encoding:'utf8'});
+assert.equal(pythonHeap.status,0,pythonHeap.stderr);
+const heapProgress={money:100,solved:[]};
+assert(approach.expose(heapProgress,'k-closest'));
+assert(approach.choose(heapProgress,'k-closest','bounded-heap'));
+assert.deepEqual(heapProgress.solved,[]);
+assert.equal(heapProgress.money,100);
+assert.equal(heapOps.record([],1,'negative'),null);
+assert.deepEqual(Array.from(heapOps.retry(heapOps.record([],0,'dict'),0)),[]);
+assert.equal(heapOps.retry(['make-list'],0),null);
+
 const threeSum = approach.getForChallenge('three-sum', null);
 assert.ok(threeSum, '3Sum Think first must open its own approach even without a City job');
 assert.equal(threeSum.title, '3Sum');
