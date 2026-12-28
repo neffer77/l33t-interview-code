@@ -158,6 +158,9 @@ if (process.argv[2] !== 'reward') {
   m.isOpen=()=>open;m.render=()=>renders++;
   assert.equal(m.deferCloseRedraw(),false);
   m.beginClosePress(7);
+  let productionReads=0; m.selected=()=>null;m.el={querySelector:()=>{productionReads++;return null}};
+  m.updateProductionReceipt();
+  assert.equal(productionReads,0,'production receipt must not change sheet height during Close press');
   assert.equal(m.deferCloseRedraw(),true,'redraw is deferred while the real Close target is pressed');
   m.endClosePress(8);assert.equal(callbacks.length,0,'unrelated pointer cannot release the guard');
   m.endClosePress(7);assert.equal(callbacks.length,1);

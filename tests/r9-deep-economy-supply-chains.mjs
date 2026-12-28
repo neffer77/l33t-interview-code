@@ -26,3 +26,27 @@ assert.equal(sheet.inspectIssue(issue),false,'resolved alert is no longer an act
 assert.equal(sheet.open,true);
 const named=sheet.fmt({materials:2,trade:3});
 assert.match(named,/2 Materials/);assert.match(named,/3 Trade/);
+
+// Actual stored output, not the recipe maximum, is the last producer receipt.
+const productionState={money:20,population:0};C.ConceptResources.ensure(productionState);
+const productionWorld=new W(productionState,['market']);const plot=productionWorld.items[0];plot.tile.placedAt=123;
+const latest=()=>C.CitySupplyRuntime.latestProduction?.(productionState,productionWorld,0,1);
+assert.equal(latest(),undefined,'old save must not invent a production result');
+C.CitySupplyModel.grant(productionState,{materials:4,trade:productionState.learningResources.capacity.trade-1},'fixture');
+const actual=C.CitySupplyRuntime.cycle(productionState,productionWorld);
+assert.equal(actual.rows[0].produced.trade,1,'capacity limits the real grant');
+assert.equal(latest()?.outputs.trade,1,'last receipt must report the one actually stored, not recipe three');
+assert.equal(latest().inputs.materials,2);assert.equal(latest().cycle,actual.entry.cycle);
+assert.equal(latest().placedAt,123);
+const captured=latest(),beforeRead=JSON.stringify(productionState);
+captured.outputs.trade=99;assert.equal(latest().outputs.trade,1);assert.equal(JSON.stringify(productionState),beforeRead,'read does not mutate or credit');
+const full=C.CitySupplyRuntime.cycle(productionState,productionWorld);
+assert.deepEqual(Object.keys(full.rows[0].produced),[]);
+assert.deepEqual(Object.keys(latest().outputs),[],'full storage is not a new payout');assert.equal(latest().cycle,full.entry.cycle);
+const saved=JSON.parse(JSON.stringify(productionState));
+assert.equal(C.CitySupplyRuntime.latestProduction(saved,productionWorld,0,1).cycle,full.entry.cycle,'receipt survives reload');
+const shortage=C.CitySupplyRuntime.cycle(productionState,productionWorld);assert.equal(shortage.rows[0].ran,false);assert.equal(latest().cycle,full.entry.cycle,'shortage is not a completed cycle');
+C.CitySupplyRuntime.setEnabled(productionState,false);C.CitySupplyRuntime.cycle(productionState,productionWorld);assert.equal(latest().cycle,full.entry.cycle,'paused production is not a payout');
+plot.tile.placedAt=124;assert.equal(latest(),undefined,'same-id replacement must not inherit the result');
+C.CitySupplyRuntime.cycle(productionState,productionWorld);assert.equal(Object.keys(productionState.citySupplyChain.lastProduction).length,0,'remove stale plots even during paused cycles');
+console.log('R9 exact actual production receipt: ok');

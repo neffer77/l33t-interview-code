@@ -1023,18 +1023,41 @@ def check_recurrent_supply(page, editor, out):
         const job=w.constructionJobAt?.(b.x,b.y);
         removed.push(job?w.cancelConstruction(b.x,b.y):w.unplaceBuilding(b.x,b.y));
       }
-      let cycles=0,marketProduced=0,marketRan=0;
+      // Keep the original inspector open as genuine production runs; the
+      // receipt must update without claiming the recipe forecast as output.
+      w.select(p.x,p.y);
+      let cycles=0,marketProduced=0,marketRan=0,lastActual=null;
       while(C.ConceptResources.balances(state).materials>=2&&cycles<40){
         const cycle=C.CitySupplyRuntime.cycle(state,w);cycles++;
         const produced=cycle.rows.find(row=>row.x===p.x&&row.y===p.y&&row.id==='market');
-        if(produced?.ran){marketRan++;marketProduced+=produced.produced?.trade||0;}
+        if(produced?.ran){marketRan++;marketProduced+=produced.produced?.trade||0;lastActual=produced.row;}
       }
       C.phaserCity?.campaign?.render?.();
-      return {before,cycles,removed,marketRan,marketProduced,after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
+      return {before,cycles,removed,marketRan,marketProduced,lastActual,receipt:C.CitySupplyRuntime.latestProduction(state,w,p.x,p.y),after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
     }""",target)
     assert all(row.get('ok') for row in depletion['removed']),depletion
     assert depletion['cycles']>0 and depletion['after']<2 and depletion['status']=='shortage',depletion
     assert depletion['marketRan']>0 and depletion['marketProduced']>0,depletion
+    actual=depletion['lastActual']; receipt=depletion['receipt']
+    assert receipt==actual,depletion
+    production=inspector.get_by_role('region',name='Last production',exact=True)
+    expected_output=(f"+{actual['outputs']['trade']} Trade" if actual['outputs'].get('trade') else 'No supplies stored (storage full)')
+    # Same actual record and selected plot at each real short-phone viewport;
+    # Close remains above scrollable content, with all 9 hit points owned.
+    for width,height in [(390,500),(320,390)]:
+        page.set_viewport_size({'width':width,'height':height})
+        expect(production.locator('[data-production-output]')).to_have_text(expected_output)
+        expect(production.locator('[data-production-input]')).to_have_text('Used 2 Materials')
+        expect(production.locator('[data-production-cycle]')).to_have_text(f"Last production · Cycle {actual['cycle']}")
+        production.scroll_into_view_if_needed()
+        expect(production).to_be_in_viewport()
+        assert close.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}""")
+        assert solves()==baseline+1 and page.evaluate('()=>Codeopolis.game.world.world.selected')==target
+        if out:page.screenshot(path=str(out/f'actual-market-output-{width}-{height}.png'))
+    print('City production receipt 390x500 and 320x390: exact last actual capacity-limited Trade and consumed Materials, stable plot, no extra credit, Close owns all 9 points: OK',flush=True)
+    close.tap()
+    expect(inspector).not_to_be_visible()
+    page.set_viewport_size({'width':390,'height':500})
     open_jobs()
     expect(panel.locator('[data-campaign-receipt]')).to_have_attribute('data-supply-outcome','shortage')
     expect(panel.locator('[data-campaign-receipt]')).to_contain_text('Still needed:')
