@@ -192,6 +192,49 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const schedulingBrief=approach.getForChallenge('task-scheduler',null);
+assert.ok(schedulingBrief,'Task Scheduler needs its own Think first and Python operations');
+assert.equal(schedulingBrief.correct,'frequency');
+const scheduleOps=approach.scheduleOps;
+assert.ok(scheduleOps);
+assert.deepEqual(Array.from(scheduleOps.steps,s=>s.correct),['counter','max-default','all-ties','max-span']);
+const scheduleSnippets=scheduleOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const schedulePython=spawnSync('python3',['-c',String.raw`
+import json,sys
+from functools import lru_cache
+from itertools import product
+body='def f(tasks,n):\n'+'\n'.join('    '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())
+ns={}; exec(body,ns)
+# Independent scheduler: enumerate legal next tasks; idle only when blocked.
+def optimum(counts,n):
+    @lru_cache(None)
+    def solve(left, cooldown):
+        if not any(left): return 0
+        choices=[i for i,c in enumerate(left) if c and cooldown[i]==0]
+        tick=tuple(max(0,x-1) for x in cooldown)
+        if not choices: return 1+solve(left,tick)
+        results=[]
+        for i in choices:
+            rem=list(left); rem[i]-=1
+            next_cd=list(tick); next_cd[i]=n
+            results.append(1+solve(tuple(rem),tuple(next_cd)))
+        return min(results)
+    return solve(tuple(counts),(0,)*len(counts))
+for counts in product(range(4),repeat=3):
+    tasks=[chr(65+i) for i,c in enumerate(counts) for _ in range(c)]
+    for n in range(4):
+        assert ns['f'](tasks,n)==optimum(counts,n),(counts,n)
+`,JSON.stringify(scheduleSnippets)],{encoding:'utf8'});
+assert.equal(schedulePython.status,0,schedulePython.stderr);
+const schedulingProgress={money:100,solved:[]};
+assert(approach.expose(schedulingProgress,'task-scheduler'));
+assert(approach.choose(schedulingProgress,'task-scheduler','frequency'));
+assert.deepEqual(schedulingProgress.solved,[]);
+assert.equal(schedulingProgress.money,100);
+assert.equal(scheduleOps.record([],1,'max-default'),null);
+assert.deepEqual(Array.from(scheduleOps.retry(scheduleOps.record([],0,'set'),0)),[]);
+assert.equal(scheduleOps.retry(['counter'],0),null);
+
 const removeBrief=approach.getForChallenge('remove-nth',null);
 assert.ok(removeBrief,'Remove Nth needs its own Think first and Python operations');
 assert.equal(removeBrief.correct,'gap');

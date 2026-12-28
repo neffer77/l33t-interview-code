@@ -1648,6 +1648,61 @@ def verify_linked_operations(browser,args):
             print(f'{width}x{height}: Remove Nth four concrete pointer operations, head-removal correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_schedule_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'task-scheduler', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def least_interval(tasks, n):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Task Scheduler',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="frequency"]').tap()
+            panel.get_by_role('button',name='Practice frequency operations',exact=True).tap()
+            choices=panel.locator('[data-schedule-choice]')
+            trace=panel.locator('[data-schedule-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('counter',"'A': 2"),('max-default','empty: 0'),('all-ties','ties = 3')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-schedule-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-schedule-choice="span-only"]').tap()
+            expect(trace).to_contain_text('full: 7')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('full: 7')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-schedule-choice="max-span"]').tap()
+            expect(trace).to_contain_text('full: 10')
+            assert progress(page)==before,'Task Scheduler practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Task Scheduler four concrete frequency operations, span-only correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1666,11 +1721,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-final-stack', action='store_true')
     cli.add_argument('--only-heap', action='store_true')
     cli.add_argument('--only-linked', action='store_true')
+    cli.add_argument('--only-schedule', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_linked:
+        if args.only_schedule:
+            verify_schedule_operations(browser,args)
+        elif args.only_linked:
             verify_linked_operations(browser,args)
         elif args.only_heap:
             verify_heap_operations(browser,args)
@@ -1708,3 +1766,4 @@ if __name__ == '__main__':
                 verify_three_sum(browser, args)
                 verify_heap_operations(browser, args)
                 verify_linked_operations(browser, args)
+                verify_schedule_operations(browser, args)

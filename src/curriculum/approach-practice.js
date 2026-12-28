@@ -735,8 +735,62 @@
     },
   ], true);
 
+  const scheduleBrief = {
+    id: 'task-scheduler', title: 'Task Scheduler',
+    prompt: 'The city runs jobs with a cooldown between identical job types. Idle time is allowed. Which information tells you how many intervals are unavoidable?',
+    correct: 'frequency',
+    choices: [
+      ['input-order', 'Keep every job in its original input order', 'The jobs can be reordered. Input order can create avoidable idle time.'],
+      ['frequency', 'Count each type, then the highest frequency and every type tied for it', 'Right. The most frequent types force cooldown gaps. Every tied type needs a final slot, and other jobs may fill all gaps.'],
+      ['distinct', 'Only count the distinct job types', 'Two queues can have the same distinct labels but very different repetitions and cooldown gaps. Keep frequencies.'],
+    ],
+  };
+
+  const scheduleOps = operations([
+    {
+      id: 'count', title: 'Count repeated task labels',
+      question: 'Which Python code keeps the frequency of each label, including all repeated jobs?',
+      before: "tasks = ['A', 'A', 'B', 'C', 'C']", correct: 'counter',
+      choices: [
+        ['set', 'counts = set(tasks)', 'A set keeps which labels exist, but loses how often each one occurs.', "counts = {'A', 'B', 'C'}; repetitions lost"],
+        ['counter', 'from collections import Counter\ncounts = Counter(tasks)', 'Yes. Counter is a dictionary-like collection that counts each occurrence.', "counts = {'A': 2, 'B': 1, 'C': 2}"],
+        ['dict', 'counts = dict.fromkeys(tasks, 1)', 'This assigns 1 to every distinct label instead of incrementing on each occurrence.', "counts = {'A': 1, 'B': 1, 'C': 1}"],
+      ],
+    },
+    {
+      id: 'maximum', title: 'Find the largest frequency safely',
+      question: 'Which code finds the highest frequency and still works when the task queue is empty?',
+      before: "counts = Counter({'A': 3, 'B': 2})\nEmpty case: Counter()", correct: 'max-default',
+      choices: [
+        ['no-default', 'most = max(counts.values())', 'This finds 3 for the nonempty queue, but max raises ValueError for an empty iterable without a default.', 'nonempty: 3; empty: ValueError'],
+        ['labels', 'most = len(counts)', 'This counts distinct task types, not the largest number of repetitions.', 'nonempty: 2; empty: 0'],
+        ['max-default', 'most = max(counts.values(), default=0)', 'Yes. Look at the frequencies, not the labels; the default handles zero tasks safely.', 'nonempty: 3; empty: 0'],
+      ],
+    },
+    {
+      id: 'ties', title: 'Count every type tied for the most',
+      question: 'Three types each occur three times; D occurs once. Which expression counts exactly the three tied maxima?',
+      before: "counts = Counter({'A': 3, 'B': 3, 'C': 3, 'D': 1})\nmost = 3", correct: 'all-ties',
+      choices: [
+        ['one', 'ties = 1', 'At least one type is most frequent, but there can be more than one. All tied types need a final slot.', 'ties = 1 (misses B and C)'],
+        ['all-ties', 'ties = sum(count == most for count in counts.values())', 'Yes. Each comparison contributes 1 for a tie and 0 otherwise, so all three maximum-frequency labels count.', 'ties = 3'],
+        ['all-labels', 'ties = len(counts)', 'This includes D, which does not have the maximum frequency and need not occupy a final slot.', 'ties = 4'],
+      ],
+    },
+    {
+      id: 'span', title: 'Compare required cooldown span and total work',
+      question: 'Which code handles both a queue with idle gaps and a queue with enough other jobs to fill every gap?',
+      before: 'Idle case: len(tasks)=10, most=3, ties=3, n=4\nFull case: len(tasks)=10, most=2, ties=5, n=1', correct: 'max-span',
+      choices: [
+        ['span-only', 'span = (most - 1) * (n + 1) + ties\nreturn span', 'The cooldown frame is only a lower bound; it can be shorter than the total number of jobs.', 'idle: 13; full: 7 (too short)'],
+        ['count-only', 'return len(tasks)', 'If cooldown gaps cannot be filled, you must count idle intervals too.', 'idle: 10 (too short); full: 10'],
+        ['max-span', 'span = (most - 1) * (n + 1) + ties\nreturn max(len(tasks), span)', 'Yes. The frame counts the required gaps and all last tied slots. Total jobs is the other lower bound.', 'idle: 13; full: 10'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -992,5 +1046,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, scratch, dispatchTransfer };
 })();
