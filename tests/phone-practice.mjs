@@ -192,6 +192,49 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const coinBrief=approach.getForChallenge('coin-change',null);
+assert.ok(coinBrief,'Coin Change needs ordinary Think first and concrete bottom-up Python operations');
+assert.equal(coinBrief.correct,'best-smaller');
+const coinOps=approach.coinOps;
+assert.deepEqual(Array.from(coinOps.steps,s=>s.correct),['zero-base','inclusive-totals','guard-coin','minimum','unreachable-result']);
+const coinSnippets=coinOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const coinOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from collections import deque
+a,b,c,d,e=json.loads(sys.argv[1])
+body='def coin_change(coins, amount):\n'+'\n'.join('    '+line for line in a.splitlines())+'\n    '+b+'\n'+'\n'.join('        '+line for line in c.splitlines())+'\n                '+d+'\n    '+e
+ns={};exec(body,ns)
+def shortest(coins, amount):
+    q=deque([(0,0)]);seen={0}
+    while q:
+        total,count=q.popleft()
+        if total==amount: return count
+        for coin in coins:
+            nxt=total+coin
+            if nxt<=amount and nxt not in seen:
+                seen.add(nxt);q.append((nxt,count+1))
+    return -1
+for mask in product((0,1),repeat=5):
+    coins=[i+1 for i,take in enumerate(mask) if take]
+    for amount in range(13):
+        saved=coins[:]
+        assert ns['coin_change'](coins,amount)==shortest(coins,amount),(coins,amount)
+        assert coins==saved
+for coins,amount in [([4,3,1],6),([2,2],3),([3,3,5],11),([2,2],0)]:
+    assert ns['coin_change'](coins,amount)==shortest(coins,amount)
+`,JSON.stringify(coinSnippets)],{encoding:'utf8'});
+assert.equal(coinOracle.status,0,coinOracle.stderr);
+const coinProgress={money:100,solved:[]};
+assert(approach.expose(coinProgress,'coin-change'));
+assert(approach.choose(coinProgress,'coin-change','best-smaller'));
+assert.deepEqual(coinProgress.solved,[]);
+assert.equal(coinProgress.money,100);
+const coinFirst=coinOps.record([],0,'zero-base');
+const coinSecond=coinOps.record(coinFirst,1,'inclusive-totals');
+assert.deepEqual(Array.from(coinOps.retry(coinOps.record(coinSecond,2,'negative-index'),2)),Array.from(coinSecond));
+assert.equal(coinOps.retry(coinOps.record(coinSecond,2,'guard-coin'),2),null);
+
 const courseBrief=approach.getForChallenge('course-schedule',null);
 assert.ok(courseBrief,'Course Schedule needs ordinary Think first and concrete graph operations');
 assert.equal(courseBrief.correct,'indegree-queue');

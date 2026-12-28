@@ -1069,8 +1069,72 @@
     },
   ], true);
 
+  const coinBrief = {
+    id: 'coin-change', title: 'Coin Change',
+    prompt: 'A city shop needs the fewest supply tokens whose values add to an exact cost. You can reuse each token type. For values 1, 3, 4 and cost 6, which plan avoids getting trapped by the largest token?',
+    correct: 'best-smaller',
+    choices: [
+      ['greedy-largest', 'Always pick the largest token that fits', 'For 6 this chooses 4 + 1 + 1, three tokens, but 3 + 3 uses only two. Greedy is not always optimal.'],
+      ['best-smaller', 'Store the fewest tokens for each smaller total; try each type as the final token', 'Right. An optimal solution ending in a token of value c uses an optimal solution for total-c, plus one. Reuse those smaller answers.'],
+      ['one-each', 'Try each type at most once', 'Token types can be reused, so forbidding repetition loses valid solutions such as 3 + 3.'],
+    ],
+  };
+
+  const coinOps = operations([
+    {
+      id: 'base', title: 'Initialize a minimum-cost table with a zero base',
+      question: 'Costs are nonnegative integers and token values are positive. Which Python list marks unknown totals as unreachable and makes total zero cost exactly zero tokens?',
+      before: 'coins = [1, 3, 4]; amount = 6', correct: 'zero-base',
+      choices: [
+        ['zero-everywhere', 'unreachable = amount + 1\nbest = [0] * (amount + 1)', 'Zero at every index falsely claims every positive total has a zero-token solution.', 'best = [0, 0, 0, 0, 0, 0, 0] (wrong)'],
+        ['zero-base', 'unreachable = amount + 1\nbest = [unreachable] * (amount + 1)\nbest[0] = 0', 'Yes. Any reachable positive total needs at most amount tokens because each token is at least 1; amount + 1 is a safe unreachable marker.', 'best = [0, 7, 7, 7, 7, 7, 7]'],
+        ['too-short', 'unreachable = amount + 1\nbest = [unreachable] * amount\nbest[0] = 0', 'The table needs a slot for the target itself, including when amount is zero. This list is one entry too short.', 'best[6] is out of range'],
+      ],
+    },
+    {
+      id: 'totals', title: 'Fill smaller totals before the target',
+      question: 'Which loop computes every positive total, including the target last, so smaller answers exist before you reuse them?',
+      before: 'amount = 6; best[0] = 0', correct: 'inclusive-totals',
+      choices: [
+        ['exclusive', 'for total in range(1, amount):', 'Python range excludes the stop value, so best[6] would never be computed.', 'last total = 5'],
+        ['backwards', 'for total in range(amount, 0, -1):', 'The first total would depend on entries that have not yet been computed.', 'first total = 6; smaller answers missing'],
+        ['inclusive-totals', 'for total in range(1, amount + 1):', 'Yes. This bottom-up order includes amount and computes all smaller totals first.', 'totals = 1, 2, 3, 4, 5, 6'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Try only token types that fit the current total',
+      question: 'At total 2 the token 3 is too large. Which Python guard prevents accessing a negative index that Python would interpret as a position from the end of the list?',
+      before: 'coins = [1, 3, 4]; total = 2', correct: 'guard-coin',
+      choices: [
+        ['negative-index', 'for coin in coins:\n    if coin > 0:', 'All token values are positive, including 3 and 4. That does not prevent total-coin from being negative.', 'coin 3 reads best[-1] (last slot, not a smaller total)'],
+        ['guard-coin', 'for coin in coins:\n    if coin <= total:', 'Yes. Only try token values at most the current total, so total-coin is between zero and total-1.', 'only coin 1 fits total 2'],
+        ['strictly-less', 'for coin in coins:\n    if coin < total:', 'An exact-match token should be allowed; it uses best[0] plus one.', 'would skip coin 3 at total 3'],
+      ],
+    },
+    {
+      id: 'minimum', title: 'Keep the cheapest valid predecessor plus one',
+      question: 'At total 6, using token 3 leaves total 3, which takes one token. Which update compares this candidate with the best known count for total 6?',
+      before: 'total = 6; coin = 3\nbest[3] = 1; best[6] = 7', correct: 'minimum',
+      choices: [
+        ['overwrite', 'best[total] = best[total - coin] + 1', 'This overwrites any better answer found from a different token; a later token could make the result worse.', 'candidate = 2; a later worse candidate can replace it'],
+        ['add-value', 'best[total] = min(best[total], best[total - coin] + coin)', 'The cost is number of tokens, not their values. Adding 3 instead of 1 gives the wrong count.', 'best[6] = 4 (wrong units)'],
+        ['minimum', 'best[total] = min(best[total], best[total - coin] + 1)', 'Yes. One new token plus the cheapest smaller solution; take the minimum across every possible final token.', 'best[6] = 2'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return failure only when the target stayed unreachable',
+      question: 'With only token 2, cost 3 is impossible. Which final expression returns -1 for that case but still returns 0 for cost zero?',
+      before: 'coins = [2]; amount = 3\nunreachable = 4; best = [0, 4, 1, 4]', correct: 'unreachable-result',
+      choices: [
+        ['sentinel', 'return best[amount]', 'The internal marker 4 is not the specified impossible result -1.', '4 (wrong)'],
+        ['zero-failure', 'return -1 if best[amount] == 0 else best[amount]', 'Total zero is a valid zero-token solution, not failure; the unreachable table entry is the marker.', 'amount 3: 4; amount 0: -1 (both wrong)'],
+        ['unreachable-result', 'return -1 if best[amount] == unreachable else best[amount]', 'Yes. Translate only the marker to -1; every other entry is a real minimum, including zero.', 'amount 3: -1; amount 0: 0'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1326,5 +1390,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, scratch, dispatchTransfer };
 })();
