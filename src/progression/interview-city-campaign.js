@@ -297,6 +297,37 @@
     if(active&&needKey(active.need)!==needKey(need))return null;
     return resolveCampaignChallenge(state,world,need,active);
   }
+  // An inspector may show an actual operating shortage even if no suitable
+  // fresh job remains. Only offer a direct launch for this exact placed
+  // building and the same resource type that the current job would earn.
+  function plotSupplyOffer(state,world,origin){
+    if(!Number.isFinite(origin?.placedAt)||!currentPlot(world,origin))return null;
+    const row=world?.buildingSupplyStatus?.(origin.x,origin.y)
+      ||C.CitySupplyModel?.status?.(state,world,origin.x,origin.y);
+    if(row?.state!=='shortage')return null;
+    const resource=Object.keys(row.missing||{}).find(id=>row.missing[id]>0);
+    if(!resource)return null;
+    const need=supplyNeeds(state,world).find(n=>n.supplyState==='shortage'
+      &&n.resource===resource&&n.origin?.id===origin.id&&n.origin.x===origin.x
+      &&n.origin.y===origin.y&&n.origin.placedAt===origin.placedAt);
+    const active=state.interviewCityCampaign?.active,worldJob=state.worldOriginMissions?.active;
+    const blockedByActive=!!(state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId
+      ||(worldJob&&!ownWorldJob(active,worldJob))||(active&&needKey(active.need)!==needKey(need)));
+    const candidate=blockedByActive?null:previewChallenge(state,world,need);
+    const fresh=candidate&&!state.solved?.includes?.(candidate.id)
+      &&!(state.interviewCityCampaign?.history||[]).some(old=>old?.challengeId===candidate.id);
+    const challenge=fresh&&previewReward(need,candidate)?.matchesNeed===true?candidate:null;
+    return {origin:{...origin},missing:{...row.missing},resource,need,challenge,blockedByActive};
+  }
+  function startPlotSupply(state,world,origin,expectedChallengeId){
+    const selected=world?.world?.selected,anchor=selected&&(world?.anchorFor?.(selected.x,selected.y)||selected);
+    if(!anchor||anchor.x!==origin?.x||anchor.y!==origin?.y||!inspecting(world))
+      return {ok:false,reason:'Select the original building again.'};
+    const offer=plotSupplyOffer(state,world,origin);
+    if(!expectedChallengeId||offer?.challenge?.id!==expectedChallengeId)
+      return {ok:false,reason:'The supply need or suggested job changed. Review the building again.'};
+    return start(state,world,offer.need,{expectedChallengeId});
+  }
   function start(state,world,need,{expectedChallengeId=null}={}){
     if(!need)return{ok:false,reason:'That city job changed. Choose it again.'};
     if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);
@@ -356,5 +387,5 @@
       ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};const codingReward=codingRewardReceipt(payload);if(codingReward)result.codingReward=codingReward;d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
   function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,rewardReceiptLabel,start,eligible,complete,snapshot,install};
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,plotSupplyOffer,startPlotSupply,rewardReceiptLabel,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);
