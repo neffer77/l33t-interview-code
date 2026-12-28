@@ -1,1 +1,140 @@
-(function(C){'use strict';class CityEconomyUI{constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.open=false;this.mount();this.bind();this.render()}mount(){const st=document.createElement('style');st.textContent='.r9ef{position:absolute;right:10px;bottom:216px;z-index:75;border:0;border-radius:999px;padding:11px 15px;background:#8b6a3f;color:#fff;font-weight:900;min-height:44px}.r9ef.alert{background:#a04b3f}.r9ep{position:absolute;left:10px;right:10px;bottom:10px;z-index:90;display:none;max-height:70%;overflow:auto;background:#111b20f7;border:1px solid #6f806f;border-radius:12px;padding:10px;color:#eef6ed;font:11px system-ui}.r9ep.show{display:block}.r9eh{display:flex;justify-content:space-between;gap:8px}.r9ep button{border:0;border-radius:8px;background:#30433c;color:#fff;font-weight:850;min-height:38px;padding:6px 9px}.r9stock{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 0}.r9stock div,.r9row{background:#1b2929;border-radius:8px;padding:6px}.r9row{display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;margin-top:5px}.r9row.bad{border:1px solid #a85b52}.r9ctl{display:flex;gap:6px;margin-top:8px}.r9note{color:#abc6b8;margin-top:8px}@media(max-width:600px){.r9stock{grid-template-columns:repeat(2,1fr)}.r9row{grid-template-columns:1fr auto}}';document.head.appendChild(st);this.fab=document.createElement('button');this.fab.className='r9ef';this.fab.onclick=()=>{this.open=!this.open;this.render()};this.host.appendChild(this.fab);this.panel=document.createElement('div');this.panel.className='r9ep';this.panel.innerHTML='<div class="r9eh"><div><b>📦 City economy & supply chains</b><div data-b></div></div><button data-x>Done</button></div><div class="r9stock"></div><div class="r9chain"></div><div class="r9ctl"><button data-run></button><button data-flow></button></div><div class="r9note">Coding imports: Arrays/Strings → Materials · Hash/Structures → Trade · Trees/Graphs/Search → Research · DP/Optimization → Compute · Systems → Infrastructure · Reliability/Security → Stability.</div>';this.panel.querySelector('[data-x]').onclick=()=>{this.open=false;this.render()};this.panel.querySelector('[data-run]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setEnabled(this.state,!d.enabled);this.render()};this.panel.querySelector('[data-flow]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setOverlay(this.state,!d.overlay);C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();this.render()};this.host.appendChild(this.panel)}bind(){for(const e of['economy:updated','economy:cycle','economy:building-produced','economy:enabled','economy:overlay','learning:resource-earned','learning:resources-spent','world:building-placed','world:building-unplaced','world:road-changed'])C.events?.on?.(e,()=>this.render())}fmt(x){const d=C.ConceptResources?.RESOURCE_DEFS||{};return Object.entries(x||{}).map(([id,n])=>`${d[id]?.icon||'◆'}${n}`).join(' ')||'—'}render(){if(!C.CitySupplyRuntime||!C.CitySupplyModel)return;const s=C.CitySupplyRuntime.summary(this.state,this.world),d=C.ConceptResources?.RESOURCE_DEFS||{},budgetBlocked=(s.rows||[]).filter(r=>r.state==='budget').length,bad=(Number(s.shortage)||0)+(Number(s.disconnected)||0)+budgetBlocked;this.panel.classList.toggle('show',this.open);this.fab.classList.toggle('alert',bad>0);this.fab.textContent=bad?`⚠️ Economy ${bad}`:'📦 Economy';this.panel.querySelector('[data-b]').textContent=`💰 ${Math.round(Number(this.state.money)||0)} · taxes +${s.taxForecast} · net ${s.budget.net>=0?'+':''}${s.budget.net}`;this.panel.querySelector('.r9stock').innerHTML=Object.keys(d).map(id=>`<div>${d[id].icon} ${d[id].name} <b>${s.balances[id]||0}</b></div>`).join('');this.panel.querySelector('.r9chain').innerHTML=s.rows.map(r=>{const fail=['shortage','disconnected','budget'].includes(r.state),why=r.state==='shortage'?`Need ${this.fmt(r.missing)}`:r.state==='disconnected'?'No road logistics':r.state==='budget'?`Need 💰${r.budgetShort}`:r.state==='paused'?'Paused':r.state==='waiting'?'Waiting':'Flowing';return`<div class="r9row ${fail?'bad':''}"><b>${r.name}</b><span>${this.fmt(r.recipe.inputs)} → ${this.fmt(r.recipe.outputs)}</span><span>${fail?'⚠️':'✓'} ${why}</span></div>`}).join('')||'<div class="r9row">Build production facilities to create a supply network.</div>';this.panel.querySelector('[data-run]').textContent=s.enabled?'⏸ Pause production':'▶ Resume production';this.panel.querySelector('[data-flow]').textContent=s.overlay?'👁 Flow overlay':'◌ Flow overlay'}}C.CityEconomyUI=CityEconomyUI;})(window.Codeopolis);
+(function(C){
+  'use strict';
+  const ALERTS=new Set(['shortage','disconnected','budget']);
+  class CityEconomyUI{
+    constructor(host,world,state){
+      this.host=host;this.world=world;this.state=state;this.open=false;
+      this.mount();this.bind();this.render();
+    }
+    mount(){
+      const st=document.createElement('style');
+      st.textContent=`
+        .r9ef{position:absolute;right:10px;bottom:216px;z-index:75;border:0;border-radius:999px;padding:11px 15px;background:#8b6a3f;color:#fff;font-weight:900;min-height:44px}
+        .r9ef.alert{background:#a04b3f}
+        .r9ep{position:absolute;left:8px;right:8px;bottom:8px;z-index:99;display:none;max-height:76%;
+          overflow:hidden;background:#101d24f7;border:1px solid #6f806f;border-radius:14px;padding:10px;
+          color:#eef6ed;font:13px/1.35 system-ui;box-sizing:border-box;box-shadow:0 9px 30px #000a}
+        .r9ep.show{display:flex;flex-direction:column;animation:r9Enter 140ms ease-out both}
+        @keyframes r9Enter{from{opacity:.84}to{opacity:1}}
+        @media(prefers-reduced-motion:reduce){.r9ep.show{animation:none}}
+        .r9eh{display:flex;justify-content:space-between;gap:8px;flex:none;border-bottom:1px solid #39504d;padding-bottom:7px}
+        .r9eh h2{font-size:16px;line-height:1.2;margin:0 0 3px;color:#f3faf4}
+        .r9eh [data-b]{font-size:12px;color:#c2d5cf}
+        .r9body{overflow:auto;min-height:0;overscroll-behavior:contain;scroll-padding:4px}
+        .r9ep button{border:0;border-radius:8px;background:#30433c;color:#fff;font-weight:850;min-height:44px;padding:6px 10px;touch-action:manipulation}
+        .r9eh button{flex:none;min-width:44px}
+        .r9ep button:focus-visible{outline:2px solid #ffe49c;outline-offset:-2px}
+        .r9stock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
+        .r9stock div,.r9row{background:#1b2929;border:1px solid #35504b;border-radius:9px;padding:8px}
+        .r9stock div{display:grid;gap:2px}.r9stock b{font-size:16px;color:#e7f7ea}
+        .r9row{display:grid;gap:4px;margin-top:6px}.r9row.bad{border-color:#c78955}
+        .r9status{font-weight:750;color:#c0e8cc}.r9row.bad .r9status{color:#ffd4a1}
+        .r9row button{justify-self:start;background:#f2d292;color:#2b2418}
+        .r9recipe{color:#c4dcd4;font-size:12px}
+        .r9ctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+        .r9note{color:#abc6b8;margin:8px 0 2px}
+        @media(max-width:600px){.r9stock{grid-template-columns:repeat(2,minmax(0,1fr))}.r9row button{width:100%}}
+      `;
+      document.head.appendChild(st);
+      this.fab=document.createElement('button');this.fab.type='button';this.fab.className='r9ef';
+      this.fab.setAttribute('aria-controls','r9Economy');this.fab.onclick=()=>this.open?this.closePanel():this.openPanel();
+      this.host.appendChild(this.fab);
+      this.panel=document.createElement('section');this.panel.id='r9Economy';this.panel.className='r9ep';
+      this.panel.setAttribute('aria-labelledby','r9EconomyTitle');
+      this.panel.innerHTML='<header class="r9eh"><div><h2 id="r9EconomyTitle">📦 City economy &amp; supply chains</h2><div data-b></div></div><button type="button" data-x>Done</button></header><div class="r9body"><div class="r9stock"></div><div class="r9chain"></div><div class="r9ctl"><button type="button" data-run></button><button type="button" data-flow></button></div><p class="r9note">Coding imports: Arrays/Strings → Materials · Hash/Structures → Trade · Trees/Graphs/Search → Research · DP/Optimization → Compute · Systems → Infrastructure · Reliability/Security → Stability.</p></div>';
+      this.panel.querySelector('[data-x]').onclick=()=>this.closePanel();
+      this.panel.querySelector('[data-run]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setEnabled(this.state,!d.enabled);this.render()};
+      this.panel.querySelector('[data-flow]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setOverlay(this.state,!d.overlay);C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();this.render()};
+      this.panel.addEventListener('keydown',event=>{if(event.key==='Escape'&&this.open){event.preventDefault();event.stopPropagation();this.closePanel()}});
+      this.host.appendChild(this.panel);
+    }
+    openPanel(){
+      if(this.open)return;
+      C.phaserCity?.manager?.close?.();this.open=true;this.render();
+      this.panel.querySelector('.r9body').scrollTop=0;
+      this.panel.querySelector('[data-x]').focus({preventScroll:true});
+    }
+    closePanel(restoreFocus=true){
+      this.open=false;this.render();
+      if(restoreFocus){
+        const target=this.fab?.getClientRects?.().length?this.fab:this.host?.querySelector('.hud-dock-more');
+        target?.focus?.({preventScroll:true});
+      }
+    }
+    bind(){
+      for(const e of ['economy:updated','economy:cycle','economy:building-produced','economy:enabled','economy:overlay','learning:resource-earned','learning:resources-spent','world:building-placed','world:building-unplaced','world:road-changed'])
+        C.events?.on?.(e,()=>this.render());
+    }
+    fmt(items){
+      const d=C.ConceptResources?.RESOURCE_DEFS||{};
+      return Object.entries(items||{}).filter(([,n])=>n>0).map(([id,n])=>n+' '+(d[id]?.name||id)).join(' · ')||'None';
+    }
+    issueKey(issue){return [issue.id,issue.x,issue.y,issue.placedAt].join(':')}
+    inspectIssue(issue){
+      const w=this.world;
+      if(!this.open||(w.world?.tool?.mode||'inspect')!=='inspect'||!Number.isFinite(issue?.placedAt)||typeof w.select!=='function')return false;
+      const building=w.placedBuildings?.().find(b=>b.id===issue.id&&b.x===issue.x&&b.y===issue.y&&b.tile?.placedAt===issue.placedAt);
+      const row=C.CitySupplyRuntime.summary(this.state,w).rows?.find(r=>r.id===issue.id&&r.x===issue.x&&r.y===issue.y);
+      if(!building||!ALERTS.has(row?.state)){this.render();return false}
+      this.closePanel(false);
+      // The expanded tools tray should not cover the selected inspector.
+      // Use its existing toggle so measured dock height and accessibility sync.
+      this.host?.querySelector('.hud-dock-open > .hud-dock-more')?.click();
+      w.select(issue.x,issue.y);
+      C.get?.('Phase44MobileCamera')?.focusSelection?.();
+      const title=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
+      if(title){title.tabIndex=-1;title.focus({preventScroll:true})}
+      return true;
+    }
+    render(){
+      if(!C.CitySupplyRuntime||!C.CitySupplyModel)return;
+      const s=C.CitySupplyRuntime.summary(this.state,this.world),defs=C.ConceptResources?.RESOURCE_DEFS||{},
+        rows=s.rows||[],budgetBlocked=(s.rows||[]).filter(r=>r.state==='budget').length,
+        bad=(Number(s.shortage)||0)+(Number(s.disconnected)||0)+budgetBlocked;
+      this.panel.classList.toggle('show',this.open);this.fab.classList.toggle('alert',bad>0);
+      this.fab.setAttribute('aria-expanded',String(this.open));
+      this.fab.textContent=bad?'⚠️ Economy '+bad:'📦 Economy';
+      this.panel.querySelector('[data-b]').textContent='Coins '+Math.round(Number(this.state.money)||0)
+        +' · taxes +'+s.taxForecast+' · net '+(s.budget.net>=0?'+':'')+s.budget.net;
+      const stock=this.panel.querySelector('.r9stock');
+      const stockKey=JSON.stringify(s.balances);
+      if(stockKey!==this._stockKey){
+        this._stockKey=stockKey;stock.replaceChildren(...Object.entries(defs).map(([id,d])=>{
+          const cell=document.createElement('div'),label=document.createElement('span'),value=document.createElement('b');
+          label.textContent=d.icon+' '+d.name;value.textContent=String(s.balances[id]||0);cell.append(label,value);return cell;
+        }));
+      }
+      const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
+        placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
+      const key=JSON.stringify(model.map(r=>[r.id,r.x,r.y,r.placedAt,r.name,r.state,r.recipe,r.missing,r.budgetShort]));
+      const chain=this.panel.querySelector('.r9chain');
+      if(key!==this._rowKey){
+        const focused=chain.contains(document.activeElement)?document.activeElement?.dataset?.r9Inspect:null;
+        this._rowKey=key;const children=model.map(r=>{
+          const row=document.createElement('div'),title=document.createElement('strong'),recipe=document.createElement('div'),status=document.createElement('div');
+          const alert=ALERTS.has(r.state);
+          row.className='r9row'+(alert?' bad':'');title.textContent=r.name;
+          recipe.className='r9recipe';recipe.textContent='Inputs: '+this.fmt(r.recipe.inputs)+' → Produces: '+this.fmt(r.recipe.outputs);
+          status.className='r9status';status.textContent=r.state==='shortage'?'Needs '+this.fmt(r.missing)
+            :r.state==='disconnected'?'No road connection':r.state==='budget'?'Needs '+r.budgetShort+' Coins'
+            :r.state==='paused'?'Paused':r.state==='waiting'?'Waiting for next cycle':'Flowing';
+          row.append(title,recipe,status);
+          if(alert&&Number.isFinite(r.placedAt)){
+            const button=document.createElement('button');button.type='button';button.textContent='Inspect '+r.name;
+            button.dataset.r9Inspect=this.issueKey(r);button.onclick=()=>this.inspectIssue(r);row.append(button);
+          }
+          return row;
+        });
+        if(!children.length){const row=document.createElement('div');row.className='r9row';row.textContent='Build production facilities to create a supply network.';children.push(row)}
+        chain.replaceChildren(...children);
+        if(focused&&document.activeElement===document.body){
+          const button=[...chain.querySelectorAll('[data-r9-inspect]')].find(b=>b.dataset.r9Inspect===focused);
+          (button||this.panel.querySelector('[data-x]'))?.focus({preventScroll:true});
+        }
+      }
+      this.panel.querySelector('[data-run]').textContent=s.enabled?'⏸ Pause production':'▶ Resume production';
+      this.panel.querySelector('[data-flow]').textContent=s.overlay?'👁 Flow overlay':'◌ Flow overlay';
+    }
+  }
+  C.CityEconomyUI=CityEconomyUI;
+})(window.Codeopolis);
