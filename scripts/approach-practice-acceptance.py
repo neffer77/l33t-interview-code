@@ -1877,6 +1877,66 @@ def verify_median_operations(browser,args):
             print(f'{width}x{height}: Find Median from Data Stream four concrete heap operations, sign correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_temperatures_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'daily-temperatures', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def daily_temperatures(temperatures):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Daily Temperatures',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="waiting-indices"]').tap()
+            panel.get_by_role('button',name='Practice monotonic stack operations',exact=True).tap()
+            choices=panel.locator('[data-temperatures-choice]')
+            trace=panel.locator('[data-temperatures-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-temperatures-choice="initialize"]').tap()
+            expect(trace).to_contain_text('out = [0, 0, 0]; stack = []')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-temperatures-choice="equal-warmer"]').tap()
+            expect(trace).to_contain_text('day 0 incorrectly resolved after 1 day')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('day 0 incorrectly resolved after 1 day')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-temperatures-choice="strict-warmer"]').tap()
+            expect(trace).to_contain_text('day 0 remains unresolved')
+            for key,result in [('distance','out[2] = 1; stack = [0, 1]'),('remember-index','stack = [0, 3]')]:
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-temperatures-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+            assert progress(page)==before,'Daily Temperatures practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Daily Temperatures four concrete monotonic stack operations, equal-temperature correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -1899,11 +1959,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-trie', action='store_true')
     cli.add_argument('--only-wildcard', action='store_true')
     cli.add_argument('--only-median', action='store_true')
+    cli.add_argument('--only-temperatures', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_median:
+        if args.only_temperatures:
+            verify_temperatures_operations(browser,args)
+        elif args.only_median:
             verify_median_operations(browser,args)
         elif args.only_wildcard:
             verify_wildcard_operations(browser,args)
@@ -1953,3 +2016,4 @@ if __name__ == '__main__':
                 verify_trie_operations(browser, args)
                 verify_wildcard_operations(browser, args)
                 verify_median_operations(browser, args)
+                verify_temperatures_operations(browser, args)

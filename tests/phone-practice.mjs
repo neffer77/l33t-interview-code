@@ -192,6 +192,37 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const tempsBrief=approach.getForChallenge('daily-temperatures',null);
+assert.ok(tempsBrief,'Daily Temperatures needs ordinary Think first and concrete monotonic stack operations');
+assert.equal(tempsBrief.correct,'waiting-indices');
+const tempsOps=approach.temperaturesOps;
+assert.ok(tempsOps);
+assert.deepEqual(Array.from(tempsOps.steps,s=>s.correct),['initialize','strict-warmer','distance','remember-index']);
+const tempSnippets=tempsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const tempsPython=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+a,b,c,d=json.loads(sys.argv[1])
+body='def daily_temperatures(temperatures):\n'+'\n'.join('    '+line for line in a.splitlines())+'\n    for i,t in enumerate(temperatures):\n        '+b+'\n'+'\n'.join('            '+line for line in c.splitlines())+'\n        '+d+'\n    return out'
+ns={};exec(body,ns)
+for length in range(8):
+    for seq in product(range(30,33),repeat=length):
+        values=list(seq)
+        expected=[next((j-i for j in range(i+1,len(values)) if values[j]>value),0) for i,value in enumerate(values)]
+        assert ns['daily_temperatures'](values)==expected,(values,expected)
+        assert values==list(seq),('input mutated',seq)
+`,JSON.stringify(tempSnippets)],{encoding:'utf8'});
+assert.equal(tempsPython.status,0,tempsPython.stderr);
+const temperaturesProgress={money:100,solved:[]};
+assert(approach.expose(temperaturesProgress,'daily-temperatures'));
+assert(approach.choose(temperaturesProgress,'daily-temperatures','waiting-indices'));
+assert.deepEqual(temperaturesProgress.solved,[]);
+assert.equal(temperaturesProgress.money,100);
+assert.equal(tempsOps.record([],1,'strict-warmer'),null);
+const first=tempsOps.record([],0,'initialize');
+assert.deepEqual(Array.from(tempsOps.retry(tempsOps.record(first,1,'equal-warmer'),1)),Array.from(first));
+assert.equal(tempsOps.retry(tempsOps.record(first,1,'strict-warmer'),1),null);
+
 const medianBrief=approach.getForChallenge('median-stream',null);
 assert.ok(medianBrief,'Median Stream needs its own Think first and concrete Python heap balancing');
 assert.equal(medianBrief.correct,'two-heaps');

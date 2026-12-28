@@ -951,8 +951,62 @@
     },
   ], true);
 
+  const temperaturesBrief = {
+    id: 'daily-temperatures', title: 'Daily Temperatures',
+    prompt: 'The city records each day’s temperature and needs the number of days until a strictly warmer day. What should you keep while scanning the days from left to right?',
+    correct: 'waiting-indices',
+    choices: [
+      ['all-values', 'Store all earlier temperatures in a set', 'A set loses their original indices and does not preserve the waiting order. We need positions to calculate days waited.'],
+      ['waiting-indices', 'Keep indices of unresolved days in a decreasing-temperature stack', 'Right. When today is warmer than the day at the top, resolve that earlier index. Equal temperatures are not warmer. Each index enters and leaves the stack at most once.'],
+      ['running-max', 'Keep just the highest temperature seen so far', 'A later day can be warmer than several lower earlier days without breaking the maximum. Keep the unresolved indices.'],
+    ],
+  };
+
+  const temperaturesOps = operations([
+    {
+      id: 'initialize', title: 'Start with unresolved days and zero answers',
+      question: 'Unresolved days must return 0 if no warmer day ever appears. Which Python setup creates one answer per day and an empty stack?',
+      before: 'temperatures = [73, 73, 75]', correct: 'initialize',
+      choices: [
+        ['initialize', 'out = [0] * len(temperatures)\nstack = []', 'Yes. Reserve one answer slot for each day; the stack will hold unresolved indices.', 'out = [0, 0, 0]; stack = []'],
+        ['empty-output', 'out = []\nstack = []', 'Later assignment at an original index needs a slot to write into. An empty list cannot be indexed yet.', 'out[0] = 2 raises IndexError'],
+        ['preload', 'out = [0] * len(temperatures)\nstack = temperatures[:]', 'The stack must start empty and store day indices, not temperatures that are not yet processed.', 'stack = [73, 73, 75] (values, not indices)'],
+      ],
+    },
+    {
+      id: 'warmer', title: 'Resolve only strictly warmer days',
+      question: 'Day 1 has the same temperature as unresolved day 0. Which loop condition checks the stack safely and does not treat equal temperatures as warmer?',
+      before: 'temperatures = [73, 73, 75]\nstack = [0]; i = 1; t = 73', correct: 'strict-warmer',
+      choices: [
+        ['equal-warmer', 'while stack and temperatures[stack[-1]] <= t:', 'Equal temperature does not resolve the earlier day. This would incorrectly pop day 0.', 'day 0 incorrectly resolved after 1 day'],
+        ['strict-warmer', 'while stack and temperatures[stack[-1]] < t:', 'Yes. The stack guard prevents indexing an empty list, and < requires a strictly warmer day.', 'day 0 remains unresolved'],
+        ['unsafe-index', 'while temperatures[stack[-1]] < t:', 'Without the stack guard, an empty stack raises IndexError before the comparison.', 'empty stack: IndexError'],
+      ],
+    },
+    {
+      id: 'distance', title: 'Pop an earlier index and record its waiting time',
+      question: 'Today is day 3 at 74. The top unresolved index is day 2 at 69. Which loop body records the right answer for day 2 and removes it?',
+      before: 'temperatures = [75, 70, 69, 74]\nstack = [0, 1, 2]; i = 3\nout = [0, 0, 0, 0]', correct: 'distance',
+      choices: [
+        ['value-distance', 'j = stack.pop()\nout[j] = temperatures[i] - temperatures[j]', 'That is a temperature difference, not a number of days.', 'out[2] = 5 (wrong units)'],
+        ['today-index', 'j = stack.pop()\nout[i] = i - j', 'The earlier day j was waiting. Writing to today would overwrite the wrong answer.', 'out[3] = 1; out[2] = 0'],
+        ['distance', 'j = stack.pop()\nout[j] = i - j', 'Yes. Record the difference between day indices in the earlier day’s slot. The loop can then resolve the next waiting day.', 'out[2] = 1; stack = [0, 1]'],
+      ],
+    },
+    {
+      id: 'remember', title: 'Remember today’s unresolved position',
+      question: 'After resolving both lower-temperature days, only day 0 remains. Which line adds today so a future warmer day can resolve it?',
+      before: 'stack = [0]; i = 3; t = 74', correct: 'remember-index',
+      choices: [
+        ['remember-index', 'stack.append(i)', 'Yes. Keep the original index, so later comparisons can read its temperature and record the number of days.', 'stack = [0, 3]'],
+        ['remember-value', 'stack.append(t)', 'Temperature 74 is not a valid day index in this four-element list.', 'stack = [0, 74] (wrong kind)'],
+        ['forget', 'stack.clear()', 'Day 0 and today may still get warmer later. Clearing loses unresolved days.', 'stack = [] (waiting days lost)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1208,5 +1262,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, scratch, dispatchTransfer };
 })();
