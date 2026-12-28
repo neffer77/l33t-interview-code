@@ -174,6 +174,35 @@ supplyRow.state='shortage';supplyRow.missing={materials:2};
 assert.match(K.serviceReceipt(state,world,supplyDone).status,/Road connected.*No powered road connection/);
 assert.match(K.serviceReceipt(state,world,supplyDone).next,/2 Materials/);
 assert.equal(K.snapshot(state,world).needs.some(n=>n.kind==='supply'),true,'distinct shortage stays available');
+// Replay the latest exact receipt against live supply status, without awarding
+// again or claiming output has already occurred.
+const supplyBefore=JSON.stringify(state),selectedBefore=JSON.stringify(world.world.selected);
+const originalRecipe=supplyRow.recipe;
+supplyRow.recipe={inputs:{materials:2},outputs:{trade:3}};
+supplyRow.state='running';supplyRow.missing={};
+let payoff=K.serviceReceipt(state,world,supplyDone);
+assert.equal(payoff.supplyOutcome,'ready');
+assert.match(payoff.next,/Supplies available.*ready for the next production cycle/i);
+assert.match(payoff.next,/Recipe output: 3 Trade/);
+assert.doesNotMatch(payoff.next,/produced|earned/,'forecast must not claim completed output');
+supplyRow.state='waiting';
+payoff=K.serviceReceipt(state,world,supplyDone);
+assert.equal(payoff.supplyOutcome,'waiting');
+assert.match(payoff.next,/Supplies available.*scheduled cycle/i);
+supplyRow.state='paused';
+payoff=K.serviceReceipt(state,world,supplyDone);
+assert.equal(payoff.supplyOutcome,'paused');
+assert.match(payoff.next,/production is paused/i);assert.doesNotMatch(payoff.next,/ready for/);
+supplyRow.state='budget';supplyRow.budgetShort=3;
+payoff=K.serviceReceipt(state,world,supplyDone);assert.equal(payoff.supplyOutcome,'budget');assert.match(payoff.next,/3 more Coins/);
+supplyRow.state='shortage';supplyRow.missing={materials:2};
+payoff=K.serviceReceipt(state,world,supplyDone);assert.equal(payoff.supplyOutcome,'shortage');assert.match(payoff.next,/Still needed: 2 Materials/);
+world.placedBuildings=()=>[housing,{...secondHouse,tile:{placedAt:999}}];
+payoff=K.serviceReceipt(state,world,supplyDone);assert.equal(payoff.supplyOutcome,'unavailable');assert.doesNotMatch(payoff.next,/Supplies available|Recipe output/);
+world.placedBuildings=()=>[housing,secondHouse];supplyRow.recipe=originalRecipe;delete supplyRow.budgetShort;
+assert.equal(JSON.stringify(state),supplyBefore,'receipt reads cannot grant or spend supplies');
+assert.equal(JSON.stringify(world.world.selected),selectedBefore);
+
 world.placedBuildings=previousBuildings;
 world.buildingServiceStatus=secondUtility;
 const src=fs.readFileSync('src/civilization/phaser/service-visuals.js','utf8'),adapter=fs.readFileSync('src/civilization/phaser/world-adapter.js','utf8'),visual=fs.readFileSync('src/civilization/phaser/interview-campaign-visuals.js','utf8'),ui=fs.readFileSync('src/progression/interview-city-campaign-ui.js','utf8');assert.match(src,/interview-city-campaign\.js/);assert.match(src,/campaignDependencies/);assert.match(adapter,/campaignSummary/);assert.match(visual,/InterviewCityCampaign\.snapshot/);assert.match(ui,/Interview campaign/);assert.ok(emitted.some(([n])=>n==='campaign:milestone-complete'));console.log('R13 interview campaign integration: ok');
