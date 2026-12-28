@@ -217,16 +217,31 @@
     const row=plot&&world?.buildingSupplyStatus?.(plot.x,plot.y);
     const connected=typeof current?.roadConnected==='boolean'?current.roadConnected:null;
     const canReturn=!!plot&&inspecting(world);
-    let status='Original plot unavailable. No other building was selected.',next='';
+    let status='Original plot unavailable. No other building was selected.',next='',supplyOutcome='unavailable';
     if(plot){
       status=connected===true?'Road connected.':connected===false?'No road connection yet.':'Road status is not available yet.';
       if(current?.powerDemand&&typeof current.powerConnected==='boolean')
         status+=current.powerConnected?' Connected to powered roads.':' No powered road connection yet.';
-      if(connected===false)next='Add a road next to the building in City; passing Python does not add one.';
-      else if(row?.state==='shortage')next='Still needed: '+supplyLabel(row.missing)+'.';
-      else if(row?.state==='budget')next='Still needed: '+(row.budgetShort?row.budgetShort+' more Coins':'more Coins')+'.';
+      supplyOutcome='unknown';
+      if(connected===false||row?.state==='disconnected'){
+        supplyOutcome='disconnected';next='Add a road next to the building in City; passing Python does not add one.';
+      }else if(row?.state==='shortage'){
+        supplyOutcome='shortage';next='Still needed: '+(supplyLabel(row.missing)||'supplies')+'.';
+      }else if(row?.state==='budget'){
+        supplyOutcome='budget';next='Still needed: '+(row.budgetShort?row.budgetShort+' more Coins':'more Coins')+'.';
+      }else if(row?.state==='paused'){
+        supplyOutcome='paused';next='Supply-chain production is paused.';
+      }else if(connected===true&&['running','waiting'].includes(row?.state)
+        &&!Object.values(row.missing||{}).some(n=>n>0)&&!(row.budgetShort>0)){
+        // This is a current recipe eligibility forecast, never proof that a
+        // production cycle has already run or that a later one will pay.
+        supplyOutcome=row.state==='running'?'ready':'waiting';
+        next=supplyOutcome==='ready'?'Supplies available · ready for the next production cycle.':'Supplies available · waiting for the scheduled cycle.';
+        const output=supplyLabel(row.recipe?.outputs);
+        if(output)next+=' Recipe output: '+output+' when it runs.';
+      }
     }
-    return {service:'supply',connected,status,next,canReturn,
+    return {service:'supply',connected,status,next,canReturn,supplyOutcome,
       action:canReturn&&connected===false?'roads':null,actionLabel:'Open Roads'};
   }
   function actOnServicePlot(state,world,action){

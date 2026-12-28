@@ -995,10 +995,23 @@ def check_recurrent_supply(page, editor, out):
     assert solves()==baseline+1
     earned=page.evaluate('()=>state.interviewCityCampaign.lastCompleted')
     assert earned['challengeId']==first and earned['codingReward']['resourceId']=='materials' and earned['codingReward']['granted']>0,earned
-    reward.get_by_role('button',name='Show original plot',exact=True).tap()
+    expect(reward.locator('[data-campaign-reward-credit]')).to_have_text(f"+{earned['codingReward']['granted']} Materials earned")
+    expect(reward.locator('[data-campaign-reward-status]')).to_contain_text('Supplies available · ready for the next production cycle.')
+    expect(reward.locator('[data-campaign-reward-status]')).to_contain_text('Recipe output: 3 Trade when it runs.')
+    expect(reward.locator('[data-supply-outcome="ready"]')).to_be_visible()
+    original=reward.get_by_role('button',name='Show original plot',exact=True)
+    original.scroll_into_view_if_needed()
+    assert original.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+    original.tap()
     expect(shell).to_have_attribute('data-view','city')
+    assert page.evaluate('()=>Codeopolis.game.world.world.selected')==target and solves()==baseline+1
     close=page.locator('#p1BuildingManager').get_by_role('button',name='Close',exact=True)
     if close.is_visible(): close.tap()
+    open_jobs()
+    live_receipt=panel.locator('[data-campaign-receipt]')
+    expect(live_receipt).to_have_attribute('data-supply-outcome','ready')
+    expect(live_receipt).to_contain_text('Supplies available')
+    panel.get_by_role('button',name='Done',exact=True).tap()
     # Execute actual supply-chain cycles, not a fabricated balance. The market
     # consumes Materials independently of whether its power service is connected.
     depletion=page.evaluate("""p=>{
@@ -1010,14 +1023,23 @@ def check_recurrent_supply(page, editor, out):
         const job=w.constructionJobAt?.(b.x,b.y);
         removed.push(job?w.cancelConstruction(b.x,b.y):w.unplaceBuilding(b.x,b.y));
       }
-      let cycles=0;
-      while(C.ConceptResources.balances(state).materials>=2&&cycles<40){C.CitySupplyRuntime.cycle(state,w);cycles++}
+      let cycles=0,marketProduced=0,marketRan=0;
+      while(C.ConceptResources.balances(state).materials>=2&&cycles<40){
+        const cycle=C.CitySupplyRuntime.cycle(state,w);cycles++;
+        const produced=cycle.rows.find(row=>row.x===p.x&&row.y===p.y&&row.id==='market');
+        if(produced?.ran){marketRan++;marketProduced+=produced.produced?.trade||0;}
+      }
       C.phaserCity?.campaign?.render?.();
-      return {before,cycles,removed,after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
+      return {before,cycles,removed,marketRan,marketProduced,after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
     }""",target)
     assert all(row.get('ok') for row in depletion['removed']),depletion
     assert depletion['cycles']>0 and depletion['after']<2 and depletion['status']=='shortage',depletion
+    assert depletion['marketRan']>0 and depletion['marketProduced']>0,depletion
     open_jobs()
+    expect(panel.locator('[data-campaign-receipt]')).to_have_attribute('data-supply-outcome','shortage')
+    expect(panel.locator('[data-campaign-receipt]')).to_contain_text('Still needed:')
+    expect(panel.locator('[data-campaign-receipt]')).not_to_contain_text('Supplies available')
+    print('City supply payoff 390x500: real Materials receipt, forecast ready, exact touch return, real Trade output, later shortage replaces readiness without extra credit: OK',flush=True)
     expect(job).to_contain_text('Try a fresh matching problem.')
     assert solves()==baseline+1
     expect(panel.locator('[data-campaign-receipt]')).to_contain_text('Materials earned')
