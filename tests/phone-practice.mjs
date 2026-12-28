@@ -192,6 +192,34 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const replaceBrief=approach.getForChallenge('character-replacement',null);
+assert.ok(replaceBrief,'Character Replacement needs ordinary Think first and actual replacement-budget operations');
+assert.equal(replaceBrief.correct,'frequency-budget');
+const replaceOps=approach.replaceOps;
+assert.deepEqual(Array.from(replaceOps.steps,s=>s.correct),['setup','count','keep-bound','budget','drop','best']);
+const replacePieces=replaceOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const replaceOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from collections import Counter
+parts=json.loads(sys.argv[1]);body='def character_replacement(s,k):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines());ns={};exec(body,ns)
+def brute(s,k):
+    return max([0]+[j-i for i in range(len(s)) for j in range(i+1,len(s)+1) if j-i-max(Counter(s[i:j]).values())<=k])
+for n in range(8):
+    for a in product('ABé',repeat=n):
+        s=''.join(a)
+        for k in range(n+2):
+            assert ns['character_replacement'](s,k)==brute(s,k),(s,k)
+for s,k in [('AABBB',1),('AABABBA',1),('ABAB',2),('',2),('AAAA',0),('é🙂é',1)]:
+    assert ns['character_replacement'](s,k)==brute(s,k),(s,k)
+`,JSON.stringify(replacePieces)],{encoding:'utf8'});
+assert.equal(replaceOracle.status,0,replaceOracle.stderr);
+const replaceProgress={money:100,solved:[]};
+assert(approach.expose(replaceProgress,'character-replacement'));assert(approach.choose(replaceProgress,'character-replacement','frequency-budget'));assert.deepEqual(replaceProgress.solved,[]);assert.equal(replaceProgress.money,100);
+let replaceFirst=replaceOps.record([],0,'setup');replaceFirst=replaceOps.record(replaceFirst,1,'count');replaceFirst=replaceOps.record(replaceFirst,2,'keep-bound');
+assert.deepEqual(Array.from(replaceOps.retry(replaceOps.record(replaceFirst,3,'budget-strict'),3)),Array.from(replaceFirst));
+assert.equal(replaceOps.retry(replaceOps.record(replaceFirst,3,'budget'),3),null);
+
 const minWindowBrief=approach.getForChallenge('min-window',null);
 assert.ok(minWindowBrief,'Minimum Window needs ordinary Think first and concrete multiset window operations');
 assert.equal(minWindowBrief.correct,'count-target');
