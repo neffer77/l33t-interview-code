@@ -2180,6 +2180,67 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_subarray_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'min-subarray-len', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def min_subarray_len(target, nums):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Minimum Size Subarray Sum',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="positive-window"]').tap()
+            panel.get_by_role('button',name='Practice positive sum window operations',exact=True).tap()
+            choices=panel.locator('[data-subarray-choice]')
+            trace=panel.locator('[data-subarray-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('setup','left = 0; total = 0; best = 5'),('expand','total = 11')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-subarray-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-subarray-choice="if-valid"]').tap()
+            expect(trace).to_contain_text('left advances once; length 1 missed')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('left advances once; length 1 missed')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-subarray-choice="while-valid"]').tap()
+            expect(trace).to_contain_text('valid lengths 4, 3, 2, 1')
+            for key,result in [('measure','best = 1'),('drop-left','total = 10; left = 1'),('finish','0')]:
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-subarray-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+            assert progress(page)==before,'Minimum Size Subarray practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Minimum Size Subarray six concrete positive sum sliding-window operations, repeated shrink correction and both drafts without coding reward: OK',flush=True)
+
+
 def verify_replacement_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -2269,11 +2330,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-subarray', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_replacement:
+        if args.only_subarray:
+            verify_subarray_operations(browser,args)
+        elif args.only_replacement:
             verify_replacement_operations(browser,args)
         elif args.only_min_window:
             verify_min_window_operations(browser,args)
@@ -2341,3 +2405,4 @@ if __name__ == '__main__':
                 verify_window_operations(browser, args)
                 verify_min_window_operations(browser, args)
                 verify_replacement_operations(browser, args)
+                verify_subarray_operations(browser, args)

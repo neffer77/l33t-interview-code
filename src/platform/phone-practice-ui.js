@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    subarray: { id: 'min-subarray-len', label: 'Positive sum window operations', choices: 'subarrayChoice', trace: 'subarrayTrace', model: A?.subarrayOps, codingNav: true, leadRetry: true, revealFirst: true },
     replacement: { id: 'character-replacement', label: 'Replacement budget operations', choices: 'replaceChoice', trace: 'replaceTrace', model: A?.replaceOps, codingNav: true, leadRetry: true, revealFirst: true },
     minWindow: { id: 'min-window', label: 'Minimum window operations', choices: 'minWindowChoice', trace: 'minWindowTrace', model: A?.minWindowOps, codingNav: true, leadRetry: true, revealFirst: true },
     window: { id: 'longest-substring', label: 'Sliding window operations', choices: 'windowChoice', trace: 'windowTrace', model: A?.windowOps, codingNav: true, leadRetry: true, revealFirst: true },
