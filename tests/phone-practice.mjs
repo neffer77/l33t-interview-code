@@ -192,6 +192,47 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const mergeBrief=approach.getForChallenge('merge-intervals',null);
+assert.ok(mergeBrief,'Merge Intervals needs its own optional Think first');
+assert.equal(mergeBrief.correct,'sort-frontier');
+const mergeOps=approach.mergeOps;
+assert.deepEqual(Array.from(mergeOps.steps,s=>s.correct),['empty-list','sorted-pairs','strict-gap','fresh-pair','extend-max','finish-cost']);
+const mergePieces=mergeOps.steps.slice(0,5).map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const mergeOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,copy
+from itertools import product
+parts=json.loads(sys.argv[1]);body='def merge_intervals(intervals):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())+'\n    return merged';ns={};exec(body,ns)
+def oracle(rows):
+    # Connected components under pairwise closed interval intersection.
+    unseen=set(range(len(rows)));answer=[]
+    while unseen:
+        group={unseen.pop()};queue=list(group)
+        while queue:
+            i=queue.pop();a,b=rows[i]
+            for j in list(unseen):
+                c,d=rows[j]
+                if max(a,c)<=min(b,d):
+                    unseen.remove(j);group.add(j);queue.append(j)
+        answer.append([min(rows[i][0] for i in group),max(rows[i][1] for i in group)])
+    return sorted(answer)
+options=[(a,b) for a in range(-2,3) for b in range(a,3)]
+for n in range(5):
+    for case in product(options,repeat=n):
+        rows=[list(r) for r in case];before=copy.deepcopy(rows)
+        result=ns['merge_intervals'](rows)
+        assert result==oracle(before),(case,result)
+        assert rows==before,(case,rows)
+        assert all(result_row is not input_row for result_row in result for input_row in rows),case
+`,JSON.stringify(mergePieces)],{encoding:'utf8'});
+assert.equal(mergeOracle.status,0,mergeOracle.stderr);
+const mergeProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(mergeProgress,'merge-intervals'));assert(approach.choose(mergeProgress,'merge-intervals','sort-frontier'));
+assert.deepEqual(mergeProgress.solved,[]);assert.deepEqual(mergeProgress.mastery,{});assert.deepEqual(mergeProgress.history,[]);assert.equal(mergeProgress.money,100);
+let mergeFirst=mergeOps.record([],0,'empty-list');mergeFirst=mergeOps.record(mergeFirst,1,'sorted-pairs');
+assert.deepEqual(Array.from(mergeOps.retry(mergeOps.record(mergeFirst,2,'touch-separate'),2)),Array.from(mergeFirst));
+assert.equal(mergeOps.retry(mergeOps.record(mergeFirst,2,'strict-gap'),2),null);
+assert.ok(!approach.variants.some(p=>p.id==='merge-intervals'),'same-job practice must not change mixed review');
+
 const productBrief=approach.getForChallenge('product-except-self',null);
 assert.ok(productBrief,'Product of Array Except Self needs its own optional Think first');
 assert.equal(productBrief.correct,'prefix-suffix');
