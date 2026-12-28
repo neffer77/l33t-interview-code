@@ -46,6 +46,12 @@
         .p1-plot-peek.p1-park-upgrade-details-open>.p1-manager-next-job{display:none}
       }
 
+      .p1-production-receipt{display:grid;gap:3px;margin:8px 0;padding:9px;border:1px solid #6c9b7b;
+        border-radius:9px;background:#1b3529;color:#d8f6e5;font:13px/1.35 system-ui}
+      .p1-production-receipt[hidden]{display:none}
+      .p1-production-receipt strong{color:#f0f8df;font-weight:800}
+      .p1-production-receipt p{margin:0;overflow-wrap:anywhere}
+      .p1-production-receipt [data-production-output]{font-weight:800;font-size:14px}
       .p1-manager-supply{display:grid;gap:5px;margin:8px 0;padding:9px;border:1px solid #80694b;
         border-radius:9px;background:#2b2920;color:#f7e9cd;font:13px/1.35 system-ui}
       .p1-manager-supply p{margin:0}
@@ -148,6 +154,10 @@
           ||this.world.buildingSupplyStatus?.(b.x,b.y)?.state==='shortage'))this.render();
       };
       C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
+      C.events.on('economy:building-produced',e=>{
+        const b=this.selected();
+        if(this.isOpen()&&b?.x===e.x&&b?.y===e.y&&b.tile.placedAt===e.placedAt)this.updateProductionReceipt();
+      });
       const fit=()=>this.fitPeek();window.addEventListener('resize',fit,{passive:true});
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
       if(window.ResizeObserver)new ResizeObserver(fit).observe(this.host);
@@ -514,6 +524,23 @@
       }
       this.el.querySelector('.p1-manager-head').after(pane);
     }
+    updateProductionReceipt(){
+      if(this.deferCloseRedraw())return;
+      const b=this.selected(),pane=this.el.querySelector('.p1-production-receipt');
+      if(!pane)return;
+      const receipt=b&&C.CitySupplyRuntime?.latestProduction?.(this.state,this.world,b.x,b.y);
+      pane.hidden=!receipt;
+      if(!receipt)return;
+      const defs=C.ConceptResources?.RESOURCE_DEFS||{};
+      const names=(items,prefix='')=>Object.entries(items||{}).filter(([,n])=>n>0)
+        .map(([id,n])=>prefix+n+' '+(defs[id]?.name||id)).join(' · ');
+      pane.dataset.cycle=String(receipt.cycle);
+      pane.querySelector('[data-production-cycle]').textContent='Last production · Cycle '+receipt.cycle;
+      pane.querySelector('[data-production-output]').textContent=names(receipt.outputs,'+')||'No supplies stored (storage full)';
+      pane.querySelector('[data-production-input]').textContent=names(receipt.inputs)?'Used '+names(receipt.inputs):'No resource inputs';
+      // Update this static receipt in place. No pulse, toast, fresh credit or
+      // replacement of the player's pressed controls.
+    }
     describeSupplyShortage(plot){
       const campaign=C.InterviewCityCampaign,offer=campaign?.plotSupplyOffer?.(this.state,this.world,plot);
       if(!offer)return;
@@ -566,7 +593,7 @@
       this.el.classList.toggle('p1-plot-peek',peek);
       const expanded=this.el.classList.contains('p1-plot-expanded');
       const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId),fx=this.world.buildingEffects(b.x,b.y),adj=this.world.adjacencyStatus?.(b.x,b.y),svc=this.world.buildingServiceStatus?.(b.x,b.y),legacyCost=this.world.upgradeCost(b.x,b.y),economyCost=this.world.multiResourceUpgradeCost?.(b.x,b.y),costText=economyCost?C.MultiResourceEconomy.format(economyCost):`💰 ${legacyCost}`,missing=economyCost?C.MultiResourceEconomy.formatMissing(this.state,economyCost):'',affordable=economyCost?C.MultiResourceEconomy.canAfford(this.state,economyCost):(this.state.money||0)>=legacyCost,complete=this.world.constructionProgress(b.tile)>=1,max=fx.level>=fx.maxLevel;const effects=[[def.id==='house'?'🏠 Housing capacity':'👥 Population',def.id==='house'?(svc?.housingCapacity??fx.population):fx.population],['⚡ Energy',fx.energy],['😊 Happiness',fx.happiness],['💰 /min',fx.moneyRate],['🔬 /min',fx.researchRate]].filter(x=>x[1]);const serviceChips=svc?`<span class="p1-adj-chip ${svc.roadConnected?'on':'warn'}">🛣️ ${svc.roadConnected?'Connected':'Disconnected'}</span><span class="p1-adj-chip ${svc.city.powerRatio>=.999?'on':'warn'}">⚡ ${Math.round(svc.city.powerRatio*100)}%</span><span class="p1-adj-chip ${svc.city.workerRatio>=.999?'on':'warn'}">👷 ${Math.round(svc.city.workerRatio*100)}%</span><span class="p1-adj-chip ${svc.efficiency>=.999?'on':'warn'}">⚙️ ${Math.round(svc.efficiency*100)}% service</span>`:'';
-      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}${serviceChips}</div>${svc?.issues?.length?`<div class="p1-manager-upgrade">⚠️ ${svc.issues.join(' · ')}</div>`:''}<div class="p1-manager-upgrade">${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier: +50% base output'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
+      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}${serviceChips}</div>${svc?.issues?.length?`<div class="p1-manager-upgrade">⚠️ ${svc.issues.join(' · ')}</div>`:''}<div class="p1-manager-upgrade">${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier: +50% base output'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
       const toggle=this.el.querySelector('.p1-plot-details-toggle');
       if(comparing){
         this.el.classList.remove('p1-manager-has-preview');
@@ -575,7 +602,7 @@
         toggle.onclick=()=>{this.earnedCompare=null;this.render();this.el.querySelector('.p1-earned-compare')?.focus({preventScroll:true})};
       }else{
         this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer,plot);
-        this.describeSupplyShortage(plot);
+        this.describeSupplyShortage(plot);this.updateProductionReceipt();
         toggle.onclick=()=>this.togglePlotDetails();
       }
       if(keepHeadingFocus&&document.activeElement===document.body){
