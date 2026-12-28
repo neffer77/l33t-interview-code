@@ -883,7 +883,17 @@ def check_recurrent_supply(page, editor, out):
     panel.get_by_role('button',name='Done',exact=True).tap()
     fixture=page.evaluate("""()=>{
       const C=Codeopolis,w=C.game.world;
-      for(const b of w.placedBuildings())if(b.id!=='camp')w.unplaceBuilding(b.x,b.y);
+      // Isolate this fixture from the previous earned route's bonus
+      // construction and crisis scheduling. These are not the subject of this
+      // test; the actual market rewards and production cycles still run.
+      const removed=[];
+      for(const b of w.placedBuildings())if(b.id!=='camp'){
+        const job=w.constructionJobAt?.(b.x,b.y);
+        const result=job?w.cancelConstruction(b.x,b.y):w.unplaceBuilding(b.x,b.y);
+        removed.push({id:b.id,...result});
+      }
+      const crisis=C.CityCrisisSystem.ensure(state);
+      crisis.active=null;crisis.pressureStreak={};crisis.lastResolvedAt=Date.now();
       state.buildings=['market'];
       state.eraLevel=Math.max(2,state.eraLevel);state.ageProgression=Object.assign({},state.ageProgression,{level:Math.max(2,state.ageProgression?.level||1)});
       state.tech=[...new Set([...state.tech,'maps','arrays'])];
@@ -902,19 +912,29 @@ def check_recurrent_supply(page, editor, out):
       C.phaserCity?.manager?.close?.();C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();
       C.phaserCity?.campaign?.render?.();
       const market=w.buildingSupplyStatus(target.x,target.y);
-      return {target,placed,road,market,eligible:CHALLENGES.filter(c=>fresh.has(c.id)&&unlocked(c)).map(c=>c.id)};
+      const needs=C.InterviewCityCampaign.snapshot(state,w).needs;
+      const matching=needs.find(n=>n.kind==='supply'&&n.origin?.x===target.x&&n.origin?.y===target.y);
+      return {target,placed,road,market,removed,structures:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y})),
+        crisis:C.CityCrisisSystem.summary(state,w).active,needs,matching,
+        preview:C.InterviewCityCampaign.previewChallenge(state,w,matching)?.id||null,
+        eligible:CHALLENGES.filter(c=>fresh.has(c.id)&&unlocked(c)).map(c=>c.id)};
     }""")
     assert fixture.get('placed',{}).get('ok') and fixture.get('road',{}).get('ok'),fixture
     assert fixture['market']['state']=='shortage' and fixture['market']['missing']=={'materials':2},fixture
     assert set(fixture['eligible'])=={'max-profit','longest-substring'},fixture
+    assert all(row.get('ok') for row in fixture['removed']),fixture
+    assert [row['id'] for row in fixture['structures'] if row['id']!='camp']==['market'],fixture
+    assert fixture['crisis'] is None and fixture['matching'] and fixture['preview'] in fixture['eligible'],fixture
     target=fixture['target']
     def open_jobs():
         if not panel.is_visible():
             page.get_by_role('button',name=CAMPAIGN).filter(visible=True).tap(timeout=12000)
         expect(panel).to_be_visible()
-    job=panel.locator('.r13-mission[data-campaign-supply]').filter(has_text='Earn supplies for Hash Market')
+    job=panel.locator('.r13-mission[data-campaign-supply]').filter(has_text='Earn supplies for '+fixture['market']['name'])
     def start_job():
         button=job.get_by_role('button',name='Start supply practice',exact=True)
+        print('Recurrent supply fixture: ',page.evaluate("""()=>({needs:Codeopolis.InterviewCityCampaign.snapshot(state,Codeopolis.game.world).needs,active:state.interviewCityCampaign.active,crisis:Codeopolis.CityCrisisSystem.summary(state,Codeopolis.game.world).active,panel:document.querySelector('.r13-campaign-panel')?.innerText})"""),flush=True)
+        expect(job).to_have_count(1)
         expect(job.locator('[data-campaign-resource]')).to_contain_text('Reward type: Materials')
         button.scroll_into_view_if_needed()
         assert button.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
@@ -952,12 +972,17 @@ def check_recurrent_supply(page, editor, out):
       const C=Codeopolis,w=C.game.world,before=C.ConceptResources.balances(state).materials;
       // Isolate the market's real conversion. Any unrelated bonus structure
       // from the first accepted job is not part of this economy fixture.
-      for(const b of w.placedBuildings())if(b.id!=='camp'&&(b.x!==p.x||b.y!==p.y))w.unplaceBuilding(b.x,b.y);
+      const removed=[];
+      for(const b of w.placedBuildings())if(b.id!=='camp'&&(b.x!==p.x||b.y!==p.y)){
+        const job=w.constructionJobAt?.(b.x,b.y);
+        removed.push(job?w.cancelConstruction(b.x,b.y):w.unplaceBuilding(b.x,b.y));
+      }
       let cycles=0;
       while(C.ConceptResources.balances(state).materials>=2&&cycles<40){C.CitySupplyRuntime.cycle(state,w);cycles++}
       C.phaserCity?.campaign?.render?.();
-      return {before,cycles,after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
+      return {before,cycles,removed,after:C.ConceptResources.balances(state).materials,status:w.buildingSupplyStatus(p.x,p.y).state};
     }""",target)
+    assert all(row.get('ok') for row in depletion['removed']),depletion
     assert depletion['cycles']>0 and depletion['after']<2 and depletion['status']=='shortage',depletion
     open_jobs()
     expect(job).to_contain_text('Try a fresh matching problem.')
