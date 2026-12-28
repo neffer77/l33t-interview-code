@@ -1493,8 +1493,82 @@
     },
   ], true);
 
+  const mergeBrief = {
+    id: 'merge-intervals', title: 'Merge Intervals',
+    prompt: 'The city has overlapping road-work closures, including closures that share an endpoint. For [[8, 10], [1, 4], [4, 5]], the merged result is [[1, 5], [8, 10]]. Which plan avoids checking every pair?',
+    correct: 'sort-frontier',
+    choices: [
+      ['input-order', 'Scan the input order and compare only adjacent closures', 'Overlapping closures can be far apart in unsorted input. This would not reliably combine them.'],
+      ['sort-frontier', 'Sort by start, then compare each interval with the last merged interval', 'Right. Sorting makes earlier completed intervals safely separate. For a closed interval, touching endpoints count as overlap. Extend the last right endpoint only when necessary.'],
+      ['all-pairs', 'Compare every pair of closures repeatedly', 'This can discover overlap, but repeatedly checking pairs costs more than an O(n log n) sort and a single linear scan.'],
+    ],
+  };
+
+  const mergeOps = operations([
+    {
+      id: 'setup', title: 'Initialize a fresh output list',
+      question: 'Which Python setup starts with an empty merged result, without aliasing the input or inventing an interval?',
+      before: 'intervals = [[8, 10], [1, 4], [4, 5]]', correct: 'empty-list',
+      choices: [
+        ['alias', 'merged = intervals', 'This aliases the input and starts with all the unmerged intervals, including overlaps.', 'merged is intervals (wrong)'],
+        ['empty-list', 'merged = []', 'Yes. The answer begins empty, so the first interval can be treated like a fresh separate interval.', 'merged = []'],
+        ['dummy', 'merged = [[0, 0]]', 'A dummy interval is not part of the input and can incorrectly join nearby intervals.', 'merged = [[0, 0]] (invented interval)'],
+      ],
+    },
+    {
+      id: 'sort', title: 'Sort pairs by start and unpack both endpoints',
+      question: 'Which Python loop visits the earliest closure first and unpacks each two-element interval into start and end, without rearranging the input itself?',
+      before: 'intervals = [[8, 10], [1, 4], [4, 5]]', correct: 'sorted-pairs',
+      choices: [
+        ['unsorted', 'for start, end in intervals:', 'The original order is unsorted. Later intervals may start before the last merged interval, breaking the scan invariant.', 'first pair = (8, 10) (wrong)'],
+        ['sorted-pairs', 'for start, end in sorted(intervals):', 'Yes. Python compares lists by their first item, then their second. sorted returns a new outer list and unpacking gives you both endpoints.', 'first pair = (1, 4); then (4, 5), (8, 10)'],
+        ['sort-return', 'for start, end in intervals.sort():', 'list.sort changes the original list in place and returns None, so this loop cannot iterate over its result.', 'TypeError: None is not iterable'],
+      ],
+    },
+    {
+      id: 'gap', title: 'Check empty output first and separate only a strict gap',
+      question: 'Closed intervals [1, 4] and [4, 5] overlap at 4. Which guard safely handles an empty output and starts a separate interval only if there is a gap?',
+      before: 'merged = [[1, 4]]\nstart = 4; end = 5', correct: 'strict-gap',
+      choices: [
+        ['touch-separate', '    if not merged or start >= merged[-1][1]:', 'Equality is still overlap for closed intervals. Using >= incorrectly separates two touching intervals.', '4 >= 4 is True (wrongly separate)'],
+        ['strict-gap', '    if not merged or start > merged[-1][1]:', 'Yes. Python short-circuits or if merged is empty, avoiding an invalid [-1] access. A strict > keeps shared endpoints together.', '4 > 4 is False → extend [1, 4]'],
+        ['unsafe-order', '    if start > merged[-1][1] or not merged:', 'This checks the last item before checking whether it exists, so an empty output raises IndexError.', 'empty merged → IndexError'],
+      ],
+    },
+    {
+      id: 'append', title: 'Append a new non-overlapping pair and continue',
+      question: 'The last merged closure ends at 5 and the next starts at 8. Which code adds the new independent pair without modifying the previous one?',
+      before: 'merged = [[1, 5]]\nstart = 8; end = 10\nstrict gap = True', correct: 'fresh-pair',
+      choices: [
+        ['extend-list', '        merged.extend([start, end])\n        continue', 'extend adds the two numbers as separate list entries, not a new interval pair.', 'merged = [[1, 5], 8, 10] (wrong shape)'],
+        ['fresh-pair', '        merged.append([start, end])\n        continue', 'Yes. Construct a fresh two-element list, keeping the existing interval unchanged. Continue prevents the overlap branch from running.', 'merged = [[1, 5], [8, 10]]'],
+        ['replace', '        merged[-1] = [start, end]\n        continue', 'Replacing the last interval loses the earlier separate closure.', 'merged = [[8, 10]] (lost [1, 5])'],
+      ],
+    },
+    {
+      id: 'nested', title: 'Never shrink a covered right endpoint',
+      question: 'The current merged interval [1, 10] fully contains [2, 3]. Which update covers both intervals without moving the right edge backward?',
+      before: 'merged = [[1, 10]]\nstart = 2; end = 3\nstrict gap = False', correct: 'extend-max',
+      choices: [
+        ['overwrite-end', '    merged[-1][1] = end', 'The nested interval ends earlier. Overwriting shrinks the covered range from 10 to 3.', 'merged = [[1, 3]] (lost coverage)'],
+        ['extend-max', '    merged[-1][1] = max(merged[-1][1], end)', 'Yes. Keep the larger right endpoint, so a nested interval changes nothing and a longer overlap extends coverage.', 'merged = [[1, 10]]'],
+        ['min-end', '    merged[-1][1] = min(merged[-1][1], end)', 'Minimum gives the smaller endpoint, losing the remainder of the longer closure.', 'merged = [[1, 3]] (wrong)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the result and count the actual cost',
+      question: 'If no closures overlap, there can be n output pairs. What should you return, and how much time and space does this sorted-copy method use?',
+      before: 'intervals = [[2, 2], [0, 0]]\nmerged = [[0, 0], [2, 2]]', correct: 'finish-cost',
+      choices: [
+        ['last-only', 'return merged[-1]; O(n log n) time', 'The task asks for the complete list of merged intervals. Returning only the last pair loses all earlier intervals and fails on empty input.', '[2, 2] (wrong shape)'],
+        ['finish-cost', 'return merged; O(n log n) time, O(n) auxiliary space', 'Yes. Sorting takes O(n log n) time and the scan is O(n). sorted creates an O(n) copy even excluding output; the output can also occupy O(n) space. Zero-length intervals are valid.', '[[0, 0], [2, 2]]; output O(n); sorted copy O(n)'],
+        ['scan-cost', 'return merged; O(n) time, O(1) auxiliary space', 'The result is right, but this ignores the sort and the newly allocated sorted list. Only the scan uses constant working storage apart from lists.', 'sort O(n log n); sorted copy O(n)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1750,5 +1824,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, scratch, dispatchTransfer };
 })();
