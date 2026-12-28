@@ -22,7 +22,7 @@
     const challenge=CHALLENGES.find(c=>c.id===id);
     return challenge&&unlocked(challenge)?challenge:null;
   }
-  function chooseChallenge(state,world,concepts=[]){
+  function chooseChallenge(state,world,concepts=[],resource=null){
     const wanted=new Set(concepts.map(v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g,'_')));
     // Adaptive age pools can include a challenge behind an unsolved prerequisite.
     // Campaign offers only what the current editor can actually select.
@@ -30,9 +30,21 @@
       .map(row=>editorChallenge((row.challenge||row).id)).filter(Boolean);
     const unsolved=challenge=>!state.solved?.includes?.(challenge.id);
     const preferred=ranked(),fresh=preferred.filter(unsolved);
+    let wider;
+    const widerRanked=()=>wider??=ranked({ignoreAgePool:true});
+    // Only a real fresh resource match should outrank the ordinary adaptive
+    // suggestion. The resource type comes from the actual coding reward model,
+    // not a guessed pattern-to-building pairing or a future reward estimate.
+    if(resource&&C.ConceptResources?.RESOURCE_DEFS?.[resource]&&C.ConceptResources?.rewardFor){
+      const matches=challenge=>C.ConceptResources.rewardFor({challenge}).resourceId===resource;
+      const preferredMatch=fresh.find(matches);
+      if(preferredMatch)return preferredMatch;
+      const fallbackMatch=widerRanked().filter(unsolved).find(matches);
+      if(fallbackMatch)return fallbackMatch;
+    }
     // The Age I adaptive pool excludes the Stack prerequisite that Code has
     // already unlocked. Fall back to fresh, editor-eligible prerequisites.
-    const all=fresh.length?[]:ranked({ignoreAgePool:true});
+    const all=fresh.length?[]:widerRanked();
     const fallbackFresh=all.filter(unsolved);
     const available=fresh.length?fresh:fallbackFresh.length?fallbackFresh:preferred.length?preferred:all;
     return available.find(challenge=>challengeConcepts(challenge).some(x=>wanted.has(x)))||available[0]||null;
@@ -253,7 +265,27 @@
       requirement:need.reason,campaignService:serviceKind(need),body:`${need.reason} Complete the interview problem, then return to this exact city location.`,source:'campaign'};
     C.WorldOriginMissions?.begin?.(state,model,origin?.id||'city');
   }
-  function start(state,world,need){
+  function resolveCampaignChallenge(state,world,need,active=null){
+    const resource=need.kind==='supply'&&need.supplyState==='shortage'?need.resource:null;
+    return active?editorChallenge(active.challengeId)||chooseChallenge(state,world,need.concepts||[],resource)
+      :need.challenge?editorChallenge(need.challenge.id):chooseChallenge(state,world,need.concepts||[],resource);
+  }
+  function previewReward(need,challenge){
+    if(!challenge||!need||!['supply','readiness'].includes(need.kind))return null;
+    const model=C.ConceptResources,quote=model?.rewardFor?.({challenge});
+    if(!quote?.resourceId||!quote.resource?.name)return null;
+    const needed=need.kind==='supply'&&need.supplyState==='shortage'?model.RESOURCE_DEFS?.[need.resource]:null;
+    return {resourceId:quote.resourceId,name:quote.resource.name,needName:needed?.name||null,
+      matchesNeed:needed?quote.resourceId===need.resource:null};
+  }
+  function previewChallenge(state,world,need){
+    // Resource and readiness jobs suggest a problem, not a hard-coded pairing.
+    if(!need||!['supply','readiness'].includes(need.kind))return null;
+    const active=state.interviewCityCampaign?.active;
+    if(active&&needKey(active.need)!==needKey(need))return null;
+    return resolveCampaignChallenge(state,world,need,active);
+  }
+  function start(state,world,need,{expectedChallengeId=null}={}){
     if(!need)return{ok:false,reason:'That city job changed. Choose it again.'};
     if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);
     const d=ensure(state),worldJob=state.worldOriginMissions?.active;
@@ -263,7 +295,8 @@
     if(d.active){
       if(needKey(need)!==needKey(d.active.need))return{ok:false,reason:'Finish your active Campaign job first.'};
       if(d.active.origin&&!currentPlot(world,d.active.origin))return{ok:false,reason:'The original city plot is no longer available.'};
-      const challenge=editorChallenge(d.active.challengeId)||chooseChallenge(state,world,need.concepts||[]);
+      const challenge=resolveCampaignChallenge(state,world,need,d.active);
+      if(expectedChallengeId&&challenge?.id!==expectedChallengeId)return{ok:false,reason:'The suggested problem changed. Review the updated City jobs list.'};
       if(!challenge||!openEditor(state,challenge.id))return{ok:false,reason:'The Campaign challenge is not available in Code yet.'};
       const refreshedSupply=need.kind==='supply'&&need.supplyState&&need.title!==d.active.need.title;
       if(refreshedSupply)d.active.need={...need,challenge:null};
@@ -277,7 +310,8 @@
     if(need.origin&&!currentPlot(world,need.origin))return{ok:false,reason:'That city plot changed. Choose an available job.'};
     if(need.kind==='repair'&&C.BuildingOperations?.startRepairMission)return C.BuildingOperations.startRepairMission(state,world,need.origin.x,need.origin.y);
     if(need.kind==='learning'&&C.LearningCityLoop?.train)return C.LearningCityLoop.train(state,world,need.buildingId,0);
-    const challenge=need.challenge?editorChallenge(need.challenge.id):chooseChallenge(state,world,need.concepts||[]);
+    const challenge=resolveCampaignChallenge(state,world,need);
+    if(expectedChallengeId&&challenge?.id!==expectedChallengeId)return{ok:false,reason:'The suggested problem changed. Review the updated City jobs list.'};
     if(!challenge)return{ok:false,reason:'No unlocked Python challenge is available for this city job.'};
     const choice=need.origin||originFor(world),plot=currentPlot(world,choice);
     const origin=choice?{...choice,placedAt:plot?.tile?.placedAt??null}:null;
@@ -290,11 +324,25 @@
     C.events?.emit?.('campaign:mission-started',{mission:d.active,challenge});
     return{ok:true,mission:d.active,challenge};
   }
+  // Record the actual granted amount from this accepted coding event, never
+  // a base quote or the city's later resource balance. Old saves may not
+  // have that evidence; keep those receipts without an invented payout.
+  function codingRewardReceipt(payload){
+    const {resourceId,granted}=payload||{};
+    if(!C.ConceptResources?.RESOURCE_DEFS?.[resourceId]||!Number.isInteger(granted)||granted<0)return null;
+    return {resourceId,granted};
+  }
+  function rewardReceiptLabel(result){
+    const reward=codingRewardReceipt(result?.codingReward);
+    if(!reward)return '';
+    const name=C.ConceptResources.RESOURCE_DEFS[reward.resourceId].name;
+    return reward.granted>0?'+'+reward.granted+' '+name+' earned':'0 '+name+' added';
+  }
   function eligible(payload={}){return payload.normalized?.correct!==false&&payload.progressionEligible!==false&&!payload.antiGrind?.progressionBlocked}
   function complete(state,world,payload={}){const d=ensure(state),a=d.active,worldJob=state.worldOriginMissions?.active;
     if(!a||challengeId(payload)!==a.challengeId||!eligible(payload)||(worldJob&&!ownWorldJob(a,worldJob))
-      ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
+      ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};const codingReward=codingRewardReceipt(payload);if(codingReward)result.codingReward=codingReward;d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
   function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,start,eligible,complete,snapshot,install};
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,rewardReceiptLabel,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);

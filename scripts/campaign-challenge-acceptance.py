@@ -778,9 +778,19 @@ def check_supply(page, _placed, editor, out):
     job = panel.locator('.r13-mission').filter(has_text='Earn supplies for Housing Block')
     expect(job).to_contain_text('Housing Block is a residence with no road connection.', timeout=4000)
     coding = job.get_by_role('button', name='Start supply practice', exact=True)
+    preview=job.locator('[data-campaign-preview]')
+    expect(preview).to_contain_text('Suggested problem: Valid Parentheses')
+    expected=coding.get_attribute('data-campaign-challenge')
+    assert expected=='valid-parens'
+    resource_preview=job.locator('[data-campaign-resource]')
+    expect(resource_preview).to_contain_text('Reward type: Trade')
+    expect(resource_preview).to_contain_text('amount varies')
+    assert resource_preview.get_attribute('data-campaign-resource')=='trade'
+    assert reward_count()==before and not road(),'reading the suggested problem must not pay or connect the road'
     touch_target(coding)
     coding.tap()
     expect(shell).to_have_attribute('data-view','challenge')
+    assert page.evaluate('()=>state.current')==expected,'started coding mission must match the advertised eligible problem'
     banner = page.locator('#worldMissionContext')
     expect(banner).to_contain_text('Valid Parentheses')
     expect(banner).to_contain_text('Passing Python earns Campaign progress and the usual coding rewards.')
@@ -801,6 +811,10 @@ def check_supply(page, _placed, editor, out):
     touch_target(original)
     expect(reward.get_by_role('button',name='Inspect bonus Recovery Park')).to_be_visible()
     assert not road() and reward_count() == before + 1
+    assert page.evaluate('()=>state.codingRewards.history.at(-1).resourceId')=='trade', 'actual reward type must match the advertised category'
+    grant=page.evaluate('()=>state.codingRewards.history.at(-1).granted')
+    assert grant>0, 'fresh real supply solve should grant resources'
+    actual_receipt=f'+{grant} Trade earned'
     original.tap()
     expect(shell).to_have_attribute('data-view','city')
     expect(page.locator('#p1BuildingManager .p1-manager-title')).to_contain_text('Housing Block')
@@ -808,6 +822,7 @@ def check_supply(page, _placed, editor, out):
     if close.is_visible(): close.tap()
     open_campaign()
     expect(receipt).to_contain_text('Python passed · Earn supplies for Housing Block')
+    expect(receipt).to_contain_text(actual_receipt)
     expect(job).to_have_count(0)
     page.reload(wait_until='domcontentloaded')
     expect(shell).to_be_visible(timeout=25000)
@@ -815,6 +830,8 @@ def check_supply(page, _placed, editor, out):
         shell.locator('ion-tab-button[data-tab="city"]').tap(timeout=15000)
     open_campaign()
     expect(receipt).to_contain_text('No road connection yet.')
+    expect(receipt).to_contain_text(actual_receipt)
+    assert reward_count()==before+1
     expect(job).to_have_count(0)
     roads = receipt.get_by_role('button',name='Open Roads',exact=True)
     touch_target(roads)

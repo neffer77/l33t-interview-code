@@ -14,6 +14,13 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    temperatures: { id: 'daily-temperatures', label: 'Monotonic stack operations', choices: 'temperaturesChoice', trace: 'temperaturesTrace', model: A?.temperaturesOps, codingNav: true, leadRetry: true, revealFirst: true },
+    median: { id: 'median-stream', label: 'Two heap operations', choices: 'medianChoice', trace: 'medianTrace', model: A?.medianOps, codingNav: true, leadRetry: true, revealFirst: true },
+    wildcard: { id: 'word-dictionary', label: 'Wildcard DFS', choices: 'wildcardChoice', trace: 'wildcardTrace', model: A?.wildcardOps, codingNav: true, leadRetry: true, revealFirst: true },
+    trie: { id: 'trie-operations', label: 'Trie operations', choices: 'trieChoice', trace: 'trieTrace', model: A?.trieOps, codingNav: true, leadRetry: true, revealFirst: true },
+    schedule: { id: 'task-scheduler', label: 'Frequency operations', choices: 'scheduleChoice', trace: 'scheduleTrace', model: A?.scheduleOps, codingNav: true, leadRetry: true, revealFirst: true },
+    linked: { id: 'remove-nth', label: 'Linked list operations', choices: 'linkedChoice', trace: 'linkedTrace', model: A?.linkedOps, codingNav: true, leadRetry: true, revealFirst: true },
+    heap: { id: 'k-closest', label: 'Heap operations', choices: 'heapChoice', trace: 'heapTrace', model: A?.heapOps, codingNav: true, leadRetry: true, revealFirst: true },
     threeSum: { id: 'three-sum', label: 'Pointer operations', choices: 'threeSumChoice', trace: 'threeSumTrace', model: A?.threeSumOps, codingNav: true, leadRetry: true, revealFirst: true },
     island: { id: 'num-islands', label: 'Python guards', practiceLabel: 'Practice Python guards', choices: 'islandChoice', trace: 'islandTrace', model: A?.islandOps, codingNav: true, leadRetry: true },
     islandBfs: { id: 'num-islands', label: 'Alternate BFS', practiceLabel: 'Practice alternate BFS', choices: 'islandBfsChoice', trace: 'islandBfsTrace', model: A?.islandBfsOps, codingNav: true, leadRetry: true, revealFirst: true },
@@ -1404,9 +1411,18 @@
       clearReturnFocus();
       return;
     }
-    if (view?.parent.id === request.mission && !view.switcher.hidden) {
-      const target = request.kind === 'editor' ? view.editor : view.switcher.querySelector('[data-pp-action="think-open"]');
-      if (target?.isConnected && target.getClientRects().length && getComputedStyle(target).visibility === 'visible') {
+    if (view?.parent.id === request.mission) {
+      let target = null;
+      if (request.kind === 'board-run') {
+        if (view.exercise?.id !== request.exercise || view.scope !== request.scope || view.panel.hidden) {
+          clearReturnFocus();
+          return;
+        }
+        target = view.panel.querySelector('[data-pp-action="run"]:not(:disabled)');
+      } else if (!view.switcher.hidden) {
+        target = request.kind === 'editor' ? view.editor : view.switcher.querySelector('[data-pp-action="think-open"]');
+      }
+      if (target?.isConnected && !target.disabled && target.getClientRects().length && getComputedStyle(target).visibility === 'visible') {
         target.focus({ preventScroll: true });
         if (document.activeElement === target) { clearReturnFocus(); return; }
       }
@@ -1581,13 +1597,16 @@
         // exact focused control, not focus on an unrelated mission/tab.
         const editor = active?.editor;
         const focused = document.activeElement;
+        const boardRun = active?.exercise&&!active.panel.hidden
+          ? active.panel.querySelector('[data-pp-action="run"]:not(:disabled)') : null;
         const kind = active?.parent.id===parentId ? focused===editor ? 'editor'
-          : focused===entry ? 'think' : null : null;
-        const target = kind==='editor' ? editor : entry;
+          : focused===entry ? 'think' : boardRun&&focused===boardRun ? 'board-run' : null : null;
+        const target = kind==='editor' ? editor : kind==='board-run' ? boardRun : entry;
+        const boardIntent = kind==='board-run' ? {exercise:active.exercise.id,scope:active.scope} : {};
         if (returnFocus?.mission !== parentId) clearReturnFocus();
         const result = render.apply(this, args);
         if (kind && target && !target.isConnected && document.activeElement === document.body) {
-          returnFocus = {mission:parentId,kind,until:performance.now()+3000};
+          returnFocus = {mission:parentId,kind,...boardIntent,until:performance.now()+3000};
           schedule();
         }
         return result;
