@@ -9,7 +9,8 @@
   const VERSION=1,FRESH_MS=30*60*1000,MAX_QUEUE=4,GAP_MS=3600;
   const COLORS=Object.freeze({materials:0xc8925a,trade:0xffd166,research:0x8ecae6,compute:0xb39ddb,infrastructure:0xf9c74f,stability:0x8ee3c1});
   const DEPTH=1e6;
-  let current=null,queue=[],timer=null,playing=false,arrival=null,firstPlacement=null;
+  let current=null,queue=[],timer=null,playing=false,arrival=null,firstPlacement=null,activeCompletion=null;
+  const COMPLETION_MS=2200,COMPLETION_SEEN_LIMIT=64,completionSeen=new Map();
   const RETURN_FOCUS_MS=220, RETURN_CUE_MS=320, RETURN_QUIET_MS=1300;
 
   function now(){return Date.now()}
@@ -49,8 +50,15 @@
     const tile=C.game?.world?.tile?.(e.x,e.y);
     return tile?.buildingId===f.id&&tile.placedAt===f.placedAt&&tile.constructionStatus==='complete';
   }
+  function completeTile(e){
+    const tile=C.game?.world?.tile?.(e?.x,e?.y);
+    return tile?.buildingId===e?.id&&Number.isFinite(tile?.placedAt)&&tile.constructionStatus==='complete'
+      &&(e.placedAt===undefined||tile.placedAt===e.placedAt)?tile:null;
+  }
+  function completionHandled(e){return !!completeTile(e)}
   function onComplete(e={}){
-    if(!Number.isFinite(e.x))return;
+    const tile=completeTile(e);
+    if(!Number.isInteger(e.x)||!Number.isInteger(e.y)||!tile)return;
     if(isFirstPaidCompletion(e)){
       if(firstPlacement.complete)return;
       firstPlacement.complete=true;
@@ -58,7 +66,11 @@
       raf(()=>playFirstPlacement(receipt));
       return;
     }
-    enqueue({type:'complete',at:now(),id:e.id,name:buildingName(e),x:e.x,y:e.y})
+    const identity=[e.id,e.x,e.y,tile.placedAt].join(':');
+    if(completionSeen.has(identity))return;
+    completionSeen.set(identity,now());
+    if(completionSeen.size>COMPLETION_SEEN_LIMIT)completionSeen.delete(completionSeen.keys().next().value);
+    enqueue({type:'complete',at:now(),id:e.id,name:buildingName(e),x:e.x,y:e.y,placedAt:tile.placedAt})
   }
   function enqueue(m){queue=queue.filter(fresh).filter(q=>!(m.type==='complete'&&q.type==='complete'&&q.x===m.x&&q.y===m.y));queue.push(m);if(queue.length>MAX_QUEUE)queue.splice(0,queue.length-MAX_QUEUE);watch()}
 
@@ -200,12 +212,23 @@
     const below=document.elementsFromPoint(x,y).find(el=>!offer.contains(el));
     return!!below&&host.contains(below)}
   function watch(){if(timer||typeof setInterval==='undefined')return;timer=setInterval(tick,450)}
-  function tick(){queue=queue.filter(fresh);if(!queue.length){clearInterval(timer);timer=null;return}if(playing||!cityVisible())return;const m=queue.shift();if(m.type==='solve'&&!worthShowing(m))return;playing=true;
+  function tick(){
+    queue=queue.filter(m=>fresh(m)&&(m.type!=='complete'||completeTile(m)));
+    if(!queue.length){clearInterval(timer);timer=null;return}
+    // Completion is a local status, not a cinematic. It must not wait behind
+    // a solve animation or require closing an inspector over the map center.
+    if(!activeCompletion&&completionCityVisible()){
+      const i=queue.findIndex(m=>m.type==='complete');
+      if(i>=0){const m=queue.splice(i,1)[0];playComplete(scene(),m);return}
+    }
+    if(playing||!cityVisible())return;
+    const i=queue.findIndex(m=>m.type==='solve');if(i<0)return;
+    const m=queue.splice(i,1)[0];if(!worthShowing(m))return;playing=true;
     /* Let the city finish relaying out after a tab switch before the camera moves. */
     setTimeout(()=>{
       let shown=false;
       try{shown=play(m)}catch(err){console.warn?.('City payoff skipped',err)}
-      if(shown)setTimeout(()=>{playing=false},m.type==='solve'?GAP_MS:GAP_MS-900);
+      if(shown)setTimeout(()=>{playing=false},GAP_MS);
       else playing=false;
     },280)}
 
@@ -257,9 +280,6 @@
   function sparks(s,x,y,color,n=10,delay=0){
     for(let i=0;i<n;i++){const a=Math.PI*2*i/n+(i%2)*.3,r=16+(i%3)*7,d=fx(s,s.add.rectangle(x,y,3,3,color,1).setDepth(DEPTH+1).setAngle(45).setAlpha(0));
       s.tweens.add({targets:d,alpha:{from:1,to:0},x:x+Math.cos(a)*r,y:y+Math.sin(a)*r*.6-6,duration:620+(i%3)*90,delay:delay+(i%4)*25,ease:'Quad.easeOut',onComplete:()=>d.destroy()})}}
-  function dust(s,x,y,n=9,delay=0){
-    for(let i=0;i<n;i++){const side=i%2?1:-1,c=fx(s,s.add.circle(x+side*(4+i*2),y,2+(i%3),0xd9c3a0,.85).setDepth(DEPTH).setAlpha(0));
-      s.tweens.add({targets:c,alpha:{from:.85,to:0},x:x+side*(14+i*3),y:y-4-(i%3)*3,scale:{from:.6,to:1.6},duration:650,delay:delay+i*18,ease:'Quad.easeOut',onComplete:()=>c.destroy()})}}
   function tokens(s,to,color,count,delay=0,onLand){
     /* Resources drop in from above and land in the building, so the player sees the
        reward go somewhere instead of a number appearing. */
@@ -292,7 +312,6 @@
     raf(()=>b.classList.add('show'));setTimeout(()=>{b.classList.remove('show');setTimeout(()=>b.remove(),400)},3200);return b}
 
   function momentHeadline(m){
-    if(m.type==='complete')return `🏛️ ${m.name} is open`;
     const parts=[`✨ ${m.challenge.title} solved`];
     if(m.resource)parts.push(`+${m.resource.amount} ${m.resource.icon} ${m.resource.name}`);
     if(m.growth)parts.push(m.growth.kind==='upgrade'?`⬆️ ${m.growth.name} Lv ${m.growth.level}`:`🏗️ ${m.growth.name} rising`);
@@ -307,8 +326,9 @@
   }
   function play(m){
     if(m.returnedToNeighborhood)return false;
+    if(m.type==='complete')return playComplete(scene(),m);
     const s=scene();if(!s?.add||!s.tweens)return false;guardRefresh(s);
-    const at=m.type==='complete'?m:m.growth||m.focus;if(!at)return false;
+    const at=m.growth||m.focus;if(!at)return false;
     if(atNeighborhoodArrival()){
       // The chosen lot and its next button own this brief arrival; no
       // secondary banner, zoom, or particle system competes with them.
@@ -318,7 +338,6 @@
       banner(momentHeadline(m),m.type);
       announceMoment(m,at);return true;
     }
-    if(m.type==='complete')return playComplete(s,m);
     const p=world(s,at.x,at.y),r=ref(s,at.x,at.y),top=r?.image?{x:r.image.x,y:r.image.getTopCenter?.().y??p.y-30}:{x:p.x,y:p.y-30},color=COLORS[m.resource?.id]||0xffd166;
     clearStage();pan(s,p);closeIn(s,3300);
     banner(momentHeadline(m));
@@ -330,13 +349,74 @@
     cheer(s,p,1500);
     announceMoment(m,at);
     return true}
+  function completionCityVisible(){
+    if(typeof document==='undefined'||document.visibilityState==='hidden')return false;
+    const s=scene(),r=C.phaserCity?.host?.getBoundingClientRect?.();
+    return !!s?.sys?.isActive?.()&&r?.width>0&&r?.height>0&&r.bottom>0&&r.top<innerHeight;
+  }
+  function clearCompletion(p=activeCompletion){
+    if(!p||activeCompletion!==p)return;
+    clearInterval(p.follow);clearTimeout(p.timer);
+    p.node.remove();activeCompletion=null;
+  }
+  function updateCompletion(p){
+    if(activeCompletion!==p)return false;
+    if(!completeTile(p.m)||scene()!==p.scene||!completionCityVisible()){clearCompletion(p);return false}
+    const node=p.node,s=p.scene,canvas=s.game?.canvas,cam=s.cameras?.main,
+      bounds=canvas?.getBoundingClientRect?.(),host=C.phaserCity?.host?.getBoundingClientRect?.(),
+      size=node.getBoundingClientRect?.(),point=s.toWorld?.(p.m.x,p.m.y);
+    if(!cam?.width||!cam.height||!bounds?.width||!bounds.height||!host||!size?.width||!size.height||!point){
+      node.style.visibility='visible';node.style.clipPath='inset(50%)';node.dataset.placement='status-hidden';return true
+    }
+    const z=cam.zoom||1,cx=cam.scrollX+cam.width/2,cy=cam.scrollY+cam.height/2;
+    const project=(x,y)=>({x:bounds.left+((x-cx)*z+cam.width/2)*bounds.width/cam.width,
+      y:bounds.top+((y-cy)*z+cam.height/2)*bounds.height/cam.height});
+    const q=project(point.x,point.y),w=size.width,h=size.height,gap=7;
+    const area={left:Math.max(bounds.left,host.left,0)+4,top:Math.max(bounds.top,host.top,0)+4,
+      right:Math.min(bounds.right,host.right??host.left+host.width,innerWidth)-4,
+      bottom:Math.min(bounds.bottom,host.bottom,innerHeight)-4};
+    const clear=(x,y)=>x>=area.left&&y>=area.top&&x+w<=area.right&&y+h<=area.bottom
+      &&[.08,.5,.92].every(a=>[.08,.5,.92].every(b=>document.elementFromPoint(x+w*a,y+h*b)===canvas));
+    const show=(x,y,placement)=>{
+      node.style.left=(x-host.left)+'px';node.style.top=(y-host.top)+'px';
+      node.style.visibility='visible';node.style.clipPath='none';node.dataset.placement=placement;return true
+    };
+    node.dataset.motion=reducedMotion()?'static':'subtle';
+    // A real on-screen plot gets an adjacent capsule. Never project a
+    // detached label from an offscreen lot or put it over an inspector/HUD.
+    if(q.x>=area.left&&q.x<=area.right&&q.y>=area.top&&q.y<=area.bottom){
+      const sprite=s.buildingRefs?.get?.(p.m.x+','+p.m.y)?.image?.getBounds?.();
+      const a=sprite?project(sprite.x,sprite.y):q,b=sprite?project(sprite.x+sprite.width,sprite.y+sprite.height):q;
+      for(const [x,y] of [[q.x-w/2,a.y-h-gap],[q.x-w/2,b.y+gap],[b.x+gap,q.y-h/2],[a.x-w-gap,q.y-h/2]])
+        if(clear(x,y))return show(x,y,'plot');
+    }
+    // Offscreen/obscured: one quiet status in free City canvas space. No
+    // overlay on buttons, navigation, an inspector, or the map's controls.
+    for(let y=area.top+8;y+h<=area.bottom;y+=h+8)
+      for(const x of [(area.left+area.right-w)/2,area.left+8,area.right-w-8])
+        if(clear(x,y))return show(x,y,'status');
+    // An entirely covered map has no readable slot; retain accessible
+    // announcement rather than visually covering the active controls.
+    node.style.visibility='visible';node.style.clipPath='inset(50%)';node.dataset.placement='status-hidden';return true;
+  }
   function playComplete(s,m){
-    /* The scene rebuilds itself when construction finishes; wait for the new sprite. */
-    const p=world(s,m.x,m.y);clearStage();pan(s,p,700);closeIn(s,3000);banner(momentHeadline(m),'complete');
-    setTimeout(()=>{const r=ref(s,m.x,m.y),img=r?.image;if(img){const sx=img.scaleX||1,sy=img.scaleY||1;img.setScale(sx,sy*.25).setAlpha(.4);
-        s.tweens.add({targets:img,scaleY:sy,alpha:1,duration:620,ease:'Back.easeOut',onComplete:()=>img.setScale(sx,sy)})}
-      const base=p.y+6,top=img?.getTopCenter?.().y??p.y-30;dust(s,p.x,base,10,80);sparks(s,p.x,top+6,0xfff1a8,12,420);ring(s,p.x,p.y+2,0x8ee3c1,360);label(s,p.x,top-4,`🏛️ ${m.name} complete!`,'#d9ffef',520);cheer(s,p,500)},760);
-    announceMoment(m,m);return true}
+    if(!s||activeCompletion||m.presented||!Number.isFinite(m.placedAt)||!completeTile(m)||!completionCityVisible())return false;
+    const host=C.phaserCity.host,node=document.createElement('div');
+    node.className='city-completion-cue city-payoff-complete';
+    node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+    node.dataset.placedAt=String(m.placedAt);node.dataset.buildingId=m.id;
+    node.dataset.x=String(m.x);node.dataset.y=String(m.y);
+    node.textContent='✓ '+m.name+' complete';
+    host.appendChild(node);
+    m.presented=true;
+    const p=activeCompletion={scene:s,m,node,follow:null,timer:null};
+    if(!updateCompletion(p))return false;
+    p.follow=setInterval(()=>updateCompletion(p),120);
+    p.timer=setTimeout(()=>clearCompletion(p),COMPLETION_MS);
+    C.events?.emit?.('city-payoff:played',{type:'complete',id:m.id,x:m.x,y:m.y,placedAt:m.placedAt,
+      presentation:'ordinary-completion',placement:node.dataset.placement,reducedMotion:reducedMotion()});
+    return true
+  }
   function cheer(s,p,delay){
     /* The two nearest people outdoors hop where they stand. */
     const near=(s.livingCitizens||[]).filter(c=>c.sprite?.active&&c.sprite.alpha>.5).map(c=>({c,d:Math.hypot(c.sprite.x-p.x,c.sprite.y-p.y)})).filter(o=>o.d<260).sort((a,b)=>a.d-b.d).slice(0,2);
@@ -344,6 +424,11 @@
 
   function install(){
     if(install._done)return true;install._done=true;const on=(n,f)=>C.events?.on?.(n,f);
+    for(const event of ['world:building-unplaced','world:building-demolished','world:building-placed','world:relocation-finished','world:city-restored'])
+      on(event,()=>{
+        queue=queue.filter(m=>m.type!=='complete'||completeTile(m));
+        if(activeCompletion&&!completeTile(activeCompletion.m))clearCompletion();
+      });
     on('world:selected',selected=>{
       if(arrival&&(selected?.x!==arrival.x||selected?.y!==arrival.y)){
         arrival=null;clearNeighborhoodCue();
@@ -351,6 +436,6 @@
     });
     on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('learning-city:goal-met',onGoalMet);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
     return true}
-  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,reducedMotion,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
+  C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,reducedMotion,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,completionHandled,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();
 })(window.Codeopolis);
