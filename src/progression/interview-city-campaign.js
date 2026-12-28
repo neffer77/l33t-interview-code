@@ -85,7 +85,19 @@
       const completed=history.some(old=>old?.need?.kind==='supply'&&needKey(old.need)===needKey(need)
         &&(old.need.supplyState||'disconnected')===need.supplyState
         &&old.origin?.placedAt===origin.placedAt&&!!receiptPlot(state,world,old));
-      if(!completed)out.push(need);
+      if(!completed){out.push(need);continue}
+      // A completed receipt should direct a disconnected plot to its road,
+      // not suggest another coding job. But a real connected resource
+      // shortage can recur as production spends prior grants. Offer another
+      // *fresh* matching problem only, never a solved or prior Campaign job.
+      if(row.state!=='shortage'||!row.missing?.[resource]||!C.ConceptResources?.rewardFor)continue;
+      const used=new Set(history.map(old=>old?.challengeId).filter(Boolean));
+      const matching=options=>(C.AdaptiveChallengeSelector?.ranked?.(state,world,options)||[])
+        .map(entry=>editorChallenge((entry.challenge||entry).id))
+        .find(challenge=>challenge&&!state.solved?.includes?.(challenge.id)&&!used.has(challenge.id)
+          &&C.ConceptResources.rewardFor({challenge}).resourceId===resource);
+      const next=matching()||matching({ignoreAgePool:true});
+      if(next)out.push({...need,challenge:next,reason:need.reason+' Try a fresh matching problem.'});
     }
     return out;
   }
