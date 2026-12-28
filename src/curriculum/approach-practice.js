@@ -897,8 +897,62 @@
     },
   ], true);
 
+  const medianBrief = {
+    id: 'median-stream', title: 'Find Median from Data Stream',
+    prompt: 'The city receives a stream of permit prices. After each insertion, it needs the median without sorting every earlier price again. Which structure keeps the middle values accessible?',
+    correct: 'two-heaps',
+    choices: [
+      ['one-heap', 'Only keep a min-heap of all prices and read the root', 'The root is the smallest price, not the median. A single heap does not expose both sides of the middle.'],
+      ['two-heaps', 'Keep a max-heap of the lower half and min-heap of the upper half, balanced', 'Right. The two roots are the middle candidates. Keep lower at the same size or one larger, and every lower value at most every upper value.'],
+      ['average', 'Maintain only the running sum and divide by the count', 'That calculates the mean. The median depends on order and is robust to extreme prices.'],
+    ],
+  };
+
+  const medianOps = operations([
+    {
+      id: 'lower', title: 'Push a value into the lower max-heap',
+      question: 'Python heapq is a min-heap. Lower contains the original value -5. Which code inserts -3 while making the larger original value the root?',
+      before: 'import heapq\nlo = [5]; hi = []; x = -3', correct: 'lower-negative',
+      choices: [
+        ['positive', 'heapq.heappush(lo, x)', 'Storing x directly mixes signed originals and negated priorities. The root would decode to positive 3 instead of -3.', 'lo[0] = -3; decoded root = 3 (wrong)'],
+        ['lower-negative', 'heapq.heappush(lo, -x)', 'Yes. Negate each original so the smallest stored key represents the largest lower value.', 'lo[0] = 3; decoded root = -3'],
+        ['append', 'lo.append(-x)', 'Appending alone does not repair the heap invariant. The root would still represent -5.', 'lo = [5, 3]; decoded root = -5'],
+      ],
+    },
+    {
+      id: 'partition', title: 'Move the largest lower value to upper',
+      question: 'Lower now has -5 and -3, expressed as negated keys. Which code moves only the largest original lower value to the ordinary min-heap upper?',
+      before: 'lo = [3, 5]; hi = []', correct: 'move-largest',
+      choices: [
+        ['same-sign', 'heapq.heappush(hi, heapq.heappop(lo))', 'Upper stores actual values, not negated priorities. Move -3, not positive 3.', 'lo = [5]; hi = [3] (wrong sign)'],
+        ['tail', 'heapq.heappush(hi, -lo.pop())', 'list.pop removes the final array item, which represents -5 here, not the heap root for -3.', 'lo = [3]; hi = [-5] (wrong partition)'],
+        ['move-largest', 'heapq.heappush(hi, -heapq.heappop(lo))', 'Yes. heappop removes the largest lower original via the negative key; negate it back before storing it in upper.', 'lo = [5]; hi = [-3]'],
+      ],
+    },
+    {
+      id: 'balance', title: 'Rebalance the heap sizes',
+      question: 'After moving a value to upper, upper has two and lower has one. Which block restores lower to the same size or one more?',
+      before: 'lo = [5]; hi = [-3, 1]', correct: 'balance-size',
+      choices: [
+        ['balance-size', 'if len(hi) > len(lo):\n    heapq.heappush(lo, -heapq.heappop(hi))', 'Yes. Pop the smallest original upper value and negate when moving it to the lower max-heap.', 'lo = [3, 5]; hi = [1]'],
+        ['wrong-condition', 'if len(lo) > len(hi):\n    heapq.heappush(lo, -heapq.heappop(hi))', 'The imbalance is upper larger, so that condition is false. Lower would incorrectly remain smaller.', 'len(lo) = 1; len(hi) = 2'],
+        ['wrong-sign', 'if len(hi) > len(lo):\n    heapq.heappush(lo, heapq.heappop(hi))', 'Lower needs negated values; pushing -3 directly would decode to positive 3.', 'lo[0] = -3; decoded root = 3 (wrong)'],
+      ],
+    },
+    {
+      id: 'median', title: 'Read the median with the correct sign',
+      question: 'Which expression appends one correct median for both odd and even counts, including negative original values?',
+      before: 'Odd: lo=[3,5], hi=[1]\nEven: lo=[5], hi=[-3]\nout = []', correct: 'median-sign',
+      choices: [
+        ['abs', 'out.append(float(abs(lo[0])) if len(lo)>len(hi) else (abs(lo[0])+hi[0])/2)', 'abs loses the original sign. Negation reverses the stored priority even when the original was negative.', 'odd: 3.0; even: 1.0 (wrong)'],
+        ['always-average', 'out.append((-lo[0] + hi[0]) / 2)', 'With an odd count lower holds the extra middle value. Averaging would use the next larger value and may fail on one item.', 'odd: -1.0; even: -4.0'],
+        ['median-sign', 'out.append(float(-lo[0]) if len(lo)>len(hi) else (-lo[0]+hi[0])/2)', 'Yes. For odd, use the largest lower original; for even, average it with the smallest upper original. Undo negation, never abs.', 'odd: -3.0; even: -4.0'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1154,5 +1208,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, scratch, dispatchTransfer };
 })();

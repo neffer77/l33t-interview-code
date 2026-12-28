@@ -192,6 +192,37 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const medianBrief=approach.getForChallenge('median-stream',null);
+assert.ok(medianBrief,'Median Stream needs its own Think first and concrete Python heap balancing');
+assert.equal(medianBrief.correct,'two-heaps');
+const medianOps=approach.medianOps;
+assert.ok(medianOps);
+assert.deepEqual(Array.from(medianOps.steps,s=>s.correct),['lower-negative','move-largest','balance-size','median-sign']);
+const medianSnippets=medianOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const medianPython=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+body='def median_stream(nums):\n    import heapq\n    lo=[]; hi=[]; out=[]\n    for x in nums:\n'+'\n'.join('        '+line for block in json.loads(sys.argv[1]) for line in block.splitlines())+'\n    return out'
+ns={};exec(body,ns)
+for length in range(6):
+    for stream in product(range(-2,3),repeat=length):
+        nums=list(stream);expected=[]
+        for i in range(1,len(nums)+1):
+            ordered=sorted(nums[:i]);m=i//2
+            expected.append(float(ordered[m]) if i%2 else (ordered[m-1]+ordered[m])/2)
+        assert ns['median_stream'](nums)==expected,(nums,expected)
+        assert nums==list(stream),('input mutated',stream)
+`,JSON.stringify(medianSnippets)],{encoding:'utf8'});
+assert.equal(medianPython.status,0,medianPython.stderr);
+const medianProgress={money:100,solved:[]};
+assert(approach.expose(medianProgress,'median-stream'));
+assert(approach.choose(medianProgress,'median-stream','two-heaps'));
+assert.deepEqual(medianProgress.solved,[]);
+assert.equal(medianProgress.money,100);
+assert.equal(medianOps.record([],1,'move-largest'),null);
+assert.deepEqual(Array.from(medianOps.retry(medianOps.record([],0,'positive'),0)),[]);
+assert.equal(medianOps.retry(['lower-negative'],0),null);
+
 const wildcardBrief=approach.getForChallenge('word-dictionary',null);
 assert.ok(wildcardBrief,'Word Dictionary needs its own Think first and concrete Python wildcard DFS operations');
 assert.equal(wildcardBrief.correct,'wildcard-dfs');

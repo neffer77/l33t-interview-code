@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    median: { id: 'median-stream', label: 'Two heap operations', choices: 'medianChoice', trace: 'medianTrace', model: A?.medianOps, codingNav: true, leadRetry: true, revealFirst: true },
     wildcard: { id: 'word-dictionary', label: 'Wildcard DFS', choices: 'wildcardChoice', trace: 'wildcardTrace', model: A?.wildcardOps, codingNav: true, leadRetry: true, revealFirst: true },
     trie: { id: 'trie-operations', label: 'Trie operations', choices: 'trieChoice', trace: 'trieTrace', model: A?.trieOps, codingNav: true, leadRetry: true, revealFirst: true },
     schedule: { id: 'task-scheduler', label: 'Frequency operations', choices: 'scheduleChoice', trace: 'scheduleTrace', model: A?.scheduleOps, codingNav: true, leadRetry: true, revealFirst: true },
