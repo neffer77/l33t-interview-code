@@ -2496,9 +2496,63 @@ print(checks)
   console.log('Word Dictionary: actual judge rejects first-branch wildcard shortcut; 22,621 independent exact length/wildcard operation traces: OK');
 }
 
+{
+  const board=M.get('median-stream'),task=registry.find(x=>x.id==='median-stream');
+  assert.equal(task,run("PHASE5_CHALLENGES.find(c=>c.id==='median-stream')",regs));
+  assert.equal(registry[registry.indexOf(task)-1].id,'combination-sum','Preserve existing Age III prerequisite');
+  assert.ok(board?.mission&&board.mode==='tiles','Median Stream needs same-job Assemble');
+  assert.equal(M.resolveRoute(board,task.id,false),'mission');
+  assert.equal(M.resolveRoute(board,task.id,true),null);
+  assert.equal(task.diff,'Hard');
+  assert.ok(run("PRACTICE_PLAYLISTS.google.ids.includes('median-stream')",regs));
+  const fixture=spawnSync('python3',['-c',`import ast
+from pathlib import Path
+tree=ast.parse(Path("scripts/advanced-assemble-acceptance.py").read_text())
+boards=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="BOARDS" for t in n.targets))
+print(boards["median-stream"].get("xp",150))
+`],{encoding:'utf8'});
+  assert.equal(fixture.status,0,fixture.stderr);
+  assert.equal(Number(fixture.stdout.trim()),100,'Existing shared judge gives Hard 100 XP, not the Medium 150 bonus');
+  const order=['import','seed','loop','lower','partition','balance','odd','even','finish'];
+  const draft=order.reduce((d,id,index)=>M.change(board,d,{type:'put',id,index}),M.fresh(board));
+  assert.ok(M.ready(board,draft));
+  const code=M.code(board,draft);
+  const worker=vm.createContext({self:{}});
+  run(cut(file('python-worker.js'),'self.onmessage='),worker);
+  const judge=(source,cases)=>{
+    const stmt=run('harness('+JSON.stringify({fn:task.fn,code:source,cases})+')',worker);
+    const p=spawnSync('python3',['-c',stmt+'\nprint(_result)'],{encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    const result=JSON.parse(p.stdout);assert.equal(result.fatal,null);
+    return result.results.map(row=>row.ok);
+  };
+  assert.ok(judge(code,[...task.public,...task.hidden]).every(Boolean),'Actual median after each insertion judge');
+  const wrong=code.replace('float(-lo[0])','float(abs(lo[0]))').replace('(-lo[0] + hi[0]) / 2','(abs(lo[0]) + hi[0]) / 2');
+  assert.notEqual(wrong,code);
+  assert.ok(judge(wrong,task.public).every(Boolean));
+  assert.equal(judge(wrong,task.hidden).filter(x=>!x).length,1,'Abs cannot restore signed values from a negated heap');
+  const oracle=`from itertools import product
+checks=0
+for n in range(8):
+    for xs in product((-3,-1,0,2),repeat=n):
+        nums=list(xs); expected=[]
+        for i in range(1,n+1):
+            data=sorted(xs[:i])
+            expected.append(float(data[i//2]) if i%2 else (data[i//2-1]+data[i//2])/2)
+        assert median_stream(nums)==expected,(xs,expected)
+        assert nums==list(xs)
+        checks+=1
+print(checks)
+`;
+  const p=spawnSync('python3',['-c',code+'\n'+oracle],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);assert.equal(Number(p.stdout.trim()),21845);
+  console.log('Median Stream: actual worker rejects abs sign shortcut, 21,845 independent sorted-prefix medians and input-preservation checks: OK');
+}
+
 const coverage = M.coverage(registry);
+assert.equal(coverage.missing.length,0,"Every canonical Code mission now has an Assemble route");
 const formerLibrary = ['contains-duplicate','valid-anagram','search-insert'];
-assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest','task-scheduler','trie-operations','word-dictionary', ...formerLibrary]));
+assert.deepEqual(new Set(coverage.canonical), new Set(['valid-parens','max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst','lca-bst','subsets','combination-sum','min-subarray-len','last-stone','reverse-list','merge-two-lists','middle-list','remove-nth','k-closest','task-scheduler','trie-operations','word-dictionary','median-stream', ...formerLibrary]));
 for(const id of ['max-profit','binary-search','three-sum','daily-temperatures','merge-intervals','product-except-self','meeting-rooms','num-islands','coin-change','longest-substring','kth-largest','top-k-frequent','course-schedule','rotting-oranges','word-search','house-robber','decode-ways','unique-paths','lis','partition-subset','jump-game','group-anagrams','search-rotated','container-water','character-replacement','min-window','largest-rectangle','find-min-rotated','valid-palindrome','connected-components','min-path-sum','redundant-connection','invert-tree','max-depth-tree','same-tree','level-order','validate-bst','kth-smallest-bst']){
   const mission=M.get(id);
   assert.ok(mission?.mission && mission.mode==='tiles',id);
