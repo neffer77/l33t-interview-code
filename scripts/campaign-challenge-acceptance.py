@@ -909,8 +909,9 @@ def check_recurrent_supply(page, editor, out):
       const road=w.setRoad(target.x-1,target.y,true);
       const materials=C.ConceptResources.balances(state).materials;
       if(materials)C.ConceptResources.spend(state,{materials},'test:initial-stock');
-      C.phaserCity?.manager?.close?.();C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();
+      C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();
       C.phaserCity?.campaign?.render?.();
+      w.select(-1,-1); // No selected tile: the actual Economy touch must locate the market.
       const market=w.buildingSupplyStatus(target.x,target.y);
       const needs=C.InterviewCityCampaign.snapshot(state,w).needs;
       const matching=needs.find(n=>n.kind==='supply'&&n.origin?.x===target.x&&n.origin?.y===target.y);
@@ -950,9 +951,41 @@ def check_recurrent_supply(page, editor, out):
     def solves():
         return page.evaluate('()=>state.codingRewards.solves')
     baseline=solves()
-    open_jobs()
-    first=start_job()
+    economy_fab=page.locator('.r9ef')
+    expect(economy_fab).to_be_attached()
+    if not economy_fab.is_visible():
+        page.locator('.hud-dock-more').filter(visible=True).tap()
+    expect(economy_fab).to_be_visible()
+    economy_fab.tap()
+    economy=page.get_by_role('region',name='City economy & supply chains')
+    expect(economy).to_be_visible()
+    market_row=economy.locator('.r9row').filter(has_text=fixture['market']['name'])
+    expect(market_row).to_contain_text('Needs 2 Materials')
+    expect(market_row).to_contain_text('Inputs: 2 Materials')
+    inspect=market_row.get_by_role('button',name='Inspect '+fixture['market']['name'],exact=True)
+    inspect.scroll_into_view_if_needed()
+    done=economy.get_by_role('button',name='Done',exact=True)
+    for control in [inspect,done]:
+        assert control.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+    assert page.evaluate('()=>Codeopolis.game.world.world.selected') is None and solves()==baseline
+    inspect.tap()
+    expect(economy).not_to_be_visible()
+    assert page.evaluate('()=>Codeopolis.game.world.world.selected')==target and solves()==baseline
+    print('Economy 390x500 (isolated fixture): named shortages, fixed Done, exact 44px Inspect and no credit or automatic job: OK',flush=True)
+    inspector=page.locator('#p1BuildingManager:not(.hidden)')
+    supply_card=inspector.get_by_role('region',name='Operating supplies')
+    expect(supply_card).to_contain_text('Needs: 2 Materials')
+    expect(supply_card).to_contain_text('Suggested problem:')
+    supply_button=supply_card.get_by_role('button',name='Earn Materials',exact=True)
+    supply_button.scroll_into_view_if_needed()
+    assert supply_button.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+    first=supply_button.get_attribute('data-supply-job')
     assert first in solutions and solves()==baseline
+    supply_button.tap()
+    expect(shell).to_have_attribute('data-view','challenge')
+    assert page.evaluate('()=>state.current')==first and solves()==baseline
+    assert page.evaluate('p=>state.interviewCityCampaign.active.origin.x===p.x&&state.interviewCityCampaign.active.origin.y===p.y',target)
+    print('Campaign market inspector 390x500 (isolated fixture): actual missing Materials and 44px direct matching job; no credit or plot retarget on launch: OK',flush=True)
     editor.fill(solutions[first])
     submit=page.locator('#challengeTab').get_by_role('button',name=CHALLENGE)
     expect(submit).to_be_enabled(timeout=60000)
