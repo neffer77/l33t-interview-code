@@ -1005,8 +1005,136 @@
     },
   ], true);
 
+  const courseBrief = {
+    id: 'course-schedule', title: 'Course Schedule',
+    prompt: 'City construction permits have prerequisite approvals. A permit can be completed only after every prerequisite. What lets you find whether all permits can finish, even if a cycle hides in one part of the network?',
+    correct: 'indegree-queue',
+    choices: [
+      ['input-order', 'Process the permits in their listed order', 'The input order need not be a valid approval order. A permit with unmet prerequisites has to wait.'],
+      ['indegree-queue', 'Track each permit’s unmet prerequisites and queue the ones with none', 'Right. Kahn’s algorithm repeatedly takes a ready permit, reduces its dependents’ remaining prerequisites, and checks that every permit finished. A cycle leaves some waiting forever.'],
+      ['seen-pair', 'Use only a set of prerequisite pairs', 'A set may remove repeated pairs, but it does not tell you which permits can be completed or which remain blocked.'],
+    ],
+  };
+
+  const courseOps = operations([
+    {
+      id: 'setup', title: 'Build separate adjacency lists and indegree counters',
+      question: 'There are three permits. Which Python setup creates an independent list of dependents for every permit and starts their unmet prerequisites at zero?',
+      before: 'num_courses = 3', correct: 'independent-lists',
+      choices: [
+        ['aliased', 'dependents = [[]] * num_courses\nindegree = [0] * num_courses', 'Multiplication repeats the same mutable list reference. Adding a dependent to permit 0 would add it to every list.', 'After dependents[0].append(2): [[2], [2], [2]]'],
+        ['independent-lists', 'dependents = [[] for _ in range(num_courses)]\nindegree = [0] * num_courses', 'Yes. The comprehension makes a distinct empty list for each permit. The zero integers are immutable.', 'After dependents[0].append(2): [[2], [], []]'],
+        ['flat', 'dependents = [0] * num_courses\nindegree = [0] * num_courses', 'Each adjacency entry must be a list; an integer cannot accept dependents with append.', 'dependents[0].append(2): AttributeError'],
+      ],
+    },
+    {
+      id: 'edges', title: 'Point from prerequisite to dependent',
+      question: 'Each pair is [course, prerequisite]. Permit 2 needs both 0 and 1. Which Python block records the dependents and counts the two unmet prerequisites of permit 2?',
+      before: 'prerequisites = [[2, 0], [2, 1]]\ndependents = [[], [], []]\nindegree = [0, 0, 0]', correct: 'forward-edge',
+      choices: [
+        ['reversed-edge', 'for course, prereq in prerequisites:\n    dependents[course].append(prereq)\n    indegree[prereq] += 1', 'This reverses the approval relationship. Reversing all edges preserves cycle existence, but it makes the queue represent the opposite schedule rather than ready permits.', 'indegree = [1, 1, 0]; would start with 2 before 0 and 1'],
+        ['wrong-counter', 'for course, prereq in prerequisites:\n    dependents[prereq].append(course)\n    indegree[prereq] += 1', 'The adjacency direction is right, but the prerequisite count belongs to the dependent course, not the prerequisite.', 'indegree = [1, 1, 0]; counters disagree with links'],
+        ['forward-edge', 'for course, prereq in prerequisites:\n    dependents[prereq].append(course)\n    indegree[course] += 1', 'Yes. When a prerequisite finishes, visit its dependents. Every edge increases the dependent course’s unmet prerequisite count.', 'dependents = [[2], [2], []]; indegree = [0, 0, 2]'],
+      ],
+    },
+    {
+      id: 'ready', title: 'Start a FIFO queue with zero-indegree permits',
+      question: 'Which Python code queues only permits that currently have no unmet prerequisites and begins the completed counter at zero?',
+      before: 'from collections import deque\nindegree = [0, 0, 2]', correct: 'zero-ready',
+      choices: [
+        ['positive-ready', 'ready = deque(i for i, count in enumerate(indegree) if count > 0)\nfinished = 0', 'Positive indegree means the permit still has prerequisites, so it is blocked.', 'ready = deque([2]) (blocked)'],
+        ['zero-ready', 'ready = deque(i for i, count in enumerate(indegree) if count == 0)\nfinished = 0', 'Yes. A deque stores the ready indices and supports efficient popleft for the next permit.', 'ready = deque([0, 1]); finished = 0'],
+        ['all-ready', 'ready = deque(range(len(indegree)))\nfinished = 0', 'This includes blocked permit 2, incorrectly allowing it before 0 and 1 finish.', 'ready = deque([0, 1, 2]) (2 is blocked)'],
+      ],
+    },
+    {
+      id: 'decrement', title: 'Unblock a dependent only when its last prerequisite finishes',
+      question: 'Permit 0 has just finished; 2 depends on both 0 and 1. Which loop body reduces the remaining count and adds 2 to the queue only when it is actually ready?',
+      before: 'course = ready.popleft()  # 0\nfinished += 1\ndependent = 2\nindegree = [0, 0, 2]\nready = deque([1])', correct: 'decrement',
+      choices: [
+        ['early-ready', 'indegree[dependent] -= 1\nready.append(dependent)', 'After only one prerequisite completes, permit 2 still needs permit 1. Queueing it now loses that requirement.', 'indegree[2] = 1; ready = deque([1, 2]) (too early)'],
+        ['wrong-direction', 'indegree[dependent] += 1\nif indegree[dependent] == 0:\n    ready.append(dependent)', 'Completing a prerequisite removes a requirement, not adds one. The remaining count should decrease.', 'indegree[2] = 3 (wrong)'],
+        ['decrement', 'indegree[dependent] -= 1\nif indegree[dependent] == 0:\n    ready.append(dependent)', 'Yes. At count 1 it stays blocked; after permit 1 completes, the count reaches zero and 2 is queued exactly once.', 'after 0: indegree[2] = 1; after 1: zero, queue 2'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Check every permit completed, not just queue empty',
+      question: 'There are three permits; 0 is independent and 1 and 2 depend on each other. After processing 0 the queue is empty. Which return detects that hidden cycle?',
+      before: 'num_courses = 3\nfinished = 1\nready = deque()\nindegree = [0, 1, 1]', correct: 'all-finished',
+      choices: [
+        ['queue-empty', 'return not ready', 'A queue ends empty both when every permit finishes and when a cycle prevents further progress.', 'True (misses the cycle)'],
+        ['some-finished', 'return finished > 0', 'Finishing one independent permit does not prove the remaining permits can finish.', 'True (misses the cycle)'],
+        ['all-finished', 'return finished == num_courses', 'Yes. Since only ready permits are processed, finishing all of them proves completion is possible; here 1 != 3.', 'False; two permits remain blocked'],
+      ],
+    },
+  ], true);
+
+  const coinBrief = {
+    id: 'coin-change', title: 'Coin Change',
+    prompt: 'A city shop needs the fewest supply tokens whose values add to an exact cost. You can reuse each token type. For values 1, 3, 4 and cost 6, which plan avoids getting trapped by the largest token?',
+    correct: 'best-smaller',
+    choices: [
+      ['greedy-largest', 'Always pick the largest token that fits', 'For 6 this chooses 4 + 1 + 1, three tokens, but 3 + 3 uses only two. Greedy is not always optimal.'],
+      ['best-smaller', 'Store the fewest tokens for each smaller total; try each type as the final token', 'Right. An optimal solution ending in a token of value c uses an optimal solution for total-c, plus one. Reuse those smaller answers.'],
+      ['one-each', 'Try each type at most once', 'Token types can be reused, so forbidding repetition loses valid solutions such as 3 + 3.'],
+    ],
+  };
+
+  const coinOps = operations([
+    {
+      id: 'base', title: 'Initialize a minimum-cost table with a zero base',
+      question: 'Costs are nonnegative integers and token values are positive. Which Python list marks unknown totals as unreachable and makes total zero cost exactly zero tokens?',
+      before: 'coins = [1, 3, 4]; amount = 6', correct: 'zero-base',
+      choices: [
+        ['zero-everywhere', 'unreachable = amount + 1\nbest = [0] * (amount + 1)', 'Zero at every index falsely claims every positive total has a zero-token solution.', 'best = [0, 0, 0, 0, 0, 0, 0] (wrong)'],
+        ['zero-base', 'unreachable = amount + 1\nbest = [unreachable] * (amount + 1)\nbest[0] = 0', 'Yes. Any reachable positive total needs at most amount tokens because each token is at least 1; amount + 1 is a safe unreachable marker.', 'best = [0, 7, 7, 7, 7, 7, 7]'],
+        ['too-short', 'unreachable = amount + 1\nbest = [unreachable] * amount\nbest[0] = 0', 'The table needs a slot for the target itself, including when amount is zero. This list is one entry too short.', 'best[6] is out of range'],
+      ],
+    },
+    {
+      id: 'totals', title: 'Fill smaller totals before the target',
+      question: 'Which loop computes every positive total, including the target last, so smaller answers exist before you reuse them?',
+      before: 'amount = 6; best[0] = 0', correct: 'inclusive-totals',
+      choices: [
+        ['exclusive', 'for total in range(1, amount):', 'Python range excludes the stop value, so best[6] would never be computed.', 'last total = 5'],
+        ['backwards', 'for total in range(amount, 0, -1):', 'The first total would depend on entries that have not yet been computed.', 'first total = 6; smaller answers missing'],
+        ['inclusive-totals', 'for total in range(1, amount + 1):', 'Yes. This bottom-up order includes amount and computes all smaller totals first.', 'totals = 1, 2, 3, 4, 5, 6'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Try only token types that fit the current total',
+      question: 'At total 2 the token 3 is too large. Which Python guard prevents accessing a negative index that Python would interpret as a position from the end of the list?',
+      before: 'coins = [1, 3, 4]; total = 2', correct: 'guard-coin',
+      choices: [
+        ['negative-index', 'for coin in coins:\n    if coin > 0:', 'All token values are positive, including 3 and 4. That does not prevent total-coin from being negative.', 'coin 3 reads best[-1] (last slot, not a smaller total)'],
+        ['guard-coin', 'for coin in coins:\n    if coin <= total:', 'Yes. Only try token values at most the current total, so total-coin is between zero and total-1.', 'only coin 1 fits total 2'],
+        ['strictly-less', 'for coin in coins:\n    if coin < total:', 'An exact-match token should be allowed; it uses best[0] plus one.', 'would skip coin 3 at total 3'],
+      ],
+    },
+    {
+      id: 'minimum', title: 'Keep the cheapest valid predecessor plus one',
+      question: 'At total 6, using token 3 leaves total 3, which takes one token. Which update compares this candidate with the best known count for total 6?',
+      before: 'total = 6; coin = 3\nbest[3] = 1; best[6] = 7', correct: 'minimum',
+      choices: [
+        ['overwrite', 'best[total] = best[total - coin] + 1', 'This overwrites any better answer found from a different token; a later token could make the result worse.', 'candidate = 2; a later worse candidate can replace it'],
+        ['add-value', 'best[total] = min(best[total], best[total - coin] + coin)', 'The cost is number of tokens, not their values. Adding 3 instead of 1 gives the wrong count.', 'best[6] = 4 (wrong units)'],
+        ['minimum', 'best[total] = min(best[total], best[total - coin] + 1)', 'Yes. One new token plus the cheapest smaller solution; take the minimum across every possible final token.', 'best[6] = 2'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return failure only when the target stayed unreachable',
+      question: 'With only token 2, cost 3 is impossible. Which final expression returns -1 for that case but still returns 0 for cost zero?',
+      before: 'coins = [2]; amount = 3\nunreachable = 4; best = [0, 4, 1, 4]', correct: 'unreachable-result',
+      choices: [
+        ['sentinel', 'return best[amount]', 'The internal marker 4 is not the specified impossible result -1.', '4 (wrong)'],
+        ['zero-failure', 'return -1 if best[amount] == 0 else best[amount]', 'Total zero is a valid zero-token solution, not failure; the unreachable table entry is the marker.', 'amount 3: 4; amount 0: -1 (both wrong)'],
+        ['unreachable-result', 'return -1 if best[amount] == unreachable else best[amount]', 'Yes. Translate only the marker to -1; every other entry is a real minimum, including zero.', 'amount 3: -1; amount 0: 0'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1262,5 +1390,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, scratch, dispatchTransfer };
 })();
