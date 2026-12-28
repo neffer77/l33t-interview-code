@@ -2180,6 +2180,67 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_replacement_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'character-replacement', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def character_replacement(s, k):\n    # my independent draft\n    pass'
+            editor.fill(draft);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            before=progress(page)
+            page.get_by_role('button',name='Think first',exact=True).tap()
+            panel=page.locator('[data-approach-practice]')
+            expect(panel.get_by_role('heading',name='Longest Repeating Character Replacement',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="frequency-budget"]').tap()
+            panel.get_by_role('button',name='Practice replacement budget operations',exact=True).tap()
+            choices=panel.locator('[data-replace-choice]')
+            trace=panel.locator('[data-replace-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            for key,result in [('setup','counts = {}; left = best = most_seen = 0'),('count','counts["A"] = 2'),('keep-bound','most_seen = 3')]:
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-replace-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0)
+            reveal.tap()
+            panel.locator('[data-replace-choice="budget-strict"]').tap()
+            expect(trace).to_contain_text('2 >= 2 is True (wrong: budget is enough)')
+            page.evaluate('window.renderChallenge()')
+            expect(trace).to_contain_text('2 >= 2 is True (wrong: budget is enough)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            panel.locator('[data-replace-choice="budget"]').tap()
+            expect(trace).to_contain_text('2 > 2 is False; with k=1 it is True')
+            for key,result in [('drop','counts["A"] = 1; left = 1'),('best','best = 4')]:
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+                expect(choices).to_have_count(0)
+                reveal.tap()
+                panel.locator(f'[data-replace-choice="{key}"]').tap()
+                expect(trace).to_contain_text(result)
+            assert progress(page)==before,'Character Replacement practice must not pay coding rewards or count mastery'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            print(f'{width}x{height}: Character Replacement six concrete budget operations, equality guard correction and both drafts without coding reward: OK',flush=True)
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -2207,11 +2268,14 @@ if __name__ == '__main__':
     cli.add_argument('--only-coin', action='store_true')
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
+    cli.add_argument('--only-replacement', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_min_window:
+        if args.only_replacement:
+            verify_replacement_operations(browser,args)
+        elif args.only_min_window:
             verify_min_window_operations(browser,args)
         elif args.only_window:
             verify_window_operations(browser,args)
@@ -2276,3 +2340,4 @@ if __name__ == '__main__':
                 verify_coin_operations(browser, args)
                 verify_window_operations(browser, args)
                 verify_min_window_operations(browser, args)
+                verify_replacement_operations(browser, args)

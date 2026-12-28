@@ -1271,8 +1271,82 @@
     },
   ], true);
 
+  const replaceBrief = {
+    id: 'character-replacement', title: 'Longest Repeating Character Replacement',
+    prompt: 'A city sign can replace at most k characters to make a continuous stretch all the same letter. In AABBB with one replacement, ABBB works. What makes a sliding window useful?',
+    correct: 'frequency-budget',
+    choices: [
+      ['distinct', 'Count distinct letters; allow at most k distinct letters', 'The number of distinct letters does not tell you how many positions need replacing.'],
+      ['frequency-budget', 'Count letter frequencies and shrink when length minus the largest frequency exceeds k', 'Right. The cheapest way to make a window uniform is to keep its most frequent letter and replace the others. For longest length, a historical maximum frequency can serve as a safe bound.'],
+      ['reset', 'Reset the whole window whenever a different letter arrives', 'You can change some letters; resetting loses useful contiguous candidates.'],
+    ],
+  };
+
+  const replaceOps = operations([
+    {
+      id: 'setup', title: 'Declare dictionary counts and window boundaries',
+      question: 'Which Python setup starts with no characters counted, a zero left boundary and a zero longest length?',
+      before: 's = "AABBB"; k = 1', correct: 'setup',
+      choices: [
+        ['set', 'counts = set()\nleft = best = most_seen = 0', 'A set cannot store the number of occurrences of each character.', 'type(counts) = set'],
+        ['setup', 'counts = {}\nleft = best = most_seen = 0', 'Yes. A dictionary records frequencies. Zero is also the correct answer for empty input.', 'counts = {}; left = best = most_seen = 0'],
+        ['one', 'counts = {}\nleft = best = most_seen = 1', 'The first index is zero and an empty string must return zero.', 'empty input would return 1'],
+      ],
+    },
+    {
+      id: 'count', title: 'Grow the right edge and count every arrival',
+      question: 'At the second A, which Python loop keeps both the position and frequency?',
+      before: 'counts = {"A": 1}; incoming ch = "A"', correct: 'count',
+      choices: [
+        ['reset', 'for right, ch in enumerate(s):\n    counts[ch] = 1', 'Overwriting resets the count rather than incrementing it.', 'counts["A"] = 1 (wrong)'],
+        ['count', 'for right, ch in enumerate(s):\n    counts[ch] = counts.get(ch, 0) + 1', 'Yes. enumerate gives the position and get supplies zero for a new letter.', 'counts["A"] = 2'],
+        ['value-only', 'for ch in s:\n    counts[ch] = counts.get(ch, 0) + 1', 'Frequency is correct, but the right boundary is unavailable.', 'right index missing'],
+      ],
+    },
+    {
+      id: 'bound', title: 'Keep the highest frequency seen so far',
+      question: 'Our historical maximum is 2 and the incoming B now has count 3. Which expression updates the bound without lowering it when a smaller count appears?',
+      before: 'most_seen = 2; counts["B"] = 3; ch = "B"', correct: 'keep-bound',
+      choices: [
+        ['frequency', '    most_seen = counts[ch]', 'The incoming letter may have a smaller count than another letter. This can lose a valid longest candidate.', 'a later count of 1 would lower the bound'],
+        ['keep-bound', '    most_seen = max(most_seen, counts[ch])', 'Yes. This maximum never decreases. After a left drop it can exceed the current maximum; it is a historical bound for the longest length, not proof that every retained window is valid.', 'most_seen = 3'],
+        ['sum', '    most_seen = sum(counts.values())', 'That gives the whole window length, not the largest single frequency.', 'most_seen would count every letter'],
+      ],
+    },
+    {
+      id: 'budget', title: 'Shrink only when the replacement budget is exceeded',
+      question: 'At AABB the length is 4 and the largest count is 2. With k=2 the window is allowed; with k=1 it must shrink. Which Python condition handles both?',
+      before: 'left = 0; right = 3; most_seen = 2; k = 2', correct: 'budget',
+      choices: [
+        ['budget-strict', '    while right - left + 1 - most_seen >= k:', 'Equality is allowed; shrinking at exactly two replacements can miss ABAB with k=2.', '2 >= 2 is True (wrong: budget is enough)'],
+        ['budget', '    while right - left + 1 - most_seen > k:', 'Yes. The estimated replacements are window length minus the historical maximum; only shrink when that bound exceeds k.', '2 > 2 is False; with k=1 it is True'],
+        ['budget-distinct', '    while len(counts) > k:', 'The dictionary length counts keys, including letters with zero count, not replacements.', 'distinct keys do not measure edits'],
+      ],
+    },
+    {
+      id: 'drop', title: 'Remove the actual leftmost character',
+      question: 'For AABB with k=1, the old left edge is an A. Which Python update shrinks one position and keeps counts synchronized?',
+      before: 's = "AABBB"; left = 0; counts = {"A": 2, "B": 2}', correct: 'drop',
+      choices: [
+        ['drop-right', '        counts[ch] -= 1\n        left += 1', 'The incoming letter is at the right edge; dropping its count does not match moving the left edge.', 'removes B incorrectly'],
+        ['drop', '        counts[s[left]] -= 1\n        left += 1', 'Yes. Count the departing A down before advancing its index; the historical bound remains unchanged.', 'counts["A"] = 1; left = 1'],
+        ['skip', '        left += 1', 'Moving left without decrementing the departing count makes the dictionary disagree with the window.', 'counts["A"] incorrectly stays 2'],
+      ],
+    },
+    {
+      id: 'best', title: 'Keep the best length and return after scanning',
+      question: 'The current candidate spans indices 1 through 4 inclusive and the best so far is 3. Which code updates the record without returning early?',
+      before: 'left = 1; right = 4; best = 3', correct: 'best',
+      choices: [
+        ['off-by-one', '    best = max(best, right - left)\nreturn best', 'The interval is inclusive: 1 through 4 contains four characters.', 'best = 3 (wrong)'],
+        ['best', '    best = max(best, right - left + 1)\nreturn best', 'Yes. Record the length and continue scanning. The historical frequency bound preserves the optimal longest length without proving every candidate is currently valid.', 'best = 4'],
+        ['return-early', '    return right - left + 1', 'Returning inside the loop stops before longer later windows are considered.', 'returns after the first iteration'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1528,5 +1602,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, scratch, dispatchTransfer };
 })();
