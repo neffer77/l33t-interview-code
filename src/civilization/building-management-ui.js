@@ -133,6 +133,15 @@
       const b=this.selected();
       if(this.isOpen()&&b?.x===e.x&&b?.y===e.y)this.render();
     });C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('challenge:solved',()=>this.render());C.events.on('world:building-unplaced',()=>this.close());C.events.on('world:building-demolished',()=>this.close());C.events.on('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect')this.close()});
+      // Resource and construction events can redraw the sheet between a
+      // touch's down and click. Keep the pressed Close target alive; all
+      // other controls still revalidate their action normally.
+      this.el?.addEventListener('pointerdown',e=>{
+        if(e.target?.closest?.('.p1-manager-close'))this.beginClosePress(e.pointerId);
+      },true);
+      window.addEventListener('pointerup',e=>this.endClosePress(e.pointerId),true);
+      window.addEventListener('pointercancel',e=>this.endClosePress(e.pointerId),true);
+      window.addEventListener('blur',()=>{if(this._closePress)this.endClosePress(this._closePress.id)});
       const refreshSupply=()=>{
         const b=this.selected();
         if(this.isOpen()&&b&&(this.el.querySelector('.p1-manager-supply')
@@ -143,11 +152,31 @@
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
       if(window.ResizeObserver)new ResizeObserver(fit).observe(this.host);
     }
+    beginClosePress(id){
+      if(!this.isOpen())return;
+      this.clearClosePress();this._closePress={id,pending:false};
+    }
+    deferCloseRedraw(){
+      if(!this._closePress)return false;
+      this._closePress.pending=true;return true;
+    }
+    endClosePress(id){
+      const press=this._closePress;
+      if(!press||press.id!==id)return;
+      clearTimeout(this._closePressTimer);
+      // Allow a normal touch click to dispatch before resuming the redraw.
+      this._closePressTimer=setTimeout(()=>{
+        if(this._closePress!==press)return;
+        this.clearClosePress();
+        if(press.pending&&this.isOpen())this.render();
+      },250);
+    }
+    clearClosePress(){clearTimeout(this._closePressTimer);this._closePress=null;this._closePressTimer=null}
     nameAt(x,y){const t=this.world.tile(x,y);return this.world.buildingDef(t?.buildingId)?.name||t?.buildingId||'Building'}
     selected(){const s=this.world.world.selected;if(!s)return null;const a=this.world.anchorFor?.(s.x,s.y)||s,t=this.world.tile(a.x,a.y);return t?.buildingId?{x:a.x,y:a.y,tile:t}:null}
-    onSelection(){this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
+    onSelection(){this.clearClosePress();this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
     open(){if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.earnedCompare=null;this.el?.classList.remove('p1-plot-expanded','p1-park-upgrade-details-open');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
-    close(){if(this.stackLessonDialog?.open)this.stackLessonDialog.close();if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded','p1-park-upgrade-details-open')}
+    close(){this.clearClosePress();if(this.stackLessonDialog?.open)this.stackLessonDialog.close();if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded','p1-park-upgrade-details-open')}
     isOpen(){return !!this.el&&!this.el.classList.contains('hidden')}
     // Keep the earned plot and its markers visible at either phone height.
     hasOpenPeek(){
@@ -515,7 +544,7 @@
       }
       this.el.querySelector('.p1-plot-details')?.prepend(pane);
     }
-    render(){const b=this.selected();if(!b||!this.el)return;
+    render(){if(this.deferCloseRedraw())return;const b=this.selected();if(!b||!this.el)return;
       const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt};
       // Construction/resource events can redraw the inspector after a keyboard
       // return. Keep heading focus only for the same placed instance.
