@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    window: { id: 'longest-substring', label: 'Sliding window operations', choices: 'windowChoice', trace: 'windowTrace', model: A?.windowOps, codingNav: true, leadRetry: true, revealFirst: true },
     coin: { id: 'coin-change', label: 'DP table operations', practiceLabel: 'Practice DP table operations', choices: 'coinChoice', trace: 'coinTrace', model: A?.coinOps, codingNav: true, leadRetry: true, revealFirst: true },
     course: { id: 'course-schedule', label: 'Topological sort operations', choices: 'courseChoice', trace: 'courseTrace', model: A?.courseOps, codingNav: true, leadRetry: true, revealFirst: true },
     temperatures: { id: 'daily-temperatures', label: 'Monotonic stack operations', choices: 'temperaturesChoice', trace: 'temperaturesTrace', model: A?.temperaturesOps, codingNav: true, leadRetry: true, revealFirst: true },

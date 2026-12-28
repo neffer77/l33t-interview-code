@@ -239,3 +239,57 @@ navigation.openPanel({returnFocus:buildTrigger});buildTrigger.isConnected=false;
 assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'stale opener falls back to ordinary City jobs trigger');
 navigation.openPanel();navigation.closePanel(true);
 assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catalog opener is not retained for subsequent visits');
+
+// A connected market consumes actual Materials each production cycle. Once the
+// original coding grant is used, its shortage should offer a new learning job,
+// not an already-solved job or a mismatched resource.
+{
+  const s={money:10,population:0,solved:[]};
+  const problems=[
+    {id:'materials-first',title:'First arrays',district:'arrays',difficulty:'Easy'},
+    {id:'materials-next',title:'Next arrays',district:'arrays',difficulty:'Easy'},
+    {id:'other-fresh',title:'Unrelated hash',district:'hash',difficulty:'Easy'}
+  ];
+  let roadPresent=true;
+  const market={x:1,y:1,id:'market',tile:{buildingId:'market',placedAt:100,footprint:{w:1,h:1}},def:{name:'Trading Market'}};
+  const w={placedBuildings:()=>[market],roadTiles:()=>roadPresent?[{x:1,y:2}]:[],
+    tile:(x,y)=>x===1&&y===1?market.tile:roadPresent&&x===1&&y===2?{road:true}:null,
+    neighbors:(x,y)=>[{x:x+1,y},{x:x-1,y},{x,y:y+1},{x,y:y-1}],anchorFor:(x,y)=>({x,y}),
+    world:{selected:{x:0,y:0}},select(x,y){this.world.selected={x,y}}};
+  const cc={events:{emit(){}},AdaptiveChallengeSelector:{ranked:()=>problems.map(challenge=>({challenge}))}};
+  const context=vm.createContext({window:{Codeopolis:cc},CHALLENGES:problems,unlocked:()=>true,
+    selectChallenge:id=>s.current=id});
+  for(const path of ['src/progression/concept-resources.js','src/progression/coding-reward-pipeline.js','src/civilization/city-supply-model.js','src/civilization/city-supply-runtime.js','src/progression/interview-city-campaign.js'])
+    vm.runInContext(fs.readFileSync(path,'utf8'),context);
+  const campaign=cc.InterviewCityCampaign, resources=cc.ConceptResources, supply=cc.CitySupplyRuntime;
+  const initial=campaign.supplyNeeds(s,w)[0];
+  assert.equal(initial.supplyState,'shortage');assert.equal(initial.resource,'materials');
+  const first=campaign.start(s,w,initial);assert.equal(first.challenge.id,'materials-first');
+  const credit=cc.CodingRewardPipeline.process(s,{challenge:first.challenge,correct:true});
+  const receipt=campaign.complete(s,w,credit);assert.ok(receipt);assert.equal(receipt.codingReward.granted,8);
+  s.solved.push(first.challenge.id);
+  assert.equal(campaign.supplyNeeds(s,w).length,0,'sufficient balance needs no new job');
+  for(let i=0;i<4;i++)supply.cycle(s,w);
+  assert.equal(resources.balances(s).materials,0);
+  assert.equal(supply.summary(s,w).rows[0].state,'shortage');
+  const next=campaign.supplyNeeds(s,w)[0];
+  assert.ok(next,'actual production depleted the prior reward; a fresh matching job should return');
+  assert.equal(campaign.previewChallenge(s,w,next).id,'materials-next');
+  assert.equal(campaign.previewReward(next,campaign.previewChallenge(s,w,next)).matchesNeed,true);
+  assert.equal(s.codingRewards.solves,1,'preview adds no credit');
+  // The prior receipt remains intact; only a new accepted problem can pay.
+  assert.equal(campaign.ensure(s).lastCompleted,receipt);
+  const restored=JSON.parse(JSON.stringify(s));
+  restored.solved=[]; // Legacy solve list can be incomplete; receipt still excludes its problem.
+  const restoredNeed=campaign.supplyNeeds(restored,w)[0];
+  assert.equal(campaign.previewChallenge(restored,w,restoredNeed).id,'materials-next');
+  const second=campaign.start(s,w,next,{expectedChallengeId:'materials-next'});
+  assert.equal(second.challenge.id,'materials-next');
+  const newCredit=cc.CodingRewardPipeline.process(s,{challenge:second.challenge,correct:true});
+  const secondReceipt=campaign.complete(s,w,newCredit);assert.equal(secondReceipt.codingReward.granted,8);
+  assert.equal(s.codingRewards.solves,2);
+  s.solved.push('materials-next');
+  for(let i=0;i<4;i++)supply.cycle(s,w);
+  assert.equal(resources.balances(s).materials,0);
+  assert.equal(campaign.supplyNeeds(s,w).length,0,'no solved or mismatched practice offered after prior receipts');
+}
