@@ -2692,8 +2692,91 @@
     },
   ], true);
 
+  const kthBrief = {
+    id: 'kth-largest', title: 'Kth Largest Element',
+    prompt: 'The city dispatch desk receives delivery scores one by one. It needs the kth highest score (ties count as separate deliveries), with 1 ≤ k ≤ number of scores. Which small collection can keep just the strongest k candidates without sorting everything?',
+    correct: 'retain-largest',
+    choices: [
+      ['remove-largest', 'Keep k candidates by repeatedly removing the largest', 'Removing the largest keeps the weakest scores rather than the desired strongest ones.'],
+      ['retain-largest', 'Keep k candidates in a min-heap; remove the smallest when over capacity', 'Right. Python heapq exposes the smallest retained value. Once the heap holds the strongest k values, that smallest one is exactly kth largest.'],
+      ['unique-values', 'Put scores in a set so repeated values only count once', 'Tied deliveries occupy separate ranks. A set would lose duplicates and change the requested answer.'],
+    ],
+  };
+  const kthOps = operations([
+    {
+      id: 'import', title: 'Import the Python min-heap operations',
+      question: 'Which Python import lets you call heapq.heappush and heapq.heappop on a list?',
+      before: 'No heap operations imported', correct: 'import-heapq',
+      choices: [
+        ['import-queue', 'import queue', 'queue.PriorityQueue uses a different class and interface. It does not provide the heapq functions this approach calls.', 'heapq name not defined'],
+        ['import-heapq', 'import heapq', 'Yes. heapq maintains a min-heap on an ordinary Python list; heappush inserts and heappop removes the minimum.', 'heapq.heappush and heapq.heappop available'],
+        ['import-math', 'import math', 'math supplies numerical functions, not heap operations.', 'heapq name not defined'],
+      ],
+    },
+    {
+      id: 'initialize', title: 'Start with no invented candidates',
+      question: 'nums = [-4,-9], k = 1. Which list initialization ensures that no fabricated score can outrank these negative values?',
+      before: 'No scores read; k = 1', correct: 'empty-list',
+      choices: [
+        ['fake-zeros', 'heap = [0] * k', 'A zero is greater than both actual scores -4 and -9. Inserting invented zeros can leave 0 as the answer even though it was not in the input.', 'heap = [0] (fake score)'],
+        ['empty-list', 'heap = []', 'Yes. The heap starts empty; every candidate must come from the input. Empty lists already satisfy the heap invariant.', 'heap = []'],
+        ['dict-heap', 'heap = {}', 'heapq expects a list with indexed storage, not a dictionary.', 'heap is a dict; heappush raises TypeError'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Count every input value, including ties',
+      question: 'For nums = [-2,-2,-5], k = 2, which loop preserves the two separate deliveries scored -2?',
+      before: 'nums = [-2,-2,-5]', correct: 'scan-original',
+      choices: [
+        ['deduplicate', 'for value in set(nums):', 'A set drops a duplicate -2, incorrectly making -5 the second-ranked value.', 'visits only -2 and -5 (wrong)'],
+        ['scan-original', 'for value in nums:', 'Yes. Each input value is considered once, including duplicates. The top two values can both be -2.', 'visits -2, -2, -5'],
+        ['scan-index', 'for value in range(len(nums)):', 'range yields indices 0, 1, 2, not the scores. Use the actual numbers.', 'visits 0, 1, 2 (wrong)'],
+      ],
+    },
+    {
+      id: 'push', title: 'Push the value and maintain the heap invariant',
+      question: 'heap = [2,5] and value = 1. Which operation makes 1 the root while retaining every current candidate until the next capacity check?',
+      before: 'heap = [2,5]; value = 1', correct: 'push-value',
+      choices: [
+        ['plain-append', '    heap.append(value)', 'append simply places 1 at the tail. The root remains 2 even though 1 is smaller, breaking the heap invariant.', 'heap = [2,5,1]; root = 2 (wrong)'],
+        ['negative-push', '    heapq.heappush(heap, -value)', 'Negating is useful to simulate a max-heap, as in K Closest. Here we need the original minimum so we can remove the weakest candidate.', 'heap gets -1 (wrong score)'],
+        ['push-value', '    heapq.heappush(heap, value)', 'Yes. heappush maintains the min-heap order. All three actual scores remain, and the smallest is now the root.', 'heap[0] = 1; len(heap) = 3'],
+      ],
+    },
+    {
+      id: 'capacity', title: 'Trim only when more than k values are retained',
+      question: 'k = 2. Right after reading scores 5 and 3, the heap has two values. Which condition preserves both and removes a candidate only when a third arrives?',
+      before: 'heap = [3,5]; k = 2; len(heap) = 2', correct: 'strict-cap',
+      choices: [
+        ['pop-at-k', '    if len(heap) >= k:', 'At size exactly k this prematurely removes the second candidate. The heap would retain at most k-1 scores and k=1 could leave it empty.', 'True at size 2 (wrong)'],
+        ['strict-cap', '    if len(heap) > k:', 'Yes. Exactly k candidates is fine. Only size k+1 needs one removal, returning the heap to size k.', 'False at size 2; True at size 3'],
+        ['pop-before-k', '    if len(heap) < k:', 'This removes scores before the heap is full and fails to trim when the heap becomes too large.', 'False at size 2; False at size 3 (wrong)'],
+      ],
+    },
+    {
+      id: 'discard', title: 'Remove the smallest candidate, not the last list item',
+      question: 'k = 2; after adding 1 the heap is [1,5,2]. Which operation removes the weakest score and leaves the two largest, 5 and 2?',
+      before: 'heap = [1,5,2]; k = 2', correct: 'pop-smallest',
+      choices: [
+        ['tail-pop', '        heap.pop()', 'list.pop() removes the last item, 2. It keeps the weakest 1 and discards a score we actually need.', 'keeps [1,5] (wrong)'],
+        ['peek-only', '        heap[0]', 'Reading the root does not remove it. The heap stays too large and incorrectly retains 1.', 'still keeps all three'],
+        ['pop-smallest', '        heapq.heappop(heap)', 'Yes. heappop removes the minimum and repairs the heap. The two largest remain; the lower of those two is the second largest.', 'removes 1; heap = [2,5]'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the root of the retained top-k heap',
+      question: 'After all input, k = 2 and heap = [2,5]. Which return gives the kth largest value? What about k=1, k=n, and tied negative scores?',
+      before: 'heap = [2,5]; k = 2; [-2,-2,-5], k=2 → ? ', correct: 'return-root',
+      choices: [
+        ['return-max', 'return max(heap)', 'That returns the largest overall, 5, rather than the second largest. Only k=1 would happen to work.', 'returns 5 (wrong rank)'],
+        ['return-tail', 'return heap[-1]', 'A heap is not a sorted list, so its final element need not have any particular rank.', 'returns 5 (wrong rank)'],
+        ['return-root', 'return heap[0]', 'Yes. The smallest of the retained k largest is kth largest: 2. Ties count separately, so [-2,-2,-5], k=2 returns -2. For k=1 the root is the maximum; for k=n it is the minimum. With valid k, time is O(n log k) for k≥2 (O(n) for k=1), auxiliary space O(k).', 'returns 2; duplicate negative example → -2'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2949,5 +3032,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, scratch, dispatchTransfer };
 })();
