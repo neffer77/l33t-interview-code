@@ -233,13 +233,17 @@
     showRoadConnections(lots){this.showConnectionCues(lots,'road')}
     showPowerConnection(lot){this.showConnectionCues([lot],'power')}
     showConnectionCues(lots,kind){
-      const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      for(const lot of lots){
+      const reduced=C.CityPayoff?.reducedMotion?.()??!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      // Keep a crowded stroke from filling the map with simultaneous badges.
+      // The planner's named status reports the whole committed set.
+      if(kind==='road')for(const [key,cue] of this.connectionCues)if(cue.kind==='road')this.clearConnectionCue(key,cue);
+      for(const lot of kind==='road'?lots.slice(0,3):lots){
         const key=`${kind}:${lot.x},${lot.y}`,old=this.connectionCues.get(key);
         if(old)this.clearConnectionCue(key,old);
-        const cue={kind,lot,label:null,animate:!reduced};
+        const lifetime=kind==='power'?3200:2400;
+        const cue={kind,lot,label:null,animate:!reduced,expiresAt:Date.now()+lifetime};
         this.connectionCues.set(key,cue);
-        cue.timer=this.time.delayedCall(kind==='power'?3200:2400,()=>this.clearConnectionCue(key,cue));
+        cue.timer=this.time.delayedCall(lifetime,()=>this.clearConnectionCue(key,cue));
       }
       // Keep transient labels in the shared badge column; a redraw does not
       // restart their timer or earned motion.
@@ -256,7 +260,7 @@
         const power=cue.kind==='power';
         const connected=power?this.world.infrastructureStatus?.(b.x,b.y)?.powerConnected
           :this.world.adjacencyStatus?.(b.x,b.y)?.roadConnected;
-        if(tile?.buildingId!==b.id||tile.placedAt!==b.placedAt||!connected){
+        if(Date.now()>=cue.expiresAt||tile?.buildingId!==b.id||tile.placedAt!==b.placedAt||!connected){
           this.clearConnectionCue(key,cue);continue;
         }
         if(cue.label?.active&&this.children.exists(cue.label))continue;

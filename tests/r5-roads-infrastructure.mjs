@@ -4,7 +4,8 @@ import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:asser
 // of a 2×2 footprint. No model-wide road event can announce a preview or undo.
 const plannerBus={emit(){}};
 const plannerC={events:plannerBus};
-const plannerVM=vm.createContext({window:{Codeopolis:plannerC}});
+const clockTimers=new Map();let clockSeq=0;
+const plannerVM=vm.createContext({window:{Codeopolis:plannerC},setTimeout:(fn,ms)=>{clockTimers.set(++clockSeq,{fn,ms});return clockSeq},clearTimeout:id=>clockTimers.delete(id)});
 vm.runInContext(fs.readFileSync('src/civilization/road-planner-ui.js','utf8'),plannerVM);
 const planner=Object.create(plannerC.RoadPlannerUI.prototype);
 let roads=new Set(), before, selected, cues=[];
@@ -22,12 +23,21 @@ planner.world={
   cancelCityEdit(){roads=new Set(before);return true}
 };
 planner.pointerTile=p=>p;planner.haptic=()=>{};planner.active=()=>true;
+const captionClasses=new Set();planner.edgeHint={textContent:'',parentElement:{classList:{toggle(c,v){v?captionClasses.add(c):captionClasses.delete(c)}}}};
+planner.world.buildingDef=id=>({name:id==='house'?'Housing Block':'Other'});
 planner.applyAt({x:4,y:2});
 assert.deepEqual(cues,[[[2,2]]], 'manual first road announces the footprint anchor, not the road tile');
+assert.equal(planner.edgeHint.textContent,'Road access: Housing Block','ordinary Roads needs a named connection outcome even without a guide');
+assert.ok(captionClasses.has('has-access'));
+assert.equal(planner.roadOutcome.lots[0].placedAt,12);
+assert.deepEqual(Array.from(planner.roadOutcome.lots,p=>[p.x,p.y,p.id]),[[2,2,'house']]);
 assert.deepEqual(selected,[4,2]);
 planner.applyAt({x:4,y:3});
 planner.applyAt({x:4,y:2});
 assert.equal(cues.length,1,'adding another road and erasing must not announce');
+planner.setBoundaryHint(false);
+assert.equal(planner.edgeHint.textContent,'','a new gesture never repeats previous outcome');
+assert.ok(!captionClasses.has('has-access'));
 roads.clear();before=new Set(roads);
 planner.stroke={value:true,changed:0};planner.paint(4,2);planner.cancelStroke();
 assert.equal(roads.size,0);assert.equal(cues.length,1,'cancelled stroke must not announce');
@@ -36,6 +46,34 @@ planner.paint(4,2);planner.paint(4,3);
 assert.equal(cues.length,1,'uncommitted stroke must not announce');
 planner.finishPointer({id:1},true);
 assert.deepEqual(cues,[[[2,2]],[[2,2]]],'commit announces the building once across the stroke');
+assert.equal(planner.edgeHint.textContent,'Road access: Housing Block');
+const committedTimer=clockTimers.get(planner.roadOutcome.timer);
+assert.ok(committedTimer&&committedTimer.ms<=3200);
+committedTimer.fn();assert.equal(planner.edgeHint.textContent,'','bounded status expires independent of renderer');
+roads.clear();before=new Set(roads);
+planner.down={id:1};planner.stroke={value:true,changed:0};planner.paint(4,2);planner.finishPointer({id:1},true);
+assert.equal(planner.edgeHint.textContent,'Road access: Housing Block');
+roads.clear();planner.refreshRoadOutcome();assert.equal(planner.edgeHint.textContent,'','actual disconnect clears outcome');
+planner.applyAt({x:4,y:2});
+plots['2,2'].placedAt++;
+planner.refreshRoadOutcome();assert.equal(planner.edgeHint.textContent,'','replacement cannot inherit a named outcome');
+plots['2,2'].placedAt=12;
+const attrs={};planner.edgeHint.setAttribute=(k,v)=>attrs[k]=v;planner.edgeHint.removeAttribute=k=>delete attrs[k];
+const genericWorld=planner.world,oldScene=planner.scene;
+const twoLots=[{x:2,y:2,id:'house',placedAt:12},{x:6,y:2,id:'park',placedAt:20}];
+const reach=new Set(['2,2','6,2']),labels=[];
+planner.world={tile(x,y){const v=twoLots.find(v=>v.x===x&&v.y===y);return v?{buildingId:v.id,placedAt:v.placedAt}:null;},
+  infrastructureStatus(x,y){return {roadConnected:reach.has(key(x,y))}},adjacencyStatus(){return {roadConnected:false}},
+  buildingDef(id){return {name:id==='house'?'Housing Block':'Recovery Park'}}};
+planner.scene={showRoadConnections:lots=>labels.push(lots)};
+planner.showNewRoadAccess(new Map(twoLots.map(v=>[key(v.x,v.y),v])));
+assert.equal(planner.edgeHint.textContent,'Road access: Housing Block + 1 more');
+assert.equal(attrs['aria-label'],'Road access: Housing Block, Recovery Park. Power and other services are separate.');
+assert.equal(labels[0].length,2,'actual infrastructure takes precedence over adjacency-only presentation');
+reach.delete('2,2');planner.refreshRoadOutcome();
+assert.equal(planner.edgeHint.textContent,'Road access: Recovery Park','stale disconnected building removed without hiding still-live lot');
+planner.clearRoadOutcome();assert.equal(attrs['aria-label'],undefined);
+planner.world=genericWorld;planner.scene=oldScene;
 console.log('Road connection feedback: committed tap and stroke only, exact multi-tile anchor, no redundant or cancelled cue: ok');
 
 // Use the real catalog definition and services module, not a mocked supplier.
@@ -210,3 +248,31 @@ const oldBuildings=real.buildings;real.buildings=real.buildings.filter(b=>b.id!=
 assert.equal(liveC.CityPowerGuide.plan(real,target).kind,'review-generator');
 real.buildings=oldBuildings;
 console.log('Power service plan: nominal supply versus actual network, shortest legal first road, no edits, actual generator preferred: OK');
+
+// The existing map cue is still the only road badge. Saved Comfort must
+// override OS normal motion, and a crowded stroke is visibly bounded.
+const sceneC={CityPayoff:{reducedMotion:()=>true}};
+vm.runInNewContext(fs.readFileSync('src/civilization/phaser/city-scene.js','utf8'),{
+  window:{Codeopolis:sceneC},Phaser:{Scene:class{}},matchMedia:()=>({matches:false})
+});
+const roadScene=new sceneC.PhaserCityScene(),many=Array.from({length:5},(_,i)=>({x:i,y:1,id:'house',placedAt:100+i}));
+let animated=0,connectedLots=new Set(many.map(p=>key(p.x,p.y)));
+Object.assign(roadScene,{connectionCues:new Map(),world:{tile(x,y){const p=many.find(p=>p.x===x&&p.y===y);return p?{buildingId:p.id,placedAt:p.placedAt}:null},
+  adjacencyStatus(x,y){return {roadConnected:connectedLots.has(key(x,y))}}},
+  cameras:{main:{zoom:1}},time:{delayedCall:(ms,fn)=>({ms,fn,remove(){}})},toWorld:(x,y)=>({x:x*32,y:y*16}),badgeY:()=>0,
+  children:{exists:()=>true},tweens:{killTweensOf(){},add(){animated++}},
+  add:{text(x,y,text){return {x,y,text,alpha:1,active:true,setOrigin(){return this},setDepth(){return this},setName(){return this},
+    setAlpha(v){this.alpha=v;return this},destroy(){this.active=false}}}}
+});
+roadScene.showRoadConnections(many);
+assert.equal(roadScene.connectionCues.size,3,'keep at most three existing road badges while inline status represents full set');
+assert.equal(animated,0,'saved Comfort prevents road cue tween even with OS normal motion');
+assert.ok([...roadScene.connectionCues.values()].every(c=>c.label.alpha===1&&c.label.text==='Road connected'));
+const firstRoad=roadScene.connectionCues.get('road:0,1');connectedLots.delete('0,1');
+roadScene.drawConnectionCues();assert.ok(!firstRoad.label.active);
+const other=roadScene.connectionCues.get('road:1,1');other.expiresAt=Date.now()-1;
+roadScene.drawConnectionCues();assert.ok(!other.label.active,'wall time retires a cue after a sleeping renderer');
+sceneC.CityPayoff.reducedMotion=()=>false;
+roadScene.showRoadConnections(many.slice(2,3));
+assert.equal(animated,1,'normal motion gets one gentle map label animation');
+console.log('Road map cues: existing exact lot badges bounded, saved Comfort static, normal gentle motion, stale and elapsed cues retired.');

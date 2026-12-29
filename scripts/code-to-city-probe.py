@@ -2613,10 +2613,130 @@ def check_road_planner(page, plot, out, reduced):
         expect(hud.get_by_role('button',name='Show my house',exact=True)).not_to_be_visible()
         expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
         expect(page.locator('.p1-first-road-guide')).not_to_be_visible()
-        done.tap()
-        expect(hud).not_to_be_visible()
         assert page.evaluate(road_state)==baseline
-        print('First-road locator leaves the real paid Recovery Park unchanged: OK',flush=True)
+        # Ordinary Roads has no special first-house guide. Use the real paid
+        # Park and paint a native exact two-cell stroke into its road access.
+        plan=page.wait_for_function("""p=>{
+          const C=Codeopolis,w=C.game.world,s=C.phaserCity.roads.scene,canvas=s.game.canvas,
+            r=canvas.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
+          const map=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+          const a=map(r.left,r.top),b=map(r.right,r.top),c=map(r.left,r.bottom);
+          const ax=b.x-a.x,ay=b.y-a.y,bx=c.x-a.x,by=c.y-a.y,det=ax*by-bx*ay;
+          if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
+          const fp=w.footprintCellsAt(p.x,p.y)?.cells||[p],near=new Set(fp.flatMap(q=>w.neighbors(q.x,q.y)).map(q=>q.x+','+q.y));
+          const point=(x,y)=>{
+            const t=w.tile(x,y);if(!w.inside(x,y)||t?.road||t?.buildingId||t?.occupiedBy||w.decorationAt?.(x,y))return null;
+            const v=s.toWorld(x,y),dx=v.x-a.x,dy=v.y-a.y,px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
+            if(document.elementFromPoint(px,py)!==canvas)return null;
+            const mapped=map(px,py),tile=s.fromWorld(mapped.x,mapped.y);
+            return tile.x===x&&tile.y===y?{x,y,px,py}:null;
+          };
+          let connect=null,away=null;
+          for(const cell of fp)for(const n of w.neighbors(cell.x,cell.y)){
+            const edge=point(n.x,n.y);if(!edge)continue;
+            for(const q of w.neighbors(n.x,n.y)){
+              const far=point(q.x,q.y);
+              if(far&&!near.has(q.x+','+q.y)&&Math.hypot(edge.px-far.px,edge.py-far.py)>10){connect=[far,edge];break}
+            }
+            if(connect)break;
+          }
+          for(let y=0;y<w.world.height&&!away;y++)for(let x=0;x<w.world.width&&!away;x++){
+            const first=point(x,y);if(!first||near.has(x+','+y))continue;
+            for(const q of w.neighbors(x,y)){
+              const second=point(q.x,q.y);
+              if(second&&!near.has(q.x+','+q.y)&&Math.hypot(first.px-second.px,first.py-second.py)>10){away=[first,second];break}
+            }
+          }
+          return connect&&away?{connect,away}:null;
+        }""",arg=plot,timeout=12000).json_value()
+        model=lambda: page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),i=w.infrastructureStatus(p.x,p.y);
+          return {placedAt:t.placedAt,road:i.roadConnected,power:i.powerConnected,solves:C.game.state.codingRewards.solves,
+            history:C.game.state.codingRewards.history,resources:C.ConceptResources.balances(C.game.state)};}""",plot)
+        old=model();assert not old['road'] and not old['power'],old
+        comfort=page.evaluate("""()=>({os:matchMedia('(prefers-reduced-motion: reduce)').matches,
+          saved:Codeopolis.game.state.quality.reducedMotion,
+          persisted:JSON.parse(localStorage.getItem('codeopolis-save')||'{}').quality?.reducedMotion,
+          effective:Codeopolis.CityPayoff.reducedMotion()})""")
+        assert comfort['effective']==reduced,comfort
+        if reduced and not comfort['os']:
+            assert comfort['saved'] is True and comfort['persisted'] is True,comfort
+        print('Road planner actual motion preference at paid plot:',comfort,flush=True)
+        camera_before=page.evaluate(get_camera)
+        status=hud.get_by_role('status')
+        owned=lambda b: b.evaluate("""b=>{const r=b.getBoundingClientRect();return {size:Math.min(r.width,r.height),owned:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))};}""")
+        device=page.context.new_cdp_session(page)
+        frame="() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))"
+        page.evaluate("""()=>{const C=Codeopolis,canvas=C.phaserCity.game.canvas;
+          window.roadOutcomeProbe={strokes:[],touch:[],cues:[]};
+          const s=C.phaserCity.roads.scene,show=s.showRoadConnections;
+          s.showRoadConnections=function(lots){
+            const result=show.call(this,lots);
+            for(const lot of lots){
+              const c=this.connectionCues.get('road:'+lot.x+','+lot.y);
+              if(c)window.roadOutcomeProbe.cues.push({lot,alpha:c.label?.alpha,
+                reduced:C.CityPayoff.reducedMotion(),tween:this.tweens.isTweening(c.label)});
+            }
+            return result;
+          };
+          C.events.on('road:stroke',e=>window.roadOutcomeProbe.strokes.push({count:e.changed,value:e.value}));
+          for(const kind of ['pointerdown','pointerup','pointercancel'])canvas.addEventListener(kind,e=>window.roadOutcomeProbe.touch.push({kind,trusted:e.isTrusted}),true);
+        }""")
+        cue_snapshot=lambda:page.evaluate("""p=>{const C=Codeopolis,r=C.phaserCity.roads,s=r.scene,key='road:'+p.x+','+p.y,c=s.connectionCues.get(key);
+          return {outcome:r.roadOutcome?.lots||null,cue:c?{lot:c.lot,text:c.label?.text,alpha:c.label?.alpha,animate:!!c.animate,tween:s.tweens.isTweening(c.label)}:null};}""",plot)
+        def stroke(points, *, cancel=False):
+            for i,point in enumerate(points):
+                device.send('Input.dispatchTouchEvent',{'type':'touchStart' if i==0 else 'touchMove',
+                    'touchPoints':[{'x':point['px'],'y':point['py']}]})
+                page.evaluate(frame)
+            expect(status).to_have_text('')
+            assert cue_snapshot()=={'outcome':None,'cue':None},'preview stroke must not announce'
+            device.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
+            page.evaluate(frame)
+        # Disconnected commit and explicit cancelled connection never qualify.
+        stroke(plan['away'])
+        expect(status).to_have_text('')
+        assert cue_snapshot()=={'outcome':None,'cue':None} and not model()['road']
+        assert owned(undo)['owned'] and owned(undo)['size']>=44
+        undo.tap();assert page.evaluate(road_state)==baseline
+        stroke(plan['connect'],cancel=True)
+        expect(status).to_have_text('')
+        assert cue_snapshot()=={'outcome':None,'cue':None} and page.evaluate(road_state)==baseline
+        stroke(plan['connect'])
+        expect(status).to_have_text('Road access: Recovery Park')
+        expect(status).to_have_attribute('aria-label','Road access: Recovery Park. Power and other services are separate.')
+        proof=cue_snapshot()
+        assert proof['outcome']==[{'x':plot['x'],'y':plot['y'],'id':'park','placedAt':old['placedAt']}],proof
+        assert proof['cue']['lot']==proof['outcome'][0] and proof['cue']['text']=='Road connected',proof
+        born=page.evaluate('()=>window.roadOutcomeProbe.cues')
+        assert len(born)==1 and born[0]['lot']==proof['outcome'][0] and born[0]['reduced']==reduced,born
+        if reduced:
+            assert born[0]['alpha']==1 and not born[0]['tween'],born
+            assert proof['cue']['alpha']==1 and not proof['cue']['animate'] and not proof['cue']['tween'],proof
+        else:
+            assert born[0]['alpha']<1,born
+        print('Road access cue actual initial presentation:',born,flush=True)
+        new=model();assert new=={**old,'road':True},new
+        wanted={(p['x'],p['y']) for p in plan['connect']}
+        assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
+        assert page.evaluate(get_camera)==camera_before
+        for b in (done,undo):
+            hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
+        if out:page.screenshot(path=str(out.with_name(f'{out.stem}-named-road.png')))
+        undo.tap()
+        expect(status).to_have_text('')
+        assert page.evaluate(road_state)==baseline and model()==old
+        assert cue_snapshot()=={'outcome':None,'cue':None}
+        stroke(plan['connect'])
+        expect(status).to_have_text('Road access: Recovery Park')
+        done.tap();expect(hud).not_to_be_visible()
+        assert model()==new
+        events=page.evaluate('()=>window.roadOutcomeProbe')
+        assert all(e['trusted'] for e in events['touch']) and events['touch'],events
+        assert events['strokes']==[{'count':2,'value':True}]*3,events
+        page.reload(wait_until='domcontentloaded');R14.wait_city(page)
+        assert model()==new and cue_snapshot()=={'outcome':None,'cue':None}
+        assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
+        print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'false/cancel/Undo/reload no reward: OK',flush=True)
         return
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
@@ -3325,7 +3445,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         expect(starter.locator('.r4-goal-art')).to_be_visible()
         starter.get_by_role('button',name='Resume starter coding job',exact=True).tap()
         expect(editor).to_have_value(draft)
-    if first_placement:
+    if first_placement or road_planner:
         page.wait_for_function("() => !!Codeopolis.game?.phase11?.onboarding && !!Codeopolis.CityGameFeel",timeout=25000)
         if saved_reduced_motion:
             # Use the normal application preference setter/persistence, not an
@@ -3345,6 +3465,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             })""")
             assert setting_after=={'os':False,'saved':True,'persisted':True,'effective':True},(setting_before,setting_after)
             print('Saved Comfort toggled through ordinary app preference persistence with OS motion enabled:',setting_after,flush=True)
+    if first_placement:
         page.evaluate("""() => {
           const C=Codeopolis,cam=C.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
           window.__hiddenSolveMotions=[];
@@ -3771,7 +3892,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     print(entry, building, trace, flush=True)
     assert all(r.get('view') == 'city' and r.get('old','city') == 'city' for r in trace), trace
     if road_planner:
-        check_road_planner(page,final['structures'][0],out,reduced_motion=='reduce')
+        check_road_planner(page,final['structures'][0],out,reduced_motion=='reduce' or saved_reduced_motion)
         context.close()
         return
     if followup_assemble:

@@ -301,6 +301,8 @@ jobs:
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 320 390 --reduced-motion --out artifacts/r14-clean-local/road-planner-short-portrait.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 740 390 --reduced-motion --out artifacts/r14-clean-local/road-planner-landscape.png
           python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --road-planner --viewport 820 650 --out artifacts/r14-clean-local/road-planner-wide.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --road-planner --viewport 390 500 --out artifacts/r14-clean-local/road-planner-park-portrait.png
+          python scripts/code-to-city-probe.py --url http://127.0.0.1:4173/ --entry code --building park --road-planner --viewport 320 390 --saved-reduced-motion --out artifacts/r14-clean-local/road-planner-park-short.png
       - name: Keep legacy layout out of mobile startup
         if: ${{ matrix.shard == 'c' }}
         run: python scripts/mobile-startup-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/startup
