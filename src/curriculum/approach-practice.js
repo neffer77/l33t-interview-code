@@ -1883,8 +1883,92 @@
     },
   ], true);
 
+  const containerBrief = {
+    id: 'container-water', title: 'Container With Most Water',
+    prompt: 'City engineers need the largest water cross-section between two vertical retaining walls, one unit apart. Water spills over the shorter wall. Which plan checks promising pairs without examining every pair?',
+    correct: 'shorter-wall-plan',
+    choices: [
+      ['tallest-walls', 'Use the two tallest walls, regardless of distance', 'Two tall adjacent walls may hold less water than two shorter, more distant walls. Both the distance and the limiting height matter.'],
+      ['shorter-wall-plan', 'Start at both ends, save each area, then move the shorter wall inward', 'Right. Starting with the widest pair gives a useful bound: keeping the shorter wall and reducing width cannot improve on its current area, so discard that wall and continue.'],
+      ['both-inward', 'Move both walls inward after measuring each pair', 'Moving both can discard a promising pair with one of the current walls. Eliminate only a wall that cannot lead to a better area.'],
+    ],
+  };
+
+  const containerOps = operations([
+    {
+      id: 'setup', title: 'Start with the widest possible pair',
+      question: 'Which Python initialization puts the left and right pointers on the first and last wall, and tracks the best area seen?',
+      before: 'height = [5, 4, 3, 2, 1]', correct: 'endpoints',
+      choices: [
+        ['past-end', 'left, right = 0, len(height)\nbest = 0', 'len(height) is the count, not the last valid index. height[right] would be out of range.', 'left = 0; right = 5 (out of range)'],
+        ['endpoints', 'left, right = 0, len(height) - 1\nbest = 0', 'Yes. The last valid index is len(height)-1. Begin at maximal width; best starts at zero because wall heights are nonnegative.', 'left = 0; right = 4; best = 0'],
+        ['adjacent', 'left, right = 0, 1\nbest = 0', 'An adjacent pair starts at width 1. Moving inward from there misses wider pairs, including the optimum here.', 'left = 0; right = 1 (width 1)'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Use two distinct walls',
+      question: 'Which loop continues only while the pointers identify two different walls in left-to-right order?',
+      before: 'left = 2; right = 3\nafter one move: left = 3; right = 3', correct: 'distinct-walls',
+      choices: [
+        ['inclusive', 'while left <= right:', 'Equality means the pointers refer to the same wall, not a container. Skip that unnecessary iteration.', '3 <= 3 is True (same wall)'],
+        ['distinct-walls', 'while left < right:', 'Yes. Only strict left < right forms a pair. The loop ends once they meet, and this guard also skips the loop if there are fewer than two walls.', '2 < 3 is True; 3 < 3 is False'],
+        ['crossed', 'while left > right:', 'The endpoints start left of right, so this would skip every valid pair and return zero.', '2 > 3 is False (skips a valid pair)'],
+      ],
+    },
+    {
+      id: 'height', title: 'Water is capped by the shorter wall',
+      question: 'At heights 5 and 1, water spills over the height-1 wall. Which Python expression gives the actual water level?',
+      before: 'height = [5, 4, 3, 2, 1]\nleft = 0; right = 4', correct: 'shorter-height',
+      choices: [
+        ['tall-height', '    shorter = max(height[left], height[right])', 'The taller wall is not the limiting side. Water above the shorter side spills out.', 'shorter = 5 (too high)'],
+        ['shorter-height', '    shorter = min(height[left], height[right])', 'Yes. min returns 1, the maximum possible water depth at this pair.', 'shorter = 1'],
+        ['sum-height', '    shorter = height[left] + height[right]', 'Adding the wall heights gives neither the level nor the area. The depth is bounded by both walls.', 'shorter = 6 (too high)'],
+      ],
+    },
+    {
+      id: 'area', title: 'Width is distance between the wall positions',
+      question: 'The wall locations are 0 and 4, each one unit apart. There are four unit gaps, not five walls of width. Which area expression works?',
+      before: 'left = 0; right = 4; shorter = 1', correct: 'width-area',
+      choices: [
+        ['inclusive-width', '    area = (right - left + 1) * shorter', 'The +1 counts positions inclusively, not the distance between them. Even adjacent walls would be treated as width 2.', 'area = 5 (one unit too wide)'],
+        ['height-only', '    area = shorter', 'This measures just the depth. A wider pair of the same depth holds more.', 'area = 1 (missing width)'],
+        ['width-area', '    area = (right - left) * shorter', 'Yes. The gap between indices 0 and 4 is width 4, and the shorter height is 1. Their area is 4.', 'width = 4; area = 4'],
+      ],
+    },
+    {
+      id: 'best', title: 'Record the current pair before moving',
+      question: 'A previous pair held area 6 and the current pair holds area 4. What update preserves the largest area visited so far?',
+      before: 'best = 6; area = 4', correct: 'keep-best',
+      choices: [
+        ['overwrite-best', '    best = area', 'Replacing best every time would forget the earlier area of 6 and leave only the smaller current area.', 'best = 4 (lost earlier maximum)'],
+        ['keep-best', '    best = max(best, area)', 'Yes. Save the area of this pair before dropping either wall. If it is smaller, the previous maximum remains; if larger, the new area replaces it.', 'best = 6 (keeps maximum)'],
+        ['add-area', '    best += area', 'Areas of different pairs are alternatives, not parts to add together. We want one maximum container.', 'best = 10 (not an actual pair)'],
+      ],
+    },
+    {
+      id: 'move', title: 'Discard only the limiting wall',
+      question: 'The widest pair in [5,4,3,2,1] holds 4. Keeping height 1 and moving height 5 inward cannot beat 4 because width shrinks. Which Python move can discover a better pair?',
+      before: 'height = [5, 4, 3, 2, 1]\nleft = 0; right = 4; best = 4', correct: 'move-shorter',
+      choices: [
+        ['move-taller', '    if height[left] > height[right]:\n        left += 1\n    else:\n        right -= 1', 'This removes the taller left wall first. Keeping the shorter height-1 wall cannot improve the area, and the true best pair (indices 0 and 3) is lost. Always moving the taller wall on this descending input returns 4, not 6.', 'left = 1; right = 4; next area = 3 (wrong)'],
+        ['move-both', '    left += 1\n    right -= 1', 'Moving both throws away the useful left wall at index 0. Its pair with index 3 gives area 6, so do not discard the taller side too.', 'left = 1; right = 3; next area = 4 (misses 6)'],
+        ['move-shorter', '    if height[left] < height[right]:\n        left += 1\n    else:\n        right -= 1', 'Yes. Removing the shorter wall is safe: every narrower pair retaining it is capped by that same height, so cannot beat the area just recorded. Here right moves to 3, and the next area is 3 × 2 = 6. With equal heights, either wall can safely move; this code moves right.', 'left = 0; right = 3; next area = 6'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the maximum area, not the final pair',
+      question: 'After the pointers meet, best is 6. Which statement returns the largest area across all checked pairs?',
+      before: 'best = 6; left = right = 1', correct: 'return-best',
+      choices: [
+        ['return-width', 'return right - left', 'The pointers meeting means width is now zero; the maximum was saved earlier.', 'return 0 (lost the best area)'],
+        ['return-best', 'return best', 'Yes. Each iteration advances one pointer, so there are at most n−1 moves for n≥2: O(n) time and O(1) extra space. The input is never changed. With zero or one wall there is no pair, so this implementation naturally returns 0.', 'return 6; no pair → 0'],
+        ['return-pair', 'return [left, right]', 'The problem asks for an area, not pointer indices. At termination both pointers refer to the same wall anyway.', 'return [1, 1] (wrong shape)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2140,5 +2224,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, scratch, dispatchTransfer };
 })();

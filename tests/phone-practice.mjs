@@ -192,6 +192,43 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const containerBrief=approach.getForChallenge('container-water',null);
+assert.ok(containerBrief,'Container With Most Water needs its own optional Think first');
+assert.equal(containerBrief.correct,'shorter-wall-plan');
+const containerOps=approach.containerOps;
+assert.deepEqual(Array.from(containerOps.steps,s=>s.correct),['endpoints','distinct-walls','shorter-height','width-area','keep-best','move-shorter','return-best']);
+const containerPieces=containerOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const containerOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,combinations
+parts=json.loads(sys.argv[1])
+body='def max_area(height):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(heights):
+    return max(((j-i)*min(heights[i],heights[j]) for i,j in combinations(range(len(heights)),2)),default=0)
+checks=0
+for n in range(8):
+    for case in product(range(5),repeat=n):
+        height=list(case);before=height[:];actual=ns['max_area'](height);checks+=1
+        assert actual==oracle(before),(case,actual)
+        assert height==before,(case,'mutated')
+for case,expected in [([5,4,3,2,1],6),([1,8,6,2,5,4,8,3,7],49),([4,3,2,1,4],16),([1,1],1),([],0),([5],0),([0,0,0],0),([10**9,0,10**9],2*10**9)]:
+    assert ns['max_area'](case)==expected==oracle(case),case
+# The plausible opposite move really loses the optimum on this descending case.
+wrong=body.replace('height[left] < height[right]', 'height[left] > height[right]')
+bad={};exec(wrong,bad)
+assert bad['max_area']([5,4,3,2,1])==4 and oracle([5,4,3,2,1])==6
+print(f'Container independent all-wall-pairs oracle {checks} nonnegative height arrays; wrong taller move counterexample')
+`,JSON.stringify(containerPieces)],{encoding:'utf8'});
+assert.equal(containerOracle.status,0,containerOracle.stderr);console.log(containerOracle.stdout.trim());
+const containerProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(containerProgress,'container-water'));assert(approach.choose(containerProgress,'container-water','shorter-wall-plan'));
+assert.deepEqual(containerProgress.solved,[]);assert.deepEqual(containerProgress.mastery,{});assert.deepEqual(containerProgress.history,[]);assert.equal(containerProgress.money,100);
+let containerBeforeMove=[];for(const [index,key] of [[0,'endpoints'],[1,'distinct-walls'],[2,'shorter-height'],[3,'width-area'],[4,'keep-best']])containerBeforeMove=containerOps.record(containerBeforeMove,index,key);
+assert.deepEqual(Array.from(containerOps.retry(containerOps.record(containerBeforeMove,5,'move-taller'),5)),Array.from(containerBeforeMove));
+assert.equal(containerOps.retry(containerOps.record(containerBeforeMove,5,'move-shorter'),5),null);
+assert.ok(!approach.variants.some(p=>p.id==='container-water'),'same-job practice must not change mixed review');
+
 const anagramGroupBrief=approach.getForChallenge('group-anagrams',null);
 assert.ok(anagramGroupBrief,'Group Anagrams needs its own optional Think first');
 assert.equal(anagramGroupBrief.correct,'canonical-buckets');
