@@ -2180,6 +2180,112 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_decode_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'decode-ways', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def num_decodings(s):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Decode Ways',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'decode-ways')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Decode Ways',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="count-both"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('The two cases cannot overlap')
+            panel.get_by_role('button',name='Practice decode ways rolling dp operations',exact=True).tap()
+            choices=panel.locator('[data-decode-choice]')
+            trace=panel.locator('[data-decode-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-decode-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__decodeChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-decode-choice]');
+                    window.__decodeChoiceTouch={trusted:e.isTrusted,key:b?.dataset.decodeChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__decodeChoiceTouch')=={'trusted':True,'key':key}
+            for key,result in [
+                ('guard-zero','06 → 0; empty → 0'),
+                ('base-counts','two_back = 1; prev = 1'),
+                ('scan-index','i = 1, 2'),
+                ('reset-ways','ways = 0'),
+            ]:
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('allow-zero')
+            expect(trace).to_contain_text('ways = 2 (invalid zero alone)')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('ways = 2 (invalid zero alone)')
+            expect(panel.get_by_role('status')).to_contain_text('23 + 0')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('single-nonzero'); expect(trace).to_contain_text('ways = 0 (zero cannot stand alone)')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('pair-slice')
+            expect(trace).to_contain_text('pair = 26')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('pair-zero')
+            expect(trace).to_contain_text('06 incorrectly accepted as a pair')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('pair-valid'); expect(trace).to_contain_text('ways = 3; 27 → 1; 230 → 0')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('overwrite')
+            expect(trace).to_contain_text('two_back = 3; prev = 3 (lost 2)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('swap'); expect(trace).to_contain_text('two_back = 2; prev = 3')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-prev')
+            expect(trace).to_contain_text('226 → 3; 1 → 1; 230 → 0')
+            expect(panel.get_by_role('status')).to_contain_text('O(n) time and O(1) auxiliary space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'decode-ways-{width}-trace.png'))
+            assert progress(page)==before,'Decode Ways operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Decode Ways operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Decode Ways nine optional rolling DP operations, trusted touch correction, reload, zero/pair errors, simultaneous prefix counts, both draft modes and no rewards: OK',flush=True)
+
+
 def verify_jump_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -3058,6 +3164,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-decode-ways', action='store_true')
     cli.add_argument('--only-jump-game', action='store_true')
     cli.add_argument('--only-container-water', action='store_true')
     cli.add_argument('--only-group-anagrams', action='store_true')
@@ -3071,7 +3178,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_jump_game:
+        if args.only_decode_ways:
+            verify_decode_operations(browser,args)
+        elif args.only_jump_game:
             verify_jump_operations(browser,args)
         elif args.only_container_water:
             verify_container_operations(browser,args)
@@ -3166,3 +3275,4 @@ if __name__ == '__main__':
                 verify_anagram_group_operations(browser, args)
                 verify_container_operations(browser, args)
                 verify_jump_operations(browser, args)
+                verify_decode_operations(browser, args)
