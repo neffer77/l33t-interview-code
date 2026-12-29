@@ -217,6 +217,12 @@
          rendered as an empty 26-28px stub taking a slot in the bar. */
       .hud-dock>.p1f-spec-fab:not(.show),
       .hud-dock>.r11-crisis-fab:not(.show){display:none!important}
+      /* Keep Less in its own full-width footer while expanded. Dynamic
+         resource labels and the Clear map action may wrap above it, but
+         must never reclaim this physical collapse target. */
+      .hud-dock.hud-dock-open{scroll-padding-bottom:49px}
+      .hud-dock.hud-dock-open>.hud-dock-more{flex:0 0 100%;box-sizing:border-box;min-height:44px;
+        position:sticky!important;bottom:0!important;z-index:3;margin:0!important;justify-content:center;background:#1d2c38}
       .hud-dock-more{min-width:40px;min-height:40px;padding:8px 12px;border:1px solid #35566a;
         border-radius:999px;background:#1d2c38;color:#cfe7d8;font:800 12px system-ui;cursor:pointer}
       .hud-dock-more.attention{background:#5a3a22;border-color:#8a6231;color:#ffdca8}
@@ -413,12 +419,33 @@
     schedule();
     return true;
   }
+  function bindClearActivation(button,activate){
+    let press=null;
+    const bounds=()=>{const r=button.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height}};
+    const owned=e=>button.contains(e.target);
+    const inside=(r,e)=>e.clientX>=r.left&&e.clientX<=r.left+r.width&&e.clientY>=r.top&&e.clientY<=r.top+r.height;
+    button.addEventListener('pointerdown',e=>{
+      const r=bounds();press=owned(e)&&inside(r,e)?r:null;
+    });
+    for(const type of ['pointercancel','blur'])button.addEventListener(type,()=>{press=null});
+    button.addEventListener('click',e=>{
+      const before=press;press=null;
+      // Enter/Space and assistive keyboard activation remain available.
+      if(e.detail===0&&!e.pointerType){activate();return}
+      const after=bounds();
+      // A reflowing dock must not turn a touch from a different control
+      // (or a relocated Clear target) into a full-screen hide action.
+      if(!before||!owned(e)||!inside(before,e)||!inside(after,e)||
+          Object.keys(before).some(k=>Math.abs(before[k]-after[k])>2))return;
+      activate();
+    });
+  }
   function ensureMapClear(h,s){
     if(!s.dock){mapClearControl?.remove();mapRestore?.remove();h.classList.remove('hud-map-clear');return;}
     if(!mapClearControl){
       mapClearControl=document.createElement('button');mapClearControl.type='button';
       mapClearControl.className='hud-map-clear-control';mapClearControl.textContent='Clear map controls';
-      mapClearControl.addEventListener('click',()=>{const current=host();if(current&&stacks)setClearMap(current,stacks,true)});
+      bindClearActivation(mapClearControl,()=>{const current=host();if(current&&stacks)setClearMap(current,stacks,true)});
       mapRestore=document.createElement('button');mapRestore.type='button';
       mapRestore.className='hud-map-restore';mapRestore.textContent='Show controls';mapRestore.hidden=true;
       mapRestore.addEventListener('click',()=>{const current=host();if(current&&stacks)setClearMap(current,stacks,false,true)});

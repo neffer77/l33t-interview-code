@@ -192,6 +192,47 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const kthBrief=approach.getForChallenge('kth-largest',null);
+assert.ok(kthBrief,'Kth Largest needs its own optional Think first');
+assert.equal(kthBrief.correct,'retain-largest');
+const kthOps=approach.kthOps;
+assert.deepEqual(Array.from(kthOps.steps,s=>s.correct),['import-heapq','empty-list','scan-original','push-value','strict-cap','pop-smallest','return-root']);
+const kthPieces=kthOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const kthOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1])
+body='def find_kth_largest(nums,k):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+checks=0
+for n in range(1,7):
+    for values in product(range(-2,3),repeat=n):
+        original=list(values);ranking=sorted(original,reverse=True)
+        for k in range(1,n+1):
+            nums=original[:];actual=ns['find_kth_largest'](nums,k);checks+=1
+            assert type(actual) is int and actual==ranking[k-1] and nums==original,(original,k,actual,ranking,nums)
+for nums,k,want in [([-2,-2,-5],2,-2),([-4,-9],1,-4),([4,-5,-5,0,-9],4,-5),([3,2,1,5,6,4],2,5),([3,2,3,1,2,4,5,5,6],4,4),([1],1,1)]:
+    assert ns['find_kth_largest'](nums,k)==want
+def wrong(old,new,nums,k,want):
+    bad={};exec(body.replace(old,new),bad)
+    try: actual=bad['find_kth_largest'](nums,k)
+    except IndexError: return
+    assert actual!=want,(old,new,nums,k,actual)
+wrong('heap = []','heap = [0] * k',[-4,-9],1,-4)
+wrong('len(heap) > k','len(heap) >= k',[4,2,5],2,4)
+wrong('heapq.heappop(heap)','heap.pop()',[1,5],1,5)
+wrong('for value in nums:','for value in set(nums):',[-2,-2,-5],2,-2)
+print(f'Kth Largest independent descending-sorted oracle {checks} valid ranks; negative/duplicate, k=1/n and no input mutation; wrong fake zeros, >=, tail and deduplication counterexamples')
+`,JSON.stringify(kthPieces)],{encoding:'utf8'});
+assert.equal(kthOracle.status,0,kthOracle.stderr);console.log(kthOracle.stdout.trim());
+const kthProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(kthProgress,'kth-largest'));assert(approach.choose(kthProgress,'kth-largest','retain-largest'));
+assert.deepEqual(kthProgress.solved,[]);assert.deepEqual(kthProgress.mastery,{});assert.deepEqual(kthProgress.history,[]);assert.equal(kthProgress.money,100);
+let kthBefore=[];for(const [index,key] of [[0,'import-heapq'],[1,'empty-list'],[2,'scan-original'],[3,'push-value']])kthBefore=kthOps.record(kthBefore,index,key);
+assert.deepEqual(Array.from(kthOps.retry(kthOps.record(kthBefore,4,'pop-at-k'),4)),Array.from(kthBefore));
+assert.equal(kthOps.retry(kthOps.record(kthBefore,4,'strict-cap'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='kth-largest'),'same-job practice must not change mixed review');
+
 const meetingBrief=approach.getForChallenge('meeting-rooms',null);
 assert.ok(meetingBrief,'Meeting Rooms needs its own optional Think first');
 assert.equal(meetingBrief.correct,'sorted-neighbors');
