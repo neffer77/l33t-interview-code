@@ -2423,8 +2423,101 @@
     },
   ], true);
 
+  const minPathBrief = {
+    id: 'min-path-sum', title: 'Minimum Path Sum',
+    prompt: 'A city survey team crosses a rectangular grid of street costs from the top-left to the bottom-right, moving only right or down. Count the cost of every visited cell, including both ends. How can you find the cheapest route without listing every route?',
+    correct: 'cheapest-prefix',
+    choices: [
+      ['raw-cheapest', 'Always move to the cheaper neighboring cell', 'A locally cheap cell can lead to a costly suffix. The full path cost matters, not just the next street weight.'],
+      ['cheapest-prefix', 'Keep the cheapest accumulated cost to each cell', 'Right. A route enters from above or from the left. Keep the cheaper accumulated total, then add the current cell weight once. One rolling row is enough.'],
+      ['count-routes', 'Add the number of routes from above and left', 'That solves Unique Paths, which counts routes rather than comparing their costs. Here minimize the sum of visited cell weights.'],
+    ],
+  };
+  const minPathOps = operations([
+    {
+      id: 'init', title: 'Create one cost slot per column',
+      question: 'The grid has 2 rows and 3 columns. Initially, no actual cell has been reached. Which Python list reserves one slot per column with an unreachable sentinel?',
+      before: 'grid = [[1,2,3],[4,5,6]]', correct: 'init-inf',
+      choices: [
+        ['init-zero', 'costs = [0] * len(grid[0])', 'Zero for every column makes nonexistent routes from above look free. Only the virtual predecessor of the start should be zero.', 'costs = [0,0,0] (free nonexistent routes)'],
+        ['init-inf', 'costs = [float("inf")] * len(grid[0])', 'Yes. Positive infinity prevents an absent route from winning the minimum. The list has one slot for each of the three columns.', 'costs = [inf,inf,inf]'],
+        ['init-height', 'costs = [float("inf")] * len(grid)', 'len(grid) is the number of rows, not columns. The rectangular example needs three slots, not two.', 'costs = [inf,inf] (wrong width)'],
+      ],
+    },
+    {
+      id: 'seed', title: 'Give only the virtual starting predecessor zero cost',
+      question: 'The top-left cell costs 1. Before reading its weight, which Python assignment allows that first cell to be reached without inventing a route elsewhere?',
+      before: 'costs = [inf,inf,inf]; grid[0][0] = 1', correct: 'seed-start',
+      choices: [
+        ['seed-weight', 'costs[0] = grid[0][0]', 'The recurrence will add the cell weight later. Seeding with 1 would count the top-left weight twice.', 'virtual predecessor = 1 (double count)'],
+        ['seed-start', 'costs[0] = 0', 'Yes. This is the zero-cost virtual predecessor of the top-left cell, not the cost of the cell itself. Its weight gets added during the first update.', 'costs = [0,inf,inf]'],
+        ['seed-last', 'costs[-1] = 0', 'That creates a free route into the last column rather than into the top-left square.', 'costs = [inf,inf,0]'],
+      ],
+    },
+    {
+      id: 'rows', title: 'Visit physical rows from top to bottom',
+      question: 'The rolling list must represent the previous physical row before the next scan. Which outer Python loop starts with the top row and advances downward?',
+      before: 'grid = [[1,2,3],[4,5,6]]', correct: 'scan-rows',
+      choices: [
+        ['rows-reverse', 'for row in reversed(grid):', 'Scanning from the bottom would use the wrong boundary and predecessors. A bottom-up algorithm needs a different recurrence and destination seed.', 'first row read is [4,5,6]'],
+        ['rows-skip', 'for row in grid[1:]:', 'The top row has not been computed yet; all of its weights must pass through the recurrence.', 'top row skipped'],
+        ['scan-rows', 'for row in grid:', 'Yes. When a row finishes, its costs become the above values for the following row.', 'scan [1,2,3], then [4,5,6]'],
+      ],
+    },
+    {
+      id: 'cols', title: 'Read each column index and its weight left to right',
+      question: 'The current physical row is [0,5,1]. Which Python loop visits its columns in order and provides both the column index and cell weight?',
+      before: 'row = [0,5,1]', correct: 'enumerate-cells',
+      choices: [
+        ['reverse-cells', '    for col, weight in reversed(list(enumerate(row))):', 'This recurrence needs the newly updated left neighbor. A right-to-left scan would read a stale left slot.', 'col order = 2,1,0 (wrong)'],
+        ['enumerate-cells', '    for col, weight in enumerate(row):', 'Yes. enumerate provides (0,0), (1,5), (2,1), in left-to-right order. The current slot and already-updated left slot have the intended meanings.', 'col order = 0,1,2; weights = 0,5,1'],
+        ['sorted-cells', '    for col, weight in enumerate(sorted(row)):', 'Sorting moves street weights to different physical coordinates. The actual grid geometry must stay unchanged.', 'row order becomes [0,1,5] (wrong)'],
+      ],
+    },
+    {
+      id: 'above', title: 'Read the old rolling cost at this column',
+      question: 'In the bottom row of [[1,8,9],[2,1,4],[0,5,1]], column zero has been updated to 3. The old cost above column one is still 4. Which expression reads that accumulated cost?',
+      before: 'costs = [3,4,8]; col = 1; weight = 5', correct: 'old-above',
+      choices: [
+        ['above-left', '        above = costs[col - 1]', 'Column zero has already been updated for this row. That is the left neighbor, not above.', 'above = 3 (actually left)'],
+        ['old-above', '        above = costs[col]', 'Yes. Until the current slot is overwritten, costs[col] holds the cheapest route total to the cell above.', 'above = 4'],
+        ['above-weight', '        above = weight', 'The current cell weight is 5, not the accumulated total to a predecessor.', 'above = 5 (current raw weight)'],
+      ],
+    },
+    {
+      id: 'left', title: 'Read the updated left cost and block an absent left neighbor',
+      question: 'At bottom-row column one, the cell to the left weighs 0, but the cheapest path reaching it costs 3. Which Python operation obtains the correct left route total and handles column zero?',
+      before: 'row = [0,5,1]; costs = [3,4,8]; col = 1', correct: 'new-left',
+      choices: [
+        ['raw-left', '        left = row[col - 1] if col else float("inf")', 'The raw neighbor weight 0 is not its path total 3. Comparing raw cell weights would ignore the cost of reaching them.', 'left = 0 (raw weight, wrong)'],
+        ['wrap-left', '        left = costs[col - 1]', 'At col=0, Python index -1 wraps to the last column. That creates a route from a nonexistent left neighbor.', 'col=0 accidentally reads costs[-1]'],
+        ['new-left', '        left = costs[col - 1] if col else float("inf")', 'Yes. The previous slot was just updated in this row, so it holds the accumulated left cost. At col=0 there is no left neighbor; infinity blocks it.', 'left = 3; col=0 → inf'],
+      ],
+    },
+    {
+      id: 'combine', title: 'Add this cell weight to the cheaper complete prefix',
+      question: 'Above costs 4, left costs 3, and this cell costs 5. Which update computes the cheapest complete route into this cell?',
+      before: 'above = 4; left = 3; weight = 5; col = 1', correct: 'add-minimum',
+      choices: [
+        ['skip-weight', '        costs[col] = min(above, left)', 'This would omit the weight of the current cell, which every route into it must pay.', 'costs[col] = 3 (missing weight)'],
+        ['add-minimum', '        costs[col] = weight + min(above, left)', 'Yes. Choose the cheaper accumulated prefix (3), then pay the current cell once (5), giving 8.', 'costs = [3,8,8]'],
+        ['sum-both', '        costs[col] = weight + above + left', 'A single route enters from one predecessor, not both. Adding both overcounts the cost.', 'costs[col] = 12 (two prefixes)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the bottom-right total',
+      question: 'The last row now has accumulated costs [3,8,9]. Which return gives the requested destination cost? On a single row or column, there is only one legal route.',
+      before: 'costs = [3,8,9]; grid = [[0],[2],[0]] would end at 2', correct: 'return-last',
+      choices: [
+        ['return-min', 'return min(costs)', 'That returns the cheapest cell anywhere in the bottom row (3). The destination is specifically the last column.', 'returns 3 (wrong endpoint)'],
+        ['return-sum', 'return sum(costs)', 'The slots are alternative accumulated totals to different destinations, not pieces to add together.', 'returns 20 (wrong total)'],
+        ['return-last', 'return costs[-1]', 'Yes. The last slot is the bottom-right total, 9. A one-row or one-column grid accumulates every weight on its sole route, including zeros. For R rows and C columns, O(R·C) time and O(C) auxiliary space.', 'returns 9; [[0],[2],[0]] → 2'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2680,5 +2773,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, scratch, dispatchTransfer };
 })();
