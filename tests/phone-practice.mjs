@@ -192,6 +192,47 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const meetingBrief=approach.getForChallenge('meeting-rooms',null);
+assert.ok(meetingBrief,'Meeting Rooms needs its own optional Think first');
+assert.equal(meetingBrief.correct,'sorted-neighbors');
+const meetingOps=approach.meetingOps;
+assert.deepEqual(Array.from(meetingOps.steps,s=>s.correct),['sorted-copy','adjacent-range','read-endpoints','strict-overlap','reject-inside','accept-after']);
+const meetingPieces=meetingOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const meetingOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import combinations,product
+parts=json.loads(sys.argv[1])
+body='def can_attend_meetings(intervals):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(intervals):
+    # Independently compare every pair: positive-length overlap of half-open
+    # time ranges, never sort or inspect only adjacent meetings.
+    return not any(max(a[0],b[0]) < min(a[1],b[1]) for a,b in combinations(intervals,2))
+times=list(combinations(range(-2,4),2));checks=0
+for n in range(5):
+    for meetings in product(times,repeat=n):
+        original=[list(p) for p in meetings];arg=[row[:] for row in original]
+        expected=oracle(original);actual=ns['can_attend_meetings'](arg);checks+=1
+        assert type(actual) is bool and actual==expected and arg==original,(original,actual,expected,arg)
+for case,want in [([],True),([[4,7]],True),([[2,5],[0,2]],True),([[0,30],[5,10],[15,20]],False),
+ ([[2,4],[0,2],[3,6]],False),([[7,10],[2,4]],True),([[3,6],[1,4]],False),([[1,3],[1,3]],False)]:
+    assert ns['can_attend_meetings'](case)==oracle(case)==want
+def wrong(old,new,case,want):
+    bad={};exec(body.replace(old,new),bad);assert bad['can_attend_meetings'](case)!=want
+wrong('next_start < previous_end','next_start <= previous_end',[[0,2],[2,4]],True)
+wrong('ordered = sorted(intervals)','ordered = intervals',[[7,10],[2,4]],True)
+wrong('    return True','        return True',[[0,2],[2,5],[4,6]],False)
+print(f'Meeting Rooms independent all-pairs interval overlap oracle {checks} ordered lists; touching, unsorted, nested and late-conflict counterexamples; no input mutation')
+`,JSON.stringify(meetingPieces)],{encoding:'utf8'});
+assert.equal(meetingOracle.status,0,meetingOracle.stderr);console.log(meetingOracle.stdout.trim());
+const meetingProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(meetingProgress,'meeting-rooms'));assert(approach.choose(meetingProgress,'meeting-rooms','sorted-neighbors'));
+assert.deepEqual(meetingProgress.solved,[]);assert.deepEqual(meetingProgress.mastery,{});assert.deepEqual(meetingProgress.history,[]);assert.equal(meetingProgress.money,100);
+let meetingBefore=[];for(const [index,key] of [[0,'sorted-copy'],[1,'adjacent-range'],[2,'read-endpoints']])meetingBefore=meetingOps.record(meetingBefore,index,key);
+assert.deepEqual(Array.from(meetingOps.retry(meetingOps.record(meetingBefore,3,'touch-reject'),3)),Array.from(meetingBefore));
+assert.equal(meetingOps.retry(meetingOps.record(meetingBefore,3,'strict-overlap'),3),null);
+assert.ok(!approach.variants.some(p=>p.id==='meeting-rooms'),'same-job practice must not change mixed review');
+
 const orangesBrief=approach.getForChallenge('rotting-oranges',null);
 assert.ok(orangesBrief,'Rotting Oranges needs its own optional Think first');
 assert.equal(orangesBrief.correct,'simultaneous-waves');
