@@ -2540,6 +2540,33 @@ def starter_next_move(page, placed, viewport, out):
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
+def assert_contextual_undo(page, label, compact, *, previous=None):
+    button=page.locator('#p1UndoFab')
+    expect(button).to_be_visible()
+    expect(button.locator('.p1-undo-title')).to_have_text('↩ Undo')
+    expect(button.locator('.p1-undo-action')).to_have_text(compact)
+    if label is None:
+        expect(button).to_be_disabled()
+        expect(button).to_have_attribute('aria-label','Undo unavailable: Nothing to undo')
+        expect(button).to_have_attribute('title','Nothing to undo')
+    else:
+        expect(button).to_be_enabled()
+        expect(button).to_have_attribute('aria-label','Undo '+label)
+        expect(button).to_have_attribute('title','Undo '+label)
+    proof=button.evaluate("""b=>{
+      const r=b.getBoundingClientRect(),a=b.querySelector('.p1-undo-action'), ar=a.getBoundingClientRect();
+      const dock=b.closest('.hud-dock'),dr=dock?.getBoundingClientRect();
+      return {rect:[r.x,r.y,r.width,r.height],size:Math.min(r.width,r.height),
+        compactVisible:ar.width>0&&ar.height>0&&a.scrollWidth<=a.clientWidth+1&&getComputedStyle(a).visibility==='visible',
+        owned:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)))),
+        insideDock:!dr||r.left>=dr.left&&r.right<=dr.right&&r.top>=dr.top&&r.bottom<=dr.bottom};}
+    """)
+    assert proof['size']>=44 and proof['compactVisible'] and proof['owned'] and proof['insideDock'],proof
+    if previous is not None:
+        assert proof['rect']==previous,('Undo label changed the dock position/size',previous,proof)
+    return proof['rect']
+
+
 def check_road_planner(page, plot, out, reduced):
     fab = page.locator('#p1RoadFab')
     hud = page.locator('.p1-road-hud')
@@ -2694,16 +2721,22 @@ def check_road_planner(page, plot, out, reduced):
             assert cue_snapshot()=={'outcome':None,'cue':None},'preview stroke must not announce'
             device.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
             page.evaluate(frame)
+        # The existing paid placement is the prior committed edit.
+        undo_rect=assert_contextual_undo(page,'Place Recovery Park','Place Park')
         # Disconnected commit and explicit cancelled connection never qualify.
         stroke(plan['away'])
+        assert_contextual_undo(page,'Paint road stroke','Paint roads',previous=undo_rect)
         expect(status).to_have_text('')
         assert cue_snapshot()=={'outcome':None,'cue':None} and not model()['road']
         assert owned(undo)['owned'] and owned(undo)['size']>=44
         undo.tap();assert page.evaluate(road_state)==baseline
+        assert_contextual_undo(page,'Place Recovery Park','Place Park',previous=undo_rect)
         stroke(plan['connect'],cancel=True)
+        assert_contextual_undo(page,'Place Recovery Park','Place Park',previous=undo_rect)
         expect(status).to_have_text('')
         assert cue_snapshot()=={'outcome':None,'cue':None} and page.evaluate(road_state)==baseline
         stroke(plan['connect'])
+        assert_contextual_undo(page,'Paint road stroke','Paint roads',previous=undo_rect)
         expect(status).to_have_text('Road access: Recovery Park')
         expect(status).to_have_attribute('aria-label','Road access: Recovery Park. Power and other services are separate.')
         proof=cue_snapshot()
@@ -2739,13 +2772,16 @@ def check_road_planner(page, plot, out, reduced):
             page.evaluate(frame)
         undo.tap()
         loss()
+        assert_contextual_undo(page,'Place Recovery Park','Place Park',previous=undo_rect)
         assert page.evaluate(road_state)==baseline
         if out:page.screenshot(path=str(out.with_name(f'{out.stem}-access-lost.png')))
         stroke(plan['connect'])
         expect(status).to_have_text('Road access: Recovery Park')
         # A second actual adjacent route keeps access when the first edge is erased.
         tap_road(plan['alternate']);expect(status).to_have_text('');assert model()==new
+        assert_contextual_undo(page,'Build road','Build road',previous=undo_rect)
         tap_road(plan['connect'][1]);expect(status).to_have_text('');assert model()==new
+        assert_contextual_undo(page,'Remove road','Remove road',previous=undo_rect)
         tap_road(plan['alternate']);loss()
         # Undo the last erase restores access, clearing the loss; then undo the
         # earlier erase and alternate build to return to the original two-cell road.
@@ -2755,8 +2791,10 @@ def check_road_planner(page, plot, out, reduced):
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
         stroke(plan['connect'],cancel=True);expect(status).to_have_text('');assert model()==new
         stroke(plan['connect']);loss()
+        assert_contextual_undo(page,'Erase road stroke','Erase roads',previous=undo_rect)
         assert not page.evaluate(road_state)['roads']
         undo.tap();expect(status).to_have_text('');assert model()==new
+        assert_contextual_undo(page,'Paint road stroke','Paint roads',previous=undo_rect)
         done.tap();expect(hud).not_to_be_visible()
         assert model()==new
         events=page.evaluate('()=>window.roadOutcomeProbe')
@@ -2764,6 +2802,8 @@ def check_road_planner(page, plot, out, reduced):
         assert events['strokes']==[{'count':2,'value':True}]*3+[{'count':2,'value':False}],events
         page.reload(wait_until='domcontentloaded');R14.wait_city(page)
         assert model()==new and cue_snapshot()=={'outcome':None,'cue':None}
+        if close_plot.is_visible():close_plot.tap()
+        assert_contextual_undo(page,None,'No edits')
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
         print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'actual last access loss by Undo/tap/stroke, alternate access, cancelled erasure, restoration and reload no reward: OK',flush=True)
         return

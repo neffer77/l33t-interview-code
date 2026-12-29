@@ -80,6 +80,7 @@ def move_checks(page,site,out):
     assert initial['level']==3 and initial['receipt']['depotChecked'] and initial['receipt']['shelvesChecked'],initial
     print("Specialize earned Park: original",initial,flush=True)
     close_manager()
+    starter.assert_contextual_undo(page,'Place Recovery Park','Place Park')
     print("Manager closed",flush=True)
     more=page.locator('.hud-dock-more')
     if more.is_visible() and more.get_attribute('aria-expanded')!='true':
@@ -117,6 +118,7 @@ def move_checks(page,site,out):
     }"""),'cold move must own City controls'
     touch_cancel()
     same(status(page,site),base)
+    close_manager();starter.assert_contextual_undo(page,None,'No edits')
     inspect()
     print('390×500 real Park: cold move remains cancellable; original level, specialization, receipts, wallet and ownership retained: OK',flush=True)
     page.set_viewport_size({'width':320,'height':390})
@@ -125,6 +127,7 @@ def move_checks(page,site,out):
     capture(page,out,'move-320.png')
     touch_cancel()
     same(status(page,site),base)
+    close_manager();undo_rect=starter.assert_contextual_undo(page,None,'No edits')
     start_move()
     targets=[p for p in starter.R14.aimed_map_points(page,True) if 0<=p['x']<100 and 0<=p['y']<100]
     assert targets,'No visible invalid relocation target'
@@ -141,8 +144,11 @@ def move_checks(page,site,out):
     inspect()
     capture(page,out,'moved-320.png')
     close_manager()
-    page.get_by_role('button',name=re.compile('Undo')).tap()
-    same(status(page,site),base);inspect()
+    starter.assert_contextual_undo(page,'Move Recovery Park','Move Park',previous=undo_rect)
+    page.locator('#p1UndoFab').tap()
+    same(status(page,site),base)
+    close_manager();starter.assert_contextual_undo(page,None,'No edits',previous=undo_rect)
+    inspect()
     print('320×390 real Park: Cancel, invalid tile, commit exact instance and same-session Undo retain all progress: OK',flush=True)
     # Reopen the genuinely played save at desktop size. No game state injected.
     url=page.url
@@ -153,6 +159,7 @@ def move_checks(page,site,out):
     hud=page.locator('.p1-placement-hud')
     cancel=hud.get_by_role('button',name='Cancel',exact=True)
     page.goto(url,wait_until='domcontentloaded');starter.R14.wait_city(page)
+    close_manager();starter.assert_contextual_undo(page,None,'No edits')
     start_move()
     cold()
     expect(hud).to_contain_text('Move Recovery Park')
