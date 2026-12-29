@@ -1050,6 +1050,14 @@ def check_recurrent_supply(page, editor, out):
         expect(production.locator('[data-production-input]')).to_have_text('Used 2 Materials')
         expect(production.locator('[data-production-cycle]')).to_have_text(f"Last production · Cycle {actual['cycle']}")
         production.scroll_into_view_if_needed()
+        print('Actual production inspector geometry',width,height,production.evaluate("""p=>{
+          const manager=p.closest('#p1BuildingManager'),details=p.closest('.p1-plot-details'),quote=manager.querySelector('.p1-upgrade-quote');
+          const measure=e=>{if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {top:r.top,bottom:r.bottom,height:r.height,
+            clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop,overflow:s.overflowY,flex:s.flex}};
+          return {viewport:innerHeight,manager:measure(manager),details:measure(details),receipt:measure(p),
+            quote:measure(quote),quoteInDetails:details.contains(quote),
+            funding:measure(manager.querySelector('[data-upgrade-funding]')),actions:measure(manager.querySelector('.p1-manager-actions'))};
+        }"""),flush=True)
         expect(production).to_be_in_viewport()
         assert close.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}""")
         assert solves()==baseline+1 and page.evaluate('()=>Codeopolis.game.world.world.selected')==target
@@ -1153,6 +1161,14 @@ def check_upgrade_funding(page, editor, out, target):
           return {x,y,owned,size:Math.min(r.width,r.height)};
         }""")
         assert hit['owned'] and hit['size']>=44,hit
+        if control.get_attribute('data-upgrade-funding'):
+            print('Funding quote owned scroll target:',control.evaluate("""b=>{
+              const quote=b.closest('.p1-upgrade-quote'),details=b.closest('.p1-plot-details');
+              const r=b.getBoundingClientRect(),d=details?.getBoundingClientRect();
+              return {quoteInDetails:!!details&&details.contains(quote),button:{top:r.top,bottom:r.bottom,height:r.height},
+                details:d?{top:d.top,bottom:d.bottom,height:d.height,scrollTop:details.scrollTop}:null};
+            }"""),flush=True)
+            assert control.evaluate("""b=>{const d=b.closest('.p1-plot-details')?.getBoundingClientRect(),r=b.getBoundingClientRect();return !!d&&r.top>=d.top-1&&r.bottom<=d.bottom+1}""")
         page.touchscreen.tap(hit['x'],hit['y'])
         assert page.evaluate('()=>window.upgradeTouch')=={'trusted':True,'owned':True}
     fixture=page.evaluate("""p=>{

@@ -513,6 +513,7 @@
         effects.textContent=changes.length?changes.join(' · '):'No tracked output changes under current conditions.';
         quote.append(effects);
       }
+      let funding=false;
       if(cost){
         quote.append(cost);status.remove();
         const campaign=C.InterviewCityCampaign,offer=campaign?.plotUpgradeOffer?.(this.state,this.world,plot);
@@ -526,12 +527,16 @@
             const result=campaign.startPlotUpgrade(this.state,this.world,plot,offer.level,offer.challenge.id);
             if(result?.ok)this.close();else{this.notify('⚠️ '+(result?.reason||'Upgrade job unavailable'));this.render();}
           };
-          quote.append(info,button);
+          quote.append(info,button);funding=true;
         }
       }
       else if(max)quote.append(status);
-      // Keep the ordinary sheet's purchase context and actions out of its scrolling body.
-      details.after(quote,actions);
+      // A normal quote fits beside the fixed purchase row. A funding quote
+      // has an extra 44px action and briefing; keep that complete quote in the
+      // bounded scrolling region, not a second fixed-height obstruction.
+      // Both the quote and actual production remain reachable on short phones.
+      if(funding){details.prepend(quote);details.after(actions)}
+      else details.after(quote,actions);
       if(cost)actions.querySelector('.p1-upgrade').textContent='⬆️ Upgrade';
       this.el.classList.add('p1-manager-has-preview');
     }
