@@ -192,6 +192,50 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const decodeBrief=approach.getForChallenge('decode-ways',null);
+assert.ok(decodeBrief,'Decode Ways needs its own optional Think first');
+assert.equal(decodeBrief.correct,'count-both');
+const decodeOps=approach.decodeOps;
+assert.deepEqual(Array.from(decodeOps.steps,s=>s.correct),['guard-zero','base-counts','scan-index','reset-ways','single-nonzero','pair-slice','pair-valid','swap','return-prev']);
+const decodePieces=decodeOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const decodeOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1])
+body='def num_decodings(s):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+alphabet={str(i) for i in range(1,27)}
+# Independently enumerate every legal partition into printable letters.
+def oracle(s):
+    if not s:return 0
+    def count(rest):
+        if not rest:return 1
+        return sum(count(rest[k:]) for k in (1,2) if len(rest)>=k and rest[:k] in alphabet)
+    return count(s)
+checks=0
+for n in range(6):
+    for case in product('0123456789',repeat=n):
+        s=''.join(case);actual=ns['num_decodings'](s);checks+=1
+        assert type(actual) is int and actual==oracle(s),(s,actual,oracle(s))
+for s,expected in [('226',3),('12',2),('06',0),('1',1),('230',0),('10',1),('20',1),('27',1),('30',0),('100',0),('101',1),('1111',5),('',0)]:
+    assert ns['num_decodings'](s)==expected==oracle(s),(s,expected)
+# Bounds must not allow a leading zero in a two-character suffix.
+bad={};exec(body.replace('10 <= pair <= 26','1 <= pair <= 26'),bad)
+assert bad['num_decodings']('101')!=oracle('101')
+# Sequential overwriting destroys the older prefix count.
+bad={};exec(body.replace('two_back, prev = prev, ways','prev = ways\n        two_back = prev'),bad)
+assert bad['num_decodings']('226')!=oracle('226')
+print(f'Decode Ways independent legal-partition oracle {checks} strings; invalid zero pair and overwrite counterexamples')
+`,JSON.stringify(decodePieces)],{encoding:'utf8'});
+assert.equal(decodeOracle.status,0,decodeOracle.stderr);console.log(decodeOracle.stdout.trim());
+const decodeProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(decodeProgress,'decode-ways'));assert(approach.choose(decodeProgress,'decode-ways','count-both'));
+assert.deepEqual(decodeProgress.solved,[]);assert.deepEqual(decodeProgress.mastery,{});assert.deepEqual(decodeProgress.history,[]);assert.equal(decodeProgress.money,100);
+let decodeBefore=[];for(const [index,key] of [[0,'guard-zero'],[1,'base-counts'],[2,'scan-index'],[3,'reset-ways']])decodeBefore=decodeOps.record(decodeBefore,index,key);
+assert.deepEqual(Array.from(decodeOps.retry(decodeOps.record(decodeBefore,4,'allow-zero'),4)),Array.from(decodeBefore));
+assert.equal(decodeOps.retry(decodeOps.record(decodeBefore,4,'single-nonzero'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='decode-ways'),'same-job practice must not change mixed review');
+
 const jumpBrief=approach.getForChallenge('jump-game',null);
 assert.ok(jumpBrief,'Jump Game needs its own optional Think first');
 assert.equal(jumpBrief.correct,'farthest-plan');

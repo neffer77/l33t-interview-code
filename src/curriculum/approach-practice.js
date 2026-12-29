@@ -2051,8 +2051,111 @@
     },
   ], true);
 
+  const decodeBrief = {
+    id: 'decode-ways', title: 'Decode Ways',
+    prompt: 'The city registry receives digit messages where 1 maps to A and 26 to Z. Messages can contain one- or two-digit letters. How can it count all valid readings without listing every possible message?',
+    correct: 'count-both',
+    choices: [
+      ['count-max', 'Keep whichever of the one-digit or two-digit readings has more possibilities', 'This is a count of distinct readings, not an optimization. In 12, both A B and L are valid, so their counts must be added.'],
+      ['count-both', 'Count valid prefixes ending in one digit or two digits, and add their counts', 'Right. Each valid reading ends either in one letter from one digit or one from two digits. The two cases cannot overlap, so add the previous prefix counts when the suffix is legal.'],
+      ['count-greedy', 'Always read two digits if they form a valid letter', 'That discards valid single-digit readings. 226 has three readings: B B F, V F and B Z.'],
+    ],
+  };
+  const decodeOps = operations([
+    {
+      id: 'guard', title: 'A message cannot start with zero',
+      question: 'A single zero is not a letter. Which guard also safely handles an empty message before indexing s[0]?',
+      before: 's = "06" or s = ""', correct: 'guard-zero',
+      choices: [
+        ['any-zero', 'if not s or "0" in s:\n    return 0', 'This rejects valid 10 and 20: zero is legal as part of these two-digit letters.', '10 wrongly rejected'],
+        ['guard-zero', 'if not s or s[0] == "0":\n    return 0', 'Yes. Python short-circuits or, so an empty string never indexes s[0]. Leading zero cannot start a decoding.', '06 → 0; empty → 0'],
+        ['only-empty', 'if not s:\n    return 0', 'This misses a leading zero. 06 cannot be read as 6 because codes cannot begin with zero.', '06 not rejected'],
+      ],
+    },
+    {
+      id: 'base', title: 'Seed the empty prefix and first valid digit',
+      question: 'After the guard, the first digit is valid. The empty prefix contributes one way to finish a valid pair. What are the two initial prefix counts?',
+      before: 's = "12"; prefix "" and prefix "1"', correct: 'base-counts',
+      choices: [
+        ['base-zero', 'two_back = 0\nprev = 1', 'The empty prefix must supply one continuation for the pair 12. A zero there loses the reading L.', '12 would count only A B'],
+        ['base-counts', 'two_back = prev = 1', 'Yes. The empty prefix in the recurrence has one way to append a valid first pair; the first nonzero digit has one reading. This is not saying an empty input is a letter.', 'two_back = 1; prev = 1'],
+        ['base-two', 'two_back = prev = 2', 'Neither prefix has two distinct readings. Starting at two doubles every later count.', 'both counts incorrectly doubled'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Read the second digit onward',
+      question: 'Which loop visits every remaining position, giving access to both s[i] and the previous digit?',
+      before: 's = "226"; first digit already counted', correct: 'scan-index',
+      choices: [
+        ['scan-zero', 'for i in range(len(s)):', 'Index 0 is already initialized. At i=0, s[i-1] would refer to the last digit, not a preceding digit.', 'i = 0, 1, 2 (wrong start)'],
+        ['scan-index', 'for i in range(1, len(s)):', 'Yes. Begin at 1 and include the last valid index. Each pass counts the prefix ending at i.', 'i = 1, 2'],
+        ['scan-stop', 'for i in range(1, len(s) - 1):', 'The range endpoint is excluded. This would omit the final digit and return the count of a shorter prefix.', 'i = 1 only'],
+      ],
+    },
+    {
+      id: 'reset', title: 'Start each new prefix at zero ways',
+      question: 'At each new digit, neither route has yet been accepted. What goes inside the loop before evaluating the one- and two-digit endings?',
+      before: 's = "226"; i = 2; prev = 2; two_back = 1', correct: 'reset-ways',
+      choices: [
+        ['carry', '    ways = prev', 'That assumes a legal single-digit route before checking it. Zero cannot be appended alone, and a later addition would count single-digit routes twice.', 'ways = 2 (unearned routes)'],
+        ['reset-ways', '    ways = 0', 'Yes. Count only legal endings of the new prefix. Reset every pass, then add each available route.', 'ways = 0'],
+        ['reset-one', '    ways = 1', 'There is no guaranteed route. A message such as 230 has no legal ending at the zero.', 'ways = 1 (unearned route)'],
+      ],
+    },
+    {
+      id: 'single', title: 'A zero cannot extend a reading alone',
+      question: 'The registry is reading 230. At its final zero, which Python condition adds the previous prefix count only when a one-digit letter exists?',
+      before: 's = "230"; i = 2; prev = 2; ways = 0', correct: 'single-nonzero',
+      choices: [
+        ['allow-zero', '    if s[i] >= "0":\n        ways += prev', 'Every digit, including zero, passes this check. It would falsely consider 23 + 0 a valid reading.', 'ways = 2 (invalid zero alone)'],
+        ['single-nonzero', '    if s[i] != "0":\n        ways += prev', 'Yes. Any nonzero digit can end a reading on its own. Zero cannot, so in 230 the count stays zero until the pair test.', 'ways = 0 (zero cannot stand alone)'],
+        ['single-old', '    if s[i] != "0":\n        ways += two_back', 'A one-digit letter extends the prefix only one digit back. In 226, the final 6 can extend both readings of 22, not just the single reading of 2.', '226 loses one single-digit route'],
+      ],
+    },
+    {
+      id: 'pair', title: 'Slice exactly the last two digits and convert',
+      question: 'At i=2 in 226, the candidate pair is 26. Which Python slice includes the preceding and current digit?',
+      before: 's = "226"; i = 2', correct: 'pair-slice',
+      choices: [
+        ['slice-excludes', '    pair = int(s[i - 1:i])', 'The end index is excluded, so this reads only the preceding digit 2.', 'pair = 2'],
+        ['pair-slice', '    pair = int(s[i - 1:i + 1])', 'Yes. The two-character slice is "26"; int converts it to 26 so the numeric validity check can follow.', 'pair = 26'],
+        ['slice-prefix', '    pair = int(s[:i + 1])', 'This converts the entire prefix 226 instead of just the final two digits.', 'pair = 226'],
+      ],
+    },
+    {
+      id: 'double', title: 'Add the two-digit route only for 10 through 26',
+      question: 'In 226, single-digit F already contributes two readings; pair 26 contributes one more. Which condition includes valid 10 and 20 but rejects 06, 27 and 30?',
+      before: 'pair = 26; ways = 2; two_back = 1', correct: 'pair-valid',
+      choices: [
+        ['pair-zero', '    if 1 <= pair <= 26:\n        ways += two_back', 'int("06") becomes 6, but the original two characters 06 cannot encode a letter. A two-digit code must be at least 10.', '06 incorrectly accepted as a pair'],
+        ['pair-exclusive', '    if 10 < pair < 26:\n        ways += two_back', 'The bounds must be inclusive. 10 and 26 are valid codes, and 226 would lose the B Z reading.', '26 rejected; ways = 2'],
+        ['pair-valid', '    if 10 <= pair <= 26:\n        ways += two_back', 'Yes. Add, rather than replace or maximize, the ways from the prefix two digits back. 226 gives 2+1=3; 27 only B G; in 230 the final 30 and single zero both fail, giving 0.', 'ways = 3; 27 → 1; 230 → 0'],
+      ],
+    },
+    {
+      id: 'advance', title: 'Advance the two prefix counts simultaneously',
+      question: 'The next digit will need the previous count and the count just calculated. Which Python assignment keeps the old prev before replacing it?',
+      before: 'two_back = 1; prev = 2; ways = 3', correct: 'swap',
+      choices: [
+        ['overwrite', '    prev = ways\n    two_back = prev', 'This overwrites prev first and loses the old count of 2. Both variables become 3, which double-counts future pairs.', 'two_back = 3; prev = 3 (lost 2)'],
+        ['swap', '    two_back, prev = prev, ways', 'Yes. Python evaluates the right side first, so the old prev becomes two_back and the new ways becomes prev.', 'two_back = 2; prev = 3'],
+        ['reverse-swap', '    prev, two_back = prev, ways', 'This leaves prev unchanged and puts the newest count in the older slot. The order of the targets matters.', 'two_back = 3; prev = 2 (reversed)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the count for the whole message',
+      question: 'After scanning the last digit, prev is the entire message count. Which return also works when a single valid digit never enters the loop?',
+      before: 's = "226"; prev = 3; two_back = 2', correct: 'return-prev',
+      choices: [
+        ['return-ways', 'return ways', 'For a one-digit string the loop never runs, so ways has not been assigned. prev was initialized to one for that case.', 'single "1" raises an error'],
+        ['return-prev', 'return prev', 'Yes. 226 has three readings, 1 has one, and 230 has none. Each digit is examined once and only constant-size prefix counts and a two-character slice are needed: O(n) time and O(1) auxiliary space.', '226 → 3; 1 → 1; 230 → 0'],
+        ['return-two', 'return two_back', 'That is the count of the prefix before the final digit, not the whole message.', '226 would return 2'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2308,5 +2411,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, scratch, dispatchTransfer };
 })();
