@@ -1140,12 +1140,12 @@ def check_upgrade_funding(page, editor, out, target):
     reward=page.locator('#rewardOverlay.show')
     solutions={
         'contains-duplicate':'def contains_duplicate(nums):\n    return len(set(nums)) != len(nums)',
-        'valid-anagram':'def is_anagram(s, t):\n    from collections import Counter\n    return Counter(s) == Counter(t)',
+        'group-anagrams':'def group_anagrams(strs):\n    groups = {}\n    for word in strs:\n        groups.setdefault(tuple(sorted(word)), []).append(word)\n    return list(groups.values())',
     }
     def state_snapshot():
         return page.evaluate("""p=>{
           const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y);
-          return {level:t.level,placedAt:t.placedAt,selected:w.world.selected,
+          return {level:w.buildingLevel(p.x,p.y),placedAt:t.placedAt,selected:w.world.selected,
             cost:w.multiResourceUpgradeCost(p.x,p.y),wallet:C.ConceptResources.balances(state),
             money:state.money,solves:state.codingRewards.solves,receipt:state.interviewCityCampaign.lastCompleted,
             active:state.interviewCityCampaign.active,drafts:{two:state.attempts['two-sum'],array:state.attempts['max-profit']}};
@@ -1176,12 +1176,14 @@ def check_upgrade_funding(page, editor, out, target):
       // Pause passive supply-chain conversions so wallet deltas are exactly
       // the accepted coding grant and the later explicit purchase.
       C.CitySupplyRuntime.setEnabled(state,false);
-      const fresh=new Set(['contains-duplicate','valid-anagram']);
+      const fresh=new Set(['contains-duplicate','group-anagrams']);
       state.solved=CHALLENGES.filter(c=>!fresh.has(c.id)).map(c=>c.id);
       C.CityCrisisSystem.ensure(state).active=null;
       C.CityCrisisSystem.ensure(state).lastResolvedAt=Date.now();
       const t=w.tile(p.x,p.y);
-      return {level:t.level,placedAt:t.placedAt,eligible:CHALLENGES.filter(c=>fresh.has(c.id)&&unlocked(c)).map(c=>c.id)};
+      const eligible=[...fresh].map(id=>CHALLENGES.find(c=>c.id===id)).filter(c=>c&&unlocked(c)
+        &&C.ConceptResources.rewardFor({challenge:c}).resourceId==='trade').map(c=>c.id);
+      return {level:w.buildingLevel(p.x,p.y),placedAt:t.placedAt,eligible};
     }""",target)
     assert fixture['level']==1 and set(fixture['eligible'])==set(solutions),fixture
     used=set()
@@ -1207,7 +1209,13 @@ def check_upgrade_funding(page, editor, out, target):
         earn=quote.get_by_role('button',name='Earn missing supplies',exact=True)
         expect(earn).to_be_visible()
         chosen=earn.get_attribute('data-upgrade-funding')
-        assert chosen in solutions and chosen not in used,chosen
+        selection=page.evaluate("""({target,id})=>{
+          const C=Codeopolis,w=C.game.world,t=w.tile(target.x,target.y);
+          const c=CHALLENGES.find(c=>c.id===id),offer=C.InterviewCityCampaign.plotUpgradeOffer(state,w,{id:t.buildingId,...target,placedAt:t.placedAt});
+          return {fresh:!state.solved.includes(id),unlocked:!!c&&unlocked(c),resource:c&&C.ConceptResources.rewardFor({challenge:c}).resourceId,
+            expected:offer?.challenge?.id,need:offer?.need?.resource};
+        }""",{'target':target,'id':chosen})
+        assert chosen in solutions and chosen not in used and selection=={'fresh':True,'unlocked':True,'resource':'trade','expected':chosen,'need':'trade'},(chosen,selection)
         used.add(chosen)
         touch(earn)
         expect(shell).to_have_attribute('data-view','challenge')

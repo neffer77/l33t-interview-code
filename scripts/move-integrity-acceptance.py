@@ -163,8 +163,11 @@ def move_checks(page,site,out):
         # Assert the accepted receipt actually identifies the aimed tile, prior
         # to cold reload, in addition to the original saved-instance assertion.
         trace=after_click['trace']
-        assert any(row['trusted'] and row['canvas'] and row['type']=='mouse'
-                   for row in trace['dom']),trace
+        mouse=next((row for row in trace['dom'] if row['trusted'] and row['canvas'] and row['type']=='mouse'),None)
+        assert mouse,trace
+        press=next((row for row in trace['phaser'] if row['tool']['mode']=='building'),None)
+        assert press and all(abs(a-b)<1.5 for a,b in zip(mouse['liveInput'],press['input'])),trace
+        assert (press['tile']['x'],press['tile']['y'])==(dest['x'],dest['y']),trace
         confirmed=[r for r in trace['receipts'] if r['kind']=='placement:confirmed']
         assert len(confirmed)==1 and (confirmed[0]['x'],confirmed[0]['y'])==(dest['x'],dest['y']), (dest,trace)
         same(status(page,dest),base)
