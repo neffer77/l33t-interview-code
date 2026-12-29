@@ -1809,8 +1809,82 @@
     },
   ], true);
 
+  const anagramGroupBrief = {
+    id: 'group-anagrams', title: 'Group Anagrams',
+    prompt: 'A city clerk groups labels that use exactly the same letters with the same counts. abb and bab belong together, but aab belongs separately. Which plan groups the original labels without comparing every pair?',
+    correct: 'canonical-buckets',
+    choices: [
+      ['letter-set', 'Use the unordered set of letters as a shared key', 'abb and aab both have the set {a, b}, but different counts. A set loses the repeated letters that distinguish their groups.'],
+      ['canonical-buckets', 'Give every word a canonical hashable signature that preserves every letter, then use it as a dictionary bucket', 'Right. Sorting letters preserves counts, so anagrams share one signature. A dictionary maps each hashable signature to a list of original words, avoiding repeated pair comparisons.'],
+      ['sort-output', 'Sort every original label and return the sorted labels', 'Sorting helps identify a group, but the result must contain the original words in lists, not just their signatures.'],
+    ],
+  };
+
+  const anagramGroupOps = operations([
+    {
+      id: 'setup', title: 'Use a dictionary from canonical key to a list of original words',
+      question: 'Which Python setup creates an empty mapping, so the signature for each new word can find or initialize its group?',
+      before: 'strs = ["abb", "aab", "bab"]', correct: 'dict-init',
+      choices: [
+        ['list-init', 'groups = []', 'A list is indexed by integer positions, not by arbitrary tuple signatures. It cannot directly locate a bucket by canonical key.', 'groups is a list (wrong lookup type)'],
+        ['dict-init', 'groups = {}', 'Yes. An empty dictionary can store key → list of original words as each distinct signature appears.', 'groups = {} (dictionary)'],
+        ['set-init', 'groups = set()', 'A set only records membership, not a mapping from signature to a list. It also cannot preserve duplicates as group values by itself.', 'groups is a set (no mapped buckets)'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Visit each original word, including duplicates and empty strings',
+      question: 'Which Python loop visits each original string exactly once, preserving its spelling, repeated occurrences and empty strings?',
+      before: 'strs = ["abb", "bab", "abb", ""]', correct: 'scan-original',
+      choices: [
+        ['unique', 'for word in set(strs):', 'Converting the input to a set discards identical occurrences, but duplicates must appear in the output as many times as supplied.', 'one "abb" occurrence is lost'],
+        ['scan-original', 'for word in strs:', 'Yes. Each input occurrence is processed, including the second abb and the empty string. Only the key will be transformed later.', 'word = "abb", "bab", "abb", ""'],
+        ['indices', 'for word in range(len(strs)):', 'This gives integer indices rather than strings; the next letter-sorting operation would fail unless you separately read strs[word].', 'word = 0 instead of "abb"'],
+      ],
+    },
+    {
+      id: 'key', title: 'Preserve repeated letters in an immutable, hashable key',
+      question: 'For abb and bab, the sorted letters are [a,b,b]; for aab they are [a,a,b]. Which Python key preserves the counts and can be used in a dictionary?',
+      before: 'word = "bab"\nother labels: "abb", "aab"', correct: 'tuple-key',
+      choices: [
+        ['set-key', '    key = frozenset(word)', 'frozenset is hashable, but it loses duplicate letters. abb, bab and aab all collapse incorrectly to the same key.', 'abb, bab, aab → frozenset({a,b}) (wrong)'],
+        ['sorted-list', '    key = sorted(word)', 'sorted preserves every repeated letter, but returns a mutable list. Python dictionaries cannot hash list keys.', 'key = ["a", "b", "b"]; TypeError on lookup'],
+        ['tuple-key', '    key = tuple(sorted(word))', 'Yes. sorted preserves letter counts; tuple converts the sorted list to an immutable hashable tuple. abb and bab share a key, while aab gets a distinct key.', 'abb/bab → (a,b,b); aab → (a,a,b)'],
+      ],
+    },
+    {
+      id: 'bucket', title: 'Initialize only missing buckets; append the original word',
+      question: 'The dictionary already contains a group for the letters a,b,b with original word abb. Which Python update adds bab to that existing list without replacing it?',
+      before: 'groups = {("a","b","b"): ["abb"]}\nkey = ("a","b","b"); word = "bab"', correct: 'append-original',
+      choices: [
+        ['overwrite', '    groups[key] = [word]', 'Assigning a new list every time replaces the existing group and loses abb. It should only create the bucket on the first occurrence of its key.', 'group = ["bab"] (lost "abb")'],
+        ['append-original', '    groups.setdefault(key, []).append(word)', 'Yes. setdefault returns the existing list if the key is present, otherwise stores and returns the new empty list. append mutates that bucket, adding the original spelling.', 'group = ["abb", "bab"]'],
+        ['append-key', '    groups.setdefault(key, []).append(key)', 'The tuple is the group identifier, not the original word. Appending it returns sorted letter tuples instead of the supplied strings.', 'group = ["abb", (a,b,b)] (wrong shape)'],
+      ],
+    },
+    {
+      id: 'duplicates', title: 'Keep repeated occurrences and the empty-string group',
+      question: 'One empty string and two occurrences of abb have already been processed. If the next word is another empty string, what should the existing empty-tuple bucket contain after append?',
+      before: 'groups = {(): [""], ("a","b","b"): ["abb", "abb"]}\nword = ""; key = ()', correct: 'keep-duplicates',
+      choices: [
+        ['unique-empty', 'groups[()] = [""]', 'This collapses two occurrences into one. Identical strings are still distinct input entries.', 'empty group = [""] (lost one)'],
+        ['keep-duplicates', 'groups[()] = ["", ""]', 'Yes. sorted("") produces an empty list, tuple gives (), and append adds the second empty string to the existing bucket. The repeated abb entries also stay intact.', 'empty group = ["", ""]; abb group = ["abb", "abb"]'],
+        ['skip-empty', 'skip the empty-string entry', 'The empty string is a valid word, distinct from an empty input list. Two empty strings form a group of two.', 'second empty string lost (wrong)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the lists of original words, rather than dictionary keys',
+      question: 'The dictionary has one bucket for abb and bab and another for aab. Which return produces the requested nested list, regardless of the order of groups?',
+      before: 'groups = {("a","b","b"): ["abb", "bab"],\n          ("a","a","b"): ["aab"]}', correct: 'return-groups',
+      choices: [
+        ['return-keys', 'return list(groups)', 'Iterating directly over a dictionary returns its keys, the sorted-letter tuples instead of lists of original words.', '[(a,b,b), (a,a,b)] (wrong shape)'],
+        ['return-groups', 'return list(groups.values())', 'Yes. Return the bucket lists. Empty input gives []. With N words and maximum length K≥2, sorting costs O(N·K log K) time; K≤1 takes O(N). Canonical keys need O(N·K) space and the output lists store O(N) references, so total storage including grouping/output is O(N·max(1,K)) (strings are not copied).', '[["abb", "bab"], ["aab"]]; empty input → []'],
+        ['return-items', 'return list(groups.items())', 'items includes both keys and values as pairs. The requested result contains only the word lists, not their signature metadata.', '[((a,b,b), ["abb", "bab"]), ...] (wrong shape)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2066,5 +2140,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, scratch, dispatchTransfer };
 })();
