@@ -80,4 +80,16 @@ uiReload.world=new World(JSON.parse(JSON.stringify(state)));uiReload.action={tex
 uiReload.render();
 ok(uiReload.button.disabled&&uiReload.action.textContent==='No edits'&&attrs['aria-label']==='Undo unavailable: Nothing to undo','cold reload does not fabricate prior session history');
 world.demolishBuilding(1,1);ui.render();ok(ui.action.textContent==='Demolish Graph Lab'&&attrs['aria-label']==='Undo Demolish Graph Lab','demolition name comes from actual pre-edit anchor');world.undoCityEdit();
+// The inspected building is not necessarily the most recent edit. An
+// ordinary subsequent world placement (including automatic growth) owns
+// the top stack snapshot until the next successful edit.
+const twoBuildings=new World({money:5000,population:50,energy:50,buildings:['lab','grid'],world:{version:3,width:10,height:8,migrated:true,tiles:{},camera:{zoom:1,panX:0,panY:0},stats:{}}});
+ok(twoBuildings.placeBuilding('lab',1,1,{construction:false}).ok,'first placement for Undo provenance');
+ok(twoBuildings.placeBuilding('grid',5,1,{construction:false}).ok,'later placement for Undo provenance');
+const top=twoBuildings.ensureEditState().undo.at(-1);
+ok(top.label==='Place Power Grid'&&top.world.tiles['1,1']?.buildingId==='lab'&&!top.world.tiles['5,1']?.buildingId,'top snapshot actually predates grid and contains lab');
+twoBuildings.select(1,1);ui.world=twoBuildings;ui.render();
+ok(ui.action.textContent==='Place Power Grid'&&attrs['aria-label']==='Undo Place Power Grid','selected Lab must not replace later placement as visible Undo target');
+const reopened=new World(JSON.parse(JSON.stringify(twoBuildings.state)));ui.world=reopened;ui.render();
+ok(ui.button.disabled&&ui.action.textContent==='No edits','cold reload truthfully clears prior placement history');
 if(failures.length){console.error('CITY EDITING TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('City editing passed: placement undo, reversible relocation, road-stroke undo, demolition restoration, and metadata preservation verified.');

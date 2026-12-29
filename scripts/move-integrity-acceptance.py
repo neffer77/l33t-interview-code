@@ -24,7 +24,7 @@ def status(page,site):
         placed:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}))};
     }""",site)
 
-def move_checks(page,site,out):
+def move_checks(page,site,out,*,resumed=False):
     manager=page.locator('#p1BuildingManager')
     hud=page.locator('.p1-placement-hud')
     cancel=hud.get_by_role('button',name='Cancel',exact=True)
@@ -80,7 +80,26 @@ def move_checks(page,site,out):
     assert initial['level']==3 and initial['receipt']['depotChecked'] and initial['receipt']['shelvesChecked'],initial
     print("Specialize earned Park: original",initial,flush=True)
     close_manager()
-    starter.assert_contextual_undo(page,'Place Recovery Park','Place Park')
+    # The judged neighborhood journey also creates a House through the
+    # existing growth loop. Its actual placement is later than the Park, and
+    # it (not the currently inspected Park) owns the latest Undo snapshot.
+    latest=page.evaluate("""()=>{const w=Codeopolis.game.world,e=w.ensureEditState(),last=e.undo.at(-1);
+      return {labels:e.undo.map(s=>s.label),before:last?.world?.tiles||null};}""")
+    if resumed:
+        # Local diagnostic-only reopened profile has no live edit history.
+        assert latest=={'labels':[],'before':None},latest
+        starter.assert_contextual_undo(page,None,'No edits')
+    else:
+        houses=[b for b in initial['placed'] if b['id']=='house']
+        assert len(houses)==1 and houses[0]['placedAt']>initial['placedAt'],initial
+        house=houses[0]
+        assert latest['labels'][-1:]==['Place Housing Block'],latest
+        previous_park=latest['before'].get(f"{site['x']},{site['y']}",{})
+        previous_house=latest['before'].get(f"{house['x']},{house['y']}",{})
+        assert previous_park.get('buildingId')=='park' and previous_park.get('placedAt')==initial['placedAt'],latest
+        assert not previous_house.get('buildingId'),latest
+        starter.assert_contextual_undo(page,'Place Housing Block','Place House')
+        print('Latest actual Undo snapshot predates generated House but retains exact original Park:',latest['labels'],flush=True)
     print("Manager closed",flush=True)
     more=page.locator('.hud-dock-more')
     if more.is_visible() and more.get_attribute('aria-expanded')!='true':
@@ -319,7 +338,7 @@ if __name__=='__main__':
             else:
                 site=build_actual_park(page,args.url)
                 if args.local_earned_profile:ctx.storage_state(path=str(args.local_earned_profile))
-            move_checks(page,site,args.out)
+            move_checks(page,site,args.out,resumed=bool(args.resume_earned))
         except Exception:
             import traceback
             traceback.print_exc()
