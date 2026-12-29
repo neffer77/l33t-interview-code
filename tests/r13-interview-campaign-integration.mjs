@@ -345,3 +345,68 @@ assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catal
   roadPresent=false;
   assert.equal(campaign.plotSupplyOffer(s,w,origin),null,'disconnected plot should plan roads, not supply practice');
 }
+
+// Upgrade funding is a quote, not a purchase. A matching fresh job must
+// preserve the selected identity and quote through reward, reload and return.
+{
+  const s={money:100,solved:[]};
+  const problems=[{id:'hash',title:'Hash job',district:'hash'},{id:'array',title:'Array job',district:'arrays'}];
+  const target={id:'market',x:1,y:1,tile:{buildingId:'market',placedAt:500,level:1},def:{name:'Market'}};
+  const cc={events:{emit(){}},AdaptiveChallengeSelector:{ranked:()=>problems.map(challenge=>({challenge}))}};
+  const context=vm.createContext({window:{Codeopolis:cc},CHALLENGES:problems,unlocked:()=>true,setInterval:()=>1,
+    selectChallenge:id=>s.current=id});
+  for(const path of ['src/progression/concept-resources.js','src/civilization/simcity-growth-loop.js','src/progression/multi-resource-economy.js','src/progression/coding-reward-pipeline.js','src/progression/interview-city-campaign.js'])
+    vm.runInContext(fs.readFileSync(path,'utf8'),context);
+  const campaign=cc.InterviewCityCampaign, resources=cc.ConceptResources;
+  const w={world:{selected:{x:1,y:1},tool:{mode:'inspect'}},placedBuildings:()=>[target],
+    constructionProgress:()=>1,buildingLevel:()=>target.tile.level,
+    multiResourceUpgradeCost:()=>target.tile.level<3?{money:60,resources:{materials:10,trade:2}}:null,
+    select(x,y){this.world.selected={x,y}}};
+  resources.refund(s,{trade:2});
+  const origin={id:target.id,x:1,y:1,placedAt:500};
+  const offer=campaign.plotUpgradeOffer(s,w,origin);
+  assert.equal(offer.challenge.id,'array');
+  assert.equal(offer.missing.resources.materials,10);
+  assert.equal(offer.need.fromLevel,1);
+  assert.equal(campaign.plotUpgradeOffer(s,w,{...origin,placedAt:501}),null);
+  const old=JSON.stringify(s);
+  assert.equal(campaign.startPlotUpgrade(s,w,origin,1,'hash').ok,false);
+  assert.equal(JSON.stringify(s),old);
+  s.cityCrises={active:{id:'crisis'}};
+  assert.equal(campaign.plotUpgradeOffer(s,w,origin).challenge,null);
+  delete s.cityCrises;
+  w.select(0,0);assert.equal(campaign.startPlotUpgrade(s,w,origin,1,'array').ok,false);w.select(1,1);
+  const started=campaign.startPlotUpgrade(s,w,origin,1,'array');
+  assert.equal(started.ok,true);
+  assert.equal(s.money,100);assert.equal(resources.balances(s).materials,0);
+  assert.equal(target.tile.level,1);
+  const reward=cc.CodingRewardPipeline.process(s,{challenge:started.challenge,correct:true});
+  const receipt=campaign.complete(s,w,reward);
+  assert.equal(receipt.codingReward.granted,8);
+  assert.equal(reward.upgradeFunding,true);
+  assert.equal(cc.SimCityGrowthLoop.grow(s,w,reward).reason,'upgrade funding requires a separate purchase');
+  assert.equal(s.simCityGrowth,undefined);
+  assert.equal(campaign.complete(s,w,reward),null);
+  assert.equal(target.tile.level,1);
+  const restored=JSON.parse(JSON.stringify(s));
+  const quote=campaign.serviceReceipt(restored,w);
+  assert.equal(quote.supplyOutcome,'shortage');
+  assert.match(quote.status,/2 Materials/);
+  assert.equal(campaign.returnToServicePlot(restored,w),true);
+  assert.equal(campaign.plotUpgradeOffer(restored,w,origin).challenge,null,'no prior job payout advertised again');
+  resources.refund(restored,{materials:2});
+  assert.equal(campaign.serviceReceipt(restored,w).supplyOutcome,'ready');
+  assert.equal(campaign.plotUpgradeOffer(restored,w,origin),null);
+  const paid=cc.MultiResourceEconomy.spend(restored,w.multiResourceUpgradeCost(),'test:purchase');
+  assert.equal(paid.ok,true);assert.equal(restored.money,40);assert.equal(resources.balances(restored).materials,0);
+  target.tile.level=2;
+  assert.equal(campaign.serviceReceipt(restored,w).supplyOutcome,'unavailable','never silently quote a different tier');
+  target.tile.level=1;target.x=3;
+  assert.equal(campaign.returnToServicePlot(restored,w),false,'moved plot cannot retarget an exact old location');
+  target.x=1;target.tile.placedAt=501;
+  assert.equal(campaign.returnToServicePlot(restored,w),false,'replacement cannot inherit quote');
+  target.tile.placedAt=500;target.tile.level=3;
+  assert.equal(campaign.plotUpgradeOffer(s,w,origin),null);
+  target.tile.level=1;w.constructionProgress=()=>0.5;
+  assert.equal(campaign.plotUpgradeOffer(s,w,origin),null);
+}

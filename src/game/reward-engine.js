@@ -76,7 +76,7 @@
       // this solve. An old receipt for the same problem is not this reward.
       const completed=this.state.interviewCityCampaign?.lastCompleted;
       if(completed&&completed!==priorCampaign&&completed.challengeId===challenge.id
-        &&['infrastructure','supply'].includes(completed.need?.kind))event.campaignCompletion=completed;
+        &&['infrastructure','supply','upgrade'].includes(completed.need?.kind))event.campaignCompletion=completed;
       const catalog=this.state.learningCity?.pending;
       if(catalog&&catalog!==priorCatalog&&catalog.returnPending&&catalog.challengeId===challenge.id)event.catalogCompletion=catalog;
       C.events.emit('reward:celebration',event);C.events.emit('reward:particles',{x:event.x,y:event.y,kind:breakthrough?'discovery':'reward',count:18+event.intensity*8});

@@ -96,6 +96,10 @@
       .p1-upgrade-quote .p1-upgrade-tile>canvas{width:min(100%,94px)!important;height:56px!important}
       .p1-upgrade-quote p{margin:0}
       .p1-upgrade-quote .p2-upgrade-cost{margin:0}
+      .p1-upgrade-quote [data-upgrade-funding]{
+        min-height:44px;width:100%;border:0;border-radius:8px;padding:6px 9px;
+        background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
+      .p1-upgrade-quote [data-upgrade-funding]:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
       .p1-upgrade-quote [data-upgrade-effects]{color:#cdeed7}
       .p1-manager-has-preview:not(.p1-plot-peek)>.p1-manager-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
       .p1-manager-has-preview:not(.p1-plot-peek) .p1-manager-actions button{grid-column:auto;min-width:0;min-height:44px}
@@ -153,7 +157,7 @@
       // touch's down and click. Keep the pressed Close target alive; all
       // other controls still revalidate their action normally.
       this.el?.addEventListener('pointerdown',e=>{
-        if(e.target?.closest?.('.p1-manager-close'))this.beginClosePress(e.pointerId);
+        if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding]'))this.beginClosePress(e.pointerId);
       },true);
       window.addEventListener('pointerup',e=>this.endClosePress(e.pointerId),true);
       window.addEventListener('pointercancel',e=>this.endClosePress(e.pointerId),true);
@@ -509,7 +513,22 @@
         effects.textContent=changes.length?changes.join(' · '):'No tracked output changes under current conditions.';
         quote.append(effects);
       }
-      if(cost){quote.append(cost);status.remove()}
+      if(cost){
+        quote.append(cost);status.remove();
+        const campaign=C.InterviewCityCampaign,offer=campaign?.plotUpgradeOffer?.(this.state,this.world,plot);
+        if(offer?.challenge){
+          const info=document.createElement('p');info.id='p1UpgradeFundingProblem';
+          info.textContent=(offer.challenge.title||offer.challenge.id)+' · earns '+(offer.need.resource==='money'?'Coins':C.ConceptResources.RESOURCE_DEFS[offer.need.resource]?.name||offer.need.resource);
+          const button=document.createElement('button');button.type='button';button.dataset.upgradeFunding=offer.challenge.id;
+          button.textContent='Earn missing supplies';button.setAttribute('aria-describedby',info.id);
+          button.onclick=()=>{
+            if(!this.isOpen())return;
+            const result=campaign.startPlotUpgrade(this.state,this.world,plot,offer.level,offer.challenge.id);
+            if(result?.ok)this.close();else{this.notify('⚠️ '+(result?.reason||'Upgrade job unavailable'));this.render();}
+          };
+          quote.append(info,button);
+        }
+      }
       else if(max)quote.append(status);
       // Keep the ordinary sheet's purchase context and actions out of its scrolling body.
       details.after(quote,actions);

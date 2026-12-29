@@ -73,7 +73,7 @@ assert.equal(coached.research,typed.research);
 console.log('Assisted receipts credit passing Python, preserve payouts and do not claim independent skill: OK');
 // The reward UI must only get the Campaign completion produced by this
 // very judge event, never a receipt from a prior pass on the same challenge.
-for(const need of [{kind:'infrastructure',service:'power'},{kind:'supply',supplyState:'disconnected'}]){
+for(const need of [{kind:'infrastructure',service:'power'},{kind:'supply',supplyState:'disconnected'},{kind:'upgrade',fromLevel:1}]){
 const completed={challengeId:challenge.id,need,origin:{id:'house',x:2,y:4,placedAt:17}};
 state.interviewCityCampaign={lastCompleted:{...completed}};
 assert.equal(solve().campaignCompletion,undefined,'a replay must not advertise a previous Campaign receipt');
