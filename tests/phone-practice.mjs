@@ -192,6 +192,38 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const rotatedBrief=approach.getForChallenge('search-rotated',null);
+assert.ok(rotatedBrief,'Rotated Search needs its own optional Think first');
+assert.equal(rotatedBrief.correct,'sorted-half');
+const rotatedOps=approach.rotatedOps;
+assert.deepEqual(Array.from(rotatedOps.steps,s=>s.correct),['inclusive-bounds','scan-mid','match-first','left-sorted','keep-left-range','keep-right-range','absent']);
+const rotatedPieces=rotatedOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const rotatedOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import combinations
+parts=json.loads(sys.argv[1]);body='def search_rotated(nums, target):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines());ns={};exec(body,ns)
+checks=0
+for n in range(10):
+    for increasing in combinations(range(-4,5),n):
+        for offset in range(max(1,n)):
+            nums=list(increasing[offset:]+increasing[:offset]);before=nums[:]
+            for target in range(-5,6):
+                want=next((i for i,v in enumerate(before) if v==target),-1);checks+=1
+                assert ns['search_rotated'](nums,target)==want,(nums,target,want)
+                assert nums==before,(nums,'mutated')
+for nums,target,want in [([6,7,0,1,2,3,4,5],7,1),([4,5,6,7,0,1,2],0,4),([4,5,6,7,0,1,2],2,6),([1],1,0),([1],0,-1),([],2,-1)]:
+    assert ns['search_rotated'](nums,target)==want,(nums,target)
+print(f'Rotated Search independent linear oracle {checks} increasing-subset/rotation/target cases')
+`,JSON.stringify(rotatedPieces)],{encoding:'utf8'});
+assert.equal(rotatedOracle.status,0,rotatedOracle.stderr);console.log(rotatedOracle.stdout.trim());
+const rotatedProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(rotatedProgress,'search-rotated'));assert(approach.choose(rotatedProgress,'search-rotated','sorted-half'));
+assert.deepEqual(rotatedProgress.solved,[]);assert.deepEqual(rotatedProgress.mastery,{});assert.deepEqual(rotatedProgress.history,[]);assert.equal(rotatedProgress.money,100);
+let rotatedBeforeRight=[];for(const [index,key] of [[0,'inclusive-bounds'],[1,'scan-mid'],[2,'match-first'],[3,'left-sorted'],[4,'keep-left-range']])rotatedBeforeRight=rotatedOps.record(rotatedBeforeRight,index,key);
+assert.deepEqual(Array.from(rotatedOps.retry(rotatedOps.record(rotatedBeforeRight,5,'wrong-half'),5)),Array.from(rotatedBeforeRight));
+assert.equal(rotatedOps.retry(rotatedOps.record(rotatedBeforeRight,5,'keep-right-range'),5),null);
+assert.ok(!approach.variants.some(p=>p.id==='search-rotated'),'same-job practice must not change mixed review');
+
 const wordBrief=approach.getForChallenge('word-search',null);
 assert.ok(wordBrief,'Word Search needs its own optional Think first');
 assert.equal(wordBrief.correct,'current-path-dfs');

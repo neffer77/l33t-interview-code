@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    rotated: { id: 'search-rotated', label: 'Rotated search interval operations', choices: 'rotatedChoice', trace: 'rotatedTrace', model: A?.rotatedOps, codingNav: true, leadRetry: true, revealFirst: true },
     wordSearch: { id: 'word-search', label: 'Word search backtracking operations', choices: 'wordChoice', trace: 'wordTrace', model: A?.wordOps, codingNav: true, leadRetry: true, revealFirst: true },
     robber: { id: 'house-robber', label: 'Rolling DP operations', choices: 'robberChoice', trace: 'robberTrace', model: A?.robberOps, codingNav: true, leadRetry: true, revealFirst: true },
     mergeIntervals: { id: 'merge-intervals', label: 'Interval merge operations', choices: 'mergeChoice', trace: 'mergeTrace', model: A?.mergeOps, codingNav: true, leadRetry: true, revealFirst: true },
