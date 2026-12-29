@@ -192,6 +192,48 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const lisBrief=approach.getForChallenge('lis',null);
+assert.ok(lisBrief,'LIS needs its own optional Think first');
+assert.equal(lisBrief.correct,'smallest-tails');
+const lisOps=approach.lisOps;
+assert.deepEqual(Array.from(lisOps.steps,s=>s.correct),['import-left','empty-tails','scan-original','find-left','append-end','replace-tail','minimal-tails','return-length']);
+const lisPieces=[0,1,2,3,4,5,7].map(i=>{const step=lisOps.steps[i];return step.choices.find(c=>c[0]===step.correct)[1];});
+const lisOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,combinations
+parts=json.loads(sys.argv[1])
+body='def length_of_lis(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(a):
+    # Enumerate all subsequences, retaining original index order.
+    for k in range(len(a),0,-1):
+        for sub in combinations(a,k):
+            if all(x<y for x,y in zip(sub,sub[1:])):return k
+    return 0
+checks=0
+for k in range(8):
+    for seq in product(range(-2,3),repeat=k):
+        a=list(seq);original=a[:];actual=ns['length_of_lis'](a);expected=oracle(a);checks+=1
+        assert type(actual) is int and actual==expected and a==original,(a,actual,expected)
+for a,expected in [([],0),([7,7,7,7],1),([3,5,6,2,4],3),([10,9,2,5,3,7,101,18],4),([0,1,0,3,2,3],4)]:
+    assert ns['length_of_lis'](a)==oracle(a)==expected
+bad={};exec(body.replace('bisect_left','bisect_right'),bad)
+assert bad['length_of_lis']([7,7,7,7])!=1
+bad={};exec(body.replace('for value in nums:','for value in sorted(nums):'),bad)
+assert bad['length_of_lis']([3,2,1])!=1
+bad={};exec(body.replace('tails[i] = value','pass'),bad)
+assert bad['length_of_lis']([4,1,2,3])!=3
+print(f'LIS independent exhaustive ordered-subsequence oracle {checks} arrays; duplicate, sorted-order and no-replace counterexamples')
+`,JSON.stringify(lisPieces)],{encoding:'utf8'});
+assert.equal(lisOracle.status,0,lisOracle.stderr);console.log(lisOracle.stdout.trim());
+const lisProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(lisProgress,'lis'));assert(approach.choose(lisProgress,'lis','smallest-tails'));
+assert.deepEqual(lisProgress.solved,[]);assert.deepEqual(lisProgress.mastery,{});assert.deepEqual(lisProgress.history,[]);assert.equal(lisProgress.money,100);
+let lisBefore=[];for(const [index,key] of [[0,'import-left'],[1,'empty-tails'],[2,'scan-original']])lisBefore=lisOps.record(lisBefore,index,key);
+assert.deepEqual(Array.from(lisOps.retry(lisOps.record(lisBefore,3,'find-right'),3)),Array.from(lisBefore));
+assert.equal(lisOps.retry(lisOps.record(lisBefore,3,'find-left'),3),null);
+assert.ok(!approach.variants.some(p=>p.id==='lis'),'same-job practice must not change mixed review');
+
 const pathsBrief=approach.getForChallenge('unique-paths',null);
 assert.ok(pathsBrief,'Unique Paths needs its own optional Think first');
 assert.equal(pathsBrief.correct,'sum-entry');
