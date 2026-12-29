@@ -2806,6 +2806,66 @@ def check_road_planner(page, plot, out, reduced):
         assert_contextual_undo(page,None,'No edits')
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
         print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'actual last access loss by Undo/tap/stroke, alternate access, cancelled erasure, restoration and reload no reward: OK',flush=True)
+        # Separate real journey: erase the access road in the new session,
+        # earn a genuinely judged coding job, then undo only that road edit.
+        # No mutation is injected to manufacture a reward or a history entry.
+        fab.tap();expect(hud).to_be_visible()
+        edge=plan['connect'][1]
+        point=page.wait_for_function("""p=>{
+          const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,canvas=s.game.canvas,r=canvas.getBoundingClientRect(),scale=s.scale;
+          const at=(x,y)=>c.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+          const a=at(r.left,r.top),b=at(r.right,r.top),d=at(r.left,r.bottom),ax=b.x-a.x,ay=b.y-a.y,bx=d.x-a.x,by=d.y-a.y,det=ax*by-bx*ay;
+          if(!det)return null;const v=s.toWorld(p.x,p.y),dx=v.x-a.x,dy=v.y-a.y;
+          const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
+          const hit=s.fromWorld(at(px,py).x,at(px,py).y);
+          return document.elementFromPoint(px,py)===canvas&&hit.x===p.x&&hit.y===p.y?{px,py}:null;
+        }""",arg=edge,timeout=10000).json_value()
+        page.touchscreen.tap(point['px'],point['py'])
+        expect(status).to_have_text('Road access lost: Recovery Park')
+        assert_contextual_undo(page,'Remove road','Remove road')
+        assert not model()['road']
+        done.tap();expect(hud).not_to_be_visible()
+        if close_plot.is_visible():close_plot.tap()
+        before_job=page.evaluate("""()=>({solves:state.codingRewards.solves,xp:state.xp,money:state.money,
+          solved:[...state.solved],history:state.codingRewards.history,resources:Codeopolis.ConceptResources.balances(state)})""")
+        job.tap()
+        coding=page.locator('#challengeTab #editor');expect(coding).to_have_value(re.compile(r'^def is_valid\('))
+        coding.fill(SECOND_SOLUTION)
+        submit=page.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+        expect(submit).to_be_enabled(timeout=60000);submit.tap()
+        back=page.locator('#rewardOverlay').get_by_role('button',name='Back to your block →',exact=True)
+        expect(back).to_be_visible(timeout=25000);back.tap()
+        expect(page.locator('#p1BuildingManager')).to_contain_text('Park route signs checked')
+        close_plot.tap();expect(inspector).not_to_be_visible()
+        after_job=page.evaluate("""()=>({solves:state.codingRewards.solves,xp:state.xp,money:state.money,
+          solved:[...state.solved],history:state.codingRewards.history,resources:Codeopolis.ConceptResources.balances(state)})""")
+        assert after_job['solves']==before_job['solves']+1 and 'valid-parens' in after_job['solved'] and 'valid-parens' not in before_job['solved'],(before_job,after_job)
+        assert after_job['xp']>before_job['xp'] and after_job['money']>before_job['money'],(before_job,after_job)
+        assert after_job['history']!=before_job['history'] and any(after_job['resources'][k]>before_job['resources'][k] for k in after_job['resources']),(before_job,after_job)
+        # Observe the actual kernel at the trusted UI Undo, independently of
+        # asynchronous passive income between browser reads.
+        page.evaluate("""p=>{
+          const C=Codeopolis,w=C.game.world,orig=w.undoCityEdit;
+          const read=()=>{const s=w.state,tile=w.tile(p.x,p.y),tiles=structuredClone(w.world.tiles);
+            const k=p.x+','+p.y;delete tiles[k];
+            return {money:s.money,research:s.research,xp:s.xp,solved:[...s.solved],rewards:structuredClone(s.codingRewards),
+              resources:C.ConceptResources.balances(s),boost:structuredClone(w.world.construction),owned:[...s.buildings],
+              completion:structuredClone(s.r4Construction.neighborhoodCompletion),tiles,camera:structuredClone(w.world.camera),
+              road:!!tile?.road};};
+          window.__earnedUndoBoundary=null;
+          w.undoCityEdit=function(){const before=read();try{const result=orig.call(this);window.__earnedUndoBoundary={before,after:read(),result};return result}
+            finally{w.undoCityEdit=orig}};
+        }""",edge)
+        assert_contextual_undo(page,'Remove road','Remove road')
+        undo.tap()
+        result=page.evaluate('()=>window.__earnedUndoBoundary')
+        assert result and result['result']=={'ok':True,'label':'Remove road'},result
+        assert result['before']['road'] is False and result['after']=={**result['before'],'road':True},result
+        assert page.evaluate("""p=>{const s=JSON.parse(localStorage.getItem('codeopolis-save'));return s.world.tiles[p.x+','+p.y]?.road===true&&s.solved.includes('valid-parens')&&s.r4Construction.neighborhoodCompletion?.depotChecked}""",edge)
+        page.reload(wait_until='domcontentloaded');R14.wait_city(page)
+        assert page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.game.state;return w.tile(p.x,p.y)?.road===true
+          &&s.solved.includes('valid-parens')&&s.r4Construction.neighborhoodCompletion?.depotChecked===true}""",edge)
+        print('Actual earned coding mission between road edit and Undo:',page.viewport_size,{'beforeCoins':result['before']['money'],'afterCoins':result['after']['money'],'solves':result['after']['rewards']['solves']},'only exact road restored; later reward, city, boost, ownership and camera preserved after reload: OK',flush=True)
         return
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')

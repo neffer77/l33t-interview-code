@@ -70,30 +70,139 @@
       return{ok:true,footprint:fp,relocated:true};
     }
 
+    const roadLabels=new Set(['Build road','Remove road','Paint road stroke','Erase road stroke']);
+    const protectedReason='New city progress kept; earlier edit can no longer be undone safely.';
+    const refundReason='Demolition refunds kept; this edit cannot be undone safely.';
+    const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+    function snapshotFence(system){
+      const {camera,tool,selected,dayPhase,audioMuted,relocation,stats,...structure}=system.world;
+      const state=system.state;
+      // Ignore empty road-only cells left by setRoad(false), and exclude
+      // presentation/time. Every other world field is a conservative guard.
+      structure.tiles=Object.fromEntries(Object.entries(structure.tiles||{}).filter(([,t])=>t?.road||Object.keys(t||{}).some(k=>k!=='road')));
+      return canonical({structure,buildings:state.buildings||[],solved:state.solved||[],
+        solves:state.codingRewards?.solves||0,neighborhood:state.r4Construction?.neighborhoodCompletion||null,
+        campaign:state.interviewCityCampaign?.lastCompleted||null});
+    }
+    function earnedFence(system){
+      const st=system.state;
+      return canonical({buildings:st.buildings||[],solved:st.solved||[],solves:st.codingRewards?.solves||0,
+        neighborhood:st.r4Construction?.neighborhoodCompletion||null,campaign:st.interviewCityCampaign?.lastCompleted||null});
+    }
+    function placementMatches(system,s){
+      const p=s.placement,t=system.tile(p.x,p.y);
+      return earnedFence(system)===s.earned&&t?.buildingId===p.id&&t.placedAt===p.placedAt
+        &&(t.level||1)===p.level&&(t.specialization||null)===p.specialization;
+    }
+    function inversePlacement(system,s){
+      if(!placementMatches(system,s))return false;
+      const p=s.placement,e=system.ensureEditState(),world=system.world;
+      e.restoring=true;
+      try{
+        const moves=Number(world.stats.buildingsMoved)||0;
+        const result=system.constructionJobAt?.(p.x,p.y)?system.cancelConstruction?.(p.x,p.y):system.unplaceBuilding(p.x,p.y);
+        if(!result?.ok)return false;
+        // Undo only the placement, not ownership/payment, the task ledger,
+        // construction progress of others, or passive production.
+        world.stats.buildingsPlaced=Math.max(system.placedBuildings().length,(Number(world.stats.buildingsPlaced)||0)-1);
+        world.stats.buildingsMoved=moves;
+        C.events.emit('world:city-restored',{label:s.label});
+        C.events.emit('world:selected',world.selected);
+        return true;
+      }finally{e.restoring=false}
+    }
+    function roadMatches(system,s){
+      return s.roadChanges.every(c=>{
+        const t=system.tile(c.x,c.y);
+        return system.inside(c.x,c.y)&&!t?.buildingId&&!t?.occupiedBy&&!!t?.road===c.after
+          &&(!c.before||!system.decorationAt?.(c.x,c.y));
+      });
+    }
+    function inverseRoad(system,s){
+      if(!roadMatches(system,s))return false;
+      const e=system.ensureEditState();e.restoring=true;
+      try{
+        let built=0;
+        for(const c of s.roadChanges){
+          const key=C.util.key(c.x,c.y),t=system.world.tiles[key];
+          if(c.before)(t||system.ensureTile(c.x,c.y)).road=true;
+          else if(t){t.road=false;if(!c.hadTile&&Object.keys(t).every(k=>k==='road'))delete system.world.tiles[key]}
+          if(!c.before&&c.after)built++;
+        }
+        system.world.stats.roadsBuilt=Math.max(system.roadTiles().length,(Number(system.world.stats.roadsBuilt)||0)-built);
+        system.world.selected=null;
+        C.events.emit('world:city-restored',{label:s.label});
+        C.events.emit('world:selected',system.world.selected);
+        return true;
+      }finally{e.restoring=false}
+    }
     p.captureEditSnapshot=function(label='City edit'){
       return{label,world:clone(this.world),money:Number(this.state?.money)||0,buildings:clone(this.state?.buildings||[])};
     };
-    p.restoreEditSnapshot=function(s){if(!s)return false;const e=this.ensureEditState();e.restoring=true;try{const restored=clone(s.world);for(const k of Object.keys(this.world))delete this.world[k];Object.assign(this.world,restored);this.state.world=this.world;this.state.money=s.money;this.state.buildings=clone(s.buildings);this.normalize(this.world);C.events.emit('world:city-restored',{label:s.label});C.events.emit('world:selected',this.world.selected);return true}finally{e.restoring=false}};
-    p.pushUndo=function(s){if(!s)return;const e=this.ensureEditState();e.undo.push(s);if(e.undo.length>20)e.undo.shift();C.events.emit('world:undo-state',{available:true,label:s.label})};
-    p.beginCityEdit=function(label){const e=this.ensureEditState();if(e.tx)return false;e.tx=this.captureEditSnapshot(label);return true};
-    p.commitCityEdit=function(){const e=this.ensureEditState();if(!e.tx)return false;this.pushUndo(e.tx);e.tx=null;return true};
-    p.cancelCityEdit=function(){const e=this.ensureEditState(),s=e.tx;e.tx=null;return s?this.restoreEditSnapshot(s):false};
+    p.restoreEditSnapshot=function(s){
+      if(!s)return false;const e=this.ensureEditState();e.restoring=true;
+      try{
+        const restored=clone(s.world),current=this.world;
+        for(const k of ['camera','dayPhase','audioMuted'])restored[k]=current[k];
+        restored.stats={...current.stats};
+        for(const [k,n] of Object.entries(s.statDelta||{}))restored.stats[k]=Math.max(0,(Number(restored.stats[k])||0)-n);
+        for(const k of Object.keys(current))delete current[k];
+        Object.assign(current,restored);this.state.world=current;
+        // Placement does not debit here: the already-paid inventory is
+        // retained. Never restore an absolute historical wallet.
+        if(s.refund&&this.state.money===s.money+s.refund)this.state.money-=s.refund;
+        this.state.buildings=clone(s.buildings);this.normalize(current);
+        C.events.emit('world:city-restored',{label:s.label});C.events.emit('world:selected',current.selected);return true;
+      }finally{e.restoring=false}
+    };
+    function discardBroad(system,reason){
+      const e=system.ensureEditState();e.undo=e.undo.filter(s=>s.roadChanges||s.relocation);
+      e.notice=reason;C.events.emit('world:undo-state',{available:e.undo.length>0,label:e.undo.at(-1)?.label||null,reason});
+    }
+    p.nextUndoEdit=function(){
+      const e=this.ensureEditState();
+      if(e.tx||e.restoring)return e.undo.at(-1);
+      while(e.undo.length){
+        const s=e.undo.at(-1);
+        const valid=s.roadChanges?roadMatches(this,s):s.placement?placementMatches(this,s):s.relocation?moveVerdict(this,s.relocation,s.relocation.to.x,s.relocation.to.y).ok:
+          s.fence===snapshotFence(this)&&(!s.refund||this.state.money===s.money||this.state.money===s.money+s.refund);
+        if(valid)return s;
+        e.undo.pop();e.notice=protectedReason;
+      }
+      return null;
+    };
+    p.pushUndo=function(s){if(!s)return;const e=this.ensureEditState();e.notice=null;e.undo.push(s);if(e.undo.length>20)e.undo.shift();C.events.emit('world:undo-state',{available:true,label:s.label})};
+    p.beginCityEdit=function(label){const e=this.ensureEditState();if(e.tx)return false;e.tx=roadLabels.has(label)?{label,roadChanges:[]}:this.captureEditSnapshot(label);return true};
+    p.commitCityEdit=function(){
+      const e=this.ensureEditState(),s=e.tx;if(!s)return false;
+      e.tx=null;
+      if(!s.roadChanges){s.fence=snapshotFence(this);s.statDelta=Object.fromEntries(Object.entries(this.world.stats||{}).filter(([,v])=>Number.isFinite(v)).map(([k,v])=>[k,v-(Number(s.world.stats?.[k])||0)]))}
+      if(!s.roadChanges||s.roadChanges.length)this.pushUndo(s);
+      return true;
+    };
+    p.cancelCityEdit=function(){
+      const e=this.ensureEditState(),s=e.tx;e.tx=null;
+      if(!s)return false;
+      if(s.roadChanges){
+        if(inverseRoad(this,s))return true;
+        e.notice=protectedReason;C.events.emit('world:undo-state',{available:!!this.nextUndoEdit(),reason:e.notice});return false;
+      }
+      // Only explicit road strokes are cancellable edits. Other snapshots
+      // cannot roll back unknown changes made since their capture.
+      e.notice=protectedReason;return false;
+    };
     p.undoCityEdit=function(){
       const e=this.ensureEditState();if(e.relocation){this.cancelRelocation();return{ok:true,label:'Move cancelled'}}
       if(e.tx)this.cancelCityEdit();
-      const s=e.undo.pop();if(!s)return{ok:false,reason:'Nothing to undo'};
-      if(s.relocation){
-        const {to,...move}=s.relocation,r=commitMove(this,move,to.x,to.y);
-        if(!r.ok){e.undo.push(s);return r}
-        C.events.emit('world:undo-state',{available:e.undo.length>0,label:e.undo.at(-1)?.label||null});
-        return{ok:true,label:s.label};
-      }
-      // Road undo restores tiles, not the brush or camera the player left.
-      // Clear the edited selection so inspect mode does not open the catalog.
-      const snapshot=s.world.tool?.mode==='road'
-        ? {...s,world:{...s.world,tool:this.world.tool,camera:this.world.camera,selected:null}} : s;
-      this.restoreEditSnapshot(snapshot);
-      C.events.emit('world:undo-state',{available:e.undo.length>0,label:e.undo.at(-1)?.label||null});
+      const s=this.nextUndoEdit();if(!s)return{ok:false,reason:e.notice||'Nothing to undo'};
+      e.undo.pop();
+      let ok=false;
+      if(s.roadChanges)ok=inverseRoad(this,s);
+      else if(s.placement)ok=inversePlacement(this,s);
+      else if(s.relocation){const {to,...move}=s.relocation;ok=commitMove(this,move,to.x,to.y).ok}
+      else ok=this.restoreEditSnapshot(s);
+      if(!ok){e.notice=protectedReason;return{ok:false,reason:e.notice}}
+      C.events.emit('world:undo-state',{available:!!this.nextUndoEdit(),label:e.undo.at(-1)?.label||null});
       return{ok:true,label:s.label};
     };
     p.beginRelocation=function(x,y){
@@ -133,10 +242,42 @@
       // tab. It must not confirm a move; cancel the harmless preview instead.
       if(move)this.cancelRelocation();
       const auto=!e.restoring&&!e.tx;if(auto)this.beginCityEdit(`Place ${this.buildingDef(id)?.name||id}`);
-      const r=rawPlace.call(this,id,x,y,opts);if(auto){if(r?.ok)this.commitCityEdit();else e.tx=null}return r;
+
+      const r=rawPlace.call(this,id,x,y,opts);
+      if(auto){
+        if(r?.ok){const t=this.tile(x,y);e.tx.placement={x,y,id,placedAt:t?.placedAt,level:t?.level||1,specialization:t?.specialization||null};e.tx.earned=earnedFence(this);this.commitCityEdit()}
+        else e.tx=null;
+      }
+      return r;
     };
-    p.setRoad=function(x,y,value=true){const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;if(auto)this.beginCityEdit(value?'Build road':'Remove road');const r=rawRoad.call(this,x,y,value);if(auto){if(r?.ok&&r.changed)this.commitCityEdit();else e.tx=null}return r};
-    if(rawDemolish)p.demolishBuilding=function(x,y,opts={}){const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;if(auto){const a=this.anchorFor?.(x,y)||{x,y},id=this.tile(a.x,a.y)?.buildingId,name=id&&this.buildingDef(id)?.name;this.beginCityEdit(name?'Demolish '+name:'Demolish building')}const r=rawDemolish.call(this,x,y,opts);if(auto){if(r?.ok)this.commitCityEdit();else e.tx=null}return r};
+    p.setRoad=function(x,y,value=true){
+      const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;
+      if(auto)this.beginCityEdit(value?'Build road':'Remove road');
+      const t=this.tile(x,y),before=!!t?.road,hadTile=!!t;
+      const r=rawRoad.call(this,x,y,value);
+      if(r?.ok&&r.changed&&e.tx?.roadChanges){
+        const after=!!this.tile(x,y)?.road,prior=e.tx.roadChanges.find(c=>c.x===x&&c.y===y);
+        if(prior){prior.after=after;if(prior.before===after)e.tx.roadChanges.splice(e.tx.roadChanges.indexOf(prior),1)}
+        else e.tx.roadChanges.push({x,y,before,after,hadTile});
+      }
+      if(auto){if(r?.ok&&r.changed)this.commitCityEdit();else e.tx=null}
+      return r;
+    };
+    if(rawDemolish)p.demolishBuilding=function(x,y,opts={}){
+      const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;
+      if(auto){const a=this.anchorFor?.(x,y)||{x,y},id=this.tile(a.x,a.y)?.buildingId,name=id&&this.buildingDef(id)?.name;this.beginCityEdit(name?'Demolish '+name:'Demolish building')}
+      const r=rawDemolish.call(this,x,y,opts);
+      if(auto){
+        if(!r?.ok)e.tx=null;
+        else if(Object.values(r.resourceRefund||{}).some(v=>Number(v)>0)){
+          // A resource refund is a real ledger transaction. The old world
+          // snapshot cannot reverse it, and restoring the building would
+          // permit farming another refund. Keep earned balances instead.
+          e.tx=null;r.undoAvailable=false;discardBroad(this,refundReason);
+        }else{e.tx.refund=Number(r.refund)||0;this.commitCityEdit()}
+      }
+      return r;
+    };
     return true;
   }
   C.register('CityEditing',{install});

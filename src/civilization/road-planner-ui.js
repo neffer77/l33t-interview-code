@@ -280,7 +280,7 @@
       if(lots.length)this.setRoadOutcome(lots,false);
     }
     roadUndoBefore(){
-      const edit=this.world.ensureEditState?.(),last=edit?.undo?.at(-1);
+      const edit=this.world.ensureEditState?.(),last=this.world.nextUndoEdit?this.world.nextUndoEdit():edit?.undo?.at(-1);
       if(!this.active()||edit?.tx||edit?.relocation||!last||!this.isRoadUndo(last.label))return null;
       const lots=new Map();
       for(const b of this.world.placedBuildings()){
