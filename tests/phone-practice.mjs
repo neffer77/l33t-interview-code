@@ -192,6 +192,48 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const anagramGroupBrief=approach.getForChallenge('group-anagrams',null);
+assert.ok(anagramGroupBrief,'Group Anagrams needs its own optional Think first');
+assert.equal(anagramGroupBrief.correct,'canonical-buckets');
+const anagramGroupOps=approach.anagramGroupOps;
+assert.deepEqual(Array.from(anagramGroupOps.steps,s=>s.correct),['dict-init','scan-original','tuple-key','append-original','keep-duplicates','return-groups']);
+const anagramGroupPieces=[0,1,2,3,5].map(i=>{const step=anagramGroupOps.steps[i];return step.choices.find(c=>c[0]===step.correct)[1];});
+const anagramGroupOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from collections import Counter
+parts=json.loads(sys.argv[1]);body='def group_anagrams(strs):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines());ns={};exec(body,ns)
+def norm(groups):return sorted(tuple(sorted(group)) for group in groups)
+def oracle(strs):
+    # Pairwise multiset equality; no sorting/canonical keys in this partition.
+    groups=[]
+    for word in strs:
+        for group in groups:
+            if Counter(word)==Counter(group[0]):
+                group.append(word);break
+        else:groups.append([word])
+    return groups
+words=[''.join(letters) for n in range(4) for letters in product('ab',repeat=n)]
+checks=0
+for n in range(5):
+    for case in product(words,repeat=n):
+        strs=list(case);before=strs[:];actual=ns['group_anagrams'](strs);checks+=1
+        assert isinstance(actual,list) and all(isinstance(g,list) for g in actual),case
+        assert norm(actual)==norm(oracle(before)),(case,actual)
+        assert strs==before,(case,'mutated')
+for case in [[],[''],['',''],['abb','aab','bab','abb'],['eat','tea','tan','ate','nat','bat'],['abc','cab','bca','abb']]:
+    assert norm(ns['group_anagrams'](case))==norm(oracle(case)),case
+print(f'Group Anagrams independent pairwise multiset partition oracle {checks} word-list cases')
+`,JSON.stringify(anagramGroupPieces)],{encoding:'utf8'});
+assert.equal(anagramGroupOracle.status,0,anagramGroupOracle.stderr);console.log(anagramGroupOracle.stdout.trim());
+const anagramGroupProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(anagramGroupProgress,'group-anagrams'));assert(approach.choose(anagramGroupProgress,'group-anagrams','canonical-buckets'));
+assert.deepEqual(anagramGroupProgress.solved,[]);assert.deepEqual(anagramGroupProgress.mastery,{});assert.deepEqual(anagramGroupProgress.history,[]);assert.equal(anagramGroupProgress.money,100);
+let anagramGroupBeforeKey=[];for(const [index,key] of [[0,'dict-init'],[1,'scan-original']])anagramGroupBeforeKey=anagramGroupOps.record(anagramGroupBeforeKey,index,key);
+assert.deepEqual(Array.from(anagramGroupOps.retry(anagramGroupOps.record(anagramGroupBeforeKey,2,'set-key'),2)),Array.from(anagramGroupBeforeKey));
+assert.equal(anagramGroupOps.retry(anagramGroupOps.record(anagramGroupBeforeKey,2,'tuple-key'),2),null);
+assert.ok(!approach.variants.some(p=>p.id==='group-anagrams'),'same-job practice must not change mixed review');
+
 const rotatedBrief=approach.getForChallenge('search-rotated',null);
 assert.ok(rotatedBrief,'Rotated Search needs its own optional Think first');
 assert.equal(rotatedBrief.correct,'sorted-half');
