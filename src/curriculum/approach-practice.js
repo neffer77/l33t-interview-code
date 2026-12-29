@@ -2237,8 +2237,101 @@
     },
   ], true);
 
+  const lisBrief = {
+    id: 'lis', title: 'Longest Increasing Subsequence',
+    prompt: 'The city records daily delivery totals in chronological order. Select days (you may skip days) so each selected total is strictly larger than the previous one. How can we find the longest possible run without storing every candidate?',
+    correct: 'smallest-tails',
+    choices: [
+      ['sort-first', 'Sort the totals and count distinct values', 'Sorting changes the order of days. For [3,2,1], the longest increasing subsequence has length 1, not 3.'],
+      ['smallest-tails', 'Keep the smallest possible last value for each achievable length', 'Right. A smaller ending leaves at least as many opportunities to extend a subsequence later. The smallest endings are ordered, so binary search can find which length to update.'],
+      ['count-neighbors', 'Only count consecutive increases', 'You may skip days. [1,5,2,3] has an increasing subsequence [1,2,3] of length 3, even though those days are not consecutive.'],
+    ],
+  };
+  const lisOps = operations([
+    {
+      id: 'import', title: 'Import the binary search insertion tool',
+      question: 'Python provides a standard-library routine that returns the leftmost insertion index for a value in a sorted list. Which import makes that routine directly available?',
+      before: 'Goal: locate the first ending ≥ value', correct: 'import-left',
+      choices: [
+        ['import-left', 'from bisect import bisect_left', 'Yes. bisect_left returns the first index whose element is greater than or equal to the value, or len(tails) if none exists. It does not insert anything.', 'bisect_left available'],
+        ['import-right', 'from bisect import bisect_right', 'That finds the first element strictly greater than the value. Equal values would be placed after an existing equal tail and could increase the length incorrectly.', 'equal value would pass existing tail'],
+        ['import-insort', 'from bisect import insort_left', 'insort_left inserts into the list and shifts elements. We need an index to choose between replacing and appending, not automatic insertion.', 'insertion mutates list'],
+      ],
+    },
+    {
+      id: 'init', title: 'Start with no achieved positive lengths',
+      question: 'Which Python data structure initially represents the smallest possible ending for every achievable positive length?',
+      before: 'No delivery totals scanned yet', correct: 'empty-tails',
+      choices: [
+        ['seed-zero', 'tails = [0]', 'Zero is not a delivery value we have processed. Seeding it would create a phantom length and behave incorrectly for negative or empty inputs.', 'length 1 before scanning (wrong)'],
+        ['empty-tails', 'tails = []', 'Yes. Index j will represent the smallest ending of a subsequence of length j+1. At the start, no positive length is achievable.', 'tails = []'],
+        ['empty-set', 'tails = set()', 'A set has no ordered indices, so it cannot represent endings by length or support bisect_left.', 'no ordered index'],
+      ],
+    },
+    {
+      id: 'order', title: 'Scan values in their original order',
+      question: 'Delivery totals are [3,2,1]. Which Python loop respects their chronological order, including duplicates?',
+      before: 'nums = [3,2,1]', correct: 'scan-original',
+      choices: [
+        ['scan-sorted', 'for value in sorted(nums):', 'Sorting invents an increasing sequence by moving later days earlier. The original decreasing input has answer 1.', 'order becomes [1,2,3] (wrong)'],
+        ['scan-original', 'for value in nums:', 'Yes. A subsequence may skip entries but never reorder them. Each new value can extend only lengths achieved by earlier entries.', 'scan = 3, 2, 1'],
+        ['scan-set', 'for value in set(nums):', 'A set discards repeated values and does not preserve the input order. Both properties matter to subsequences.', 'order no longer guaranteed'],
+      ],
+    },
+    {
+      id: 'find', title: 'Find the first ending at least as large',
+      question: 'The current endings are [2,5,7] and the next total is 5. Which Python operation finds the position to update without counting equality as an increase?',
+      before: 'tails = [2,5,7]; value = 5', correct: 'find-left',
+      choices: [
+        ['find-right', '    i = bisect_right(tails, value)', 'bisect_right would give index 2. That would allow equal 5 to extend a sequence that already ends in 5. With four equal values, it incorrectly gives length 4.', 'i = 2 (equal value extends)'],
+        ['find-left', '    i = bisect_left(tails, value)', 'Yes. The first ending ≥ 5 is at index 1. Equality replaces the existing ending rather than extending a strictly increasing subsequence.', 'i = 1; equal tail replaces'],
+        ['find-end', '    i = len(tails)', 'Always choosing the end allows any value to extend the longest sequence, even one smaller than its last value.', 'i = 3 (not a valid extension)'],
+      ],
+    },
+    {
+      id: 'grow', title: 'Append only when every existing ending is smaller',
+      question: 'The sorted endings [2,5,7] receive value 9. Binary search yields i=3. Which conditional and operation adds a newly achievable length?',
+      before: 'tails = [2,5,7]; i = 3; value = 9', correct: 'append-end',
+      choices: [
+        ['append-any', '    if i >= 0:\n        tails.append(value)', 'Every insertion index is nonnegative, including when the value equals or is less than an existing tail. This would append every value.', 'could append smaller or equal values'],
+        ['append-end', '    if i == len(tails):\n        tails.append(value)', 'Yes. If there is no tail ≥ value, all endings are smaller. Appending represents an achievable new longest length. The same condition works for an empty list.', 'tails = [2,5,7,9]'],
+        ['replace-end', '    if i == len(tails):\n        tails[i] = value', 'Python assignment at index len(tails) raises IndexError; append grows the list.', 'IndexError at i = 3'],
+      ],
+    },
+    {
+      id: 'replace', title: 'Replace an ending without increasing the length',
+      question: 'The endings are [2,5,7] and the next total is 4, so i=1. Which alternative branch leaves the best possible ending for length 2?',
+      before: 'tails = [2,5,7]; i = 1; value = 4', correct: 'replace-tail',
+      choices: [
+        ['keep-tail', '    else:\n        pass', 'Keeping the larger ending misses future extensions. On [4,1,2,3], replacing 4 with 1 is necessary to achieve length 3.', 'tails = [2,5,7] (missed improvement)'],
+        ['insert-tail', '    else:\n        tails.insert(i, value)', 'Inserting creates an extra slot without demonstrating a longer sequence and shifts all higher-length endings. Only the current slot should improve.', 'tails = [2,4,5,7] (false length)'],
+        ['replace-tail', '    else:\n        tails[i] = value', 'Yes. The earlier length-one ending is smaller than 4, so length two can end at 4. This leaves more room to extend later without changing the known maximum length.', 'tails = [2,4,7]'],
+      ],
+    },
+    {
+      id: 'trace', title: 'Smallest endings are not necessarily one subsequence',
+      question: 'After values [3,5,6,2,4], the endings are [2,4,6]. What does that list tell us?',
+      before: '[3,5,6] → [2,5,6] → [2,4,6]', correct: 'minimal-tails',
+      choices: [
+        ['actual-sequence', '[2,4,6] is the actual increasing subsequence', '6 occurred before 2 and 4. The endings for different lengths may come from different subsequences and cannot simply be returned as one.', '6 is earlier than 2 and 4'],
+        ['minimal-tails', 'The maximum length is 3; the endings need not occur together', 'Yes. The actual subsequence [3,5,6] proves length three is achievable. The final tails list stores minimal endings for each length, not one reconstructed subsequence.', 'length 3; tails = [2,4,6]'],
+        ['last-length', 'The maximum length is 6, the last ending', '6 is a delivery total, not a count of selected days. The number of ending slots is the achieved maximum length.', 'last value is not a length'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the number of achieved lengths',
+      question: 'After all totals were scanned, tails contains three endings. Which Python expression returns the requested length, including 0 for empty input?',
+      before: 'tails = [2,4,6]; empty input would give []', correct: 'return-length',
+      choices: [
+        ['return-last', 'return tails[-1]', 'That returns the last ending value (6) rather than the number of achieved lengths. It also raises IndexError when the input is empty.', 'returns 6; empty raises IndexError'],
+        ['return-length', 'return len(tails)', 'Yes. There is exactly one slot per achieved length, so the answer is the list length. Each of n values performs O(log n) binary search and O(1) amortized append or replacement: O(n log n) time and O(n) auxiliary space.', 'returns 3; empty → 0'],
+        ['return-tails', 'return tails', 'The task requests an integer length, not endings or a reconstructed subsequence.', 'returns [2,4,6] (wrong type)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2494,5 +2587,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, scratch, dispatchTransfer };
 })();
