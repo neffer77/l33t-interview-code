@@ -2540,15 +2540,15 @@ def starter_next_move(page, placed, viewport, out):
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
-def assert_contextual_undo(page, label, compact, *, previous=None):
+def assert_contextual_undo(page, label, compact, *, previous=None, unavailable_reason="Nothing to undo"):
     button=page.locator('#p1UndoFab')
     expect(button).to_be_visible()
     expect(button.locator('.p1-undo-title')).to_have_text('↩ Undo')
     expect(button.locator('.p1-undo-action')).to_have_text(compact)
     if label is None:
         expect(button).to_be_disabled()
-        expect(button).to_have_attribute('aria-label','Undo unavailable: Nothing to undo')
-        expect(button).to_have_attribute('title','Nothing to undo')
+        expect(button).to_have_attribute('aria-label','Undo unavailable: '+unavailable_reason)
+        expect(button).to_have_attribute('title',unavailable_reason)
     else:
         expect(button).to_be_enabled()
         expect(button).to_have_attribute('aria-label','Undo '+label)
@@ -2806,6 +2806,145 @@ def check_road_planner(page, plot, out, reduced):
         assert_contextual_undo(page,None,'No edits')
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
         print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'actual last access loss by Undo/tap/stroke, alternate access, cancelled erasure, restoration and reload no reward: OK',flush=True)
+        # Separate real journey: erase the access road in the new session,
+        # earn a genuinely judged coding job, then undo only that road edit.
+        # No mutation is injected to manufacture a reward or a history entry.
+        fab.tap();expect(hud).to_be_visible()
+        edge=plan['connect'][1]
+        # Cold responsive framing and the 320px dock can move/cover the
+        # previously readable tile center. Keep the exact sole access edge,
+        # but sample its whole visible interior, not the stale center alone.
+        aim_edge="""p=>{
+          const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,canvas=s.game.canvas,r=canvas.getBoundingClientRect(),scale=s.scale;
+          const at=(x,y)=>c.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+          const a=at(r.left,r.top),b=at(r.right,r.top),d=at(r.left,r.bottom),ax=b.x-a.x,ay=b.y-a.y,bx=d.x-a.x,by=d.y-a.y,det=ax*by-bx*ay;
+          if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
+          const toScreen=v=>{const dx=v.x-a.x,dy=v.y-a.y;return {px:Math.round(r.left+(dx*by-dy*bx)/det*r.width),py:Math.round(r.top+(ax*dy-ay*dx)/det*r.height)}};
+          const center=toScreen(s.toWorld(p.x,p.y)),candidates=[center];
+          // Interior offsets stay within the diamond's own tile coordinates.
+          for(const dx of [-.3,0,.3])for(const dy of [-.3,0,.3])candidates.push(toScreen(s.toWorld(p.x+dx,p.y+dy)));
+          const samples=candidates.map(pt=>{const hit=s.fromWorld(at(pt.px,pt.py).x,at(pt.px,pt.py).y),owner=document.elementFromPoint(pt.px,pt.py);
+            return {...pt,tile:hit,owned:owner===canvas,interceptor:owner?.outerHTML?.slice(0,100)||null}});
+          const point=samples.find(q=>q.owned&&q.tile.x===p.x&&q.tile.y===p.y)||null;
+          const free=[];
+          for(let y=Math.max(0,r.top)+12;y<Math.min(innerHeight,r.bottom)-12;y+=12)
+            for(let x=Math.max(0,r.left)+12;x<Math.min(innerWidth,r.right)-12;x+=12)
+              if([[-8,0],[8,0],[0,-8],[0,8],[0,0]].every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===canvas)
+                &&Math.abs(x-center.px)+Math.abs(y-center.py)>12)free.push({x,y});
+          // Choose a canvas-owned point near the clear map's middle; keep
+          // the sampled road HUD/dock interception visible in diagnostics.
+          free.sort((a,b)=>Math.hypot(a.x-innerWidth/2,a.y-innerHeight*.42)-Math.hypot(b.x-innerWidth/2,b.y-innerHeight*.42));
+          return {point,center,samples,desired:free[0]||null,freeCount:free.length,
+            camera:[c.scrollX,c.scrollY,c.zoom],canvas:[r.x,r.y,r.width,r.height]};}"""
+        page.evaluate(frame)
+        aim=page.evaluate(aim_edge,edge)
+        if not aim or not aim['point']:
+            print('Cold earned Undo edge initial projection:',edge,aim,flush=True)
+            # First use the actual player's reset control when accessible.
+            # Do not invoke the camera model from the fixture.
+            done.tap();expect(hud).not_to_be_visible()
+            reset=page.get_by_role('button',name='Reset city camera',exact=True)
+            reset_owned=reset.is_visible() and reset.evaluate("""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+            if reset_owned:reset.tap()
+            fab.tap();expect(hud).to_be_visible();page.evaluate(frame)
+            aim=page.evaluate(aim_edge,edge)
+            print('Cold earned Undo edge after real camera reset:',reset_owned,aim,flush=True)
+        # If framing still hides the edge (e.g. behind the compact dock),
+        # use ordinary native inspect-mode drags. Every gesture begins and
+        # ends on the painted canvas; no world/tool mutation is injected.
+        drag_device=page.context.new_cdp_session(page)
+        for attempt in range(4):
+            if aim and aim['point']:break
+            assert aim and aim['desired'],('No clear map target for exact edge',edge,aim)
+            desired,center=aim['desired'],aim['center']
+            dx,dy=desired['x']-center['px'],desired['y']-center['py']
+            scale=max(1,abs(dx)/80,abs(dy)/80)
+            delta={'x':round(dx/scale),'y':round(dy/scale)}
+            done.tap();expect(hud).not_to_be_visible()
+            before_pan=page.evaluate(road_state)
+            drag=page.evaluate("""d=>{
+              const canvas=Codeopolis.phaserCity.game.canvas,r=canvas.getBoundingClientRect();
+              for(let f of [1,.75,.5,.25]){
+                const dx=Math.round(d.x*f),dy=Math.round(d.y*f);if(Math.abs(dx)+Math.abs(dy)<=10)continue;
+                for(let y=Math.max(0,r.top)+12;y<Math.min(innerHeight,r.bottom)-12;y+=8)
+                  for(let x=Math.max(0,r.left)+12;x<Math.min(innerWidth,r.right)-12;x+=8)
+                    if([0,.25,.5,.75,1].every(t=>document.elementFromPoint(x+dx*t,y+dy*t)===canvas))
+                      return [{x,y},{x:x+dx,y:y+dy}];
+              }return null;}""",delta)
+            assert drag,('No genuine inspect pan gesture for edge',edge,aim,delta)
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[drag[0]]})
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[drag[1]]})
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            page.evaluate(frame)
+            assert page.evaluate(road_state)==before_pan,('Camera pan changed earned road state',before_pan,page.evaluate(road_state))
+            fab.tap();expect(hud).to_be_visible();page.evaluate(frame)
+            aim=page.evaluate(aim_edge,edge)
+            print('Cold earned Undo edge after native inspect pan:',attempt,drag,aim,flush=True)
+        assert aim and aim['point'],('Exact edge not reachable via real controls',edge,aim)
+        point=aim['point']
+        print('Cold earned Undo exact edge trusted target:',edge,point,flush=True)
+        page.touchscreen.tap(point['px'],point['py'])
+        expect(status).to_have_text('Road access lost: Recovery Park')
+        assert_contextual_undo(page,'Remove road','Remove road')
+        assert not model()['road']
+        done.tap();expect(hud).not_to_be_visible()
+        if close_plot.is_visible():close_plot.tap()
+        before_job=page.evaluate("""()=>({solves:state.codingRewards.solves,xp:state.xp,money:state.money,
+          solved:[...state.solved],history:state.codingRewards.history,resources:Codeopolis.ConceptResources.balances(state)})""")
+        job.tap()
+        coding=page.locator('#challengeTab #editor');expect(coding).to_have_value(re.compile(r'^def is_valid\('))
+        coding.fill(SECOND_SOLUTION)
+        submit=page.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+        expect(submit).to_be_enabled(timeout=60000);submit.tap()
+        back=page.locator('#rewardOverlay').get_by_role('button',name='Back to your block →',exact=True)
+        expect(back).to_be_visible(timeout=25000);back.tap()
+        expect(page.locator('#p1BuildingManager')).to_contain_text('Park route signs checked')
+        close_plot.tap();expect(inspector).not_to_be_visible()
+        after_job=page.evaluate("""()=>({solves:state.codingRewards.solves,xp:state.xp,money:state.money,
+          solved:[...state.solved],history:state.codingRewards.history,resources:Codeopolis.ConceptResources.balances(state)})""")
+        assert after_job['solves']==before_job['solves']+1 and 'valid-parens' in after_job['solved'] and 'valid-parens' not in before_job['solved'],(before_job,after_job)
+        assert after_job['xp']>before_job['xp'] and after_job['money']>before_job['money'],(before_job,after_job)
+        assert after_job['history']!=before_job['history'] and any(after_job['resources'][k]>before_job['resources'][k] for k in after_job['resources']),(before_job,after_job)
+        # Observe the actual kernel at the trusted UI Undo, independently of
+        # asynchronous passive income between browser reads.
+        page.evaluate("""p=>{
+          const C=Codeopolis,w=C.game.world,orig=w.undoCityEdit;
+          const read=()=>{const s=w.state,tile=w.tile(p.x,p.y),tiles=structuredClone(w.world.tiles);
+            const k=p.x+','+p.y;delete tiles[k];
+            return {money:s.money,research:s.research,xp:s.xp,solved:[...s.solved],rewards:structuredClone(s.codingRewards),
+              resources:C.ConceptResources.balances(s),boost:structuredClone(w.world.construction),owned:[...s.buildings],
+              completion:structuredClone(s.r4Construction.neighborhoodCompletion),tiles,camera:structuredClone(w.world.camera),
+              road:!!tile?.road};};
+          window.__earnedUndoBoundary=null;
+          w.undoCityEdit=function(){const before=read();try{const result=orig.call(this);window.__earnedUndoBoundary={before,after:read(),result};return result}
+            finally{w.undoCityEdit=orig}};
+        }""",edge)
+        assert_contextual_undo(page,'Remove road','Remove road')
+        undo.tap()
+        result=page.evaluate('()=>window.__earnedUndoBoundary')
+        assert result and result['result']=={'ok':True,'label':'Remove road'},result
+        assert result['before']['road'] is False and result['after']=={**result['before'],'road':True},result
+        # Valid Parentheses is the first neighborhood receipt, not the
+        # later Stock (depotChecked) milestone. Assert exact original Park
+        # identity separately from road persistence and coding ledger.
+        completion=result['after']['completion']
+        assert completion=={'buildingId':'park','x':plot['x'],'y':plot['y'],'placedAt':new['placedAt']},completion
+        def persisted_snapshot(source):
+            return page.evaluate("""({p,source})=>{
+              const s=source==='saved'?JSON.parse(localStorage.getItem('codeopolis-save')):Codeopolis.game.state;
+              return {road:s.world.tiles[p.x+','+p.y]?.road,solved:s.solved,completion:s.r4Construction.neighborhoodCompletion,
+                xp:s.xp,rewards:s.codingRewards};}""",{'p':edge,'source':source})
+        def assert_persisted(snapshot):
+            assert snapshot['road'] is True,snapshot
+            assert snapshot['solved']==result['after']['solved'] and snapshot['xp']==result['after']['xp'],snapshot
+            assert snapshot['completion']==completion,snapshot
+            assert snapshot['rewards']==result['after']['rewards'],snapshot
+        saved=persisted_snapshot('saved');print('Earned Undo save boundary',saved,flush=True)
+        assert_persisted(saved)
+        page.reload(wait_until='domcontentloaded');R14.wait_city(page)
+        reopened=persisted_snapshot('live');print('Earned Undo reload boundary',reopened,flush=True)
+        assert_persisted(reopened)
+        print('Actual earned coding mission between road edit and Undo:',page.viewport_size,{'beforeCoins':result['before']['money'],'afterCoins':result['after']['money'],'solves':result['after']['rewards']['solves']},'only exact road restored; later reward, city, boost, ownership and camera preserved after reload: OK',flush=True)
         return
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')

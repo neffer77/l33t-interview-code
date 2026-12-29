@@ -56,30 +56,32 @@ const moneyBefore=state.money,ownedBefore=state.buildings.length;r=world.demolis
 run('src/civilization/city-editing-ui.js');
 const UI=Codeopolis.CityEditingUI,attrs={};
 const ui=Object.create(UI.prototype);
-ui.world=world;ui.action={textContent:''};ui.button={disabled:false,title:'',setAttribute(k,v){attrs[k]=v}};
+const labelState={money:5000,population:50,energy:50,buildings:['lab'],world:{version:3,width:10,height:8,migrated:true,tiles:{},camera:{zoom:1,panX:0,panY:0},stats:{}}};
+const labelWorld=new World(labelState);labelWorld.placeBuilding('lab',1,1,{construction:false});
+ui.world=labelWorld;ui.action={textContent:''};ui.button={disabled:false,title:'',setAttribute(k,v){attrs[k]=v}};
 ui.render();
 ok(ui.action.textContent==='Place Graph Lab'&&attrs['aria-label']==='Undo Place Graph Lab'&&!ui.button.disabled,'visible next action must name the last committed placement');
-world.setRoad(1,5,true);ui.render();
+labelWorld.setRoad(1,5,true);ui.render();
 ok(ui.action.textContent==='Build road'&&attrs['aria-label']==='Undo Build road','single road edit replaces visible next action');
-world.beginCityEdit('Paint road stroke');world.setRoad(2,5,true);ui.render();
+labelWorld.beginCityEdit('Paint road stroke');labelWorld.setRoad(2,5,true);ui.render();
 ok(ui.action.textContent==='Build road','uncommitted stroke is not the next committed action');
-world.cancelCityEdit();ui.render();
+labelWorld.cancelCityEdit();ui.render();
 ok(ui.action.textContent==='Build road','cancelled stroke does not overwrite previous action');
-world.beginCityEdit('Paint road stroke');world.setRoad(2,5,true);world.setRoad(3,5,true);world.commitCityEdit();ui.render();
+labelWorld.beginCityEdit('Paint road stroke');labelWorld.setRoad(2,5,true);labelWorld.setRoad(3,5,true);labelWorld.commitCityEdit();ui.render();
 ok(ui.action.textContent==='Paint roads'&&attrs['aria-label']==='Undo Paint road stroke','committed road stroke uses bounded visible label with exact accessible action');
-world.undoCityEdit();ui.render();ok(ui.action.textContent==='Build road','undo exposes prior real action');
-world.undoCityEdit();ui.render();ok(ui.action.textContent==='Place Graph Lab','second Undo exposes placement');
-world.beginRelocation(1,1);ui.render();
+labelWorld.undoCityEdit();ui.render();ok(ui.action.textContent==='Build road','undo exposes prior real action');
+labelWorld.undoCityEdit();ui.render();ok(ui.action.textContent==='Place Graph Lab','second Undo exposes placement');
+labelWorld.beginRelocation(1,1);ui.render();
 ok(ui.action.textContent==='Cancel move'&&attrs['aria-label']==='Undo: Cancel move of Graph Lab','active Move cancels preview rather than prior committed action');
-world.cancelRelocation();ui.render();ok(ui.action.textContent==='Place Graph Lab','cancelled Move restores original label');
-world.beginRelocation(1,1);world.placeBuilding('lab',5,1,{relocation:true});ui.render();
+labelWorld.cancelRelocation();ui.render();ok(ui.action.textContent==='Place Graph Lab','cancelled Move restores original label');
+labelWorld.beginRelocation(1,1);labelWorld.placeBuilding('lab',5,1,{relocation:true});ui.render();
 ok(ui.action.textContent==='Move Graph Lab'&&attrs['aria-label']==='Undo Move Graph Lab','committed Move uses actual metadata');
-world.undoCityEdit();ui.render();ok(ui.action.textContent==='Place Graph Lab','Move Undo leaves previous action');
+labelWorld.undoCityEdit();ui.render();ok(ui.action.textContent==='Place Graph Lab','Move Undo leaves previous action');
 const uiReload=Object.create(UI.prototype);
-uiReload.world=new World(JSON.parse(JSON.stringify(state)));uiReload.action={textContent:''};uiReload.button=ui.button;
+uiReload.world=new World(JSON.parse(JSON.stringify(labelState)));uiReload.action={textContent:''};uiReload.button=ui.button;
 uiReload.render();
 ok(uiReload.button.disabled&&uiReload.action.textContent==='No edits'&&attrs['aria-label']==='Undo unavailable: Nothing to undo','cold reload does not fabricate prior session history');
-world.demolishBuilding(1,1);ui.render();ok(ui.action.textContent==='Demolish Graph Lab'&&attrs['aria-label']==='Undo Demolish Graph Lab','demolition name comes from actual pre-edit anchor');world.undoCityEdit();
+labelWorld.demolishBuilding(1,1);ui.render();ok(ui.action.textContent==='Demolish Graph Lab'&&attrs['aria-label']==='Undo Demolish Graph Lab','demolition name comes from actual pre-edit anchor');labelWorld.undoCityEdit();
 // The inspected building is not necessarily the most recent edit. An
 // ordinary subsequent world placement (including automatic growth) owns
 // the top stack snapshot until the next successful edit.
@@ -92,4 +94,50 @@ twoBuildings.select(1,1);ui.world=twoBuildings;ui.render();
 ok(ui.action.textContent==='Place Power Grid'&&attrs['aria-label']==='Undo Place Power Grid','selected Lab must not replace later placement as visible Undo target');
 const reopened=new World(JSON.parse(JSON.stringify(twoBuildings.state)));ui.world=reopened;ui.render();
 ok(ui.button.disabled&&ui.action.textContent==='No edits','cold reload truthfully clears prior placement history');
+// A free road edit must not restore money or a whole pre-coding world.
+const integrityState={money:5000,population:50,energy:50,buildings:['lab','grid'],solved:[],codingRewards:{solves:0},world:{version:3,width:10,height:8,migrated:true,tiles:{},camera:{zoom:1,panX:0,panY:0},stats:{}}};
+const integrity=new World(integrityState);
+ok(integrity.placeBuilding('lab',1,1,{construction:false}).ok,'integrity fixture first placement');
+integrity.setTool('road');integrity.beginCityEdit('Paint road stroke');integrity.setRoad(1,5,true);integrity.setRoad(2,5,true);integrity.commitCityEdit();
+integrityState.money+=250;integrityState.solved.push('real-mission');integrityState.codingRewards.solves++;
+integrity.tile(1,1).level=2;integrity.world.construction.boostBankMs+=5000;
+integrityState.buildings.push('grid');integrity.world.dayPhase=.7;integrity.world.camera.panX=92;
+const earnedCash=integrityState.money,earnedOwned=JSON.stringify(integrityState.buildings);
+ok(integrity.undoCityEdit().ok,'unrelated earned gains must not block a safe exact road inverse');
+ok(!integrity.tile(1,5)?.road&&!integrity.tile(2,5)?.road,'only the two original roads are undone');
+ok(integrityState.money===earnedCash&&JSON.stringify(integrityState.buildings)===earnedOwned,'road Undo must preserve earned coins and owned inventory');
+ok(integrity.tile(1,1)?.level===2&&integrity.world.construction.boostBankMs===5000,'road Undo must preserve later upgrade and construction boost');
+ok(integrity.world.camera.panX===92&&integrity.world.dayPhase===.7&&integrityState.codingRewards.solves===1,'road Undo preserves presentation and real reward ledger');
+ok(!integrity.undoCityEdit().ok&&integrity.tile(1,1)?.level===2&&integrityState.money===earnedCash,'stale broad placement snapshot may never erase later earned progress');
+integrity.beginCityEdit('Paint road stroke');integrity.setRoad(1,5,true);integrityState.money+=7;integrity.world.dayPhase=.8;
+const cancelCash=integrityState.money;integrity.cancelCityEdit();
+ok(!integrity.tile(1,5)?.road&&integrityState.money===cancelCash&&integrity.world.dayPhase===.8,'cancel road stroke never rewinds independent tick or cash');
+// A later building placed on the erased road's tile must not be overwritten.
+integrity.setRoad(7,5,true);integrity.setRoad(7,5,false);
+integrity.placeBuilding('grid',7,5,{construction:false});
+integrity.tile(7,5).level=2;integrityState.solved.push('later');
+ok(!integrity.undoCityEdit().ok&&integrity.tile(7,5)?.buildingId==='grid'&&integrity.tile(7,5)?.level===2,'conflicting road inverse may not erase a later building');
+ui.world=integrity;ui.render();ok(ui.button.disabled&&ui.action.textContent==='Progress kept'&&attrs['aria-label'].includes('progress kept'),'stale edit is truthfully unavailable');
+
+// Actual production order: economy wraps demolition BEFORE CityEditing.
+const LiveC={...Codeopolis,registry:new Map()};
+const live=vm.createContext({window:{Codeopolis:LiveC},Codeopolis:LiveC,BUILDINGS,console,Date,Math,Number,Object,Array,Map,Set,JSON,productionRates:undefined});
+const liveRun=p=>vm.runInContext(fs.readFileSync(path.join(root,p),'utf8'),live,{filename:p});
+for(const p of ['src/game/world.js','src/civilization/building-registry.js','src/civilization/placement-model.js'])liveRun(p);
+LiveC.get('PlacementModel').install();
+for(const [p,name] of [['construction-system','ConstructionSystem'],['building-management','BuildingManagement']]){liveRun('src/civilization/'+p+'.js');LiveC.get(name).install()}
+liveRun('src/progression/concept-resources.js');liveRun('src/progression/multi-resource-economy.js');LiveC.MultiResourceEconomy.install();
+liveRun('src/civilization/city-editing.js');LiveC.get('CityEditing').install();
+const refundState={money:5000,buildings:['lab'],world:{version:3,width:10,height:8,migrated:true,tiles:{},camera:{zoom:1,panX:0,panY:0},stats:{}}};
+const refundWorld=new (LiveC.get('WorldSystem'))(refundState);
+const paidOwned=JSON.stringify(refundState.buildings),paidCoins=refundState.money,paidResources=JSON.stringify(LiveC.ConceptResources.balances(refundState));
+ok(refundWorld.placeBuilding('lab',1,1).ok&&refundWorld.constructionJobAt(1,1),'paid inventory placement starts real construction');
+ok(refundWorld.undoCityEdit().ok&&!refundWorld.tile(1,1)?.buildingId&&!refundWorld.constructionJobAt(1,1),'immediate pending placement Undo cancels exact construction only');
+ok(JSON.stringify(refundState.buildings)===paidOwned&&refundState.money===paidCoins&&JSON.stringify(LiveC.ConceptResources.balances(refundState))===paidResources,'paid entitlement retained without coin or resource refund');
+refundWorld.placeBuilding('lab',1,1,{construction:false});
+const demolition=refundWorld.demolishBuilding(1,1);
+refundState.money+=demolition.refund;
+const balances=JSON.stringify(LiveC.ConceptResources.balances(refundState)),coins=refundState.money;
+ok(demolition.ok&&Object.values(demolition.resourceRefund).some(v=>v>0)&&demolition.undoAvailable===false,'live demolition has real nonreversible resource refund');
+ok(!refundWorld.undoCityEdit().ok&&!refundWorld.tile(1,1)?.buildingId&&refundState.money===coins&&JSON.stringify(LiveC.ConceptResources.balances(refundState))===balances,'no Undo may restore a demolished asset while keeping its real refund');
 if(failures.length){console.error('CITY EDITING TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('City editing passed: placement undo, reversible relocation, road-stroke undo, demolition restoration, and metadata preservation verified.');
