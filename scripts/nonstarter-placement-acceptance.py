@@ -79,7 +79,15 @@ def buy_ready_farm(page):
     panel.get_by_role('button',name='Back to Wind Farm',exact=True).tap()
     expect(wind.locator('[data-build-id="solar"]')).to_be_enabled()
     cost=page.evaluate("()=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'solar').economyCost")
-    before=snapshot(page);wind.locator('[data-build-id="solar"]').tap()
+    # Read the exact named paid quote before committing. It is not a second
+    # sticker price or an icon legend. The same actual ledger is checked below.
+    name_cost=page.evaluate("""cost=>[cost.money+' Coins',...Object.entries(cost.resources).map(([k,v])=>v+' '+Codeopolis.ConceptResources.RESOURCE_DEFS[k].name)].join(' · ')""",cost)
+    expect(wind.locator('[data-catalog-cost]')).to_have_text(name_cost)
+    expect(wind.locator('[data-catalog-missing]')).to_have_count(0)
+    action=wind.locator('[data-build-id="solar"]')
+    action.scroll_into_view_if_needed()
+    assert action.evaluate("""b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+    before=snapshot(page);action.tap()
     hud=page.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Wind Farm')
     paid=snapshot(page);assert paid['owned'].count('solar')==before['owned'].count('solar')+1
     assert paid['placed']==before['placed']
@@ -117,6 +125,8 @@ def resume(page):
     catalog=page.locator('#p1BuildingCatalog:not(.hidden)')
     action=catalog.locator('[data-build-id="solar"]')
     expect(action).to_contain_text('Place owned')
+    expect(action.locator('..').locator('[data-catalog-cost]')).to_have_text('Already paid · No second payment')
+    expect(action.locator('..').locator('[data-catalog-missing]')).to_have_count(0)
     if page.viewport_size['width']>=900:action.click()
     else:action.tap()
     expect(page.locator('.p1-placement-hud')).to_contain_text('Place Wind Farm')
