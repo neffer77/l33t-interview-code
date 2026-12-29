@@ -1265,16 +1265,68 @@ def check_upgrade_funding(page, editor, out, target):
         purchase=inspector.locator('.p1-upgrade')
         expect(purchase).to_be_enabled()
         if out:page.screenshot(path=str(out/f'upgrade-funded-{width}-{height}.png'))
-        page.evaluate("""()=>{window.upgradePurchaseEvents=[];Codeopolis.events.on('world:building-upgraded',e=>{
-          if(e.economyCost)window.upgradePurchaseEvents.push({x:e.x,y:e.y,level:e.level,cost:e.economyCost});
-        })}""")
-        touch(purchase)
-        assert page.evaluate('()=>window.upgradePurchaseEvents')==[{**target,'level':before['level']+1,'cost':funded['cost']}]
+        # City production does not stop simply because the supply-chain
+        # conversions are paused. Simulate elapsed time, then run the real
+        # existing passive production function. This tests the observed race:
+        # unrelated coins arrive between the funded quote snapshot and click.
+        passive=page.evaluate("""()=>{
+          const C=Codeopolis,before=state.money,wallet=C.ConceptResources.balances(state),solves=state.codingRewards.solves;
+          const rate=productionRates().moneyRate;
+          if(!(rate>0))return {rate,before,after:state.money};
+          const elapsed=Math.max(60000,Math.ceil(4/rate*60000));
+          state.lastTick=Date.now()-elapsed;applyOfflineProduction();
+          return {rate,elapsed,before,after:state.money,wallet,afterWallet:C.ConceptResources.balances(state),solves,afterSolves:state.codingRewards.solves};
+        }""")
+        assert passive['rate']>0 and passive['after']-passive['before']>2,passive
+        assert passive['wallet']==funded['wallet']==passive['afterWallet'] and passive['solves']==passive['afterSolves']==funded['solves'],passive
+        # Inspect the actual synchronous spend boundary, not the difference
+        # between asynchronous UI snapshots. The wrapper only observes the
+        # real resource debit; all original arguments, result and effects
+        # pass through. The economy event is emitted after the coin debit and
+        # before the subsequent tier/render events.
+        page.evaluate("""()=>{
+          const C=Codeopolis,R=C.ConceptResources,original=R.spend;
+          const proof={resources:[],coins:[],upgrades:[]};
+          const read=s=>({money:s.money,wallet:{...s.learningResources.balances},solves:s.codingRewards.solves});
+          R.spend=function(s,cost,source){
+            const observing=source?.startsWith('upgrade:');
+            const row=observing?{source,cost:{...cost},before:read(s)}:null;
+            const result=original.apply(this,arguments);
+            if(row)proof.resources.push({...row,after:read(s),ok:result?.ok===true});
+            return result;
+          };
+          const offSpent=C.events.on('economy:spent',e=>{
+            if(e.source?.startsWith('upgrade:'))proof.coins.push({source:e.source,cost:e.cost,money:e.money,balances:e.balances});
+          });
+          const offUpgrade=C.events.on('world:building-upgraded',e=>{
+            if(e.economyCost)proof.upgrades.push({x:e.x,y:e.y,level:e.level,cost:e.economyCost});
+          });
+          window.stopUpgradeProbe=()=>{R.spend=original;offSpent();offUpgrade();delete window.stopUpgradeProbe;return proof};
+        }""")
+        try:
+            touch(purchase)
+        finally:
+            proof=page.evaluate('()=>window.stopUpgradeProbe()')
+        assert proof['upgrades']==[{**target,'level':before['level']+1,'cost':funded['cost']}],proof
+        assert len(proof['resources'])==len(proof['coins'])==1,proof
+        resource_spend=proof['resources'][0];coin_spend=proof['coins'][0]
+        source=f"upgrade:market:L{before['level']+1}"
+        assert resource_spend['ok'] and resource_spend['source']==coin_spend['source']==source,proof
+        assert resource_spend['cost']==funded['cost']['resources'] and coin_spend['cost']==funded['cost'],proof
+        assert resource_spend['before']['wallet']==funded['wallet'],proof
+        # JS and Python use the same binary64 subtraction. Compare exactly
+        # the coin debit from the amount present after the resource call.
+        assert coin_spend['money']==resource_spend['after']['money']-funded['cost']['money'],proof
+        assert resource_spend['before']['solves']==resource_spend['after']['solves']==funded['solves'],proof
+        expected_wallet={key:value-funded['cost']['resources'].get(key,0) for key,value in funded['wallet'].items()}
+        assert resource_spend['after']['wallet']==coin_spend['balances']==expected_wallet,proof
         after=state_snapshot()
         assert after['level']==before['level']+1 and after['placedAt']==fixture['placedAt'],after
-        assert after['solves']==funded['solves'] and after['money']<=funded['money']-funded['cost']['money']+2,after
-        for resource,cost in funded['cost']['resources'].items():
-            assert after['wallet'][resource]==funded['wallet'][resource]-cost,after
+        assert after['solves']==funded['solves'] and after['wallet']==expected_wallet,after
+        print('Exact upgrade spend boundary:',{'viewport':(width,height),'source':source,
+            'passiveCoinAccrual':passive['after']-passive['before'],'fundedSnapshotMoney':funded['money'],
+            'beforeCoinDebit':resource_spend['after']['money'],'actualCoinDebit':resource_spend['after']['money']-coin_spend['money'],
+            'quotedCoinDebit':funded['cost']['money'],'afterUiMoney':after['money'],'wallet':expected_wallet},flush=True)
         print(f'Upgrade funding {width}x{height}: real {chosen} judge, exact original tier, actual +{grant["granted"]} Trade, reload and owned touch return, single explicit paid upgrade: OK',flush=True)
     expect(inspector.locator('.p1-upgrade')).to_be_disabled()
     expect(quote.get_by_role('button',name='Earn missing supplies',exact=True)).to_have_count(0)
