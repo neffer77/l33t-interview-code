@@ -210,6 +210,59 @@ powerPlanner.applyAt({x:2,y:1});
 assert.equal(powerCues.length,2,'save and load preserve the receipt’s already-shown flag');
 console.log('Campaign power connection: actual committed network, exact original, no preview, bonus, replacement or repeat: ok');
 
+// Pan is a transient input submode, not a different world tool. Entering
+// it rolls back an in-flight brush preview without changing guide ownership.
+const panPlanner=Object.create(plannerC.RoadPlannerUI.prototype);
+const panGuide={x:2,y:2,placedAt:12};
+const panPower={kind:'connect',steps:[{x:2,y:1}]};
+const panWorld={world:{tool:{mode:'road'}},cancelled:0,cancelCityEdit(){this.cancelled++;return true}};
+Object.assign(panPlanner,{world:panWorld,guideLot:panGuide,powerPlan:panPower,
+  scene:{drag:{id:1},groundTap:true},stroke:{value:true,changed:1},down:{id:1},lastPaint:{x:1,y:1},render(){}});
+assert.equal(typeof panPlanner.setPanning,'function','Road planner needs explicit Pan / Resume painting without Done');
+assert.equal(panPlanner.painting(),true);
+assert.equal(panPlanner.setPanning(true),true);
+assert.equal(panPlanner.painting(),false);
+assert.equal(panWorld.world.tool.mode,'road');
+assert.equal(panWorld.cancelled,1);
+assert.equal(panPlanner.stroke,null);
+assert.equal(panPlanner.down,null);
+assert.equal(panPlanner.scene.drag,null);
+assert.equal(panPlanner.scene.groundTap,false);
+assert.equal(panPlanner.scene.roadPanMode,true);
+assert.equal(panPlanner.guideLot,panGuide);
+assert.equal(panPlanner.powerPlan,panPower);
+// A pointer release captured before the switch cannot edit the road.
+panPlanner.down={id:1,tile:{x:2,y:1},x:4,y:4};
+panPlanner.applyAt=()=>{throw Error('Pan pointer must never reach the brush')};
+panPlanner.finishPointer({id:1,x:4,y:4},false);
+assert.equal(panPlanner.setPanning(false),true);
+assert.equal(panPlanner.painting(),true);
+assert.equal(panPlanner.scene.roadPanMode,false);
+assert.equal(panPlanner.down,null);
+assert.equal(panPlanner.guideLot,panGuide);
+assert.equal(panPlanner.powerPlan,panPower);
+panWorld.world.tool.mode='inspect';
+assert.equal(panPlanner.setPanning(true),false,'ordinary inspect owns the camera, not a road mode');
+class RestoredPlanner extends plannerC.RoadPlannerUI{install(){}bind(){}render(){}}
+const restoredRoadScene={layout:{}},restoredRoadWorld={world:{tool:{mode:'road'}}};
+const restoredRoad=new RestoredPlanner({},restoredRoadWorld,restoredRoadScene,{});
+assert.equal(restoredRoadScene.roadPanMode,true,'restored active Road tool starts camera-only, never an unexpected live brush');
+assert.equal(restoredRoad.painting(),false);
+const restoredInspectScene={layout:{}};
+new RestoredPlanner({},{world:{tool:{mode:'inspect'}}},restoredInspectScene,{});
+assert.equal(restoredInspectScene.roadPanMode,false);
+console.log('Road Pan is transient, cancels partial strokes, preserves literal guide and power target, and ignores stale release: ok');
+
+// Citizen sprites have separate pointer handlers, not the scene's ground
+// selection handler. Camera-only road Pan must also reject their panels.
+for(const file of ['world-interactions','citizen-dialogue-mentorship'])
+  vm.runInContext(fs.readFileSync('src/civilization/phaser/'+file+'.js','utf8'),plannerVM);
+const panScene={roadPanMode:true,add:{rectangle(){throw Error("Camera-only road Pan must not create an interaction overlay")}}},emptyState={};
+assert.equal(plannerC.WorldInteractions.openCitizen(panScene,{id:'c1'},emptyState,panWorld),null);
+assert.equal(plannerC.WorldInteractions.openBuilding(panScene,{id:'house'},emptyState,panWorld),null);
+assert.equal(plannerC.CitizenDialogueMentorship.open(panScene,{id:'c1'},emptyState,panWorld),null);
+assert.deepEqual(emptyState,{},'pan interaction cannot create visits or mentorship state');
+
 // The preview must not advertise occupied footprint tails or decorations.
 const guidePlanner=Object.create(plannerC.RoadPlannerUI.prototype);
 guidePlanner.guideLot={x:2,y:2,placedAt:12};

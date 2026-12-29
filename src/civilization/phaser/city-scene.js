@@ -38,16 +38,16 @@
         const down=this.input.manager.pointers.filter(q=>q.isDown);
         if(down.length>=2){this.beginPinch(down[0],down[1]);this.drag=null;return}
         // The road planner owns a single pointer from press through release.
-        if(this.world.world.tool?.mode==='road'){this.drag=null;return}
-        const marker=over?.length?null:this.jobMarkerAt(p.positionToCamera(cam));
+        if(this.world.world.tool?.mode==='road'&&!this.roadPanMode){this.drag=null;return}
+        const marker=this.world.world.tool?.mode==='road'||over?.length?null:this.jobMarkerAt(p.positionToCamera(cam));
         this.drag={id:p.id,x:p.x,y:p.y,sx:cam.scrollX,sy:cam.scrollY,moved:false,jobSite:marker?.jobSite};
       });
-      this.input.on('pointermove',p=>{const down=this.input.manager.pointers.filter(q=>q.isDown);if(down.length>=2){this.updatePinch(down[0],down[1]);return}if(this.world.world.tool?.mode==='road'||!p.isDown||!this.drag||this.drag.id!==p.id||this.pinch)return;const dx=p.x-this.drag.x,dy=p.y-this.drag.y;if(Math.abs(dx)+Math.abs(dy)>7)this.drag.moved=true;cam.scrollX=this.drag.sx-dx/cam.zoom;cam.scrollY=this.drag.sy-dy/cam.zoom;this.persistCamera()});
+      this.input.on('pointermove',p=>{const down=this.input.manager.pointers.filter(q=>q.isDown);if(down.length>=2){this.updatePinch(down[0],down[1]);return}if((this.world.world.tool?.mode==='road'&&!this.roadPanMode)||!p.isDown||!this.drag||this.drag.id!==p.id||this.pinch)return;const dx=p.x-this.drag.x,dy=p.y-this.drag.y;if(Math.abs(dx)+Math.abs(dy)>7)this.drag.moved=true;cam.scrollX=this.drag.sx-dx/cam.zoom;cam.scrollY=this.drag.sy-dy/cam.zoom;this.persistCamera()});
       this.input.on('pointerup',(p,over)=>{
         this.groundTap=false;
         const still=this.input.manager.pointers.filter(q=>q.isDown&&q.id!==p.id);
         if(this.pinch){if(still.length<2)this.pinch=null;this.drag=null;return}
-        if(this.drag&&this.drag.id===p.id&&!this.drag.moved)this.groundTap=this.selectPointer(p,over);
+        if(this.world.world.tool?.mode!=='road'&&this.drag&&this.drag.id===p.id&&!this.drag.moved)this.groundTap=this.selectPointer(p,over);
         this.drag=null;
       });
       this.input.on('wheel',(_p,_g,_dx,dy)=>{cam.setZoom(Math.max(.55,Math.min(2.5,cam.zoom-dy*.001)));this.persistCamera()});this.scale.on('resize',()=>this.cameras.main.setViewport(0,0,this.scale.width,this.scale.height));
