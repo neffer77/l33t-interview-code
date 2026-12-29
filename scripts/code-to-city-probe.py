@@ -2540,15 +2540,15 @@ def starter_next_move(page, placed, viewport, out):
     print(f"Starter next move {placed['id']} {viewport[0]}x{viewport[1]}: real receipt, contribution, distinct optional action, no extra payout and exact reload: OK",flush=True)
 
 
-def assert_contextual_undo(page, label, compact, *, previous=None):
+def assert_contextual_undo(page, label, compact, *, previous=None, unavailable_reason="Nothing to undo"):
     button=page.locator('#p1UndoFab')
     expect(button).to_be_visible()
     expect(button.locator('.p1-undo-title')).to_have_text('↩ Undo')
     expect(button.locator('.p1-undo-action')).to_have_text(compact)
     if label is None:
         expect(button).to_be_disabled()
-        expect(button).to_have_attribute('aria-label','Undo unavailable: Nothing to undo')
-        expect(button).to_have_attribute('title','Nothing to undo')
+        expect(button).to_have_attribute('aria-label','Undo unavailable: '+unavailable_reason)
+        expect(button).to_have_attribute('title',unavailable_reason)
     else:
         expect(button).to_be_enabled()
         expect(button).to_have_attribute('aria-label','Undo '+label)
@@ -2861,10 +2861,26 @@ def check_road_planner(page, plot, out, reduced):
         result=page.evaluate('()=>window.__earnedUndoBoundary')
         assert result and result['result']=={'ok':True,'label':'Remove road'},result
         assert result['before']['road'] is False and result['after']=={**result['before'],'road':True},result
-        assert page.evaluate("""p=>{const s=JSON.parse(localStorage.getItem('codeopolis-save'));return s.world.tiles[p.x+','+p.y]?.road===true&&s.solved.includes('valid-parens')&&s.r4Construction.neighborhoodCompletion?.depotChecked}""",edge)
+        # Valid Parentheses is the first neighborhood receipt, not the
+        # later Stock (depotChecked) milestone. Assert exact original Park
+        # identity separately from road persistence and coding ledger.
+        completion=result['after']['completion']
+        assert completion=={'buildingId':'park','x':plot['x'],'y':plot['y'],'placedAt':new['placedAt']},completion
+        def persisted_snapshot(source):
+            return page.evaluate("""({p,source})=>{
+              const s=source==='saved'?JSON.parse(localStorage.getItem('codeopolis-save')):Codeopolis.game.state;
+              return {road:s.world.tiles[p.x+','+p.y]?.road,solved:s.solved,completion:s.r4Construction.neighborhoodCompletion,
+                xp:s.xp,rewards:s.codingRewards};}""",{'p':edge,'source':source})
+        def assert_persisted(snapshot):
+            assert snapshot['road'] is True,snapshot
+            assert snapshot['solved']==result['after']['solved'] and snapshot['xp']==result['after']['xp'],snapshot
+            assert snapshot['completion']==completion,snapshot
+            assert snapshot['rewards']==result['after']['rewards'],snapshot
+        saved=persisted_snapshot('saved');print('Earned Undo save boundary',saved,flush=True)
+        assert_persisted(saved)
         page.reload(wait_until='domcontentloaded');R14.wait_city(page)
-        assert page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.game.state;return w.tile(p.x,p.y)?.road===true
-          &&s.solved.includes('valid-parens')&&s.r4Construction.neighborhoodCompletion?.depotChecked===true}""",edge)
+        reopened=persisted_snapshot('live');print('Earned Undo reload boundary',reopened,flush=True)
+        assert_persisted(reopened)
         print('Actual earned coding mission between road edit and Undo:',page.viewport_size,{'beforeCoins':result['before']['money'],'afterCoins':result['after']['money'],'solves':result['after']['rewards']['solves']},'only exact road restored; later reward, city, boost, ownership and camera preserved after reload: OK',flush=True)
         return
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()

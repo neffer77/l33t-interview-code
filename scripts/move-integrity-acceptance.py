@@ -80,26 +80,36 @@ def move_checks(page,site,out,*,resumed=False):
     assert initial['level']==3 and initial['receipt']['depotChecked'] and initial['receipt']['shelvesChecked'],initial
     print("Specialize earned Park: original",initial,flush=True)
     close_manager()
-    # The judged neighborhood journey also creates a House through the
-    # existing growth loop. Its actual placement is later than the Park, and
-    # it (not the currently inspected Park) owns the latest Undo snapshot.
-    latest=page.evaluate("""()=>{const w=Codeopolis.game.world,e=w.ensureEditState(),last=e.undo.at(-1);
-      return {labels:e.undo.map(s=>s.label),before:last?.world?.tiles||null};}""")
+    # A generated House still has real placement provenance, but later
+    # earned jobs/receipts invalidate older unsafe placement Undo. Capture
+    # the actual pushed placement before history pruning, then independently
+    # compare it with the current authoritative job ledger.
+    latest=page.evaluate("""()=>{const w=Codeopolis.game.world,e=w.ensureEditState(),s=w.state;
+      return {labels:e.undo.map(s=>s.label),notice:e.notice||null,placed:window.__movePlacementHistory||[],
+        earned:{buildings:s.buildings,solved:s.solved,solves:s.codingRewards.solves,
+          neighborhood:s.r4Construction.neighborhoodCompletion,campaign:s.interviewCityCampaign?.lastCompleted||null}};}""")
     if resumed:
         # Local diagnostic-only reopened profile has no live edit history.
-        assert latest=={'labels':[],'before':None},latest
+        assert latest['labels']==[] and latest['notice'] is None,latest
         starter.assert_contextual_undo(page,None,'No edits')
     else:
         houses=[b for b in initial['placed'] if b['id']=='house']
         assert len(houses)==1 and houses[0]['placedAt']>initial['placedAt'],initial
         house=houses[0]
-        assert latest['labels'][-1:]==['Place Housing Block'],latest
-        previous_park=latest['before'].get(f"{site['x']},{site['y']}",{})
-        previous_house=latest['before'].get(f"{house['x']},{house['y']}",{})
-        assert previous_park.get('buildingId')=='park' and previous_park.get('placedAt')==initial['placedAt'],latest
-        assert not previous_house.get('buildingId'),latest
-        starter.assert_contextual_undo(page,'Place Housing Block','Place House')
-        print('Latest actual Undo snapshot predates generated House but retains exact original Park:',latest['labels'],flush=True)
+        entries=[entry for entry in latest['placed'] if entry['label']=='Place Housing Block']
+        assert len(entries)==1,latest
+        entry=entries[0]
+        assert entry['placement']['placedAt']==house['placedAt'] and (entry['placement']['x'],entry['placement']['y'])==(house['x'],house['y']),latest
+        previous_park=entry['before'].get(f"{site['x']},{site['y']}",{})
+        previous_house=entry['before'].get(f"{house['x']},{house['y']}",{})
+        assert previous_park.get('buildingId')=='park' and previous_park.get('placedAt')==initial['placedAt'],entry
+        assert not previous_house.get('buildingId'),entry
+        assert latest['earned']['solves']>entry['earned']['solves'] or latest['earned']['neighborhood']!=entry['earned']['neighborhood'],latest
+        assert all(id in latest['earned']['solved'] for id in ['valid-parens','max-profit','binary-search']),latest
+        reason='New city progress kept; earlier edit can no longer be undone safely.'
+        assert latest['labels']==[] and latest['notice']==reason,latest
+        starter.assert_contextual_undo(page,None,'Progress kept',unavailable_reason=reason)
+        print('Actual House placement predates newer earned coding progress; old Undo protected:',latest,flush=True)
     print("Manager closed",flush=True)
     more=page.locator('.hud-dock-more')
     if more.is_visible() and more.get_attribute('aria-expanded')!='true':
@@ -234,6 +244,14 @@ def build_actual_park(page,url):
         try:welcome.tap(timeout=6000)
         except PlaywrightTimeout:expect(welcome).not_to_be_visible(timeout=5000)
     starter.R14.wait_city(page)
+    # Record actual Undo arguments before UI subscribers can prune stale
+    # history. No fake placement, earned result, or world edit is injected.
+    page.evaluate("""()=>{
+      const w=Codeopolis.game.world,orig=w.pushUndo;window.__movePlacementHistory=[];
+      w.pushUndo=function(s){if(s?.placement)window.__movePlacementHistory.push({
+        label:s.label,placement:structuredClone(s.placement),before:structuredClone(s.world.tiles),earned:JSON.parse(s.earned)});
+        return orig.call(this,s)};
+    }""")
     # The native shadow anchor's slotted icon is a real hit target of the outer
     # Ionic tab. Target the host as the existing mobile startup test does.
     expect(shell.get_by_role('tab',name='Code',exact=True)).to_be_visible()
