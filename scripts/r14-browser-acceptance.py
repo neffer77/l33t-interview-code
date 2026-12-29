@@ -30,6 +30,12 @@ def diagnostics(page):
 def wait_city(page):
     try: page.wait_for_function("""() => {const C=window.Codeopolis,s=C?.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');return !!C?.phaserCity?.host&&!!s}""",timeout=60000)
     except PlaywrightTimeoutError: fail(f"City renderer never created: {diagnostics(page)}")
+    # Phaser and the relocation HUD can be ready underneath the intentionally
+    # modal mobile boot surface. Descendant visibility is not input ownership;
+    # wait for the real Ionic startup gate to release before switching views,
+    # sampling map geometry or claiming the City is touch-ready.
+    try: page.locator('#mobileStartup').wait_for(state='hidden',timeout=35000)
+    except PlaywrightTimeoutError: fail(f"City startup overlay did not release: {diagnostics(page)}")
     switch_city(page)
     try: page.wait_for_function("""() => {const C=window.Codeopolis,s=C?.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),h=C?.phaserCity?.host;if(!s?.sys?.isActive?.()||!h)return false;const cs=getComputedStyle(h),r=h.getBoundingClientRect();return cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity||1)>.01&&r.width>1&&r.height>1}""",timeout=12000)
     except PlaywrightTimeoutError: fail(f"City scene exists but did not wake for City view: {diagnostics(page)}")
