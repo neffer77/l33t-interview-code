@@ -192,6 +192,59 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const orangesBrief=approach.getForChallenge('rotting-oranges',null);
+assert.ok(orangesBrief,'Rotting Oranges needs its own optional Think first');
+assert.equal(orangesBrief.correct,'simultaneous-waves');
+const orangesOps=approach.orangesOps;
+assert.deepEqual(Array.from(orangesOps.steps,s=>s.correct),['init-deque','scan-grid','seed-sources','clock-fresh','fixed-wave','orthogonal','fresh-bounds','mark-enqueue','return-time']);
+const orangesPieces=orangesOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const orangesOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1])
+body='def oranges_rotting(grid):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(g):
+    # Snapshot the whole prior minute, simultaneously replace just fresh cells
+    # that touch a rotten neighbor. No queue or traversal ordering.
+    prev=[row[:] for row in g];minutes=0
+    while any(v==1 for row in prev for v in row):
+        nxt=[row[:] for row in prev]
+        for y,row in enumerate(prev):
+            for x,v in enumerate(row):
+                if v==1 and any(0<=r<len(prev) and 0<=c<len(prev[r]) and prev[r][c]==2
+                  for r,c in ((y-1,x),(y+1,x),(y,x-1),(y,x+1))):
+                    nxt[y][x]=2
+        if prev==nxt:return -1,prev
+        prev=nxt;minutes+=1
+    return minutes,prev
+checks=0
+for rows,cols in product(range(1,4),repeat=2):
+    for seq in product(range(3),repeat=rows*cols):
+        g=[list(seq[r*cols:r*cols+cols]) for r in range(rows)]
+        expected,final=oracle(g);clone=[r[:] for r in g];actual=ns['oranges_rotting'](clone);checks+=1
+        assert type(actual) is int and actual==expected and clone==final,(g,actual,expected,clone,final)
+for grid,expected in [([],0),([[]],0),([[0,2]],0),([[1]],-1),([[2,1,1,1,1,1,2]],3),
+ ([[2,0],[0,1]],-1),([[2,1,2]],1),([[2,1,1],[1,1,0],[0,1,1]],4),([[2],[],[1]],-1)]:
+    result,final=oracle(grid);clone=[r[:] for r in grid]
+    assert ns['oranges_rotting'](clone)==result==expected and clone==final,(grid,result,expected)
+bad={};exec(body.replace('if cell == 2:','if cell == 2 and not ready:'),bad)
+assert bad['oranges_rotting']([[2,1,1,1,1,1,2]])!=3
+bad={};exec(body.replace('for _ in range(len(ready)):','while ready:'),bad)
+assert bad['oranges_rotting']([[2,1,1]])!=2
+bad={};exec(body.replace('grid[row][col] = 2','pass'),bad)
+assert bad['oranges_rotting']([[2,1,2]])!=1
+print(f'Rotting Oranges independent synchronous minute oracle {checks} grids; exact terminal mutation, empty/blocked/multiple-source/shared-neighbor and ragged implementation sanity; wrong single source, wave, and duplicate-mark counterexamples')
+`,JSON.stringify(orangesPieces)],{encoding:'utf8'});
+assert.equal(orangesOracle.status,0,orangesOracle.stderr);console.log(orangesOracle.stdout.trim());
+const orangesProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(orangesProgress,'rotting-oranges'));assert(approach.choose(orangesProgress,'rotting-oranges','simultaneous-waves'));
+assert.deepEqual(orangesProgress.solved,[]);assert.deepEqual(orangesProgress.mastery,{});assert.deepEqual(orangesProgress.history,[]);assert.equal(orangesProgress.money,100);
+let orangesBefore=[];for(const [index,key] of [[0,'init-deque'],[1,'scan-grid'],[2,'seed-sources'],[3,'clock-fresh']])orangesBefore=orangesOps.record(orangesBefore,index,key);
+assert.deepEqual(Array.from(orangesOps.retry(orangesOps.record(orangesBefore,4,'unbounded-wave'),4)),Array.from(orangesBefore));
+assert.equal(orangesOps.retry(orangesOps.record(orangesBefore,4,'fixed-wave'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='rotting-oranges'),'same-job practice must not change mixed review');
+
 const minPathBrief=approach.getForChallenge('min-path-sum',null);
 assert.ok(minPathBrief,'Minimum Path Sum needs its own optional Think first');
 assert.equal(minPathBrief.correct,'cheapest-prefix');

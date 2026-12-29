@@ -2516,8 +2516,111 @@
     },
   ], true);
 
+  const orangesBrief = {
+    id: 'rotting-oranges', title: 'Rotting Oranges',
+    prompt: 'The city produce depot stores empty slots (0), fresh oranges (1) and rotten oranges (2). Every minute, all currently rotten oranges spread to adjacent fresh oranges (up, down, left, right). How can we count the total minutes or detect an unreachable fresh orange?',
+    correct: 'simultaneous-waves',
+    choices: [
+      ['single-source', 'Start with just one rotten orange and spread from it', 'Other initially rotten oranges spread at the same time, including in disjoint areas. Starting from one can give too many minutes or miss reachable fruit.'],
+      ['simultaneous-waves', 'Put every rotten orange in a queue, then process one wave per minute', 'Right. Multi-source breadth-first search advances all initial sources simultaneously. Newly infected oranges wait until the next minute to spread.'],
+      ['depth-first', 'Follow each infection chain to the end before processing other fruit', 'That ignores the shared clock. Infection chains run in parallel, not to completion one at a time. A FIFO queue separates the current and next waves.'],
+    ],
+  };
+  const orangesOps = operations([
+    {
+      id: 'setup', title: 'Initialize a FIFO queue and count of fresh oranges',
+      question: 'Which Python setup gives an efficient first-in-first-out queue and starts the fresh count at zero before scanning?',
+      before: 'No grid cells scanned yet', correct: 'init-deque',
+      choices: [
+        ['init-stack', 'ready = []\nfresh = 0', 'A list can be used for a stack, but the BFS operations here need deque.popleft() for O(1) removal from the front. A plain list has no popleft method.', 'list has no popleft'],
+        ['init-deque', 'from collections import deque\nready = deque()\nfresh = 0', 'Yes. deque.append puts new cells at the back and deque.popleft removes older cells at the front in constant time. Count fresh oranges during initialization.', 'ready = deque([]); fresh = 0'],
+        ['init-set', 'ready = set()\nfresh = 0', 'A set does not preserve FIFO order and has no append or popleft. The queue needs coordinates in wave order.', 'unordered set (wrong queue)'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Read every cell with both coordinates',
+      question: 'In grid [[2,1,0],[1,0,2]], which Python loops enumerate all row and column indices together with their values?',
+      before: 'grid has 2 rows and 3 columns', correct: 'scan-grid',
+      choices: [
+        ['scan-row-only', 'for y, line in enumerate(grid):\n    for x, cell in enumerate(grid[0]):', 'The inner loop would always scan row zero, missing rotten and fresh cells from later rows.', 'second row repeats first row'],
+        ['scan-grid', 'for y, line in enumerate(grid):\n    for x, cell in enumerate(line):', 'Yes. Each row is scanned once, and each cell contributes its own coordinates and value. Empty slots are still observed, but not queued.', 'visits (0,0)…(1,2)'],
+        ['scan-transposed', 'for y, line in enumerate(grid):\n    for x, cell in enumerate(reversed(line)):', 'Reversing cell values associates them with the wrong coordinates unless the indices are also transformed. We need actual physical positions.', 'row values mapped to wrong columns'],
+      ],
+    },
+    {
+      id: 'seed', title: 'Seed every rotten source and count all fresh cells',
+      question: 'The grid [[2,1,0],[1,0,2]] contains rotten oranges at (0,0) and (1,2). Which initialization puts both in the minute-zero queue and counts the two fresh oranges?',
+      before: 'ready initially empty; fresh = 0', correct: 'seed-sources',
+      choices: [
+        ['seed-one', '        if cell == 2 and not ready:\n            ready.append((y, x))\n        elif cell == 1:\n            fresh += 1', 'That seeds only the first source. In [2,1,1,1,1,1,2], the two ends must spread simultaneously to finish in three minutes.', 'ready = [(0,0)] (missing second source)'],
+        ['seed-fresh', '        if cell == 1:\n            ready.append((y, x))\n        elif cell == 2:\n            fresh += 1', 'Fresh oranges cannot infect neighbors until they become rotten. This reverses the queue and count roles.', 'queues fresh oranges (wrong)'],
+        ['seed-sources', '        if cell == 2:\n            ready.append((y, x))\n        elif cell == 1:\n            fresh += 1', 'Yes. Both initially rotten oranges enter before the clock starts. Empty slots (0) do neither, and fresh counts each uninfected fruit once.', 'ready = [(0,0),(1,2)]; fresh = 2'],
+      ],
+    },
+    {
+      id: 'clock', title: 'Advance the clock only when fresh fruit and a frontier remain',
+      question: 'If there are no fresh oranges initially (even if some rotten oranges are queued), the answer is zero. Which Python condition starts successive minutes only when spread can still matter?',
+      before: 'minutes = 0; ready may be nonempty; fresh may be 0', correct: 'clock-fresh',
+      choices: [
+        ['clock-ready', 'minutes = 0\nwhile ready:\n    minutes += 1', 'A remaining rotten queue alone does not mean another minute is needed. A grid [[0,2]] already has no fresh fruit, so it must return zero.', 'counts an unnecessary minute'],
+        ['clock-fresh', 'minutes = 0\nwhile ready and fresh:\n    minutes += 1', 'Yes. Each outer iteration represents one minute, and it is needed only while both the frontier and fresh fruit remain. A positive fresh count with an empty frontier will be impossible.', 'no fresh → 0 iterations'],
+        ['clock-fresh-only', 'minutes = 0\nwhile fresh:\n    minutes += 1', 'If the queue empties while a fresh orange is isolated, this keeps looping without any way to make progress.', 'unreachable fruit can loop forever'],
+      ],
+    },
+    {
+      id: 'wave', title: 'Freeze the number of cells belonging to this minute',
+      question: 'The row [2,1,1] starts with one source. During minute one it can infect the next cell, but that cell cannot infect the far cell until minute two. Which Python loop processes exactly the queue size at the start of the current minute?',
+      before: 'ready = [(0,0)]; fresh = 2; minutes = 1', correct: 'fixed-wave',
+      choices: [
+        ['unbounded-wave', '    while ready:\n        y, x = ready.popleft()', 'An inner while consumes newly appended cells immediately, so the full chain could spread in the same minute. The two fresh cells in [2,1,1] need two minutes.', 'same-minute chain (wrong)'],
+        ['lifo-wave', '    for _ in range(len(ready)):\n        y, x = ready.pop()', 'Removing from the back lets a newly appended cell jump ahead of another existing source in this wave. Maintain first-in-first-out ordering.', 'newer cells may jump the frontier'],
+        ['fixed-wave', '    for _ in range(len(ready)):\n        y, x = ready.popleft()', 'Yes. range(len(ready)) is evaluated once when the loop begins. New cells append behind those already waiting, so they are processed only on the next outer iteration.', 'minute one consumes one original source'],
+      ],
+    },
+    {
+      id: 'neighbors', title: 'Visit only four orthogonal neighboring positions',
+      question: 'A rotten orange at (1,1) can infect cells above, below, left and right. Which Python loop generates exactly those coordinates from the current position?',
+      before: 'y = 1; x = 1', correct: 'orthogonal',
+      choices: [
+        ['diagonal', '        for dy, dx in ((-1,-1),(-1,1),(1,-1),(1,1)):\n            row, col = y + dy, x + dx', 'Those are diagonals, which cannot spread infection under the stated rule. In [[2,0],[0,1]], the fresh orange remains unreachable.', 'diagonal spread (not allowed)'],
+        ['orthogonal', '        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):\n            row, col = y + dy, x + dx', 'Yes. Exactly one coordinate changes by one. The next step checks whether each candidate actually exists in the grid.', 'neighbors = (0,1),(2,1),(1,0),(1,2)'],
+        ['absolute', '        for row, col in ((-1,0),(1,0),(0,-1),(0,1)):\n            pass', 'Those are offsets, not neighbors of the current (1,1). Add each offset to the current coordinates.', 'neighbors stuck near (0,0)'],
+      ],
+    },
+    {
+      id: 'bounds', title: 'Check row bounds before indexing that row',
+      question: 'A candidate from the first row may have row = -1. Python accepts negative indices, so which check prevents wrapping and also verifies the column exists?',
+      before: 'row = -1; col = 0; grid = [[2,1],[1,0]]', correct: 'fresh-bounds',
+      choices: [
+        ['negative-wrap', '            inside = row < len(grid) and col < len(grid[row])', 'This omits lower bounds. Python grid[-1] accesses the last row, which would allow infection to wrap around the map.', 'inside = True for row=-1 (wrong)'],
+        ['fresh-bounds', '            inside = (0 <= row < len(grid)\n                      and 0 <= col < len(grid[row]))', 'Yes. Python and short-circuits, so grid[row] is indexed only after confirming the row exists; both negative and past-edge coordinates are excluded.', 'inside = False'],
+        ['swap-bounds', '            inside = 0 <= col < len(grid) and 0 <= row < len(grid[0])', 'Rows and columns are swapped. A grid may be rectangular rather than square, so these are not the real coordinate bounds.', 'checks against wrong dimensions'],
+      ],
+    },
+    {
+      id: 'infect', title: 'Mark a fresh orange before it enters the next wave',
+      question: 'In [2,1,2], both sources can see the middle fresh cell during the same minute. Which Python action infects it once so the other source cannot enqueue or count it again?',
+      before: 'grid = [[2,1,2]]; row=0; col=1; fresh=1; inside=True', correct: 'mark-enqueue',
+      choices: [
+        ['queue-before-mark', '            if inside and grid[row][col] == 1:\n                fresh -= 1\n                ready.append((row, col))', 'It stays marked fresh, so the second source can also decrement the count and enqueue it. Mark it rotten immediately when discovered, before another source checks it.', 'same cell queued twice; fresh can become -1'],
+        ['mark-enqueue', '            if inside and grid[row][col] == 1:\n                grid[row][col] = 2\n                fresh -= 1\n                ready.append((row, col))', 'Yes. Only fresh cells qualify. Marking before enqueue means the second source sees 2 and skips it. The fresh count changes once, and the new orange waits for the next wave.', 'grid = [[2,2,2]]; fresh = 0; one enqueue'],
+        ['queue-empty', '            if inside and grid[row][col] != 2:\n                grid[row][col] = 2\n                fresh -= 1\n                ready.append((row, col))', 'This also infects empty slots (0), which are not oranges. Empty slots must block spread and must not change the fresh count.', 'empty slots incorrectly infected'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return elapsed time only if no fresh orange remains',
+      question: 'If the queue is empty but one fresh orange remains, what should the function return? When no fresh orange remains, return the number of elapsed minutes, including zero for an empty or already finished grid.',
+      before: 'A: minutes=2, fresh=1; B: minutes=3, fresh=0', correct: 'return-time',
+      choices: [
+        ['always-time', 'return minutes', 'A finite elapsed time does not prove success. A fresh orange can be isolated behind empty slots, so return -1 if any remain.', 'A: 2 (wrong); B: 3'],
+        ['return-time', 'return minutes if fresh == 0 else -1', 'Yes. A is unreachable and returns -1; B returns 3. No initial fresh fruit, including empty input, returns 0. Each cell is scanned once and enqueued at most once: O(rows·cols) time and O(rows·cols) queue space for a rectangular grid.', 'A: -1; B: 3; empty → 0'],
+        ['return-fresh', 'return fresh', 'This returns the number of oranges still fresh, not elapsed minutes or the required impossible marker.', 'A: 1; B: 0 (wrong result type of count)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2773,5 +2876,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, scratch, dispatchTransfer };
 })();
