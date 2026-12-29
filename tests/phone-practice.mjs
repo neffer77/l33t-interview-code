@@ -192,6 +192,37 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const robberBrief=approach.getForChallenge('house-robber',null);
+assert.ok(robberBrief,'House Robber needs its own optional Think first');
+assert.equal(robberBrief.correct,'rolling-dp');
+const robberOps=approach.robberOps;
+assert.deepEqual(Array.from(robberOps.steps,s=>s.correct),['init-zero','skip-prev','take-two-back','max-choice','tuple-update','return-prev']);
+const robberPieces=robberOps.steps.slice(0,5).map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const robberOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1]);body='def rob(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())+'\n    return prev';ns={};exec(body,ns)
+def oracle(nums):
+    return max(sum(v for i,v in enumerate(nums) if mask & (1<<i)) for mask in range(1<<len(nums)) if not mask & (mask<<1))
+for n in range(8):
+    for case in product((0,1,2,5),repeat=n):
+        nums=list(case);before=nums[:]
+        assert ns['rob'](nums)==oracle(before),case
+        assert nums==before,case
+for nums in [[],[0],[5],[2,1,1,2],[2,7,9,3,1],[0,0,0],[1,100,1,1,100]]:
+    assert ns['rob'](nums)==oracle(nums),nums
+`,JSON.stringify(robberPieces)],{encoding:'utf8'});
+assert.equal(robberOracle.status,0,robberOracle.stderr);
+const robberProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(robberProgress,'house-robber'));assert(approach.choose(robberProgress,'house-robber','rolling-dp'));
+assert.deepEqual(robberProgress.solved,[]);assert.deepEqual(robberProgress.mastery,{});assert.deepEqual(robberProgress.history,[]);assert.equal(robberProgress.money,100);
+const robberFirst=robberOps.record([],0,'init-zero');
+let robberBeforeUpdate=robberFirst;
+for(const [index,key] of [[1,'skip-prev'],[2,'take-two-back'],[3,'max-choice']])robberBeforeUpdate=robberOps.record(robberBeforeUpdate,index,key);
+assert.deepEqual(Array.from(robberOps.retry(robberOps.record(robberBeforeUpdate,4,'overwrite-old'),4)),Array.from(robberBeforeUpdate));
+assert.equal(robberOps.retry(robberOps.record(robberBeforeUpdate,4,'tuple-update'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='house-robber'),'same-job practice must not change mixed review');
+
 const mergeBrief=approach.getForChallenge('merge-intervals',null);
 assert.ok(mergeBrief,'Merge Intervals needs its own optional Think first');
 assert.equal(mergeBrief.correct,'sort-frontier');

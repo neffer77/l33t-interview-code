@@ -67,11 +67,49 @@
       poll();
     });
   }
+  // Phaser 3.90 RESIZE mode derives the backing size from cached
+  // parentSize. Its resize(w,h) API is for NONE: refresh() inside it can
+  // overwrite w/h with an old parentSize, then consume the parent change
+  // at the end of updateScale(). A later Phaser poll sees no change.
+  function createHostSizeSync(game,host){
+    let pending=null,stopped=false,retries=0;
+    const visible=()=>{const rect=host.getBoundingClientRect();return host.clientWidth>0&&host.clientHeight>0&&rect.width>0&&rect.height>0};
+    const fits=()=>{const w=host.clientWidth,h=host.clientHeight,s=game.scale,c=game.canvas;
+      return !!w&&!!h&&Math.abs(c.width-w)<=1&&Math.abs(c.height-h)<=1
+        &&Math.abs(s.width-w)<=1&&Math.abs(s.height-h)<=1};
+    function sync(){
+      if(stopped||!visible())return false;
+      const scale=game.scale;
+      // The normal Phaser scale step calls getParentBounds BEFORE refresh.
+      // Even if the cache was already updated, repair a mismatched backing.
+      const changed=scale.getParentBounds();
+      if(changed||!fits())scale.refresh();
+      const ready=fits();
+      // Layout can settle again during refresh. Coalesce one pending frame
+      // and allow at most two follow-ups per external request, never a
+      // hidden/zero-area or continuously repeated healthy resize.
+      if(!ready&&visible()&&retries>0){retries--;
+        pending=requestAnimationFrame(()=>{pending=null;sync()});
+      }
+      return ready;
+    }
+    function request(){
+      if(stopped||pending!==null||!visible())return false;
+      retries=2;return sync();
+    }
+    function dispose(){
+      stopped=true;
+      if(pending!==null)cancelAnimationFrame(pending);
+      pending=null;retries=0;
+    }
+    return {request,dispose};
+  }
   function fallback(reason){
     const p=C.phaserCity||pendingRenderer,canvas=p?.legacyCanvas||document.getElementById('cityCanvas');
     // Clear references before destroy; an aborted scene must never be reused.
     C.phaserCity=null;pendingRenderer=null;
     try{p?.construction?.timer&&clearInterval(p.construction.timer)}catch{}
+    try{p?.sizeSync?.dispose?.();p?.resizeObserver?.disconnect?.()}catch{}
     try{p?.game?.destroy?.(true)}catch{}
     if(p?.host)p.host.remove();
     if(canvas)canvas.style.display='';
@@ -82,6 +120,6 @@
   function sceneHealthy(scene){return!!scene?.layout&&!!scene?.input&&!!scene?.cameras?.main&&!!scene?.sys?.game?.canvas}
   // Hidden Code/City transitions can transiently collapse the host. A zero-area
   // drawing buffer is not a valid WebGL framebuffer; visible sizes still fit the host.
-  async function start(world,state){const canvas=document.getElementById('cityCanvas');if(!canvas||C.phaserCity||booting)return false;booting=true;try{C.events?.emit?.('civilization:phaser-load',{stage:'boot-start',timeoutMs:PHASER_BOOT_TIMEOUT_MS});await Promise.race([loadRuntime(),new Promise((_,reject)=>setTimeout(()=>reject(new Error(`Phaser runtime load timeout after ${PHASER_BOOT_TIMEOUT_MS}ms`)),PHASER_BOOT_TIMEOUT_MS))]);C.CodingRewardPipeline.install(state);C.ConceptResources.install(state);C.MultiResourceEconomy.install();C.ResourceGatedBuildings.install();C.ManualConstructionLoop.install(state,world);const Adapter=C.get('CivilizationWorldAdapter'),adapter=new Adapter(world,state),host=document.createElement('div');host.id='phaserCityHost';host.className='phaser-city-host';pendingRenderer={host,legacyCanvas:canvas};canvas.insertAdjacentElement('afterend',host);canvas.style.display='none';const mobileRenderer=window.matchMedia?.('(max-width: 899px)')?.matches===true,rendererType=mobileRenderer?Phaser.CANVAS:Phaser.AUTO;const game=new Phaser.Game({type:rendererType,parent:host,backgroundColor:'#132c31',pixelArt:true,roundPixels:true,antialias:false,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%',min:{width:1,height:1}},scene:[]});pendingRenderer.game=game;game.scene.add('CodeopolisCity',C.PhaserCityScene,false);game.scene.start('CodeopolisCity',{adapter,world});const sceneStartedAt=Date.now();C.events?.emit?.('civilization:phaser-load',{stage:'scene-wait',timeoutMs:PHASER_SCENE_TIMEOUT_MS});const scene=await waitForCityScene(game);C.events?.emit?.('civilization:phaser-load',{stage:'scene-ready',durationMs:Date.now()-sceneStartedAt});const placement=new C.PlacementController(scene,world),catalog=new C.BuildingCatalogUI(host,world,state),manager=new C.BuildingManagementUI(host,world,state),editing=new C.CityEditingUI(host,world),specializations=new C.BuildingSpecializationUI(host,world,state),construction=new C.ConstructionQueueUI(host,world,state),roads=new C.RoadPlannerUI(host,world,scene,state),services=new C.CityServicesUI(host,world),planning=new C.PlanningOverlayUI(host,world,scene),guide=new C.Phase1GuideUI(host,world),resources=new C.ConceptResourceUI(host,state),districts=new C.CurriculumDistrictUI(host,world,state);C.phaserCity={game,adapter,placement,catalog,manager,editing,specializations,construction,roads,services,planning,guide,resources,districts,host,legacyCanvas:canvas,active:true,rendererBackend:mobileRenderer?'canvas':'auto',resize:()=>{if(host.clientWidth&&host.clientHeight)game.scale.resize(host.clientWidth,host.clientHeight)},setActive};pendingRenderer=null;C.ManualConstructionLoop.install(state,world);C.LivingCityCitizens.install();const rerender=()=>C.CityVisualRefresh.request({map:true,districts:true,catalog:true,citizens:true});for(const evt of ['learning:resource-earned','world:building-upgraded'])C.events.on(evt,rerender);const renderCanvas=game.canvas;if(!mobileRenderer)renderCanvas?.addEventListener?.('webglcontextlost',e=>{e.preventDefault?.();fallback(new Error('WebGL context lost'))},{once:true});new ResizeObserver(()=>C.phaserCity?.resize()).observe(host);setTimeout(()=>{const p=C.phaserCity;if(!p?.game)return;const current=p.game.scene.getScene('CodeopolisCity'),dormant=p.active===false||current?.scene?.isSleeping?.()||current?.scene?.isPaused?.();if(!sceneHealthy(current)&&!dormant)fallback(new Error('Phaser City scene failed health check'));else{C.Phase44Diagnostics?.installControls?.(host);if(!dormant)C.LivingCityCitizens?.refresh?.()}},1800);C.CityVisualRefresh.resume();C.events.emit('civilization:phaser-ready',{renderer:'phaser',rendererBackend:mobileRenderer?'canvas':'auto',version:Phaser.VERSION,placement:true,catalog:true,management:true,editing:true,undo:true,roadDrag:true,tiers:true,roads:true,adjacency:true,services:true,specializations:true,constructionQueue:true,planningOverlays:true,phase1Guide:true,phase1Schema:1,conceptResources:true,multiResourceEconomy:true,codingRewardPipeline:true,curriculumDistricts:true,resourceGatedBuildings:true,phase2Schema:5,livingCityCitizens:true,r3BuildingAssets:true,r4ManualConstruction:true});return true}catch(err){fallback(err);return false}finally{booting=false}}
+  async function start(world,state){const canvas=document.getElementById('cityCanvas');if(!canvas||C.phaserCity||booting)return false;booting=true;try{C.events?.emit?.('civilization:phaser-load',{stage:'boot-start',timeoutMs:PHASER_BOOT_TIMEOUT_MS});await Promise.race([loadRuntime(),new Promise((_,reject)=>setTimeout(()=>reject(new Error(`Phaser runtime load timeout after ${PHASER_BOOT_TIMEOUT_MS}ms`)),PHASER_BOOT_TIMEOUT_MS))]);C.CodingRewardPipeline.install(state);C.ConceptResources.install(state);C.MultiResourceEconomy.install();C.ResourceGatedBuildings.install();C.ManualConstructionLoop.install(state,world);const Adapter=C.get('CivilizationWorldAdapter'),adapter=new Adapter(world,state),host=document.createElement('div');host.id='phaserCityHost';host.className='phaser-city-host';pendingRenderer={host,legacyCanvas:canvas};canvas.insertAdjacentElement('afterend',host);canvas.style.display='none';const mobileRenderer=window.matchMedia?.('(max-width: 899px)')?.matches===true,rendererType=mobileRenderer?Phaser.CANVAS:Phaser.AUTO;const game=new Phaser.Game({type:rendererType,parent:host,backgroundColor:'#132c31',pixelArt:true,roundPixels:true,antialias:false,scale:{mode:Phaser.Scale.RESIZE,width:'100%',height:'100%',min:{width:1,height:1}},scene:[]});pendingRenderer.game=game;game.scene.add('CodeopolisCity',C.PhaserCityScene,false);game.scene.start('CodeopolisCity',{adapter,world});const sceneStartedAt=Date.now();C.events?.emit?.('civilization:phaser-load',{stage:'scene-wait',timeoutMs:PHASER_SCENE_TIMEOUT_MS});const scene=await waitForCityScene(game);C.events?.emit?.('civilization:phaser-load',{stage:'scene-ready',durationMs:Date.now()-sceneStartedAt});const placement=new C.PlacementController(scene,world),catalog=new C.BuildingCatalogUI(host,world,state),manager=new C.BuildingManagementUI(host,world,state),editing=new C.CityEditingUI(host,world),specializations=new C.BuildingSpecializationUI(host,world,state),construction=new C.ConstructionQueueUI(host,world,state),roads=new C.RoadPlannerUI(host,world,scene,state),services=new C.CityServicesUI(host,world),planning=new C.PlanningOverlayUI(host,world,scene),guide=new C.Phase1GuideUI(host,world),resources=new C.ConceptResourceUI(host,state),districts=new C.CurriculumDistrictUI(host,world,state),sizeSync=createHostSizeSync(game,host);C.phaserCity={game,adapter,placement,catalog,manager,editing,specializations,construction,roads,services,planning,guide,resources,districts,host,legacyCanvas:canvas,active:true,rendererBackend:mobileRenderer?'canvas':'auto',sizeSync,resize:sizeSync.request,setActive};pendingRenderer=null;C.ManualConstructionLoop.install(state,world);C.LivingCityCitizens.install();const rerender=()=>C.CityVisualRefresh.request({map:true,districts:true,catalog:true,citizens:true});for(const evt of ['learning:resource-earned','world:building-upgraded'])C.events.on(evt,rerender);const renderCanvas=game.canvas;if(!mobileRenderer)renderCanvas?.addEventListener?.('webglcontextlost',e=>{e.preventDefault?.();fallback(new Error('WebGL context lost'))},{once:true});const resizeObserver=new ResizeObserver(sizeSync.request);C.phaserCity.resizeObserver=resizeObserver;resizeObserver.observe(host);sizeSync.request();setTimeout(()=>{const p=C.phaserCity;if(!p?.game)return;const current=p.game.scene.getScene('CodeopolisCity'),dormant=p.active===false||current?.scene?.isSleeping?.()||current?.scene?.isPaused?.();if(!sceneHealthy(current)&&!dormant)fallback(new Error('Phaser City scene failed health check'));else{C.Phase44Diagnostics?.installControls?.(host);if(!dormant)C.LivingCityCitizens?.refresh?.()}},1800);C.CityVisualRefresh.resume();C.events.emit('civilization:phaser-ready',{renderer:'phaser',rendererBackend:mobileRenderer?'canvas':'auto',version:Phaser.VERSION,placement:true,catalog:true,management:true,editing:true,undo:true,roadDrag:true,tiers:true,roads:true,adjacency:true,services:true,specializations:true,constructionQueue:true,planningOverlays:true,phase1Guide:true,phase1Schema:1,conceptResources:true,multiResourceEconomy:true,codingRewardPipeline:true,curriculumDistricts:true,resourceGatedBuildings:true,phase2Schema:5,livingCityCitizens:true,r3BuildingAssets:true,r4ManualConstruction:true});return true}catch(err){fallback(err);return false}finally{booting=false}}
   C.register('PhaserCivilizationBootstrap',{start,setActive,fallback,loadRuntime,waitForCityScene,sceneHealthy,PHASER_BOOT_TIMEOUT_MS,PHASER_SCENE_TIMEOUT_MS});
 })(window.Codeopolis);

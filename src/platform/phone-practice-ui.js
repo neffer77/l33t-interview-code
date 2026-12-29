@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    robber: { id: 'house-robber', label: 'Rolling DP operations', choices: 'robberChoice', trace: 'robberTrace', model: A?.robberOps, codingNav: true, leadRetry: true, revealFirst: true },
     mergeIntervals: { id: 'merge-intervals', label: 'Interval merge operations', choices: 'mergeChoice', trace: 'mergeTrace', model: A?.mergeOps, codingNav: true, leadRetry: true, revealFirst: true },
     product: { id: 'product-except-self', label: 'Prefix and suffix operations', choices: 'productChoice', trace: 'productTrace', model: A?.productOps, codingNav: true, leadRetry: true, revealFirst: true },
     subarray: { id: 'min-subarray-len', label: 'Positive sum window operations', choices: 'subarrayChoice', trace: 'subarrayTrace', model: A?.subarrayOps, codingNav: true, leadRetry: true, revealFirst: true },
