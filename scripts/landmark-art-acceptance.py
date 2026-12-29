@@ -141,6 +141,17 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1):
     expect(preview).to_be_visible(timeout=3500)
     expect(preview).to_contain_text(f"Now · Level {level}")
     expect(preview).to_contain_text(f"Next · Level {level + 1}")
+    quote = manager.locator(".p1-upgrade-quote")
+    expect(quote).to_be_visible()
+    assert quote.evaluate("""panel => {
+      const {world,state}=Codeopolis.game, {x,y}=world.world.selected;
+      const a=world.anchorFor(x,y), econ=Codeopolis.MultiResourceEconomy;
+      const q=econ.previewUpgrade(world,a.x,a.y);
+      return panel.textContent.includes('Cost: '+econ.format(q.cost))
+        && ['population','energy','happiness','moneyRate','researchRate']
+          .filter(k=>q.current[k]!==q.next[k])
+          .every(k=>panel.querySelector('[data-upgrade-effects]').textContent.includes(q.current[k]+' → '+q.next[k]));
+    }"""), "quote shows live benefit and exact payment"
     frames = preview.locator("canvas")
     expect(frames).to_have_count(2)
     assert frames.evaluate_all("""(canvases, {landmarkId, level}) => {
@@ -166,11 +177,13 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1):
         if out:
             name_for_preview = f"{evidence}-preview" if level == 1 else f"{evidence}-tier-three-preview"
             page.screenshot(path=str(out / f"{name_for_preview}-{width}x{height}.png"))
-        for button in (close, upgrade):
+        for button in (close, upgrade, manager.locator(".p1-move")):
             owned_center(button)
         assert preview.evaluate("""p => {
             const {left,right,top,bottom}=p.getBoundingClientRect();
-            return left>=0 && right<=innerWidth && top>=0 && bottom<=innerHeight;
+            return left>=0 && right<=innerWidth && top>=0 && bottom<=innerHeight
+              && [...p.querySelectorAll("canvas")].every(c=>c.clientWidth>=64&&c.clientHeight>=52)
+              && p.closest("#p1BuildingManager").scrollWidth===p.closest("#p1BuildingManager").clientWidth;
         }"""), (width,height)
     # The same short viewport can buy the real upgrade with a raw touch.
     hit = owned_center(manager.locator(".p1-upgrade"))
@@ -180,8 +193,12 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1):
         expect(preview).to_contain_text("Next · Level 3")
     else:
         expect(preview).to_have_count(0)
+        if level == 2:
+            expect(manager.locator(".p1-upgrade-quote")).to_contain_text("Maximum tier reached")
+            expect(manager.locator(".p1-upgrade")).to_be_disabled()
+            expect(manager.locator(".p1-upgrade-quote .p2-upgrade-cost")).to_have_count(0)
     print(f"{name} upgrade preview: exact Level {level} and {level + 1} atlas pixels at "
-          "390×500 and 320×390, Upgrade and Close reachable", flush=True)
+          "390×500 and 320×390, Upgrade, Move and Close reachable", flush=True)
 
 
 def run(browser, args):
