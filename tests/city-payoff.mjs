@@ -308,3 +308,37 @@ for(const [reduce,offscreen] of [[false,false],[true,false],[true,true]]){
   assert.ok(!classes.has('city-completion-header-active'));
 }
 console.log('Ordinary construction: exact anchored or unobtrusive status, no camera/inspector/sprite interruption: ok');
+
+// Purchased tier changes have their own event, not a construction or free growth cue.
+for(const [reduce,blocked] of [[false,false],[true,true]]){
+  const f=ordinaryCompletionFixture({reduce,blocked}),{C,at,tile,nodes,heard,calls,scene}=f;
+  tile.level=2;tile.upgradedAt=1000;
+  scene.buildingRefs.get('6,3').level=2;
+  const e={...at,level:2,fromLevel:1,upgradedAt:1000,economyCost:{money:50,resources:{trade:2}}};
+  C.events.emit('world:building-upgraded',{...e,economyCost:undefined});
+  assert.equal(nodes.length,0,'free/legacy growth must not present a paid cue');
+  C.events.emit('world:building-upgraded',e);
+  const cue=nodes.find(n=>n.dataset.fromLevel==='1');
+  assert.ok(cue,'actual paid upgrade must present a distinct level transition');
+  assert.equal(cue.textContent,'✓ Level 1 → 2');
+  assert.equal(cue.attrs.role,'status');
+  assert.equal(cue.dataset.placement,blocked?'status-header':'plot');
+  assert.equal(cue.dataset.motion,reduce?'static':'subtle');
+  assert.equal(heard.find(x=>x.type==='upgrade')?.level,2);
+  assert.deepEqual(calls,[],'no camera, sprite transform or inspector interference');
+  const halo=nodes.find(n=>n.className==='city-upgrade-highlight');
+  assert.equal(!!halo,!blocked,'only unobstructed exact art gets highlighted');
+  if(halo)assert.equal(halo.dataset.motion,'subtle');
+  C.events.emit('world:building-upgraded',e);
+  assert.equal(heard.filter(x=>x.type==='upgrade').length,1);
+  f.advance(2500);assert.equal(nodes.length,0);
+  C.events.emit('world:building-upgraded',e);
+  assert.equal(nodes.length,0,'expired duplicate must not replay');
+  tile.level=3;tile.upgradedAt=3500;scene.buildingRefs.get('6,3').level=3;
+  C.events.emit('world:building-upgraded',{...e,level:3,fromLevel:2,upgradedAt:3500});
+  assert.equal(nodes.find(n=>n.dataset.fromLevel==='2')?.textContent,'✓ Level 2 → 3');
+  tile.placedAt++;
+  C.events.emit('world:building-placed',at);
+  assert.equal(nodes.length,0,'replacement cannot inherit purchase effect');
+}
+console.log('Paid upgrade transition, exact identity and expiry: ok');

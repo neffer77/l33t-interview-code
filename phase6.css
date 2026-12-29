@@ -88,3 +88,11 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 .city-completion-cue--header{z-index:90;font-size:12px;line-height:1.2;padding:3px 6px;overflow-wrap:anywhere;box-shadow:none}
 
 #codeopolisIonicShell:not([data-view="city"]) .city-completion-cue--header{display:none!important}
+
+/* Paid tier upgrade: a short gold outline around the real art, without
+   changing its scale, tint, pointer ownership or projection. */
+.city-paid-upgrade-cue{border-color:#f4d37a;background:#3c301cf5;color:#fff2bf}
+.city-upgrade-highlight{position:absolute;z-index:29;box-sizing:border-box;border:2px solid #f4d37a;border-radius:8px;box-shadow:0 0 10px #ffd16688;pointer-events:none}
+.city-upgrade-highlight[data-motion="subtle"]{animation:paid-upgrade-glow .55s ease-out both}
+@keyframes paid-upgrade-glow{from{opacity:.55}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.city-upgrade-highlight{animation:none!important}}
