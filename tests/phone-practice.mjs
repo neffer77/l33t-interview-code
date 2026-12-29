@@ -192,6 +192,54 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const minPathBrief=approach.getForChallenge('min-path-sum',null);
+assert.ok(minPathBrief,'Minimum Path Sum needs its own optional Think first');
+assert.equal(minPathBrief.correct,'cheapest-prefix');
+const minPathOps=approach.minPathOps;
+assert.deepEqual(Array.from(minPathOps.steps,s=>s.correct),['init-inf','seed-start','scan-rows','enumerate-cells','old-above','new-left','add-minimum','return-last']);
+const minPathPieces=minPathOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const minPathOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,combinations
+parts=json.loads(sys.argv[1])
+body='def min_path_sum(grid):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(g):
+    rows,cols=len(g),len(g[0]);best=float('inf')
+    # Every complete route is an ordered sequence of rows-1 downs, cols-1 rights.
+    for down in combinations(range(rows+cols-2),rows-1):
+        r=c=0;total=g[0][0]
+        for step in range(rows+cols-2):
+            if step in down:r+=1
+            else:c+=1
+            total+=g[r][c]
+        best=min(best,total)
+    return best
+checks=0
+for rows,cols in product(range(1,4),repeat=2):
+    for seq in product(range(3),repeat=rows*cols):
+        g=[list(seq[r*cols:r*cols+cols]) for r in range(rows)];original=[r[:] for r in g]
+        actual=ns['min_path_sum'](g);expected=oracle(g);checks+=1
+        assert type(actual) is int and actual==expected and g==original,(g,actual,expected)
+for g,expected in [([[0]],0),([[0,2,0]],2),([[0],[2],[0]],2),([[1,3,1],[1,5,1],[4,2,1]],7),([[1,8,9],[2,1,4],[0,5,1]],9),([[1,-3],[2,-4]],-6)]:
+    assert ns['min_path_sum'](g)==oracle(g)==expected,(g,expected,oracle(g))
+bad={};exec(body.replace('if col else float("inf")','if col else 0'),bad)
+assert bad['min_path_sum']([[5],[1]])!=6
+bad={};exec(body.replace('enumerate(row)','reversed(list(enumerate(row)))'),bad)
+assert bad['min_path_sum']([[1,2],[3,4]])!=7
+bad={};exec(body.replace('costs[col - 1] if col else float("inf")','row[col - 1] if col else float("inf")'),bad)
+assert bad['min_path_sum']([[1,8,9],[2,1,4],[0,5,1]])!=9
+print(f'Minimum Path Sum independent complete-route oracle {checks} nonempty grids; zero, single-axis, signed sanity; wrong boundary/scan/raw neighbor counterexamples')
+`,JSON.stringify(minPathPieces)],{encoding:'utf8'});
+assert.equal(minPathOracle.status,0,minPathOracle.stderr);console.log(minPathOracle.stdout.trim());
+const minPathProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(minPathProgress,'min-path-sum'));assert(approach.choose(minPathProgress,'min-path-sum','cheapest-prefix'));
+assert.deepEqual(minPathProgress.solved,[]);assert.deepEqual(minPathProgress.mastery,{});assert.deepEqual(minPathProgress.history,[]);assert.equal(minPathProgress.money,100);
+let minPathBefore=[];for(const [index,key] of [[0,'init-inf'],[1,'seed-start'],[2,'scan-rows'],[3,'enumerate-cells'],[4,'old-above']])minPathBefore=minPathOps.record(minPathBefore,index,key);
+assert.deepEqual(Array.from(minPathOps.retry(minPathOps.record(minPathBefore,5,'raw-left'),5)),Array.from(minPathBefore));
+assert.equal(minPathOps.retry(minPathOps.record(minPathBefore,5,'new-left'),5),null);
+assert.ok(!approach.variants.some(p=>p.id==='min-path-sum'),'same-job practice must not change mixed review');
+
 const partitionBrief=approach.getForChallenge('partition-subset',null);
 assert.ok(partitionBrief,'Partition Equal Subset Sum needs its own optional Think first');
 assert.equal(partitionBrief.correct,'half-reachable');

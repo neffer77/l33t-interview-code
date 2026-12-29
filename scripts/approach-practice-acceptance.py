@@ -2180,6 +2180,115 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_min_path_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'min-path-sum', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def min_path_sum(grid):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Minimum Path Sum',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'min-path-sum')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Minimum Path Sum',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="cheapest-prefix"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('cheaper accumulated total')
+            panel.get_by_role('button',name='Practice minimum path rolling cost operations',exact=True).tap()
+            choices=panel.locator('[data-min-path-choice]')
+            trace=panel.locator('[data-min-path-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-min-path-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__minPathChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-min-path-choice]');
+                    window.__minPathChoiceTouch={trusted:e.isTrusted,key:b?.dataset.minPathChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__minPathChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('init-zero')
+            expect(trace).to_contain_text('costs = [0,0,0] (free nonexistent routes)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('init-inf'); expect(trace).to_contain_text('costs = [inf,inf,inf]')
+            for key,result in [
+                ('seed-start','costs = [0,inf,inf]'),
+                ('scan-rows','scan [1,2,3], then [4,5,6]'),
+            ]:
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('reverse-cells')
+            expect(trace).to_contain_text('col order = 2,1,0 (wrong)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('enumerate-cells');expect(trace).to_contain_text('col order = 0,1,2')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('old-above')
+            expect(trace).to_contain_text('above = 4')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('raw-left')
+            expect(trace).to_contain_text('left = 0 (raw weight, wrong)')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('left = 0 (raw weight, wrong)')
+            expect(panel.get_by_role('status')).to_contain_text('not its path total 3')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('new-left');expect(trace).to_contain_text('left = 3; col=0 → inf')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('skip-weight')
+            expect(trace).to_contain_text('costs[col] = 3 (missing weight)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('add-minimum');expect(trace).to_contain_text('costs = [3,8,8]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-last')
+            expect(trace).to_contain_text('returns 9; [[0],[2],[0]] → 2')
+            expect(panel.get_by_role('status')).to_contain_text('O(R·C) time and O(C) auxiliary space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'min-path-sum-{width}-trace.png'))
+            assert progress(page)==before,'Minimum Path Sum operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Minimum Path Sum operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Minimum Path Sum eight optional minimum-path operations, trusted touch correction, reload, wrong boundary, reverse scan, raw neighbor and skipped weight, single-axis zero, both draft modes and no rewards: OK',flush=True)
+
+
 def verify_partition_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -3482,6 +3591,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-min-path-sum', action='store_true')
     cli.add_argument('--only-partition-subset', action='store_true')
     cli.add_argument('--only-lis', action='store_true')
     cli.add_argument('--only-unique-paths', action='store_true')
@@ -3499,7 +3609,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_partition_subset:
+        if args.only_min_path_sum:
+            verify_min_path_operations(browser,args)
+        elif args.only_partition_subset:
             verify_partition_operations(browser,args)
         elif args.only_lis:
             verify_lis_operations(browser,args)
@@ -3606,3 +3718,4 @@ if __name__ == '__main__':
                 verify_paths_operations(browser, args)
                 verify_lis_operations(browser, args)
                 verify_partition_operations(browser, args)
+                verify_min_path_operations(browser, args)
