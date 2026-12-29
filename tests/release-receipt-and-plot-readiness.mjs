@@ -172,3 +172,29 @@ if (process.argv[2] !== 'reward') {
   assert.equal(m.deferCloseRedraw(),false);
 }
 console.log('Earned reward dismissal and visible plot comparison: passed');
+
+// Ordinary building comparisons use exact live effects and keep the quote
+// beside purchase controls, not behind the scrollable operation details.
+{
+  const m=Object.create(C.BuildingManagementUI.prototype);
+  const nodes=[];
+  const previous=doc.createElement, previousEconomy=C.MultiResourceEconomy;
+  doc.createElement=tag=>({tag,dataset:{},children:[],setAttribute(){},
+    append(...xs){this.children.push(...xs)}});
+  const art={kind:'verified atlas comparison'}, upgrade={};
+  const actions={querySelector:()=>upgrade};
+  const cost={kind:'live cost'}, status={textContent:'Maximum tier reached',remove(){}};
+  const details={querySelector:s=>({'.p1-manager-actions':actions,'.p2-upgrade-cost':cost,
+    '[data-upgrade-status]':status})[s],after:(...xs)=>nodes.push(...xs)};
+  m.el={classList:{remove(){},add(){},contains:()=>false},querySelector:()=>details};
+  m.world={};
+  m.upgradeArt=()=>art;
+  C.MultiResourceEconomy={previewUpgrade:()=>({current:{happiness:5},next:{happiness:8}})};
+  m.describeUpgradeArt({id:'park',x:3,y:2},{level:1,maxLevel:3},true);
+  assert.equal(nodes[0].className,'p1-upgrade-quote');
+  assert.equal(nodes[0].children[0],art);
+  assert.equal(nodes[0].children[1].textContent,'Happiness 5 → 8');
+  assert.equal(nodes[0].children[2],cost);
+  assert.equal(nodes[1],actions);
+  doc.createElement=previous;C.MultiResourceEconomy=previousEconomy;
+}

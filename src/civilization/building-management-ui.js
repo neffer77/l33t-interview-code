@@ -89,6 +89,16 @@
       .p1-manager-has-preview:not(.p1-plot-peek)>.p1-manager-actions{flex:none}
       .p1-manager-has-preview:not(.p1-plot-peek)>.p1-plot-details{display:block;min-height:0;overflow:auto;
         overscroll-behavior:contain}
+      .p1-manager:not(.p1-plot-peek) .p1-upgrade-quote{flex:none;min-width:0;display:grid;gap:3px;
+        margin:2px 0 6px;color:#e7f0ee;font:12px/1.25 system-ui;overflow-wrap:anywhere}
+      .p1-upgrade-quote .p1-upgrade-preview{margin:0}
+      .p1-upgrade-quote .p1-upgrade-tile{display:grid;justify-items:center;gap:0;padding:3px;text-align:center}
+      .p1-upgrade-quote .p1-upgrade-tile>canvas{width:min(100%,94px)!important;height:56px!important}
+      .p1-upgrade-quote p{margin:0}
+      .p1-upgrade-quote .p2-upgrade-cost{margin:0}
+      .p1-upgrade-quote [data-upgrade-effects]{color:#cdeed7}
+      .p1-manager-has-preview:not(.p1-plot-peek)>.p1-manager-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .p1-manager-has-preview:not(.p1-plot-peek) .p1-manager-actions button{grid-column:auto;min-width:0;min-height:44px}
       .p1-plot-actions,.p1-plot-details{display:contents}.p1-plot-details-toggle{display:none}
       @media(max-width:899px){
         /* Like the Build sheet, own the foreground above the City HUD and its floating buttons. */
@@ -472,16 +482,38 @@
     }
     describeUpgradeArt(plot,fx,complete){
       this.el.classList.remove('p1-manager-has-preview');
-      if(!complete||fx.level>=fx.maxLevel)return;
-      const preview=this.upgradeArt(plot,[fx.level,fx.level+1]);
-      if(!preview)return;
+      if(!complete)return;
       const details=this.el.querySelector('.p1-plot-details');
+      const max=fx.level>=fx.maxLevel;
+      const preview=max?null:this.upgradeArt(plot,[fx.level,fx.level+1]);
       if(this.el.classList.contains('p1-plot-peek')){
-        details.querySelector('.p2-upgrade-cost')?.before(preview);
-      }else{
-        // Shop contents may scroll on a short map, not the comparison or purchase controls.
-        details.after(preview,details.querySelector('.p1-manager-actions'));
+        if(preview){
+          details.querySelector('.p2-upgrade-cost')?.before(preview);
+          this.el.classList.add('p1-manager-has-preview');
+        }
+        return;
       }
+      const actions=details.querySelector('.p1-manager-actions');
+      const cost=details.querySelector('.p2-upgrade-cost');
+      const status=details.querySelector('[data-upgrade-status]');
+      const quote=document.createElement('section');
+      quote.className='p1-upgrade-quote';quote.setAttribute('aria-label','Building upgrade');
+      if(preview)quote.append(preview);
+      const model=max?null:C.MultiResourceEconomy?.previewUpgrade?.(this.world,plot.x,plot.y);
+      if(model){
+        const effects=document.createElement('p');effects.dataset.upgradeEffects='';
+        const labels={population:plot.id==='house'?'Housing capacity':'Population',energy:'Energy',
+          happiness:'Happiness',moneyRate:'Credits/min',researchRate:'Research/min'};
+        const changes=Object.entries(labels).filter(([key])=>model.current[key]!==model.next[key])
+          .map(([key,label])=>label+' '+model.current[key]+' → '+model.next[key]);
+        effects.textContent=changes.length?changes.join(' · '):'No tracked output changes under current conditions.';
+        quote.append(effects);
+      }
+      if(cost){quote.append(cost);status.remove()}
+      else if(max)quote.append(status);
+      // Keep the ordinary sheet's purchase context and actions out of its scrolling body.
+      details.after(quote,actions);
+      if(cost)actions.querySelector('.p1-upgrade').textContent='⬆️ Upgrade';
       this.el.classList.add('p1-manager-has-preview');
     }
     describeEarnedUpgrade(plot,offer){
@@ -593,7 +625,7 @@
       this.el.classList.toggle('p1-plot-peek',peek);
       const expanded=this.el.classList.contains('p1-plot-expanded');
       const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId),fx=this.world.buildingEffects(b.x,b.y),adj=this.world.adjacencyStatus?.(b.x,b.y),svc=this.world.buildingServiceStatus?.(b.x,b.y),legacyCost=this.world.upgradeCost(b.x,b.y),economyCost=this.world.multiResourceUpgradeCost?.(b.x,b.y),costText=economyCost?C.MultiResourceEconomy.format(economyCost):`💰 ${legacyCost}`,missing=economyCost?C.MultiResourceEconomy.formatMissing(this.state,economyCost):'',affordable=economyCost?C.MultiResourceEconomy.canAfford(this.state,economyCost):(this.state.money||0)>=legacyCost,complete=this.world.constructionProgress(b.tile)>=1,max=fx.level>=fx.maxLevel;const effects=[[def.id==='house'?'🏠 Housing capacity':'👥 Population',def.id==='house'?(svc?.housingCapacity??fx.population):fx.population],['⚡ Energy',fx.energy],['😊 Happiness',fx.happiness],['💰 /min',fx.moneyRate],['🔬 /min',fx.researchRate]].filter(x=>x[1]);const serviceChips=svc?`<span class="p1-adj-chip ${svc.roadConnected?'on':'warn'}">🛣️ ${svc.roadConnected?'Connected':'Disconnected'}</span><span class="p1-adj-chip ${svc.city.powerRatio>=.999?'on':'warn'}">⚡ ${Math.round(svc.city.powerRatio*100)}%</span><span class="p1-adj-chip ${svc.city.workerRatio>=.999?'on':'warn'}">👷 ${Math.round(svc.city.workerRatio*100)}%</span><span class="p1-adj-chip ${svc.efficiency>=.999?'on':'warn'}">⚙️ ${Math.round(svc.efficiency*100)}% service</span>`:'';
-      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}${serviceChips}</div>${svc?.issues?.length?`<div class="p1-manager-upgrade">⚠️ ${svc.issues.join(' · ')}</div>`:''}<div class="p1-manager-upgrade">${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier: +50% base output'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
+      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}${serviceChips}</div>${svc?.issues?.length?`<div class="p1-manager-upgrade">⚠️ ${svc.issues.join(' · ')}</div>`:''}<div class="p1-manager-upgrade" data-upgrade-status>${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
       const toggle=this.el.querySelector('.p1-plot-details-toggle');
       if(comparing){
         this.el.classList.remove('p1-manager-has-preview');
