@@ -2653,13 +2653,31 @@ def check_road_planner(page, plot, out, reduced):
           return {placedAt:t.placedAt,road:i.roadConnected,power:i.powerConnected,solves:C.game.state.codingRewards.solves,
             history:C.game.state.codingRewards.history,resources:C.ConceptResources.balances(C.game.state)};}""",plot)
         old=model();assert not old['road'] and not old['power'],old
+        comfort=page.evaluate("""()=>({os:matchMedia('(prefers-reduced-motion: reduce)').matches,
+          saved:Codeopolis.game.state.quality.reducedMotion,
+          persisted:JSON.parse(localStorage.getItem('codeopolis-save')||'{}').quality?.reducedMotion,
+          effective:Codeopolis.CityPayoff.reducedMotion()})""")
+        assert comfort['effective']==reduced,comfort
+        if reduced and not comfort['os']:
+            assert comfort['saved'] is True and comfort['persisted'] is True,comfort
+        print('Road planner actual motion preference at paid plot:',comfort,flush=True)
         camera_before=page.evaluate(get_camera)
         status=hud.get_by_role('status')
         owned=lambda b: b.evaluate("""b=>{const r=b.getBoundingClientRect();return {size:Math.min(r.width,r.height),owned:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))};}""")
         device=page.context.new_cdp_session(page)
         frame="() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))"
         page.evaluate("""()=>{const C=Codeopolis,canvas=C.phaserCity.game.canvas;
-          window.roadOutcomeProbe={strokes:[],touch:[]};
+          window.roadOutcomeProbe={strokes:[],touch:[],cues:[]};
+          const s=C.phaserCity.roads.scene,show=s.showRoadConnections;
+          s.showRoadConnections=function(lots){
+            const result=show.call(this,lots);
+            for(const lot of lots){
+              const c=this.connectionCues.get('road:'+lot.x+','+lot.y);
+              if(c)window.roadOutcomeProbe.cues.push({lot,alpha:c.label?.alpha,
+                reduced:C.CityPayoff.reducedMotion(),tween:this.tweens.isTweening(c.label)});
+            }
+            return result;
+          };
           C.events.on('road:stroke',e=>window.roadOutcomeProbe.strokes.push({count:e.changed,value:e.value}));
           for(const kind of ['pointerdown','pointerup','pointercancel'])canvas.addEventListener(kind,e=>window.roadOutcomeProbe.touch.push({kind,trusted:e.isTrusted}),true);
         }""")
@@ -2689,7 +2707,14 @@ def check_road_planner(page, plot, out, reduced):
         proof=cue_snapshot()
         assert proof['outcome']==[{'x':plot['x'],'y':plot['y'],'id':'park','placedAt':old['placedAt']}],proof
         assert proof['cue']['lot']==proof['outcome'][0] and proof['cue']['text']=='Road connected',proof
-        if reduced:assert proof['cue']['alpha']==1 and not proof['cue']['animate'] and not proof['cue']['tween'],proof
+        born=page.evaluate('()=>window.roadOutcomeProbe.cues')
+        assert len(born)==1 and born[0]['lot']==proof['outcome'][0] and born[0]['reduced']==reduced,born
+        if reduced:
+            assert born[0]['alpha']==1 and not born[0]['tween'],born
+            assert proof['cue']['alpha']==1 and not proof['cue']['animate'] and not proof['cue']['tween'],proof
+        else:
+            assert born[0]['alpha']<1,born
+        print('Road access cue actual initial presentation:',born,flush=True)
         new=model();assert new=={**old,'road':True},new
         wanted={(p['x'],p['y']) for p in plan['connect']}
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
@@ -3420,7 +3445,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         expect(starter.locator('.r4-goal-art')).to_be_visible()
         starter.get_by_role('button',name='Resume starter coding job',exact=True).tap()
         expect(editor).to_have_value(draft)
-    if first_placement:
+    if first_placement or road_planner:
         page.wait_for_function("() => !!Codeopolis.game?.phase11?.onboarding && !!Codeopolis.CityGameFeel",timeout=25000)
         if saved_reduced_motion:
             # Use the normal application preference setter/persistence, not an
@@ -3440,6 +3465,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
             })""")
             assert setting_after=={'os':False,'saved':True,'persisted':True,'effective':True},(setting_before,setting_after)
             print('Saved Comfort toggled through ordinary app preference persistence with OS motion enabled:',setting_after,flush=True)
+    if first_placement:
         page.evaluate("""() => {
           const C=Codeopolis,cam=C.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
           window.__hiddenSolveMotions=[];

@@ -266,4 +266,27 @@ class CityInputGate(unittest.TestCase):
         self.assertFalse(page.switched)
 
 
+class SavedComfortProbe(unittest.TestCase):
+    def test_saved_preference_setup_runs_for_both_real_routes(self):
+        import ast
+        tree=ast.parse((ROOT/'scripts/code-to-city-probe.py').read_text())
+        run=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='run')
+        parents={child:node for node in ast.walk(run) for child in ast.iter_child_nodes(node)}
+        setter=next(n for n in ast.walk(run) if isinstance(n,ast.Constant) and isinstance(n.value,str)
+                    and "ui.setPref('reducedMotion',true)" in n.value)
+        conditions=[]
+        node=setter
+        while node is not run:
+            node=parents[node]
+            if isinstance(node,ast.If):
+                conditions.append(compile(ast.Expression(node.test),'<saved comfort route>','eval'))
+        def active(placement,road,saved):
+            values={'first_placement':placement,'road_planner':road,'saved_reduced_motion':saved}
+            return all(eval(c,{},values) for c in conditions)
+        for placement,road in [(True,False),(False,True)]:
+            with self.subTest(placement=placement,road=road):
+                self.assertTrue(active(placement,road,True),'saved Comfort must be actually set for each route')
+                self.assertFalse(active(placement,road,False),'normal motion must not be changed')
+
+
 if __name__=='__main__': unittest.main()
