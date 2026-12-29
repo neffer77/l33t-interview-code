@@ -2838,30 +2838,38 @@ def check_road_planner(page, plot, out, reduced):
             camera:[c.scrollX,c.scrollY,c.zoom],canvas:[r.x,r.y,r.width,r.height]};}"""
         page.evaluate(frame)
         aim=page.evaluate(aim_edge,edge)
-        if not aim or not aim['point']:
-            print('Cold earned Undo edge initial projection:',edge,aim,flush=True)
-            # First use the actual player's reset control when accessible.
-            # Do not invoke the camera model from the fixture.
-            done.tap();expect(hud).not_to_be_visible()
-            reset=page.get_by_role('button',name='Reset city camera',exact=True)
-            reset_owned=reset.is_visible() and reset.evaluate("""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
-            if reset_owned:reset.tap()
-            fab.tap();expect(hud).to_be_visible();page.evaluate(frame)
-            aim=page.evaluate(aim_edge,edge)
-            print('Cold earned Undo edge after real camera reset:',reset_owned,aim,flush=True)
-        # If framing still hides the edge (e.g. behind the compact dock),
-        # use ordinary native inspect-mode drags. Every gesture begins and
-        # ends on the painted canvas; no world/tool mutation is injected.
+        print('Cold earned Undo edge initial projection:',edge,aim,flush=True)
+        pan=hud.get_by_role('button',name='Pan map',exact=True)
+        resume=hud.get_by_role('button',name='Resume painting',exact=True)
+        def touch_owned(button):
+            hit=button.evaluate("""b=>{const r=b.getBoundingClientRect();
+              return {x:r.x+r.width/2,y:r.y+r.height/2,size:Math.min(r.width,r.height),
+                owned:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+            assert hit['size']>=44 and hit['owned'],hit
+            page.touchscreen.tap(hit['x'],hit['y'])
+        def pan_state():
+            return page.evaluate("""()=>{const C=Codeopolis,r=C.phaserCity.roads,w=C.game.world,s=C.game.state;
+              return {tool:w.world.tool.mode,selected:w.world.selected,guide:r.guideLot||null,power:r.powerLot||null,
+                roads:w.roadTiles().map(t=>[t.x,t.y]),edits:w.ensureEditState().undo.map(e=>e.label),
+                tx:!!w.ensureEditState().tx,solved:s.solved,xp:s.xp,history:s.codingRewards.history,
+                resources:C.ConceptResources.balances(s)};}""")
+        before_pan=pan_state()
+        assert before_pan['tool']=='road' and before_pan['tx'] is False,before_pan
+        # Explicit Pan must retain this road planner instance and exact job.
+        # Switching modes is not itself a camera move.
+        anchor=page.evaluate(get_camera)
+        touch_owned(pan);expect(resume).to_be_visible()
+        expect(hud).to_have_class(re.compile(r'\bis-panning\b'))
+        assert page.evaluate(get_camera)==anchor and pan_state()==before_pan
+        page.evaluate("""()=>{const canvas=Codeopolis.phaserCity.game.canvas;
+          window.__roadPanTouches=[];
+          for(const type of ['pointerdown','pointermove','pointerup'])canvas.addEventListener(type,e=>{
+            window.__roadPanTouches.push({type,trusted:e.isTrusted});},{passive:true});}
+        """)
         drag_device=page.context.new_cdp_session(page)
-        for attempt in range(4):
-            if aim and aim['point']:break
-            assert aim and aim['desired'],('No clear map target for exact edge',edge,aim)
-            desired,center=aim['desired'],aim['center']
-            dx,dy=desired['x']-center['px'],desired['y']-center['py']
-            scale=max(1,abs(dx)/80,abs(dy)/80)
-            delta={'x':round(dx/scale),'y':round(dy/scale)}
-            done.tap();expect(hud).not_to_be_visible()
-            before_pan=page.evaluate(road_state)
+        def pan_drag(delta):
+            # Each native drag begins and ends on the actual canvas. The
+            # persistent Road planner stays open (never Done/reopen).
             drag=page.evaluate("""d=>{
               const canvas=Codeopolis.phaserCity.game.canvas,r=canvas.getBoundingClientRect();
               for(let f of [1,.75,.5,.25]){
@@ -2871,16 +2879,81 @@ def check_road_planner(page, plot, out, reduced):
                     if([0,.25,.5,.75,1].every(t=>document.elementFromPoint(x+dx*t,y+dy*t)===canvas))
                       return [{x,y},{x:x+dx,y:y+dy}];
               }return null;}""",delta)
-            assert drag,('No genuine inspect pan gesture for edge',edge,aim,delta)
+            if not drag:return False
+            camera_before=page.evaluate(get_camera)
             drag_device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[drag[0]]})
             drag_device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[drag[1]]})
             drag_device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
             page.evaluate(frame)
-            assert page.evaluate(road_state)==before_pan,('Camera pan changed earned road state',before_pan,page.evaluate(road_state))
-            fab.tap();expect(hud).to_be_visible();page.evaluate(frame)
+            assert pan_state()==before_pan,('Pan changed roads, undo, selection or earned state',before_pan,pan_state())
+            expect(hud).to_be_visible();expect(resume).to_be_visible()
+            return page.evaluate(get_camera)!=camera_before
+        def pan_zoom_for_room():
+            # If the camera is clamped at its fit bounds, use the same
+            # existing two-finger zoom that a player can use, then still
+            # require an actual one-finger pan toward the original tile.
+            fingers=page.evaluate("""()=>{
+              const canvas=Codeopolis.phaserCity.game.canvas,r=canvas.getBoundingClientRect();
+              for(let y=Math.max(0,r.top)+10;y<Math.min(innerHeight,r.bottom)-10;y+=8)
+                for(let x=Math.max(0,r.left)+36;x<Math.min(innerWidth,r.right)-36;x+=8)
+                  if([-34,-20,20,34].every(dx=>document.elementFromPoint(x+dx,y)===canvas))
+                    return {start:[{x:x-20,y,id:0},{x:x+20,y,id:1}],end:[{x:x-34,y,id:0},{x:x+34,y,id:1}]};
+              return null;}""")
+            assert fingers,('No native two-finger canvas space',aim)
+            zoom=page.evaluate(get_camera)[2]
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':fingers['start']})
+            page.evaluate(frame)
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':fingers['end']})
+            page.evaluate(frame)
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            page.evaluate(frame)
+            assert page.evaluate(get_camera)[2]>zoom and pan_state()==before_pan
+            expect(resume).to_be_visible()
+        moved=False
+        # If the edge is initially open, make a real pan anyway (prefer
+        # moving it toward the planner); after the cold layout naturally
+        # occludes it, recover the *same* painted access edge.
+        if aim and aim['point']:
+            strip=hud.bounding_box();target={'x':strip['x']+strip['width']/2,'y':strip['y']+strip['height']/2}
+            dx,dy=target['x']-aim['center']['px'],target['y']-aim['center']['py']
+            scale=max(1,abs(dx)/80,abs(dy)/80)
+            for delta in ({'x':round(dx/scale),'y':round(dy/scale)},{'x':55,'y':0},{'x':-55,'y':0},{'x':0,'y':45},{'x':0,'y':-45}):
+                if pan_drag(delta):moved=True;break
             aim=page.evaluate(aim_edge,edge)
-            print('Cold earned Undo edge after native inspect pan:',attempt,drag,aim,flush=True)
-        assert aim and aim['point'],('Exact edge not reachable via real controls',edge,aim)
+            print('Exact edge after deliberate in-context pan:',edge,aim,flush=True)
+        for attempt in range(6):
+            if moved and aim and aim['point']:break
+            assert aim and aim['desired'],('No clear map target for exact edge',edge,aim)
+            desired,center=aim['desired'],aim['center']
+            dx,dy=desired['x']-center['px'],desired['y']-center['py']
+            scale=max(1,abs(dx)/80,abs(dy)/80)
+            delta={'x':round(dx/scale),'y':round(dy/scale)}
+            changed=pan_drag(delta)
+            moved=moved or changed
+            if not changed:
+                print('Camera fit clamped native pan; zoom in via existing gesture',edge,aim,flush=True)
+                pan_zoom_for_room()
+            aim=page.evaluate(aim_edge,edge)
+            print('Cold earned Undo edge after in-context Pan:',attempt,aim,flush=True)
+        assert moved and aim and aim['point'],('Exact edge not reachable via genuine active road Pan',edge,aim)
+        # A tap on the original road in Pan mode must neither erase it nor
+        # open a building/marker or change selection and Undo history.
+        page.touchscreen.tap(aim['point']['px'],aim['point']['py'])
+        page.evaluate(frame)
+        assert pan_state()==before_pan and not inspector.is_visible(),(before_pan,pan_state())
+        assert page.evaluate('()=>{const s=Codeopolis.phaserCity.roads.scene;return !s.worldInteractionPanel&&!s.citizenDialoguePanel}'),'Pan taps must not open sprite interactions'
+        touches=page.evaluate('()=>window.__roadPanTouches')
+        assert all(t['trusted'] for t in touches) and {t['type'] for t in touches}>={'pointerdown','pointermove','pointerup'},touches
+        camera_after_pan=page.evaluate(get_camera)
+        touch_owned(resume);expect(pan).to_be_visible()
+        expect(hud).not_to_have_class(re.compile(r'\bis-panning\b'))
+        assert pan_state()==before_pan and page.evaluate(get_camera)==camera_after_pan
+        # Reproject after the visible button label changes; require the same
+        # actual owned road tile and no automatic reframe.
+        page.evaluate(frame)
+        aim=page.evaluate(aim_edge,edge)
+        assert aim and aim['point'],('Resume painting obscured exact road',edge,aim)
+        print('Active road Pan/Resume exact state, trusted native drag and no brush reward:',page.viewport_size,before_pan,touches,flush=True)
         point=aim['point']
         print('Cold earned Undo exact edge trusted target:',edge,point,flush=True)
         page.touchscreen.tap(point['px'],point['py'])
@@ -2991,6 +3064,21 @@ def check_road_planner(page, plot, out, reduced):
             assert page.evaluate(road_state)==baseline,('Locator touch edited the city',before_locate,after_locate,cue)
             print('First-road natural locate:',page.viewport_size,before_locate,after_locate,cue,flush=True)
         return cue
+    ready_house_guide()
+    # Real first-house guide retains the exact target when pausing and
+    # resuming painting; switching controls alone cannot reframe or edit.
+    house_guide=page.evaluate("""()=>structuredClone(Codeopolis.phaserCity.roads.guideLot)""")
+    house_camera=page.evaluate(get_camera)
+    pan=hud.get_by_role('button',name='Pan map',exact=True)
+    resume=hud.get_by_role('button',name='Resume painting',exact=True)
+    for button,next_button in ((pan,resume),(resume,pan)):
+        box=button.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,
+          size:Math.min(r.width,r.height),owned:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+        assert box['owned'] and box['size']>=44,box
+        page.touchscreen.tap(box['x'],box['y'])
+        expect(next_button).to_be_visible()
+        assert page.evaluate("()=>Codeopolis.phaserCity.roads.guideLot")==house_guide
+        assert page.evaluate(get_camera)==house_camera and page.evaluate(road_state)==baseline
     ready_house_guide()
     expect(hud).to_contain_text('Tap the outlined tile')
     if page.viewport_size['width'] < 900 and page.viewport_size['height'] <= 550:
@@ -3297,7 +3385,7 @@ def check_road_planner(page, plot, out, reduced):
     if page.viewport_size=={'width':390,'height':500}:
         # A mouse drag on the same playable canvas must not reclaim the camera.
         fab.tap()
-        expect(hud).to_contain_text('Tap Done to pan')
+        expect(hud).to_contain_text('Pan moves the map; Done exits.')
         expect(fab).to_have_text('✓ Road mode')
         points=page.wait_for_function(map_points).json_value()
         a,b,c=points
