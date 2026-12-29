@@ -192,6 +192,52 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const comboBrief=approach.getForChallenge('combination-sum',null);
+assert.ok(comboBrief,'Combination Sum needs its own optional Think first');
+assert.equal(comboBrief.correct,'take-or-skip');
+const comboOps=approach.comboOps;
+assert.deepEqual(Array.from(comboOps.steps,s=>s.correct),['empty-lists','index-remaining','save-copy','exhausted-negative','append-value','reuse-index','pop-path','skip-next','start-return']);
+const comboPieces=comboOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const comboOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,permutations
+parts=json.loads(sys.argv[1])
+body='def combination_sum(candidates,target):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def canonical(groups):
+    return sorted(tuple(sorted(g)) for g in groups)
+def oracle(candidates,target):
+    # Enumerate independent multiplicities, not recursive take/skip paths.
+    return canonical([[v for v,count in zip(candidates,counts) for _ in range(count)]
+                      for counts in product(*(range(target//v+1) for v in candidates))
+                      if sum(v*count for v,count in zip(candidates,counts))==target])
+checks=0
+for n in range(5):
+    for seq in permutations(range(1,6),n):
+        original=list(seq)
+        for target in range(13):
+            candidates=original[:];actual=ns['combination_sum'](candidates,target);expected=oracle(original,target);checks+=1
+            assert canonical(actual)==expected and len(actual)==len(expected) and candidates==original,(original,target,actual,expected,candidates)
+            assert len(set(map(id,actual)))==len(actual),'each solution owns its own list'
+for candidates,target,want in [([9,2],4,[[2,2]]),([2,3,6,7],7,[[2,2,3],[7]]),([2],1,[]),([2,3,5],8,[[2,2,2,2],[2,3,3],[3,5]]),([],0,[[]]),([2,5],0,[[]])]:
+    assert canonical(ns['combination_sum'](candidates,target))==canonical(want)==oracle(candidates,target)
+def wrong(old,new,candidates,target):
+    bad={};exec(body.replace(old,new),bad);assert canonical(bad['combination_sum'](candidates,target))!=oracle(candidates,target),(old,new)
+wrong('out.append(path[:])','out.append(path)',[2,3],4)
+wrong('dfs(i, remaining - value)','dfs(i+1, remaining - value)',[2],4)
+wrong('if i == len(candidates) or remaining < 0:','if i == len(candidates) or remaining < 0 or candidates[i] > remaining:',[9,2],4)
+wrong('path.pop()','pass',[2,3],3)
+print(f'Combination Sum independent count-vector oracle {checks} distinct-positive unsorted/ordered input-target cases; reuse, zero remaining, impossible, unique copied groups and nonmutation; wrong alias/reuse/unsorted stop/missing pop counterexamples')
+`,JSON.stringify(comboPieces)],{encoding:'utf8'});
+assert.equal(comboOracle.status,0,comboOracle.stderr);console.log(comboOracle.stdout.trim());
+const comboProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(comboProgress,'combination-sum'));assert(approach.choose(comboProgress,'combination-sum','take-or-skip'));
+assert.deepEqual(comboProgress.solved,[]);assert.deepEqual(comboProgress.mastery,{});assert.deepEqual(comboProgress.history,[]);assert.equal(comboProgress.money,100);
+let comboBefore=[];for(const [index,key] of [[0,'empty-lists'],[1,'index-remaining'],[2,'save-copy'],[3,'exhausted-negative'],[4,'append-value']])comboBefore=comboOps.record(comboBefore,index,key);
+assert.deepEqual(Array.from(comboOps.retry(comboOps.record(comboBefore,5,'advance-on-take'),5)),Array.from(comboBefore));
+assert.equal(comboOps.retry(comboOps.record(comboBefore,5,'reuse-index'),5),null);
+assert.ok(!approach.variants.some(p=>p.id==='combination-sum'),'same-job practice must not change mixed review');
+
 const kthBrief=approach.getForChallenge('kth-largest',null);
 assert.ok(kthBrief,'Kth Largest needs its own optional Think first');
 assert.equal(kthBrief.correct,'retain-largest');

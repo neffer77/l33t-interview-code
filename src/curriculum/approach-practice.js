@@ -2775,8 +2775,111 @@
     },
   ], true);
 
+  const comboBrief = {
+    id: 'combination-sum', title: 'Combination Sum',
+    prompt: 'A city contractor needs an exact material order using distinct positive crate sizes. Each size may be reused any number of times, and input sizes need not be sorted. Return each unique combination, not different permutations of the same crates. Which search state fits?',
+    correct: 'take-or-skip',
+    choices: [
+      ['each-once', 'Choose each size at most once, then advance', 'That cannot find [2,2] for target 4 with candidate 2. This problem allows reuse.'],
+      ['take-or-skip', 'Track a candidate index and remaining target; take it again or skip forward', 'Right. A fixed index order makes each combination unique, even if the input is unsorted. Staying at an index allows reuse; moving forward ends choices of that size.'],
+      ['restart-every-time', 'Try every candidate from the beginning after each choice', 'That generates different permutations of the same combination, such as [2,3] and [3,2]. Keep a monotonic index.'],
+    ],
+  };
+  const comboOps = operations([
+    {
+      id: 'setup', title: 'Separate saved combinations from the active path',
+      question: 'Which Python setup creates two independent empty lists, one for completed combinations and one mutable current choice path?',
+      before: 'No crates chosen; no solutions saved', correct: 'empty-lists',
+      choices: [
+        ['alias-lists', 'out = path = []', 'Both names now refer to the same list. Editing the current path would edit the result list too.', 'out and path share one list (wrong)'],
+        ['empty-lists', 'out, path = [], []', 'Yes. The completed results and the current mutable path are independent lists.', 'out = []; path = [] (separate lists)'],
+        ['seed-result', 'out, path = [[]], []', 'An empty combination is only a solution when the remaining target is zero. Pre-seeding would add an invalid result for positive targets.', 'out = [[]] (premature answer)'],
+      ],
+    },
+    {
+      id: 'helper', title: 'Define recursive state: index and remaining target',
+      question: 'The search is considering candidate 3 at index 1 after using one crate of size 2 toward target 7. Which helper signature keeps both the current position and the remaining amount?',
+      before: 'candidates = [2,3,6]; i = 1; remaining = 5', correct: 'index-remaining',
+      choices: [
+        ['remaining-only', 'def dfs(remaining):', 'With no index, the helper cannot distinguish which candidate sizes have already been skipped and may restart permutations.', 'loses the next allowed index'],
+        ['index-only', 'def dfs(i):', 'The helper needs to know whether the chosen sizes have met the target, overshot, or need more crates.', 'loses remaining target'],
+        ['index-remaining', 'def dfs(i, remaining):', 'Yes. The index fixes which sizes may still be used; remaining is target minus the sum of the current path. The helper can reuse or skip the current value.', 'dfs(1, 5); path = [2]'],
+      ],
+    },
+    {
+      id: 'success', title: 'Save a copy when the remaining target is zero',
+      question: 'The path is [2,2,3] and remaining = 0. The helper will later pop entries from path while exploring other branches. Which code records the solution without changing it later?',
+      before: 'path = [2,2,3]; remaining = 0; out = []', correct: 'save-copy',
+      choices: [
+        ['save-alias', '    if remaining == 0:\n        out.append(path)\n        return', 'This stores a reference to the same mutable path. Backtracking changes that saved answer, possibly leaving it empty.', 'saved answer changes when path is popped'],
+        ['save-copy', '    if remaining == 0:\n        out.append(path[:])\n        return', 'Yes. The slice creates a new list with the current values; later pop() calls do not change the saved combination. Check zero before the exhausted/negative guard.', 'out = [[2,2,3]] (independent copy)'],
+        ['return-only', '    if remaining == 0:\n        return', 'This ends the successful branch but never adds its combination to out.', 'out remains [] (missing solution)'],
+      ],
+    },
+    {
+      id: 'stop', title: 'Stop only exhausted or overshot recursive branches',
+      question: 'candidates = [9,2], remaining = 4, i = 0. The current 9 is too large, but later 2 is usable. Which guard lets the search skip 9 instead of incorrectly stopping this entire branch?',
+      before: 'i = 0; candidates[i] = 9; remaining = 4', correct: 'exhausted-negative',
+      choices: [
+        ['stop-oversized', '    if i == len(candidates) or remaining < 0 or candidates[i] > remaining:\n        return', 'That extra condition is unsafe on unsorted input. It prevents reaching candidate 2, missing the valid [2,2] solution.', 'stops at 9; misses [2,2]'],
+        ['exhausted-negative', '    if i == len(candidates) or remaining < 0:\n        return', 'Yes. If no indices remain, or the total overshot (all sizes are positive), this branch cannot succeed. At 9 with remaining 4, still allow the skip branch to reach 2.', 'guard = False; later skip can reach 2'],
+        ['negative-only', '    if remaining < 0:\n        return', 'Without the exhausted-index check, a skipped final candidate can lead to candidates[len(candidates)], which is outside the list.', 'exhausted i can raise IndexError'],
+      ],
+    },
+    {
+      id: 'take-value', title: 'Append the actual candidate to the mutable path',
+      question: 'candidates = [9,2], i = 1, path = [2]. Which Python lines record choosing one more crate of size 2?',
+      before: 'path = [2]; i = 1; remaining = 2', correct: 'append-value',
+      choices: [
+        ['append-index', '    value = candidates[i]\n    path.append(i)', 'i is the position, not the crate size. The completed answer must contain actual numeric candidate values.', 'path = [2,1] (wrong size)'],
+        ['append-value', '    value = candidates[i]\n    path.append(value)', 'Yes. Read the positive value once and append that actual candidate to the path, ready for the recursive take branch.', 'path = [2,2]; value = 2'],
+        ['append-list', '    value = candidates[i]\n    path.append(candidates)', 'This appends the whole input list as one item instead of the chosen value.', 'path = [2,[9,2]] (wrong)'],
+      ],
+    },
+    {
+      id: 'reuse', title: 'Keep the same index when taking a reusable size',
+      question: 'After taking the first 2 toward target 4, remaining = 2. Which recursive call keeps candidate 2 available so another copy may complete the combination?',
+      before: 'candidates = [2,3]; i = 0; value = 2; remaining before take = 4; path = [2]', correct: 'reuse-index',
+      choices: [
+        ['advance-on-take', '    dfs(i + 1, remaining - value)', 'Advancing immediately makes each candidate usable only once. With [2,3], target 4, it misses [2,2].', 'dfs(1, 2); 2 cannot be reused'],
+        ['reuse-index', '    dfs(i, remaining - value)', 'Yes. Stay at the same index and subtract the actual positive value. The next call can take another 2, then remaining reaches zero.', 'dfs(0, 2); 2 still available'],
+        ['subtract-index', '    dfs(i, remaining - i)', 'Subtract the value, not its index. At i=0 this fails to reduce remaining and recursion cannot terminate on that take branch.', 'dfs(0, 4) (no progress)'],
+      ],
+    },
+    {
+      id: 'restore', title: 'Undo the last take before trying the skip branch',
+      question: 'The take branch has just returned. At this frame, path = [2,3] includes the one candidate just appended (3). Which operation restores the earlier prefix [2]?',
+      before: 'path = [2,3]; last appended value = 3', correct: 'pop-path',
+      choices: [
+        ['clear-all', '    path.clear()', 'Clearing erases the earlier prefix [2] as well. The parent frame still owns those choices.', 'path = [] (lost prefix)'],
+        ['pop-path', '    path.pop()', 'Yes. Remove exactly the last value appended by this frame. Earlier choices are preserved so the skip branch starts from the right state.', 'path = [2]'],
+        ['leave-choice', '    pass', 'Keeping 3 contaminates the skip branch: its remaining target would say 3 was not chosen while path still contains it.', 'path = [2,3] (wrong)'],
+      ],
+    },
+    {
+      id: 'skip', title: 'Advance one index without spending target',
+      question: 'The take branch has been undone. At i=0 with remaining=4, which call tries combinations that skip size 2 entirely and start considering size 3 next?',
+      before: 'candidates = [2,3]; i = 0; remaining = 4; path = []', correct: 'skip-next',
+      choices: [
+        ['skip-spends', '    dfs(i + 1, remaining - value)', 'Skipping does not append any value, so it must not subtract that value from the remaining amount.', 'dfs(1, 2) (wrong amount)'],
+        ['skip-restart', '    dfs(0, remaining)', 'Restarting can revisit the same state indefinitely and permits permutations. Skip must make progress to the next index.', 'dfs(0, 4) (no progress)'],
+        ['skip-next', '    dfs(i + 1, remaining)', 'Yes. Move forward one index with the same remaining target and restored path. Once skipped, earlier sizes cannot reappear later, preventing duplicate permutations.', 'dfs(1, 4); path unchanged'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Start from the full target and return saved combinations',
+      question: 'Which outer-function action explores all allowed choices starting at index 0, then returns the list of independent solutions rather than one temporary path?',
+      before: 'candidates = [2,3,6,7]; target = 7; out = []; path = []', correct: 'start-return',
+      choices: [
+        ['start-next', 'dfs(1, target)\nreturn out', 'Starting at index 1 excludes candidate 2 entirely, so [2,2,3] would be missed.', 'misses [2,2,3]'],
+        ['start-return', 'dfs(0, target)\nreturn out', 'Yes. Start at the first index with the full remaining amount and return all saved combinations. With n distinct positive sizes, smallest size m, and target T, depth is O(n + T/m) excluding results (plus one overshoot). Search can be exponential; copying each output adds its length.', 'out = [[2,2,3],[7]]'],
+        ['return-path', 'dfs(0, target)\nreturn path', 'After all branches restore their choices, path is empty. The copied combinations are in out.', 'returns [] (wrong list)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3032,5 +3135,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, scratch, dispatchTransfer };
 })();

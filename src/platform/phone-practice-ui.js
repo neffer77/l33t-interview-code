@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    combinationSum: { id: 'combination-sum', label: 'Combination Sum backtracking operations', choices: 'comboChoice', trace: 'comboTrace', model: A?.comboOps, codingNav: true, leadRetry: true, revealFirst: true },
     kthLargest: { id: 'kth-largest', label: 'Kth Largest heap operations', choices: 'kthChoice', trace: 'kthTrace', model: A?.kthOps, codingNav: true, leadRetry: true, revealFirst: true },
     meetingRooms: { id: 'meeting-rooms', label: 'Meeting Rooms interval operations', choices: 'meetingChoice', trace: 'meetingTrace', model: A?.meetingOps, codingNav: true, leadRetry: true, revealFirst: true },
     oranges: { id: 'rotting-oranges', label: 'Rotting Oranges BFS wave operations', choices: 'orangesChoice', trace: 'orangesTrace', model: A?.orangesOps, codingNav: true, leadRetry: true, revealFirst: true },
