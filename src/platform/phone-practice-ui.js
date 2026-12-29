@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    meetingRooms: { id: 'meeting-rooms', label: 'Meeting Rooms interval operations', choices: 'meetingChoice', trace: 'meetingTrace', model: A?.meetingOps, codingNav: true, leadRetry: true, revealFirst: true },
     oranges: { id: 'rotting-oranges', label: 'Rotting Oranges BFS wave operations', choices: 'orangesChoice', trace: 'orangesTrace', model: A?.orangesOps, codingNav: true, leadRetry: true, revealFirst: true },
     minPath: { id: 'min-path-sum', label: 'Minimum path rolling cost operations', choices: 'minPathChoice', trace: 'minPathTrace', model: A?.minPathOps, codingNav: true, leadRetry: true, revealFirst: true },
     partitionSubset: { id: 'partition-subset', label: 'Partition reachable sums operations', choices: 'partitionChoice', trace: 'partitionTrace', model: A?.partitionOps, codingNav: true, leadRetry: true, revealFirst: true },

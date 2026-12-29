@@ -2619,8 +2619,81 @@
     },
   ], true);
 
+  const meetingBrief = {
+    id: 'meeting-rooms', title: 'Meeting Rooms',
+    prompt: 'The city hall clerk has one calendar and several bookings [start, end] with start before end. Can every meeting fit without a conflict? A new meeting may start exactly when the previous one ends. The bookings are not necessarily in time order.',
+    correct: 'sorted-neighbors',
+    choices: [
+      ['duration-sort', 'Sort by duration, then compare nearby bookings', 'Short and long bookings can conflict regardless of their duration. Sorting by length does not place simultaneous meetings next to each other.'],
+      ['sorted-neighbors', 'Sort by start time, then check consecutive meetings', 'Right. Once sorted by start, any conflict must be detected at adjacent meetings. A strict overlap means the later start falls before the previous end.'],
+      ['count-times', 'Count only the number of meetings at each start time', 'Different start times can still overlap, such as [1,5] and [3,4]. Check time ranges, not just exact starts.'],
+    ],
+  };
+  const meetingOps = operations([
+    {
+      id: 'sort', title: 'Order meetings without modifying the input',
+      question: 'The clerk receives [[7,10],[2,4]]. Which Python operation puts the earliest start first while retaining the original booking list?',
+      before: 'intervals = [[7,10],[2,4]]', correct: 'sorted-copy',
+      choices: [
+        ['sort-none', 'ordered = intervals.sort()', 'list.sort() updates the original list in place and returns None. We need an iterable ordered list while preserving the caller’s bookings.', 'ordered = None; input changed'],
+        ['sorted-copy', 'ordered = sorted(intervals)', 'Yes. Python compares each two-item list lexicographically, first by start and then by end in a tie. sorted returns a new list.', 'ordered = [[2,4],[7,10]]'],
+        ['reverse-input', 'ordered = intervals[::-1]', 'Reversing happens to work on this pair but is not sorting. A general unsorted calendar may still be out of order.', 'reverses only; no sorting guarantee'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Visit each adjacent pair',
+      question: 'With three sorted meetings, which loop gives indices 1 and 2, so ordered[i-1] is the previous meeting and ordered[i] is the next? Empty or single-meeting calendars need no pair checks.',
+      before: 'ordered = [[0,2],[2,5],[4,6]]; n = 3', correct: 'adjacent-range',
+      choices: [
+        ['wrap-first', 'for i in range(len(ordered)):', 'At i=0, ordered[i-1] means ordered[-1], which wraps to the last meeting. This compares an unrelated pair.', 'i = 0 compares last with first'],
+        ['adjacent-range', 'for i in range(1, len(ordered)):', 'Yes. Starting at 1 and stopping before len checks each neighbor exactly once. Empty and single-meeting calendars skip the loop entirely.', 'i = 1, 2; empty/single → no checks'],
+        ['skip-last', 'for i in range(1, len(ordered)-1):', 'The stop is exclusive. This omits i=2, where [2,5] and [4,6] overlap.', 'i = 1 only; misses final pair'],
+      ],
+    },
+    {
+      id: 'endpoints', title: 'Read previous end and next start',
+      question: 'For ordered = [[0,30],[5,10],[15,20]] and i=1, which endpoints reveal whether the next meeting begins before the preceding one ends?',
+      before: 'previous = [0,30]; next = [5,10]', correct: 'read-endpoints',
+      choices: [
+        ['only-starts', '    previous_end = ordered[i-1][0]\n    next_start = ordered[i][0]', 'The previous start 0 says nothing about when its room becomes available. A long meeting may still be running.', 'previous_end = 0 (wrong); next_start = 5'],
+        ['both-ends', '    previous_end = ordered[i-1][1]\n    next_start = ordered[i][1]', 'The next end 10 is not its arrival time. Comparing end times can miss a later-starting meeting that finishes after the previous one.', 'previous_end = 30; next_start = 10 (wrong)'],
+        ['read-endpoints', '    previous_end = ordered[i-1][1]\n    next_start = ordered[i][0]', 'Yes. Index 1 is the previous end 30; index 0 is the next start 5. A later meeting nested inside a longer one is still a conflict.', 'previous_end = 30; next_start = 5'],
+      ],
+    },
+    {
+      id: 'overlap', title: 'Touching endpoints do not overlap',
+      question: 'Previous meeting [0,2] ends at 2; the next [2,5] starts at 2. Which test identifies only genuine overlaps? Compare with [2,5] followed by [4,6].',
+      before: 'A: previous_end=2, next_start=2; B: previous_end=5, next_start=4', correct: 'strict-overlap',
+      choices: [
+        ['touch-reject', '    if next_start <= previous_end:', 'This incorrectly treats equality as overlap. At time 2 one meeting ends and the other begins, so both fit.', 'A: True (wrong); B: True'],
+        ['strict-overlap', '    if next_start < previous_end:', 'Yes. Equality leaves no overlap. But 4 < 5 detects a real clash in B.', 'A: False (touching); B: True (conflict)'],
+        ['reverse-overlap', '    if next_start > previous_end:', 'A later start strictly after the previous end is a gap, not a conflict. This reverses the condition.', 'A: False; B: False (missed clash)'],
+      ],
+    },
+    {
+      id: 'reject', title: 'Reject a conflict immediately',
+      question: 'The current pair [2,5], [4,6] overlaps. Can any remaining booking make these meetings both attendable? Which statement belongs inside the overlap branch?',
+      before: 'next_start = 4; previous_end = 5; overlap is True', correct: 'reject-inside',
+      choices: [
+        ['skip-conflict', '        continue', 'That ignores a real conflict and may eventually accept a calendar that cannot fit.', 'skips known conflict (wrong)'],
+        ['reject-inside', '        return False', 'Yes. A single overlap means the person cannot attend every meeting; immediately return False.', 'returns False'],
+        ['accept-conflict', '        return True', 'True means every meeting is compatible. We have already identified two incompatible meetings.', 'returns True (wrong)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Accept only after all pairs pass',
+      question: 'In [[0,2],[2,5],[4,6]], the first pair fits but the second overlaps. Which return is correctly positioned after every successful comparison? What should empty and single-meeting calendars return?',
+      before: 'No rejection so far; the loop must finish before success', correct: 'accept-after',
+      choices: [
+        ['accept-early', '    return True', 'Inside the loop, this would accept after the first non-overlapping pair and miss a later conflict. Empty and single-meeting inputs would fall through without a Boolean.', 'returns early; empty → None'],
+        ['accept-after', 'return True', 'Yes. Return True outside the loop only after no pair conflicts; empty and single-meeting schedules fit. For n meetings, sorting is O(n log n) time and scanning O(n); the sorted copy needs O(n) auxiliary space.', 'all pairs clear → True; empty/single → True'],
+        ['reject-all', 'return False', 'If every pair fits, the entire start-ordered schedule fits. Returning False would reject perfectly valid meetings.', 'all clear → False (wrong)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2876,5 +2949,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, scratch, dispatchTransfer };
 })();
