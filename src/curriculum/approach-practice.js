@@ -2330,8 +2330,101 @@
     },
   ], true);
 
+  const partitionBrief = {
+    id: 'partition-subset', title: 'Partition Equal Subset Sum',
+    prompt: 'Two city depots must divide a shipment of crates with positive integer weights. Every crate belongs to exactly one depot. How can you check whether their total weights can be equal without trying every assignment?',
+    correct: 'half-reachable',
+    choices: [
+      ['sort-alternate', 'Sort crates and alternate between the two depots', 'An alternating assignment is only one choice and can miss a valid split. For [1,5,11,5], one depot can take 11 and the other 1+5+5.'],
+      ['half-reachable', 'Check for an even total, then track subset sums up to half', 'Right. If one subset reaches half the total, all remaining crates automatically total the other half. Store the sums reachable after each crate, using that crate at most once.'],
+      ['count-crates', 'Divide the number of crates in half', 'Equal total weight is required, not equal number of crates. One depot could have a single heavy crate and the other several lighter ones.'],
+    ],
+  };
+  const partitionOps = operations([
+    {
+      id: 'total', title: 'Find the total weight of every crate',
+      question: 'The shipment weights are [1,5,11,5], including two separate crates weighing 5. Which Python expression adds every weight?',
+      before: 'nums = [1,5,11,5]', correct: 'sum-all',
+      choices: [
+        ['sum-distinct', 'total = sum(set(nums))', 'That removes the second crate of weight 5. Each physical crate counts even when two have the same weight.', 'total = 17 (missing crate)'],
+        ['sum-all', 'total = sum(nums)', 'Yes. Include every item by its position in the input; the total is 22.', 'total = 22'],
+        ['count-items', 'total = len(nums)', 'This counts four crates rather than their total weight.', 'total = 4 (count, not weight)'],
+      ],
+    },
+    {
+      id: 'parity', title: 'Reject odd totals immediately',
+      question: 'The shipment [1,2,3,5] has total 11. Which Python condition rejects a total that cannot split into equal integer weights?',
+      before: 'total = 11', correct: 'odd-check',
+      choices: [
+        ['even-check', 'if total % 2 == 0:\n    return False', 'Even totals are the possible ones; this condition rejects them and lets odd totals through.', '11 is not rejected'],
+        ['odd-check', 'if total % 2:\n    return False', 'Yes. Odd totals leave remainder 1 in Python. No two equal integer sums can add to an odd number.', '11 % 2 = 1; return False'],
+        ['count-odd', 'if len(nums) % 2:\n    return False', 'The number of crates need not be even. Their two weights must match, not their crate counts.', '4 items but weight 11 is odd'],
+      ],
+    },
+    {
+      id: 'half', title: 'Calculate the exact integer target',
+      question: 'The total is even and equals 22. Which Python operation gives the integer target each depot must reach?',
+      before: 'total = 22', correct: 'half-integer',
+      choices: [
+        ['half-float', 'target = total / 2', 'Python true division creates 11.0, a float. Here an integer state space is intended, and integer division keeps exact integer arithmetic even for very large values.', 'target = 11.0 (float)'],
+        ['half-remainder', 'target = total % 2', 'The remainder is zero because the total is even; it is not the equal group weight.', 'target = 0 (remainder)'],
+        ['half-integer', 'target = total // 2', 'Yes. The prior parity check guarantees no remainder. Integer floor division produces exactly 11.', 'target = 11 (int)'],
+      ],
+    },
+    {
+      id: 'seed', title: 'Initialize the reachable-sums set with zero',
+      question: 'Before any crates have been examined, selecting nothing gives a sum of zero. Which Python initialization preserves that starting state?',
+      before: 'No items processed yet', correct: 'seed-zero',
+      choices: [
+        ['seed-empty', 'reachable = set()', 'An empty set has no reachable sums to extend. Then even the first crate cannot create a sum, and every update stays empty.', 'reachable = set() (no starting sum)'],
+        ['seed-dict', 'reachable = {}', 'Empty braces construct a dictionary in Python, not a set. The algorithm needs set membership and union.', 'reachable = {} (dict)'],
+        ['seed-zero', 'reachable = {0}', 'Yes. This is a set containing the achievable sum 0 from selecting no crates. Adding the first crate to zero produces its weight.', 'reachable = {0}'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Process each physical crate exactly once',
+      question: 'Two different crates can have identical weights; [2,2,3,5] contains two crates weighing 2 but only one weighing 3. Which Python loop preserves each distinct item?',
+      before: 'nums = [2,2,3,5]', correct: 'scan-items',
+      choices: [
+        ['scan-unique', 'for value in set(nums):', 'Deduplicating weights loses one of the two physical crates. The reachable sums set can deduplicate totals, not the input items.', 'scan = 2,3,5 (one crate lost)'],
+        ['scan-items', 'for value in nums:', 'Yes. The two equal weights are separate items and each gets one update. The next card ensures an item is never used twice during its own update.', 'scan = 2, 2, 3, 5'],
+        ['scan-range', 'for value in range(len(nums)):', 'That loops through indices 0,1,2,3, which are not the crate weights. A loop using indices would need to read nums[index].', 'scan = 0,1,2,3 (indices)'],
+      ],
+    },
+    {
+      id: 'snapshot', title: 'Create new sums from the old set before merging',
+      question: 'The two weight-2 crates give {0,2,4}. The next crate weighs 3, target=6. Which update builds a separate set using only sums that existed before this crate?',
+      before: 'reachable = {0,2,4}; value = 3; target = 6', correct: 'snapshot-sums',
+      choices: [
+        ['reuse-item', '    for subtotal in range(target + 1):\n        if subtotal in reachable and subtotal + value <= target:\n            reachable.add(subtotal + value)', 'An ascending scan reuses the same crate: 0 creates 3, then that new 3 creates 6. There is only one crate of weight 3. This is an unbounded update, not a one-use subset update.', '3 + 3 = 6 (same crate reused)'],
+        ['snapshot-sums', '    new_totals = {subtotal + value for subtotal in reachable\n                  if subtotal + value <= target}', 'Yes. The original set stays unchanged while the comprehension builds a separate set. From 0 and 2 we get 3 and 5. Since all weights are positive, a sum above target can never shrink back to target; the cap is safe.', 'new_totals = {3,5}; old reachable unchanged'],
+        ['add-alone', '    new_totals = {value}', 'This includes only the crate by itself and misses valid combinations with previously processed crates, such as 2+3=5.', 'new_totals = {3} (missing 5)'],
+      ],
+    },
+    {
+      id: 'merge', title: 'Keep both old sums and newly achievable sums',
+      question: 'The old sums are {0,2,4} and the new sums are {3,5}. Which Python operation keeps all possibilities, including those that skip this crate?',
+      before: 'reachable = {0,2,4}; new_totals = {3,5}', correct: 'merge-union',
+      choices: [
+        ['merge-replace', '    reachable = new_totals', 'That loses every possibility that skips the current crate. We need both including and excluding choices.', 'reachable = {3,5} (lost old sums)'],
+        ['merge-union', '    reachable |= new_totals', 'Yes. Set union keeps old and new sums. Only after building the separate set do we mutate reachable. Equal totals merge automatically without losing a physical crate.', 'reachable = {0,2,3,4,5}'],
+        ['merge-intersect', '    reachable &= new_totals', 'Intersection keeps only sums present in both sets, discarding legal possibilities from either choice alone.', 'reachable = set() (no overlap)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Check membership in the final set',
+      question: 'The first shipment [2,2,3,5] cannot reach target 6; [1,5,11,5] can reach target 11. Which expression returns the required Boolean?',
+      before: 'A: target=6, reachable={0,2,3,4,5}; B: target=11, 11 is reachable', correct: 'return-membership',
+      choices: [
+        ['return-count', 'return len(reachable) == target', 'The number of reachable totals tells us how many sums are possible, not whether the particular target is possible.', 'counts set entries (wrong question)'],
+        ['return-bool', 'return bool(reachable)', 'This is always true because the seed 0 is reachable, even when the target is missing.', 'A: True (wrong)'],
+        ['return-membership', 'return target in reachable', 'Yes. A is false, B is true. For positive weights and integer target T, at most T+1 sums are stored, giving O(n(T+1)) time and O(T+1) auxiliary space (the usual O(nT)/O(T) for T≥1). Empty input, if given, reaches 0 with two empty groups.', 'A: False; B: True; empty → True'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2587,5 +2680,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, scratch, dispatchTransfer };
 })();

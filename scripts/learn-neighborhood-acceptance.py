@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from startup_diagnostics import watch_startup, startup_failure
+from startup_diagnostics import watch_startup, startup_failure, watch_ionic_delivery
 
 spec = importlib.util.spec_from_file_location('city_probe', Path(__file__).with_name('code-to-city-probe.py'))
 PROBE = importlib.util.module_from_spec(spec)
@@ -91,15 +91,17 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     startup=page.locator('#mobileStartup')
     failures=watch_startup(page)
     ionic_module=re.compile(r"/(?:dist/ionic/)?ionic\.esm\.js$")
+    delivery=watch_ionic_delivery(page) if slow_shell else None
     if slow_shell:
-        page.route(ionic_module, lambda route: held.append(route))
+        # Intercept exactly one real entry, not its imports or subsequent requests.
+        page.route(ionic_module, lambda route: held.append(route), times=1)
     page.reload(wait_until='domcontentloaded')
     expect(shell).to_be_attached(timeout=20000)
     if slow_shell:
         for _ in range(60):
             if held: break
             page.wait_for_timeout(50)
-        assert held, 'the Ionic module must actually be delayed for the cold-reload check'
+        assert len(held)==1, 'exactly one Ionic entry must actually be delayed for the cold-reload check'
         try:
             expect(startup).to_be_visible()
             expect(page.locator('main.app > .top')).not_to_be_visible()
@@ -107,12 +109,13 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
             assert page.evaluate('''() => [[.2,.2],[.5,.5],[.8,.8]].every(([x,y]) =>
                 !!document.elementFromPoint(innerWidth*x,innerHeight*y)?.closest('#mobileStartup'))''')
         finally:
-            for request in held: request.continue_()
-            page.unroute(ionic_module)
+            held[0].continue_()
         try:
             expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
+            expect(shell.locator('ion-content')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
+            assert delivery.completed(held[0].request), 'held module did not finish with an HTTP success response'
         except Exception as error:
-            raise AssertionError(f'Learn cold Ionic hydration failed after releasing {len(held)} held request(s): {startup_failure(page, failures)}') from error
+            raise AssertionError(f'Learn cold Ionic hydration failed after releasing {len(held)} held request(s): {startup_failure(page, failures)}; Ionic network lifecycle: {delivery.snapshot()}') from error
     try:
         expect(startup).not_to_be_visible(timeout=20000)
     except Exception as error:
@@ -138,7 +141,7 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     receipt=page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)
     expect(receipt).to_contain_text('Park route signs checked')
     if slow_shell:
-        print(f'Learn Park cold shell {key}: loader owns touch while Ionic is held; first visible City tap opens original receipt: OK',flush=True)
+        print(f'Learn Park cold shell {key}: actual entry delivery {delivery.snapshot()["entry"]}; loader owns touch while Ionic is held; first visible City tap opens original receipt: OK',flush=True)
     now=PROBE.snapshot(page)
     for name in ('resources','solved','xp','placed'):
         assert now[name]==after[name],(name,now,after)

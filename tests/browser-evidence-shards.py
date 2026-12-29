@@ -103,6 +103,51 @@ class StartupFailureEvidence(unittest.TestCase):
         self.assertNotIn('private',proof)
         self.assertNotIn('dependency-0.js',proof)
 
+class IonicDeliveryEvidence(unittest.TestCase):
+    def test_one_shot_hold_and_traced_actual_completion(self):
+        import ast
+        script=ast.parse((ROOT/'scripts/learn-neighborhood-acceptance.py').read_text())
+        routes=[n for n in ast.walk(script) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)
+                and n.func.attr=='route' and n.args and isinstance(n.args[0],ast.Name) and n.args[0].id=='ionic_module']
+        self.assertEqual(len(routes),1)
+        times=next((kw.value for kw in routes[0].keywords if kw.arg=='times'),None)
+        self.assertIsNotNone(times,'A one-shot intercepted module must not leave a live route during graph delivery')
+        self.assertEqual(ast.literal_eval(times),1)
+        self.assertFalse(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)
+                             and n.func.attr=='unroute' and n.args and isinstance(n.args[0],ast.Name)
+                             and n.args[0].id=='ionic_module' for n in ast.walk(script)))
+
+    def test_pending_entry_distinguished_from_pending_import_graph(self):
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from startup_diagnostics import watch_ionic_delivery
+        from types import SimpleNamespace
+        class Page:
+            def __init__(self): self.handlers={}
+            def on(self,name,callback):self.handlers[name]=callback
+        page=Page()
+        delivery=watch_ionic_delivery(page)
+        request=lambda name: SimpleNamespace(url='https://cdn.example/vendor/@ionic/core/dist/ionic/'+name+'?secret=hidden',resource_type='script',failure='net::ERR_FAILED')
+        entry=request('ionic.esm.js');dep=request('p-1.js')
+        page.handlers['request'](entry)
+        self.assertFalse(delivery.completed(entry))
+        page.handlers['response'](SimpleNamespace(request=entry,status=200))
+        self.assertFalse(delivery.completed(entry),'headers alone do not prove delivery')
+        page.handlers['requestfinished'](entry)
+        self.assertTrue(delivery.completed(entry))
+        page.handlers['request'](dep)
+        proof=delivery.snapshot()
+        self.assertEqual(proof['entry'][0]['stage'],'finished')
+        self.assertEqual(proof['dependencies'][0]['stage'],'requested')
+        page.handlers['requestfailed'](dep)
+        self.assertEqual(delivery.snapshot()['dependencies'][0]['stage'],'failed')
+        for i in range(80):page.handlers['request'](request(f'p-{i+2}.js'))
+        proof=delivery.snapshot()
+        self.assertEqual(len(proof['dependencies']),40)
+        self.assertEqual(proof['entry'][0]['stage'],'finished','entry delivery evidence must survive import graph churn')
+        self.assertNotIn('secret',json.dumps(proof))
+        self.assertNotIn('hidden',json.dumps(proof))
+
+
 class MockStartupContract(unittest.TestCase):
     def test_shared_mock_start_accepts_existing_two_argument_call_and_instruments_failure(self):
         import ast
