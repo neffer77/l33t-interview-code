@@ -10,7 +10,7 @@
   const COLORS=Object.freeze({materials:0xc8925a,trade:0xffd166,research:0x8ecae6,compute:0xb39ddb,infrastructure:0xf9c74f,stability:0x8ee3c1});
   const DEPTH=1e6;
   let current=null,queue=[],timer=null,playing=false,arrival=null,firstPlacement=null,activeCompletion=null;
-  const COMPLETION_MS=2200,COMPLETION_SEEN_LIMIT=64,completionSeen=new Map();
+  const COMPLETION_MS=2200,COMPLETION_SEEN_LIMIT=64,completionSeen=new Map(),upgradeSeen=new Map();
   const RETURN_FOCUS_MS=220, RETURN_CUE_MS=320, RETURN_QUIET_MS=1300;
 
   function now(){return Date.now()}
@@ -71,6 +71,29 @@
     completionSeen.set(identity,now());
     if(completionSeen.size>COMPLETION_SEEN_LIMIT)completionSeen.delete(completionSeen.keys().next().value);
     enqueue({type:'complete',at:now(),id:e.id,name:buildingName(e),x:e.x,y:e.y,placedAt:tile.placedAt})
+  }
+  function upgradeTile(m){
+    const tile=C.game?.world?.tile?.(m?.x,m?.y);
+    return !!tile&&tile.buildingId===m?.id&&tile.placedAt===m.placedAt&&tile.upgradedAt===m.upgradedAt
+      &&tile.level===m.level?tile:null;
+  }
+  const cueTile=m=>m.type==='upgrade'?upgradeTile(m):completeTile(m);
+  function onPaidUpgrade(e={}){
+    if(!e.economyCost||!(Number(e.economyCost.money)>0)||!Number.isInteger(e.x)||!Number.isInteger(e.y)
+      ||!Number.isFinite(e.placedAt)||!Number.isFinite(e.upgradedAt)||![2,3].includes(e.level)
+      ||e.fromLevel!==e.level-1||!upgradeTile(e))return;
+    const identity=[e.id,e.x,e.y,e.placedAt,e.upgradedAt,e.level].join(':');
+    if(upgradeSeen.has(identity))return;
+    upgradeSeen.set(identity,now());
+    if(upgradeSeen.size>COMPLETION_SEEN_LIMIT)upgradeSeen.delete(upgradeSeen.keys().next().value);
+    if(!completionCityVisible())return;
+    const m={...e,type:'upgrade',name:buildingName(e),at:now()};
+    raf(()=>{
+      if(!upgradeTile(m)||!completionCityVisible())return;
+      // A direct purchase takes precedence over an ambient completion notice.
+      if(activeCompletion)clearCompletion();
+      playComplete(scene(),m);
+    });
   }
   function enqueue(m){queue=queue.filter(fresh).filter(q=>!(m.type==='complete'&&q.type==='complete'&&q.x===m.x&&q.y===m.y));queue.push(m);if(queue.length>MAX_QUEUE)queue.splice(0,queue.length-MAX_QUEUE);watch()}
 
@@ -362,7 +385,7 @@
   function clearCompletion(p=activeCompletion){
     if(!p||activeCompletion!==p)return;
     clearInterval(p.follow);clearTimeout(p.timer);
-    releaseCompletionHeader(p);p.node.remove();activeCompletion=null;
+    releaseCompletionHeader(p);p.node.remove();p.halo?.remove();activeCompletion=null;
   }
   function completionMapNode(p){
     releaseCompletionHeader(p);
@@ -410,9 +433,10 @@
   }
   function updateCompletion(p){
     if(activeCompletion!==p)return false;
-    if(!completeTile(p.m)||scene()!==p.scene||!completionCityVisible()){clearCompletion(p);return false}
+    if(!cueTile(p.m)||scene()!==p.scene||!completionCityVisible()){clearCompletion(p);return false}
     const node=p.node;
     node.dataset.motion=reducedMotion()?'static':'subtle';
+    if(p.halo)p.halo.style.visibility='hidden';
     // Once the title fallback is visible, keep it in that stable lane until
     // the cue expires, unless an actual layout change makes it unsafe.
     if(p.header&&completionHeaderStatus(p))return true;
@@ -442,6 +466,17 @@
     if(q.x>=area.left&&q.x<=area.right&&q.y>=area.top&&q.y<=area.bottom){
       const sprite=s.buildingRefs?.get?.(p.m.x+','+p.m.y)?.image?.getBounds?.();
       const a=sprite?project(sprite.x,sprite.y):q,b=sprite?project(sprite.x+sprite.width,sprite.y+sprite.height):q;
+      const ref=s.buildingRefs?.get?.(p.m.x+','+p.m.y);
+      // Only emphasize the exact newly rendered tier. A covered sprite gets
+      // the status alone, not a ring projected across controls.
+      if(p.m.type==='upgrade'&&ref?.level===p.m.level&&sprite&&clear(a.x,a.y,b.x-a.x,b.y-a.y)){
+        if(!p.halo){
+          p.halo=document.createElement('div');p.halo.className='city-upgrade-highlight';
+          p.halo.setAttribute('aria-hidden','true');C.phaserCity.host.appendChild(p.halo);
+        }
+        Object.assign(p.halo.style,{left:(a.x-host.left)+'px',top:(a.y-host.top)+'px',width:(b.x-a.x)+'px',height:(b.y-a.y)+'px',visibility:'visible'});
+        p.halo.dataset.motion=node.dataset.motion;
+      }
       for(const [x,y] of [[q.x-w/2,a.y-h-gap],[q.x-w/2,b.y+gap],[b.x+gap,q.y-h/2],[a.x-w-gap,q.y-h/2]])
         if(clear(x,y))return show(x,y,'plot');
     }
@@ -458,21 +493,28 @@
     node.style.visibility='visible';node.style.clipPath='inset(50%)';node.dataset.placement='status-hidden';return true;
   }
   function playComplete(s,m){
-    if(!s||activeCompletion||m.presented||!Number.isFinite(m.placedAt)||!completeTile(m)||!completionCityVisible())return false;
+    if(!s||activeCompletion||m.presented||!Number.isFinite(m.placedAt)||!cueTile(m)||!completionCityVisible())return false;
     const host=C.phaserCity.host,node=document.createElement('div');
     node.className='city-completion-cue city-payoff-complete';
     node.setAttribute('role','status');node.setAttribute('aria-live','polite');
     node.dataset.placedAt=String(m.placedAt);node.dataset.buildingId=m.id;
     node.dataset.x=String(m.x);node.dataset.y=String(m.y);
-    node.textContent='✓ '+m.name+' complete';
+    if(m.type==='upgrade'){
+      node.classList.add('city-paid-upgrade-cue');
+      node.dataset.fromLevel=String(m.fromLevel);node.dataset.level=String(m.level);
+      node.dataset.upgradedAt=String(m.upgradedAt);
+      node.textContent='✓ Level '+m.fromLevel+' → '+m.level;
+      node.setAttribute('aria-label',m.name+' upgraded from Level '+m.fromLevel+' to Level '+m.level);
+    }else node.textContent='✓ '+m.name+' complete';
     host.appendChild(node);
     m.presented=true;
     const p=activeCompletion={scene:s,m,node,follow:null,timer:null};
     if(!updateCompletion(p))return false;
     p.follow=setInterval(()=>updateCompletion(p),120);
     p.timer=setTimeout(()=>clearCompletion(p),COMPLETION_MS);
-    C.events?.emit?.('city-payoff:played',{type:'complete',id:m.id,x:m.x,y:m.y,placedAt:m.placedAt,
-      presentation:'ordinary-completion',placement:node.dataset.placement,reducedMotion:reducedMotion()});
+    C.events?.emit?.('city-payoff:played',{type:m.type,id:m.id,x:m.x,y:m.y,placedAt:m.placedAt,
+      ...(m.type==='upgrade'?{fromLevel:m.fromLevel,level:m.level,upgradedAt:m.upgradedAt}:{}),
+      presentation:m.type==='upgrade'?'paid-upgrade':'ordinary-completion',placement:node.dataset.placement,reducedMotion:reducedMotion()});
     return true
   }
   function cheer(s,p,delay){
@@ -485,14 +527,14 @@
     for(const event of ['world:building-unplaced','world:building-demolished','world:building-placed','world:relocation-finished','world:city-restored'])
       on(event,()=>{
         queue=queue.filter(m=>m.type!=='complete'||completeTile(m));
-        if(activeCompletion&&!completeTile(activeCompletion.m))clearCompletion();
+        if(activeCompletion&&!cueTile(activeCompletion.m))clearCompletion();
       });
     on('world:selected',selected=>{
       if(arrival&&(selected?.x!==arrival.x||selected?.y!==arrival.y)){
         arrival=null;clearNeighborhoodCue();
       }
     });
-    on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('learning-city:goal-met',onGoalMet);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);
+    on('learning:mastered',begin);on('coding:rewarded',onRewarded);on('city-growth:applied',onGrowth);on('world:construction-boost-earned',onBoost);on('learning-city:build-ready',onUnlock);on('learning-city:goal-met',onGoalMet);on('story:beat',onBeat);on('placement:confirmed',onPlacement);on('world:construction-complete',onComplete);on('world:building-upgraded',onPaidUpgrade);
     return true}
   C.CityPayoff={VERSION,FRESH_MS,summary,mentor,worthShowing,pending,cityVisible,reducedMotion,show,campaignBonusPlot,showCampaignBonus,play,install,isFirstPaidCompletion,completionHandled,beginNeighborhoodReturn,neighborhoodReturnCue,frameNeighborhoodReturn,_state:()=>({current,queue:[...queue],playing})};
   install();

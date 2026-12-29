@@ -1189,8 +1189,10 @@ def check_upgrade_funding(page, editor, out, target):
     used=set()
     for width,height in [(320,390),(390,500)]:
         page.set_viewport_size({'width':width,'height':height})
+        page.emulate_media(reduced_motion='reduce' if width==320 else 'no-preference')
         seeded=page.evaluate("""p=>{
           const C=Codeopolis,w=C.game.world,cost=w.multiResourceUpgradeCost(p.x,p.y);
+          state.quality={...state.quality,reducedMotion:false};
           for(const [id,needed] of Object.entries(cost.resources)){
             const balance=C.ConceptResources.balances(state)[id],goal=needed-(id==='trade'?1:0);
             if(balance>goal)C.ConceptResources.spend(state,{[id]:balance-goal},'test:upgrade-wallet');
@@ -1264,6 +1266,11 @@ def check_upgrade_funding(page, editor, out, target):
         # Only the real Upgrade click debits the actual quote.
         purchase=inspector.locator('.p1-upgrade')
         expect(purchase).to_be_enabled()
+        cue=page.locator('.city-paid-upgrade-cue')
+        expect(cue).to_have_count(0)
+        art=page.evaluate("""p=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),r=s.buildingRefs.get(p.x+','+p.y);
+          return {level:r.level,key:r.assetKey,frame:r.image.frame.name};}""",target)
+        assert art=={'level':before['level'],'key':f"bld-market-{before['level']}",'frame':f"bld-market-{before['level']}"},art
         if out:page.screenshot(path=str(out/f'upgrade-funded-{width}-{height}.png'))
         # City production does not stop simply because the supply-chain
         # conversions are paused. Simulate elapsed time, then run the real
@@ -1307,6 +1314,21 @@ def check_upgrade_funding(page, editor, out, target):
             touch(purchase)
         finally:
             proof=page.evaluate('()=>window.stopUpgradeProbe()')
+        expect(cue).to_be_visible(timeout=10000)
+        expect(cue).to_have_text(f"✓ Level {before['level']} → {before['level']+1}")
+        expect(cue).to_have_attribute('data-motion','static' if width==320 else 'subtle')
+        payoff=cue.evaluate("""(n,p)=>{
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),r=s.buildingRefs.get(p.x+','+p.y);
+          const box=n.getBoundingClientRect(),owned=e=>{const b=e.getBoundingClientRect();return e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))};
+          return {plot:[Number(n.dataset.x),Number(n.dataset.y)],placedAt:Number(n.dataset.placedAt),level:r.level,key:r.assetKey,frame:r.image.frame.name,
+            placement:n.dataset.placement,fit:box.top>=0&&box.left>=0&&box.right<=innerWidth&&box.bottom<=innerHeight,
+            pointer:getComputedStyle(n).pointerEvents,closeOwned:owned(document.querySelector('.p1-manager-close')),moreOwned:owned(document.querySelector('#codeopolisMoreButton'))};
+        }""",target)
+        assert payoff['plot']==[target['x'],target['y']] and payoff['placedAt']==fixture['placedAt'],payoff
+        assert payoff['level']==before['level']+1 and payoff['key']==payoff['frame']==f"bld-market-{before['level']+1}",payoff
+        assert payoff['placement'] in ['plot','status','status-header'] and payoff['fit'] and payoff['pointer']=='none' and payoff['closeOwned'] and payoff['moreOwned'],payoff
+        if out:page.screenshot(path=str(out/f'upgrade-payoff-{width}-{height}.png'))
+        print('Actual paid upgrade visual:',payoff,flush=True)
         assert proof['upgrades']==[{**target,'level':before['level']+1,'cost':funded['cost']}],proof
         assert len(proof['resources'])==len(proof['coins'])==1,proof
         resource_spend=proof['resources'][0];coin_spend=proof['coins'][0]
@@ -1327,9 +1349,24 @@ def check_upgrade_funding(page, editor, out, target):
             'passiveCoinAccrual':passive['after']-passive['before'],'fundedSnapshotMoney':funded['money'],
             'beforeCoinDebit':resource_spend['after']['money'],'actualCoinDebit':resource_spend['after']['money']-coin_spend['money'],
             'quotedCoinDebit':funded['cost']['money'],'afterUiMoney':after['money'],'wallet':expected_wallet},flush=True)
+        if width==320:
+            touch(inspector.get_by_role('button',name='Close',exact=True))
+            expect(inspector).to_have_count(0)
+        else:
+            more=shell.locator('#codeopolisMoreButton')
+            more.tap()
+            expect(page.locator('#codeopolisIonicMore')).to_be_visible(timeout=5000)
+            page.locator('#codeopolisIonicMore [data-close-more]').tap()
         print(f'Upgrade funding {width}x{height}: real {chosen} judge, exact original tier, actual +{grant["granted"]} Trade, reload and owned touch return, single explicit paid upgrade: OK',flush=True)
     expect(inspector.locator('.p1-upgrade')).to_be_disabled()
     expect(quote.get_by_role('button',name='Earn missing supplies',exact=True)).to_have_count(0)
+    page.reload(wait_until='domcontentloaded')
+    expect(shell).to_be_visible(timeout=25000)
+    if shell.get_attribute('data-view')!='city':
+        shell.locator('ion-tab-button[data-tab="city"]').tap(timeout=15000)
+    page.wait_for_function("""p=>{const r=Codeopolis.phaserCity?.game?.scene?.getScene('CodeopolisCity')?.buildingRefs?.get(p.x+','+p.y);return r?.level===3&&r.assetKey==='bld-market-3'}""",arg=target,timeout=25000)
+    expect(cue).to_have_count(0)
+    assert state_snapshot()['level']==3 and state_snapshot()['placedAt']==fixture['placedAt']
 
 
 def main():
