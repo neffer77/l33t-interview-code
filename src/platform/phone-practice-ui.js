@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    uniquePaths: { id: 'unique-paths', label: 'Unique Paths rolling row operations', choices: 'pathsChoice', trace: 'pathsTrace', model: A?.pathsOps, codingNav: true, leadRetry: true, revealFirst: true },
     decodeWays: { id: 'decode-ways', label: 'Decode Ways rolling DP operations', choices: 'decodeChoice', trace: 'decodeTrace', model: A?.decodeOps, codingNav: true, leadRetry: true, revealFirst: true },
     jumpGame: { id: 'jump-game', label: 'Jump Game reach operations', choices: 'jumpChoice', trace: 'jumpTrace', model: A?.jumpOps, codingNav: true, leadRetry: true, revealFirst: true },
     containerWater: { id: 'container-water', label: 'Container two-pointer operations', choices: 'containerChoice', trace: 'containerTrace', model: A?.containerOps, codingNav: true, leadRetry: true, revealFirst: true },

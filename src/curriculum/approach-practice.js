@@ -2154,8 +2154,91 @@
     },
   ], true);
 
+  const pathsBrief = {
+    id: 'unique-paths', title: 'Unique Paths',
+    prompt: 'A city survey robot starts in the top-left of a rectangular street grid and travels to the bottom-right. It may only move right or down. How can the city count different routes without storing them all?',
+    correct: 'sum-entry',
+    choices: [
+      ['max-entry', 'Keep the larger route count from above or from the left', 'This counts all distinct routes, not a best route. Paths entering from above and left are distinct, so both must count.'],
+      ['sum-entry', 'Add the counts from above and the left at each cell', 'Right. Every route enters the cell from one of those two directions, never both as its final move. The first row and first column have exactly one route each.'],
+      ['multiply-entry', 'Multiply the route counts from above and left', 'The robot arrives from one or the other direction, not both. Adding the disjoint possibilities counts routes; multiplying would invent combinations.'],
+    ],
+  };
+  const pathsOps = operations([
+    {
+      id: 'init', title: 'Give the whole first row one route per cell',
+      question: 'The grid is 3 rows and 4 columns. Each cell on the top row is reached by moving only right. Which Python list initializes these four prefix counts?',
+      before: 'm = 3; n = 4; first row', correct: 'init-ones',
+      choices: [
+        ['init-width', 'row = [1] * m', 'm is the number of rows, not columns. A rolling row needs one slot for each of the n columns.', 'row = [1, 1, 1] (wrong width)'],
+        ['init-ones', 'row = [1] * n', 'Yes. All n top-row cells have one path from the start. Integers are immutable, so this list repetition is safe.', 'row = [1, 1, 1, 1]'],
+        ['init-zeros', 'row = [0] * n', 'A zero would mean those cells have no paths, even though all top-row cells can be reached by moving right.', 'row = [0, 0, 0, 0] (no routes)'],
+      ],
+    },
+    {
+      id: 'rows', title: 'Start at the second physical row',
+      question: 'The first row is already initialized. Which outer loop advances through all remaining rows exactly once?',
+      before: 'm = 3; indices 0, 1, 2; row 0 done', correct: 'rows-after-top',
+      choices: [
+        ['rows-all', 'for _ in range(m):', 'This runs three passes instead of two. It would count paths through an extra nonexistent row.', '3 updates (one extra)'],
+        ['rows-after-top', 'for _ in range(1, m):', 'Yes. Indices 1 and 2 are the remaining rows. The underscore convention signals that the row index itself is not used.', '2 updates: rows 1 and 2'],
+        ['rows-columns', 'for _ in range(1, n):', 'The outer loop advances through physical rows, not columns. With a rectangular grid, swapping the dimensions here counts the wrong height.', '3 updates (wrong height)'],
+      ],
+    },
+    {
+      id: 'cols', title: 'Visit columns from left to right, skipping the boundary',
+      question: 'The first column must stay 1. To add the already-updated current row cell on the left, what order should the next columns use?',
+      before: 'row = [1, 1, 1, 1]; n = 4', correct: 'cols-left-right',
+      choices: [
+        ['cols-reverse', '    for col in range(n - 1, 0, -1):', 'With this top-left-to-bottom-right recurrence, right-to-left leaves the left neighbor from the previous row. A reverse DP can work with different boundaries and a right neighbor, but not this update.', 'col = 3, 2, 1 (stale left)'],
+        ['cols-zero', '    for col in range(n):', 'At col=0, col-1 is -1 in Python and reads the last element. It would corrupt the first-column boundary.', 'col = 0 reads row[-1]'],
+        ['cols-left-right', '    for col in range(1, n):', 'Yes. Visit 1, 2, 3 in increasing order, so row[col-1] already belongs to the current physical row and column zero remains one.', 'col = 1, 2, 3'],
+      ],
+    },
+    {
+      id: 'combine', title: 'Combine the old above count with the new left count',
+      question: 'At col=2 of the second physical row, two routes reach the left neighbor and one reaches the cell above. Which Python operation counts all three?',
+      before: 'row = [1, 2, 1, 1]; col = 2', correct: 'add-above-left',
+      choices: [
+        ['overwrite', '        row[col] = row[col - 1]', 'This loses the old above count of one, so only the routes entering from the left survive.', 'row = [1, 2, 2, 1] (lost above)'],
+        ['add-above-left', '        row[col] += row[col - 1]', 'Yes. row[col] still contains the previous physical row (above), and row[col-1] has just been updated (left). 1 + 2 = 3; no separate grid is needed.', 'row = [1, 2, 3, 1]'],
+        ['max-entry', '        row[col] = max(row[col], row[col - 1])', 'This would optimize a value, not count all disjoint routes. Both above and left entries lead to distinct complete paths.', 'row = [1, 2, 2, 1] (not a sum)'],
+      ],
+    },
+    {
+      id: 'trace', title: 'Keep the updated row for the next pass',
+      question: 'The 3×4 grid started at [1,1,1,1]. After the next row, [1,2,3,4], which row does the final left-to-right pass produce?',
+      before: 'row = [1, 2, 3, 4]; next physical row', correct: 'rolling-trace',
+      choices: [
+        ['reset-row', '[1, 2, 3, 4]', 'Resetting to all ones every outer pass would discard the above counts. Carry the existing row forward.', 'reset erases paths from above'],
+        ['stale-left', '[1, 3, 5, 7]', 'Those numbers add two old row values. After updating col=1 to 3, col=2 must use that new 3, rather than old 2.', 'col 2 mistakenly uses old left = 2'],
+        ['rolling-trace', '[1, 3, 6, 10]', 'Yes. First 2+1=3; then 3+3=6; finally 4+6=10. The old current slot plus the freshly updated left slot carries both dimensions in one list.', 'row = [1, 3, 6, 10]'],
+      ],
+    },
+    {
+      id: 'boundaries', title: 'A one-row or one-column grid has a single route',
+      question: 'What happens if the city is just one long straight street, horizontal (1×5) or vertical (5×1)?',
+      before: 'A: m=1, n=5; B: m=5, n=1', correct: 'single-axis',
+      choices: [
+        ['five-each', 'A: 5; B: 5', 'Five cells do not mean five paths. There is only one sequence of moves along either straight street.', 'counts cells, not paths'],
+        ['single-axis', 'A: 1; B: 1', 'Yes. A never enters the outer loop. B never enters its inner loop. The initialized one is preserved in either case, including a 1×1 grid.', '1×5 → 1; 5×1 → 1'],
+        ['zero-vertical', 'A: 1; B: 0', 'The first column remains one because down is the only legal move. An empty inner loop does not mean an unreachable destination.', 'incorrectly rejects one column'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the bottom-right count',
+      question: 'The rolling row now represents the bottom physical row. Which Python expression returns the destination?',
+      before: 'row = [1, 3, 6, 10]', correct: 'return-last',
+      choices: [
+        ['return-sum', 'return sum(row)', 'This counts paths to all cells on the bottom row, not just the destination.', 'returns 20 (wrong endpoint)'],
+        ['return-last', 'return row[-1]', 'Yes. Python index -1 is the last cell, the bottom-right destination. For positive m,n, each grid cell is visited at most once: O(mn) time and O(n) auxiliary space.', 'returns 10'],
+        ['return-first', 'return row[0]', 'This is the bottom-left boundary, always one. It would work only for a differently oriented recurrence, or a single column.', 'returns 1 (bottom-left)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2411,5 +2494,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, scratch, dispatchTransfer };
 })();

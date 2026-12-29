@@ -192,6 +192,42 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const pathsBrief=approach.getForChallenge('unique-paths',null);
+assert.ok(pathsBrief,'Unique Paths needs its own optional Think first');
+assert.equal(pathsBrief.correct,'sum-entry');
+const pathsOps=approach.pathsOps;
+assert.deepEqual(Array.from(pathsOps.steps,s=>s.correct),['init-ones','rows-after-top','cols-left-right','add-above-left','rolling-trace','single-axis','return-last']);
+const pathsPieces=[0,1,2,3,6].map(i=>{const step=pathsOps.steps[i];return step.choices.find(c=>c[0]===step.correct)[1];});
+const pathsOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from math import comb
+from itertools import product
+parts=json.loads(sys.argv[1])
+body='def unique_paths(m, n):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+# A route consists of m-1 downs and n-1 rights in any order.
+def oracle(m,n):return comb(m+n-2,m-1)
+checks=0
+for m,n in product(range(1,101),repeat=2):
+    actual=ns['unique_paths'](m,n);expected=oracle(m,n);checks+=1
+    assert type(actual) is int and actual==expected,(m,n,actual,expected)
+for m,n,expected in [(3,7,28),(3,2,3),(1,1,1),(1,100,1),(100,1,1),(3,4,10)]:
+    assert ns['unique_paths'](m,n)==expected==oracle(m,n)
+bad={};exec(body.replace('range(1, n)','range(n-1,0,-1)'),bad)
+assert bad['unique_paths'](3,4)!=oracle(3,4)
+bad={};exec(body.replace('row[col] += row[col - 1]','row[col] = row[col - 1]'),bad)
+assert bad['unique_paths'](3,4)!=oracle(3,4)
+print(f'Unique Paths independent binomial route oracle {checks} positive grids; reverse update and overwrite counterexamples')
+`,JSON.stringify(pathsPieces)],{encoding:'utf8'});
+assert.equal(pathsOracle.status,0,pathsOracle.stderr);console.log(pathsOracle.stdout.trim());
+const pathsProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(pathsProgress,'unique-paths'));assert(approach.choose(pathsProgress,'unique-paths','sum-entry'));
+assert.deepEqual(pathsProgress.solved,[]);assert.deepEqual(pathsProgress.mastery,{});assert.deepEqual(pathsProgress.history,[]);assert.equal(pathsProgress.money,100);
+let pathsBefore=[];for(const [index,key] of [[0,'init-ones'],[1,'rows-after-top'],[2,'cols-left-right']])pathsBefore=pathsOps.record(pathsBefore,index,key);
+assert.deepEqual(Array.from(pathsOps.retry(pathsOps.record(pathsBefore,3,'overwrite'),3)),Array.from(pathsBefore));
+assert.equal(pathsOps.retry(pathsOps.record(pathsBefore,3,'add-above-left'),3),null);
+assert.ok(!approach.variants.some(p=>p.id==='unique-paths'),'same-job practice must not change mixed review');
+
 const decodeBrief=approach.getForChallenge('decode-ways',null);
 assert.ok(decodeBrief,'Decode Ways needs its own optional Think first');
 assert.equal(decodeBrief.correct,'count-both');
