@@ -28,10 +28,19 @@ async function hostResizeFixture(){
   const frames=new Map(),timers=[],calls=[];let next=0,observer,disconnected=false;
   const host={clientWidth:770,clientHeight:464,style:{},remove(){},getBoundingClientRect(){return {width:this.clientWidth,height:this.clientHeight}}};
   const legacy={style:{},insertAdjacentElement(){}};
-  const canvas={width:770,height:464,addEventListener(){}};
+  const events=new Map(),listen=(target,type,fn,options)=>events.set(target+':'+type,{fn,options}),
+    unlisten=(target,type,fn)=>{if(events.get(target+':'+type)?.fn===fn)events.delete(target+':'+type)};
+  let left=12,top=66,offsetY=0,updates=0;
+  const canvas={width:770,height:464,addEventListener(t,f,o){listen('canvas',t,f,o)},removeEventListener(t,f){unlisten('canvas',t,f)},
+    getBoundingClientRect(){return {left,top,width:host.clientWidth,height:host.clientHeight}}};
   const parentSize={width:770,height:464};
   let duringRefresh=null;
-  const scale={width:770,height:464,parentSize,
+  const scale={width:770,height:464,parentSize,baseSize:parentSize,
+    canvasBounds:{left,top,width:770,height:464},
+    displayScale:{x:1,y:1,set(x,y){this.x=x;this.y=y}},
+    updateBounds(){updates++;Object.assign(this.canvasBounds,canvas.getBoundingClientRect(),{top:top+offsetY})},
+    transformX(x){return (x-this.canvasBounds.left)*this.displayScale.x},
+    transformY(y){return (y-this.canvasBounds.top)*this.displayScale.y},
     getParentBounds(){const changed=parentSize.width!==host.clientWidth||parentSize.height!==host.clientHeight;
       parentSize.width=host.clientWidth;parentSize.height=host.clientHeight;return changed},
     refresh(){calls.push('refresh');this.width=canvas.width=parentSize.width;this.height=canvas.height=parentSize.height;
@@ -49,8 +58,10 @@ async function hostResizeFixture(){
   for(const name of modules)C[name]=Module;
   Module.refresh=()=>{};
   const Phaser={AUTO:0,CANVAS:1,Scale:{RESIZE:5},VERSION:'3.90.0',Game:function(){return game}};
-  const window={Codeopolis:C,Phaser,matchMedia:()=>({matches:false})};
-  const document={getElementById:id=>id==='cityCanvas'?legacy:null,querySelector:()=>null,createElement:()=>host};
+  const window={Codeopolis:C,Phaser,matchMedia:()=>({matches:false}),get pageYOffset(){return offsetY},
+    addEventListener(t,f,o){listen('window',t,f,o)},removeEventListener(t,f){unlisten('window',t,f)}};
+
+  const document={documentElement:{clientLeft:0,clientTop:0},getElementById:id=>id==='cityCanvas'?legacy:null,querySelector:()=>null,createElement:()=>host};
   const ctx=vm.createContext({window,document,Phaser,console,Date,
     setTimeout(fn,ms){timers.push({fn,ms});return timers.length},clearTimeout(){},clearInterval(){},
     requestAnimationFrame(fn){frames.set(++next,fn);return next},cancelAnimationFrame(id){frames.delete(id)},
@@ -58,7 +69,9 @@ async function hostResizeFixture(){
   });
   vm.runInContext(fs.readFileSync('src/civilization/phaser/phaser-bootstrap.js','utf8'),ctx);
   assert.equal(await boot.start({},C.game.state),true,'actual bootstrap must publish renderer');
-  return {C,boot,host,game,scale,calls,frames,notify:()=>observer(),
+  return {C,boot,host,game,scale,calls,frames,notify:()=>observer(),events,
+    translate(y,offset=0){top=y;offsetY=offset},get updates(){return updates},
+    capture(target,type){const e=events.get(target+':'+type);assert.ok(e?.options?.capture,'native capture before Phaser input');e.fn({target:canvas})},
     during(fn){duringRefresh=fn},tick(){const batch=[...frames.values()];frames.clear();batch.forEach(fn=>fn())},get disconnected(){return disconnected}};
 }
 {
@@ -94,3 +107,26 @@ async function hostResizeFixture(){
   assert.equal(f.disconnected,true,'renderer fallback disconnects host resize observer');
 }
 console.log('Phaser RESIZE-mode: initial host reflow, stable frame, hidden guard, coalesced retry and cleanup');
+
+// Nested scroll changes the canvas's client origin without changing its
+// width/height or the camera. The observed hosted Park was 144px off when
+// the scale input cache lagged. Real bootstrap must update input geometry
+// before Phaser reads it, not resize the healthy drawing buffer.
+{
+  const f=await hostResizeFixture(),{scale,calls}=f;
+  const before=calls.length;
+  f.translate(-78);
+  f.capture('window','scroll');
+  assert.equal(scale.transformY(312),390,'scroll moves canvas origin immediately');
+  f.translate(-94); // direct layout change before the scroll event dispatch
+  f.capture('canvas','mousedown');
+  assert.equal(scale.transformY(312),406,'native capture corrects the same trusted press');
+  f.translate(-78,144); // document scroll: DOM pageY includes page offset
+  f.capture('canvas','touchstart');
+  assert.equal(scale.transformY(312+144),390);
+  assert.equal(calls.length,before,'translation must not resize or refresh a healthy backing');
+  const updates=f.updates;f.capture('canvas','mouseup');assert.equal(f.updates,updates,'unchanged bounds do not repeat work');
+  f.boot.fallback('input cleanup');
+  assert.equal(f.events.has('window:scroll'),false);
+  assert.equal(f.events.has('canvas:mousedown'),false);
+}

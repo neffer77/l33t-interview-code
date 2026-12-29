@@ -113,7 +113,7 @@
   }
   function needKey(need){
     const origin=need?.origin;
-    return JSON.stringify([need?.kind,need?.kind==='supply'?null:need?.title,need?.buildingId,need?.milestoneId,need?.resource,origin?.id,origin?.x,origin?.y]);
+    return JSON.stringify([need?.kind,need?.kind==='supply'?null:need?.title,need?.buildingId,need?.milestoneId,need?.resource,origin?.id,origin?.x,origin?.y,...(need?.kind==='upgrade'?[origin?.placedAt,need.fromLevel]:[])]);
   }
   function currentPlot(world,origin){
     return origin&&placed(world).find(b=>b.id===origin.id&&b.x===origin.x&&b.y===origin.y
@@ -122,7 +122,7 @@
   function serviceKind(need){
     return need?.kind==='infrastructure'&&['road','power'].includes(need.service)?need.service:null;
   }
-  function hasPlotReceipt(need){return need?.kind==='infrastructure'||need?.kind==='supply'}
+  function hasPlotReceipt(need){return need?.kind==='infrastructure'||need?.kind==='supply'||need?.kind==='upgrade'}
   function exactServicePlot(state,world,origin){
     if(!Number.isFinite(origin?.placedAt))return null;
     const plot=currentPlot(world,origin);
@@ -133,6 +133,10 @@
     return bonus?null:plot;
   }
   function receiptPlot(state,world,result){
+    if(result?.need?.kind==='upgrade'){
+      const quote=upgradeQuote(state,world,result.origin);
+      return quote?.level===result.need.fromLevel?quote.plot:null;
+    }
     if(result?.need?.kind==='supply'){
       // An existing bonus building can be the target of a later supply job.
       // A newer bonus at the same location cannot replace the earned receipt.
@@ -193,6 +197,14 @@
   function serviceReceipt(state,world,result=state?.interviewCityCampaign?.lastCompleted){
     if(!hasPlotReceipt(result?.need))return null;
     if(result.need.kind==='supply')return supplyReceipt(state,world,result);
+    if(result.need.kind==='upgrade'){
+      const quote=upgradeQuote(state,world,result.origin),same=quote?.level===result.need.fromLevel;
+      if(!same)return {service:'upgrade',status:'Original upgrade quote unavailable. No other building was selected.',next:'',canReturn:false,supplyOutcome:'unavailable'};
+      const missing=upgradeMissingLabel(quote.missing);
+      return {service:'upgrade',status:missing?'Still needed for Level '+(quote.level+1)+': '+missing+'.':'Supplies available for Level '+(quote.level+1)+'.',
+        next:'Return to the quote to review. Nothing has been purchased.',canReturn:inspecting(world),
+        supplyOutcome:missing?'shortage':'ready'};
+    }
     const service=serviceKind(result.need),plot=service&&exactServicePlot(state,world,result.origin);
     const current=plot&&world?.buildingServiceStatus?.(plot.x,plot.y);
     const flag=service==='road'?current?.roadConnected:current?.powerConnected;
@@ -293,6 +305,7 @@
     C.WorldOriginMissions?.begin?.(state,model,origin?.id||'city');
   }
   function resolveCampaignChallenge(state,world,need,active=null){
+    if(need.kind==='upgrade'&&active)return editorChallenge(active.challengeId);
     const resource=need.kind==='supply'&&need.supplyState==='shortage'?need.resource:null;
     return active?editorChallenge(active.challengeId)||chooseChallenge(state,world,need.concepts||[],resource)
       :need.challenge?editorChallenge(need.challenge.id):chooseChallenge(state,world,need.concepts||[],resource);
@@ -334,6 +347,55 @@
     const challenge=fresh&&previewReward(need,candidate)?.matchesNeed===true?candidate:null;
     return {origin:{...origin},missing:{...row.missing},resource,need,challenge,blockedByActive};
   }
+  // Quote a specific existing tier, never a building type or a projected
+  // reward. A replacement or a moved building cannot inherit this quote.
+  function upgradeQuote(state,world,origin){
+    const plot=Number.isFinite(origin?.placedAt)&&currentPlot(world,origin);
+    if(!plot||!(world.constructionProgress?.(plot.tile)>=1))return null;
+    const level=world.buildingLevel?.(plot.x,plot.y),cost=world.multiResourceUpgradeCost?.(plot.x,plot.y);
+    if(!cost||!level||level>=3||!C.MultiResourceEconomy?.missing)return null;
+    return {plot,level,cost,missing:C.MultiResourceEconomy.missing(state,cost)};
+  }
+  function upgradeMissingLabel(missing){
+    return [missing.money?missing.money+' Coins':'',supplyLabel(missing.resources)].filter(Boolean).join(' · ');
+  }
+  function plotUpgradeOffer(state,world,origin){
+    const quote=upgradeQuote(state,world,origin);
+    if(!quote||!upgradeMissingLabel(quote.missing))return null;
+    const active=state.interviewCityCampaign?.active,worldJob=state.worldOriginMissions?.active;
+    const blocked=!!(state.cityCrises?.active||state.r4Construction?.pendingMission||state.r4Construction?.neighborhoodJob
+      ||state.townCenterAdvancement?.practiceId||state.learningCity?.active||(worldJob&&!ownWorldJob(active,worldJob)));
+    const name=quote.plot.def?.name||origin.id,fromLevel=quote.level;
+    const needFor=resource=>({kind:'upgrade',title:'Fund '+name+' Level '+(fromLevel+1),fromLevel,
+      reason:'Earn supplies for this upgrade; review and purchase it yourself on return.',
+      resource,origin:{...origin,name},concepts:CONCEPT_BY_RESOURCE[resource]||[]});
+    const used=new Set((state.interviewCityCampaign?.history||[]).map(old=>old.challengeId));
+    const eligible=options=>(C.AdaptiveChallengeSelector?.ranked?.(state,world,options)||[])
+      .map(row=>editorChallenge((row.challenge||row).id))
+      .filter(c=>c&&!state.solved?.includes?.(c.id)&&!used.has(c.id));
+    let need=null,challenge=null;
+    if(!blocked&&active){
+      if(active.need?.kind==='upgrade'&&needKey(active.need)===needKey(needFor(active.need.resource))){
+        need=active.need;challenge=editorChallenge(active.challengeId);
+      }
+    }else if(!blocked){
+      const list=[...eligible(),...eligible({ignoreAgePool:true})];
+      for(const resource of [...Object.keys(quote.missing.resources||{}),...(quote.missing.money?['money']:[])]){
+        const next=list.find(c=>resource==='money'||C.ConceptResources?.rewardFor?.({challenge:c})?.resourceId===resource);
+        if(next){need=needFor(resource);challenge=next;break}
+      }
+    }
+    return {...quote,need,challenge,blockedByActive:blocked||!!(active&&!challenge)};
+  }
+  function startPlotUpgrade(state,world,origin,fromLevel,expectedChallengeId){
+    const selected=world?.world?.selected,anchor=selected&&(world.anchorFor?.(selected.x,selected.y)||selected);
+    if(!anchor||anchor.x!==origin?.x||anchor.y!==origin?.y||!inspecting(world))
+      return {ok:false,reason:'Select the original building again.'};
+    const offer=plotUpgradeOffer(state,world,origin);
+    if(!expectedChallengeId||offer?.level!==fromLevel||offer.challenge?.id!==expectedChallengeId)
+      return {ok:false,reason:'The upgrade quote or suggested job changed. Review it again.'};
+    return start(state,world,{...offer.need,challenge:offer.challenge},{expectedChallengeId});
+  }
   function startPlotSupply(state,world,origin,expectedChallengeId){
     const selected=world?.world?.selected,anchor=selected&&(world?.anchorFor?.(selected.x,selected.y)||selected);
     if(!anchor||anchor.x!==origin?.x||anchor.y!==origin?.y||!inspecting(world))
@@ -345,14 +407,23 @@
   }
   function start(state,world,need,{expectedChallengeId=null}={}){
     if(!need)return{ok:false,reason:'That city job changed. Choose it again.'};
+    // Resume an already committed funding job even if the old quote is no
+    // longer available; its eventual receipt will never retarget the purchase.
+    if(need.kind==='upgrade'&&!state.interviewCityCampaign?.active){
+      const offer=plotUpgradeOffer(state,world,need.origin);
+      if(!offer?.challenge||needKey(offer.need)!==needKey(need)||offer.challenge.id!==expectedChallengeId)
+        return {ok:false,reason:'Review the current upgrade quote.'};
+      need={...offer.need,challenge:offer.challenge};
+    }
     if(need.kind==='crisis'&&C.CityCrisisSystem?.startResolution)return C.CityCrisisSystem.startResolution(state,world);
+    if(need.kind==='upgrade'&&(state.cityCrises?.active||state.learningCity?.active||state.r4Construction?.pendingMission))return {ok:false,reason:'Finish your active city job first.'};
     const d=ensure(state),worldJob=state.worldOriginMissions?.active;
     const otherJob=state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId
       ||(worldJob&&!ownWorldJob(d.active,worldJob));
     if(otherJob)return{ok:false,reason:'Finish your active city job before starting another.'};
     if(d.active){
       if(needKey(need)!==needKey(d.active.need))return{ok:false,reason:'Finish your active Campaign job first.'};
-      if(d.active.origin&&!currentPlot(world,d.active.origin))return{ok:false,reason:'The original city plot is no longer available.'};
+      if(d.active.need?.kind!=='upgrade'&&d.active.origin&&!currentPlot(world,d.active.origin))return{ok:false,reason:'The original city plot is no longer available.'};
       const challenge=resolveCampaignChallenge(state,world,need,d.active);
       if(expectedChallengeId&&challenge?.id!==expectedChallengeId)return{ok:false,reason:'The suggested problem changed. Review the updated City jobs list.'};
       if(!challenge||!openEditor(state,challenge.id))return{ok:false,reason:'The Campaign challenge is not available in Code yet.'};
@@ -402,5 +473,5 @@
       ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};const codingReward=codingRewardReceipt(payload);if(codingReward)result.codingReward=codingReward;d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
   function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,plotSupplyOffer,startPlotSupply,rewardReceiptLabel,start,eligible,complete,snapshot,install};
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,plotSupplyOffer,startPlotSupply,plotUpgradeOffer,startPlotUpgrade,rewardReceiptLabel,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);

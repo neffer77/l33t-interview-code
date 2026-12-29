@@ -198,3 +198,30 @@ console.log('Earned reward dismissal and visible plot comparison: passed');
   assert.equal(nodes[1],actions);
   doc.createElement=previous;C.MultiResourceEconomy=previousEconomy;
 }
+
+// Unfunded quote has an additional 44px action and briefing. Keep them
+// within the inspector's existing scroll region so Last production is never
+// clipped to zero height by fixed children on a short phone.
+{
+  const m=Object.create(C.BuildingManagementUI.prototype);
+  const fixed=[],scroll=[];
+  const previous=doc.createElement,previousCampaign=C.InterviewCityCampaign,previousResources=C.ConceptResources;
+  doc.createElement=tag=>({tag,dataset:{},children:[],setAttribute(){},
+    append(...xs){this.children.push(...xs)}});
+  const art={kind:'verified atlas comparison'}, actions={querySelector:()=>({})};
+  const cost={kind:'live cost'},status={remove(){}};
+  const details={querySelector:s=>({'.p1-manager-actions':actions,'.p2-upgrade-cost':cost,
+    '[data-upgrade-status]':status})[s],after:(...xs)=>fixed.push(...xs),prepend:(...xs)=>scroll.push(...xs)};
+  m.el={classList:{remove(){},add(){},contains:()=>false},querySelector:()=>details};
+  m.world={};m.state={};m.upgradeArt=()=>art;
+  C.ConceptResources={RESOURCE_DEFS:{trade:{name:'Trade'}}};
+  C.InterviewCityCampaign={plotUpgradeOffer:()=>({level:1,need:{resource:'trade'},challenge:{id:'hash-job',title:'Hash job'}})};
+  m.describeUpgradeArt({id:'market',x:1,y:1,placedAt:5},{level:1,maxLevel:3},true);
+  assert.equal(scroll.length,1,'funding quote must share the bounded scrolling region; it cannot starve Last production');
+  assert.equal(scroll[0].className,'p1-upgrade-quote');
+  assert.equal(scroll[0].children[0],art);
+  assert.ok(scroll[0].children.includes(cost));
+  assert.equal(scroll[0].children.at(-1).dataset.upgradeFunding,'hash-job');
+  assert.deepEqual(fixed,[actions],'purchase and edit controls stay fixed');
+  doc.createElement=previous;C.InterviewCityCampaign=previousCampaign;C.ConceptResources=previousResources;
+}

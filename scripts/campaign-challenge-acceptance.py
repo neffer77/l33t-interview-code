@@ -1050,6 +1050,14 @@ def check_recurrent_supply(page, editor, out):
         expect(production.locator('[data-production-input]')).to_have_text('Used 2 Materials')
         expect(production.locator('[data-production-cycle]')).to_have_text(f"Last production · Cycle {actual['cycle']}")
         production.scroll_into_view_if_needed()
+        print('Actual production inspector geometry',width,height,production.evaluate("""p=>{
+          const manager=p.closest('#p1BuildingManager'),details=p.closest('.p1-plot-details'),quote=manager.querySelector('.p1-upgrade-quote');
+          const measure=e=>{if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {top:r.top,bottom:r.bottom,height:r.height,
+            clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop,overflow:s.overflowY,flex:s.flex}};
+          return {viewport:innerHeight,manager:measure(manager),details:measure(details),receipt:measure(p),
+            quote:measure(quote),quoteInDetails:details.contains(quote),
+            funding:measure(manager.querySelector('[data-upgrade-funding]')),actions:measure(manager.querySelector('.p1-manager-actions'))};
+        }"""),flush=True)
         expect(production).to_be_in_viewport()
         assert close.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}""")
         assert solves()==baseline+1 and page.evaluate('()=>Codeopolis.game.world.world.selected')==target
@@ -1117,6 +1125,159 @@ def check_recurrent_supply(page, editor, out):
     assert solves()==baseline+2
     page.wait_for_function("""p=>!Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').productionCues?.has(`${p.x},${p.y}`)""",arg=target,timeout=5000)
     print('City actual map production 390x500: genuine Trade, fully visible nine-point cue, safe nearby edge fallback, static Comfort, survives redraw with original timer then expires; no coding credit: OK',flush=True)
+
+
+    check_upgrade_funding(page, editor, out, target)
+
+
+def check_upgrade_funding(page, editor, out, target):
+    # Reuse the connected Market from the actual production route. Set an
+    # isolated wallet and eligible challenges; do not synthesize the award,
+    # completed campaign receipt, upgrade, or any interaction.
+    shell=page.locator('#codeopolisIonicShell')
+    inspector=page.locator('#p1BuildingManager:not(.hidden)')
+    quote=inspector.get_by_role('region',name='Building upgrade')
+    reward=page.locator('#rewardOverlay.show')
+    solutions={
+        'contains-duplicate':'def contains_duplicate(nums):\n    return len(set(nums)) != len(nums)',
+        'group-anagrams':'def group_anagrams(strs):\n    groups = {}\n    for word in strs:\n        groups.setdefault(tuple(sorted(word)), []).append(word)\n    return list(groups.values())',
+    }
+    def state_snapshot():
+        return page.evaluate("""p=>{
+          const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y);
+          return {level:w.buildingLevel(p.x,p.y),placedAt:t.placedAt,selected:w.world.selected,
+            cost:w.multiResourceUpgradeCost(p.x,p.y),wallet:C.ConceptResources.balances(state),
+            money:state.money,solves:state.codingRewards.solves,receipt:state.interviewCityCampaign.lastCompleted,
+            active:state.interviewCityCampaign.active,drafts:{two:state.attempts['two-sum'],array:state.attempts['max-profit']}};
+        }""",target)
+    def touch(control):
+        control.scroll_into_view_if_needed()
+        expect(control).to_be_in_viewport()
+        hit=control.evaluate("""b=>{
+          const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          const owned=b.contains(document.elementFromPoint(x,y));
+          window.upgradeTouch=null;
+          b.addEventListener('click',e=>window.upgradeTouch={trusted:e.isTrusted,owned:b.contains(e.target)},{once:true});
+          return {x,y,owned,size:Math.min(r.width,r.height)};
+        }""")
+        assert hit['owned'] and hit['size']>=44,hit
+        if control.get_attribute('data-upgrade-funding'):
+            print('Funding quote owned scroll target:',control.evaluate("""b=>{
+              const quote=b.closest('.p1-upgrade-quote'),details=b.closest('.p1-plot-details');
+              const r=b.getBoundingClientRect(),d=details?.getBoundingClientRect();
+              return {quoteInDetails:!!details&&details.contains(quote),button:{top:r.top,bottom:r.bottom,height:r.height},
+                details:d?{top:d.top,bottom:d.bottom,height:d.height,scrollTop:details.scrollTop}:null};
+            }"""),flush=True)
+            assert control.evaluate("""b=>{const d=b.closest('.p1-plot-details')?.getBoundingClientRect(),r=b.getBoundingClientRect();return !!d&&r.top>=d.top-1&&r.bottom<=d.bottom+1}""")
+        page.touchscreen.tap(hit['x'],hit['y'])
+        assert page.evaluate('()=>window.upgradeTouch')=={'trusted':True,'owned':True}
+    fixture=page.evaluate("""p=>{
+      const C=Codeopolis,w=C.game.world;
+      // Pause passive supply-chain conversions so wallet deltas are exactly
+      // the accepted coding grant and the later explicit purchase.
+      C.CitySupplyRuntime.setEnabled(state,false);
+      const fresh=new Set(['contains-duplicate','group-anagrams']);
+      state.solved=CHALLENGES.filter(c=>!fresh.has(c.id)).map(c=>c.id);
+      C.CityCrisisSystem.ensure(state).active=null;
+      C.CityCrisisSystem.ensure(state).lastResolvedAt=Date.now();
+      const t=w.tile(p.x,p.y);
+      const eligible=[...fresh].map(id=>CHALLENGES.find(c=>c.id===id)).filter(c=>c&&unlocked(c)
+        &&C.ConceptResources.rewardFor({challenge:c}).resourceId==='trade').map(c=>c.id);
+      return {level:w.buildingLevel(p.x,p.y),placedAt:t.placedAt,eligible};
+    }""",target)
+    assert fixture['level']==1 and set(fixture['eligible'])==set(solutions),fixture
+    used=set()
+    for width,height in [(320,390),(390,500)]:
+        page.set_viewport_size({'width':width,'height':height})
+        seeded=page.evaluate("""p=>{
+          const C=Codeopolis,w=C.game.world,cost=w.multiResourceUpgradeCost(p.x,p.y);
+          for(const [id,needed] of Object.entries(cost.resources)){
+            const balance=C.ConceptResources.balances(state)[id],goal=needed-(id==='trade'?1:0);
+            if(balance>goal)C.ConceptResources.spend(state,{[id]:balance-goal},'test:upgrade-wallet');
+            if(balance<goal)C.ConceptResources.refund(state,{[id]:goal-balance});
+          }
+          state.money=Math.max(state.money,cost.money+100);
+          w.select(p.x,p.y);persist(false);
+          return {missing:C.MultiResourceEconomy.missing(state,cost),cost};
+        }""",target)
+        assert seeded['missing']=={'resources':{'trade':1}},seeded
+        before=state_snapshot()
+        expect(quote).to_be_visible(timeout=15000)
+        expect(quote).to_contain_text('Missing:')
+        expect(quote).to_contain_text('1 Trade')
+        expect(inspector.locator('.p1-upgrade')).to_be_disabled()
+        earn=quote.get_by_role('button',name='Earn missing supplies',exact=True)
+        expect(earn).to_be_visible()
+        chosen=earn.get_attribute('data-upgrade-funding')
+        selection=page.evaluate("""({target,id})=>{
+          const C=Codeopolis,w=C.game.world,t=w.tile(target.x,target.y);
+          const c=CHALLENGES.find(c=>c.id===id),offer=C.InterviewCityCampaign.plotUpgradeOffer(state,w,{id:t.buildingId,...target,placedAt:t.placedAt});
+          return {fresh:!state.solved.includes(id),unlocked:!!c&&unlocked(c),resource:c&&C.ConceptResources.rewardFor({challenge:c}).resourceId,
+            expected:offer?.challenge?.id,need:offer?.need?.resource};
+        }""",{'target':target,'id':chosen})
+        assert chosen in solutions and chosen not in used and selection=={'fresh':True,'unlocked':True,'resource':'trade','expected':chosen,'need':'trade'},(chosen,selection)
+        used.add(chosen)
+        touch(earn)
+        expect(shell).to_have_attribute('data-view','challenge')
+        launched=state_snapshot()
+        assert launched['active']['challengeId']==chosen and launched['active']['origin']['placedAt']==fixture['placedAt'],launched
+        assert launched['wallet']==before['wallet'] and launched['level']==before['level'] and launched['solves']==before['solves'],launched
+        assert launched['drafts']==before['drafts']
+        editor.fill(solutions[chosen])
+        submit=page.locator('#challengeTab').get_by_role('button',name=CHALLENGE)
+        expect(submit).to_be_enabled(timeout=60000)
+        submit.tap()
+        expect(reward).to_contain_text('CAMPAIGN · PYTHON PASSED',timeout=45000)
+        earned=state_snapshot()
+        receipt=earned['receipt']
+        assert receipt['challengeId']==chosen and receipt['need']['kind']=='upgrade' and receipt['need']['fromLevel']==before['level'],earned
+        grant=receipt['codingReward']
+        assert grant['resourceId']=='trade' and grant['granted']>0,grant
+        assert earned['wallet']['trade']==before['wallet']['trade']+grant['granted'],earned
+        assert earned['level']==before['level'] and earned['solves']==before['solves']+1,earned
+        assert earned['cost']==before['cost'] and earned['drafts']==before['drafts'],earned
+        expect(reward.locator('[data-campaign-reward-credit]')).to_have_text(f"+{grant['granted']} Trade earned")
+        expect(reward.locator('[data-campaign-reward-status]')).to_contain_text('Nothing has been purchased')
+        touch(reward.get_by_role('button',name='Review upgrade',exact=True))
+        expect(shell).to_have_attribute('data-view','city')
+        expect(quote).to_be_visible(timeout=15000)
+        assert state_snapshot()['selected']==target
+        expect(quote).not_to_contain_text('Missing:')
+        expect(quote.get_by_role('button',name='Earn missing supplies',exact=True)).to_have_count(0)
+        # Reload the genuine saved receipt and return with the actual City jobs
+        # button, not by setting a selected plot on behalf of the player.
+        page.reload(wait_until='domcontentloaded')
+        expect(shell).to_be_visible(timeout=25000)
+        if shell.get_attribute('data-view')!='city':
+            shell.locator('ion-tab-button[data-tab="city"]').tap(timeout=15000)
+        close=inspector.get_by_role('button',name='Close',exact=True)
+        if close.is_visible():close.tap()
+        page.get_by_role('button',name=CAMPAIGN).filter(visible=True).tap(timeout=12000)
+        panel=page.locator('.r13-campaign-panel.show')
+        saved=panel.locator('[data-campaign-receipt]')
+        expect(saved).to_contain_text('Supplies available for Level '+str(before['level']+1))
+        touch(saved.get_by_role('button',name='Review upgrade',exact=True))
+        expect(quote).to_be_visible(timeout=15000)
+        funded=state_snapshot()
+        assert funded['selected']==target and funded['placedAt']==fixture['placedAt'] and funded['level']==before['level']
+        assert funded['wallet']==earned['wallet'] and funded['solves']==earned['solves'] and funded['cost']==before['cost']
+        # Only the real Upgrade click debits the actual quote.
+        purchase=inspector.locator('.p1-upgrade')
+        expect(purchase).to_be_enabled()
+        if out:page.screenshot(path=str(out/f'upgrade-funded-{width}-{height}.png'))
+        page.evaluate("""()=>{window.upgradePurchaseEvents=[];Codeopolis.events.on('world:building-upgraded',e=>{
+          if(e.economyCost)window.upgradePurchaseEvents.push({x:e.x,y:e.y,level:e.level,cost:e.economyCost});
+        })}""")
+        touch(purchase)
+        assert page.evaluate('()=>window.upgradePurchaseEvents')==[{**target,'level':before['level']+1,'cost':funded['cost']}]
+        after=state_snapshot()
+        assert after['level']==before['level']+1 and after['placedAt']==fixture['placedAt'],after
+        assert after['solves']==funded['solves'] and after['money']<=funded['money']-funded['cost']['money']+2,after
+        for resource,cost in funded['cost']['resources'].items():
+            assert after['wallet'][resource]==funded['wallet'][resource]-cost,after
+        print(f'Upgrade funding {width}x{height}: real {chosen} judge, exact original tier, actual +{grant["granted"]} Trade, reload and owned touch return, single explicit paid upgrade: OK',flush=True)
+    expect(inspector.locator('.p1-upgrade')).to_be_disabled()
+    expect(quote.get_by_role('button',name='Earn missing supplies',exact=True)).to_have_count(0)
 
 
 def main():

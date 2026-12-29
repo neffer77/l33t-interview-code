@@ -30,8 +30,13 @@
             return;
           }
           this.hideReward();
-          const roads=C.phaserCity?.roads?.fab, fallback=C.phaserCity?.campaign?.fab;
-          (roads?.getClientRects().length?roads:fallback)?.focus?.({preventScroll:true});
+          if(receipt.need?.kind==='upgrade'){
+            const quote=C.phaserCity?.manager?.el?.querySelector('.p1-upgrade-quote');
+            if(quote){quote.tabIndex=-1;quote.focus({preventScroll:true})}
+          }else{
+            const roads=C.phaserCity?.roads?.fab, fallback=C.phaserCity?.campaign?.fab;
+            (roads?.getClientRects().length?roads:fallback)?.focus?.({preventScroll:true});
+          }
           return;
         }if(e.target.closest('[data-reward-campaign-bonus]')){
           const chosen=this.campaignBonus;
@@ -171,7 +176,7 @@
       const receiptName=city.some(r=>r.separateBonus)?`Your original ${placeName}`:placeName;
       const back=block?`<section class="reward-neighborhood" data-block-return-receipt aria-label="Completed neighborhood job"><div class="reward-neighborhood-label">NEIGHBORHOOD JOB COMPLETE</div><b>${esc(receiptName)}</b><span>${esc(block.confirmation)}</span></section><div class="reward-actions reward-block-action"><button class="btn primary reward-continue" data-reward-neighborhood>Back to your block →</button></div>`:'';
       const campaignCredit=service&&C.InterviewCityCampaign?.rewardReceiptLabel?.(campaign);
-      const campaignBack=service?`<section class="reward-neighborhood" aria-label="Completed Campaign job" data-supply-outcome="${esc(service.supplyOutcome||'')}"><div class="reward-neighborhood-label">CAMPAIGN · PYTHON PASSED</div><b>${esc(campaign.need?.title)}</b>${campaignCredit?`<strong class="reward-campaign-credit" data-campaign-reward-credit>${esc(campaignCredit)}</strong>`:''}<span id="campaignRewardStatus" role="status" data-campaign-reward-status>${esc([service.status,service.next].filter(Boolean).join(' '))}</span></section><div class="reward-actions reward-block-action">${service.canReturn?'<button type="button" class="btn primary reward-continue" data-reward-campaign aria-describedby="campaignRewardStatus">Show original plot</button>':'<button type="button" class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`:'';
+      const campaignBack=service?`<section class="reward-neighborhood" aria-label="Completed Campaign job" data-supply-outcome="${esc(service.supplyOutcome||'')}"><div class="reward-neighborhood-label">CAMPAIGN · PYTHON PASSED</div><b>${esc(campaign.need?.title)}</b>${campaignCredit?`<strong class="reward-campaign-credit" data-campaign-reward-credit>${esc(campaignCredit)}</strong>`:''}<span id="campaignRewardStatus" role="status" data-campaign-reward-status>${esc([service.status,service.next].filter(Boolean).join(' '))}</span></section><div class="reward-actions reward-block-action">${service.canReturn?'<button type="button" class="btn primary reward-continue" data-reward-campaign aria-describedby="campaignRewardStatus">'+(campaign.need?.kind==='upgrade'?'Review upgrade':'Show original plot')+'</button>':'<button type="button" class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`:'';
       const bonusAction=this.campaignBonus?`<div class="reward-actions"><button type="button" class="btn reward-next" data-reward-campaign-bonus>Inspect bonus ${esc(this.campaignBonus.name)}</button></div>`:'';
       const stackExplanation=e.first&&e.fromAssemble&&e.challenge.id==='valid-parens'?[
         '<details class="reward-stack-explanation" data-stack-guard-explanation>',

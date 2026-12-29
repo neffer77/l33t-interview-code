@@ -47,14 +47,17 @@ def coding_audit(page): return page.evaluate('() => window.Codeopolis.R14PlayerA
 def visible_map_points(page):
     return page.evaluate("""()=>{const C=Codeopolis,canvas=C.phaserCity?.game?.canvas,host=C.phaserCity?.host;if(!canvas||!host)return[];const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,points=[];for(let row=1;row<=11;row++)for(let col=1;col<=13;col++){const px=r.left+r.width*col/14,py=r.top+r.height*row/12;if(px<8||px>innerWidth-8||py<8||py>innerHeight-8)continue;const top=document.elementFromPoint(px,py),blocked=top?.closest?.('.r4-start-panel,.p1-catalog,.p1-placement-hud,button,ion-header,ion-tab-bar');if(blocked)continue;if(top!==canvas&&top!==host&&!host.contains(top))continue;points.push({px,py,d:(px-cx)*(px-cx)+(py-cy)*(py-cy),top:top?.tagName||null})}points.sort((a,b)=>a.d-b.d);return points.slice(0,40)}""")
 def aimed_map_points(page, rejected=False):
-    # Invert the actual Phaser DOM → input scale → camera mapping. In particular
-    # worldView is a rendered box, not the input transform after a City resize.
+    # Invert the painted canvas's live CSS box → backing scale → camera.
+    # Never choose a different tile because Phaser's input cache still has
+    # the old page origin during a nested scroll. Real input/receipt assertions
+    # independently verify this visible target in the move route.
     return page.evaluate("""rejected=>{
       const C=Codeopolis,w=C.game?.world,p=C.phaserCity,s=p?.game?.scene?.getScene('CodeopolisCity');
       const c=p?.game?.canvas,cam=s?.cameras?.main,scale=s?.scale,r=c?.getBoundingClientRect();
       const id=w?.world.tool?.buildingId;
       if(!id||!cam||!scale||!r?.width||!r.height)return [];
-      const map=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+      const sx=scale.baseSize.width/r.width,sy=scale.baseSize.height/r.height;
+      const map=(x,y)=>cam.getWorldPoint((x-r.left)*sx,(y-r.top)*sy);
       const origin=map(r.left,r.top),right=map(r.right,r.top),down=map(r.left,r.bottom);
       const ax=right.x-origin.x,ay=right.y-origin.y,bx=down.x-origin.x,by=down.y-origin.y;
       const det=ax*by-bx*ay,pts=[];
@@ -81,10 +84,11 @@ def observe_placement(page):
       const C=Codeopolis,p=C.phaserCity,s=p.game.scene.getScene('CodeopolisCity'),canvas=p.game.canvas;
       const log=window.__r14Placement={dom:[],phaser:[],receipts:[]};
       const cap=(rows,row)=>{if(rows.length<100)rows.push(row)};
-      document.addEventListener('pointerdown',e=>cap(log.dom,{
+      document.addEventListener('pointerdown',e=>{const r=canvas.getBoundingClientRect();cap(log.dom,{
+        liveInput:[(e.clientX-r.left)*s.scale.baseSize.width/r.width,(e.clientY-r.top)*s.scale.baseSize.height/r.height],
         trusted:e.isTrusted,type:e.pointerType,x:e.clientX,y:e.clientY,canvas:e.target===canvas,
         target:e.target.tagName,at:performance.now()
-      }),true);
+      })},true);
       s.input.on('pointerdown',pointer=>{
         const tile=p.placement.pointerTile(pointer),tool=p.placement.tool();
         const land=tool.buildingId?s.world.canPlaceBuilding(tool.buildingId,tile.x,tile.y):null;
@@ -101,7 +105,7 @@ def placement_geometry(page):
     return page.evaluate("""()=>{
       const C=Codeopolis,p=C.phaserCity,s=p.game.scene.getScene('CodeopolisCity'),camera=s.cameras.main;
       const r=p.game.canvas.getBoundingClientRect(),q=s.scale.canvasBounds,d=s.scale.displayScale;
-      return {rect:[r.left,r.top,r.width,r.height],inputRect:[q.left,q.top,q.width,q.height],
+      return {rect:[r.left,r.top,r.width,r.height],pageOffset:[scrollX,scrollY],inputRect:[q.left,q.top,q.width,q.height],
         displayScale:[d.x,d.y],camera:[camera.scrollX,camera.scrollY,camera.zoom,camera.width,camera.height],
         tool:p.placement.tool(),selected:s.world.world.selected,inputEnabled:s.input.enabled,
         placements:s.world.placedBuildings().map(({x,y,id,buildingId})=>({x,y,id,buildingId})),
