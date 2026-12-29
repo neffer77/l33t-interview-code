@@ -208,4 +208,62 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn('overwrite: true',matrix,'retry must replace that shard artifact rather than fail on same-run name collision')
         self.assertIn('merge-multiple: false',aggregate,'receipts must be separated by shard')
 
+
+class CityInputGate(unittest.TestCase):
+    # Exercise the real shared wait_city orchestration at the browser boundary:
+    # Phaser, visible descendant HUD and camera can all be ready before the
+    # intentionally modal startup surface stops intercepting user input.
+    def setUp(self):
+        import ast
+        source = ROOT/'scripts/r14-browser-acceptance.py'
+        module = ast.parse(source.read_text())
+        wait_city = next(n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == 'wait_city')
+        def switch(page):
+            assert not page.overlay, 'City input readiness must wait for the actual startup overlay to release'
+            page.switched = True
+        def fail(message):
+            raise AssertionError(message)
+        scope = {'switch_city':switch, 'diagnostics':lambda page: {'ionicStartup':{'phase':'pending' if page.overlay else None}},
+                 'fail':fail, 'PlaywrightTimeoutError':TimeoutError}
+        exec(compile(ast.Module(body=[wait_city],type_ignores=[]),str(source),'exec'),scope)
+        self.wait_city = scope['wait_city']
+
+    class ReadyRenderer:
+        def __init__(self, *, stuck=False):
+            self.overlay=True
+            self.stuck=stuck
+            self.switched=False
+            self.waits=[]
+        def wait_for_function(self, expression, timeout):
+            # Renderer / descendant visibility and camera already report ready.
+            self.waits.append('renderer/scene')
+        def locator(self, selector):
+            assert selector=='#mobileStartup'
+            return self
+        def wait_for(self, *, state, timeout):
+            assert state=='hidden' and timeout>0
+            self.waits.append('startup hidden')
+            if self.stuck:
+                raise TimeoutError('controlled startup failure')
+            self.overlay=False
+        def evaluate(self, expression):
+            assert not self.overlay
+        def wait_for_timeout(self, duration):
+            assert not self.overlay
+
+    def test_renderer_ready_does_not_mean_input_ready(self):
+        page=self.ReadyRenderer()
+        self.wait_city(page)
+        self.assertTrue(page.switched)
+        self.assertEqual(page.waits[:2],['renderer/scene','startup hidden'])
+        self.assertFalse(page.overlay)
+
+    def test_stuck_overlay_is_a_gate_failure_not_a_tap_retry(self):
+        page=self.ReadyRenderer(stuck=True)
+        with self.assertRaisesRegex(AssertionError,'City startup overlay'):
+            self.wait_city(page)
+        self.assertTrue(page.overlay)
+        self.assertFalse(page.switched)
+
+
 if __name__=='__main__': unittest.main()

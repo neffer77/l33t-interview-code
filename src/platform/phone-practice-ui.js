@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    uniquePaths: { id: 'unique-paths', label: 'Unique Paths rolling row operations', choices: 'pathsChoice', trace: 'pathsTrace', model: A?.pathsOps, codingNav: true, leadRetry: true, revealFirst: true },
     decodeWays: { id: 'decode-ways', label: 'Decode Ways rolling DP operations', choices: 'decodeChoice', trace: 'decodeTrace', model: A?.decodeOps, codingNav: true, leadRetry: true, revealFirst: true },
     jumpGame: { id: 'jump-game', label: 'Jump Game reach operations', choices: 'jumpChoice', trace: 'jumpTrace', model: A?.jumpOps, codingNav: true, leadRetry: true, revealFirst: true },
     containerWater: { id: 'container-water', label: 'Container two-pointer operations', choices: 'containerChoice', trace: 'containerTrace', model: A?.containerOps, codingNav: true, leadRetry: true, revealFirst: true },
@@ -294,6 +295,8 @@
   }
   function invalidate(view) {
     view.ticket += 1;
+    view.missionRun = null;
+    view.missionReceipt = null;
     view.busy = false;
     view.passed = false;
     view.accepted = null;
@@ -1139,26 +1142,70 @@
     if (focusAction) panel.querySelector('[data-pp-action="' + focusAction + '"]:not(:disabled)')?.focus({ preventScroll: true });
   }
 
-  async function runMission(view, challenge, source) {
-    const ticket = ++view.ticket, job = prepContext(view.parent.id);
-    const sameBoard = candidate => candidate?.parent.id === challenge.id
-      && sameMission(candidate) && candidate.panel.isConnected && !candidate.panel.hidden;
-    const currentRun = () => active === view && sameBoard(view) && view.ticket === ticket
-      && liveChallenge()?.id === challenge.id && prepContext(view.parent.id) === job
+  // A judge belongs to an exact in-memory owner/job/board source, not to a
+  // disposable card DOM node. Only mount's passive replacement path may
+  // transfer its unique ticket; editing, closing or changing routes clears it.
+  function missionBoardMatches(view, run) {
+    return !!view && !!run && run.owner === state && view.ticket === run.ticket
+      && view.parent.id === run.id && liveChallenge()?.id === run.id
+      && sameMission(view) && !view.panel.hidden
+      && M.code(view.exercise, view.draft) === run.source
       && (!construction()?.currentView || construction().currentView() === 'challenge');
-    if (!currentRun() || typeof submitCode !== 'function') return;
+  }
+  function missionRunMatches(view, run) {
+    return missionBoardMatches(view, run) && view.missionRun === run
+      && prepContext(run.id) === run.job;
+  }
+  function restoreMissionRun(previous, view) {
+    const run = previous.missionRun || previous.missionReceipt;
+    if (!missionBoardMatches(previous, run)
+        || !sameMission(view) || view.parent.id !== run.id
+        || M.code(view.exercise, view.draft) !== run.source) return false;
+    if (previous.busy && missionRunMatches(previous, run)) {
+      previous.missionRun = null;
+      view.missionRun = run;
+      view.ticket = run.ticket;
+      view.busy = true;
+      setNotice(view, previous.noticeValue, previous.noticeTone);
+      return true;
+    }
+    // A committed solve can consume its catalog job before the canonical
+    // result returns. Retain presentation lineage only, never the pending
+    // token or isCurrent permission, for that exact old job -> no job change.
+    // An actual recorded result is required before this can mark a board.
+    if (run.job && prepContext(run.id) === '') {
+      previous.missionRun = previous.missionReceipt = null;
+      view.missionReceipt = run;
+      view.ticket = run.ticket;
+    }
+    return false;
+  }
+
+  async function runMission(view, challenge, source) {
+    const run = {owner:state,id:challenge.id,source,job:prepContext(view.parent.id),ticket:++view.ticket};
+    view.missionRun = run;
+    const currentRun = () => {
+      // A synchronous render may detach the old card just before the
+      // MutationObserver's mount. Reconcile the live matching board once,
+      // rather than invalidating a judge solely because layout changed.
+      if (missionRunMatches(active, run) && !active.panel.isConnected) mount();
+      return missionRunMatches(active, run) && active.panel.isConnected;
+    };
+    if (!currentRun() || typeof submitCode !== 'function') { view.missionRun = null; return; }
     view.busy = true;
     setNotice(view, 'Running Python…');
     updateButtons(view);
     try {
       const result = await submitCode({ kind: 'assemble', challengeId: challenge.id, source, isCurrent: currentRun });
-      const live = result?.recorded && result.passed && sameBoard(active) ? active : currentRun() ? view : null;
+      const recordedReceipt = () => result?.recorded && result.passed && !!run.job
+        && (active?.missionReceipt === run || active?.missionRun === run)
+        && missionBoardMatches(active, run) && prepContext(run.id) === '';
+      if (recordedReceipt() && !active.panel.isConnected) mount();
+      const live = currentRun() ? active
+        : recordedReceipt() && active.panel.isConnected ? active : null;
       if (!live || result?.status === 'stale') return;
       const failure = result?.failure;
       if (result?.status === 'passed') {
-        // submitCode can synchronously redraw the board on reward. Match the
-        // real judged source against the replacement, never mark another draft.
-        if (M.code(live.exercise, live.draft) !== source) return;
         live.passed = true;
         setNotice(live, result.recorded
           ? 'Mission cleared. This was an assisted solve.'
@@ -1177,10 +1224,20 @@
         setNotice(live, 'A Python submission is still running. Try again in a moment.');
       } else setNotice(live, result?.message || 'Python did not finish all the tests. Try again.', 'fail');
     } catch {
-      if (currentRun()) setNotice(view, 'Python could not complete this run. Try again.', 'fail');
+      if (currentRun()) setNotice(active, 'Python could not complete this run. Try again.', 'fail');
     } finally {
-      view.busy = false;
-      if (currentRun()) updateButtons(view);
+      const stillMatching = currentRun();
+      // Clear only our own in-flight token, never a later retry or edited
+      // board. A context switch leaves no stranded Running notice.
+      if (active?.missionRun === run) {
+        const live = active;
+        live.missionRun = null;
+        live.busy = false;
+        if (live.noticeValue === 'Running Python…' || (!stillMatching && !(live.passed && live.accepted))) setNotice(live, '');
+        if (live.panel.isConnected) updateButtons(live);
+      }
+      if (active?.missionReceipt === run) active.missionReceipt = null;
+      if (view.missionRun === run) { view.missionRun = null; view.busy = false; }
     }
   }
 
@@ -1598,7 +1655,7 @@
       view.starterWaiting = previous.starterWaiting;
       view.saveBlocked = previous.saveBlocked;
       view.transferConfirm = previous.transferConfirm;
-      if (!previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
+      if (!restoreMissionRun(previous, view) && !previous.busy) setNotice(view, previous.noticeValue, previous.noticeTone);
       draw(view, previous.transferFocus, previous.preview?.parentElement?.open === true);
     } else if (route?.parent === parent.id) {
       if (route.prep && route.context === prepContext(parent.id)) restorePrep(view, route.prep);

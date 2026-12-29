@@ -62,7 +62,19 @@ def move_checks(page,site,out):
             assert actual.get(k)==base.get(k),(k,actual,base)
         assert actual['construction'] is None,actual
     def cold():
-        page.reload(wait_until='domcontentloaded');starter.R14.wait_city(page)
+        page.reload(wait_until='domcontentloaded')
+        def startup_state():
+            return page.evaluate("""()=>{const root=document.documentElement,s=document.querySelector('#codeopolisIonicShell'),o=document.querySelector('#mobileStartup');
+              return {phase:root.dataset.mobileStartup||null,overlayDisplay:o?getComputedStyle(o).display:null,
+                contentHydrated:!!s?.querySelector('ion-content.hydrated'),tabsHydrated:!!s?.querySelector('ion-tab-bar.hydrated'),
+                phaser:!!window.Codeopolis?.phaserCity?.game};}""")
+        before=startup_state()
+        starter.R14.wait_city(page)
+        after=startup_state()
+        assert after['overlayDisplay']=='none',(before,after)
+        if page.viewport_size['width']<900:
+            assert after['phase'] is None and after['contentHydrated'] and after['tabsHydrated'],(before,after)
+        print('Cold move actual startup owner released:',{'before':before,'after':after},flush=True)
     # The original route has earned Level 3 via real judged neighborhood jobs.
     initial=status(page,site)
     assert initial['level']==3 and initial['receipt']['depotChecked'] and initial['receipt']['shelvesChecked'],initial

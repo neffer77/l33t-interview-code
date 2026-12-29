@@ -480,9 +480,47 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     expect(editor).to_have_value(draft)
     editor_assemble.tap()
     expect(panel.locator('[data-pp-city-job]')).not_to_be_attached()
-    check.tap()
-    expect(reward_brief).to_have_text('No new first-solve reward on replay.')
-    expect(status).to_contain_text('All Python tests passed. Replay complete.',timeout=20000)
+    # Actual replay previously lost Running Python then went blank when a
+    # normal card redraw replaced its DOM during judging. Reproduce that
+    # precise boundary with the real judge promise, not a manufactured pass.
+    probe_replay = challenge_id == 'max-profit'
+    if probe_replay:
+        page.evaluate("""id=>{
+          const original=judge,proof={touch:[],calls:0,redraw:null};
+          const read=()=>{const b=document.querySelector('[data-phone-practice]'),check=b?.querySelector('[data-pp-action="check"]');
+            return {panel:b,notice:b?.querySelector('[role="status"]')?.textContent,
+              busy:!!check?.disabled,pieces:[...b?.querySelectorAll('[data-pp-piece]')||[]].map(p=>p.dataset.ppPiece)};};
+          const click=e=>{const b=e.target.closest?.('[data-pp-action="check"]');if(b)proof.touch.push({trusted:e.isTrusted,owned:b.contains(e.target)});};
+          document.addEventListener('click',click,true);
+          judge=async function(challenge,source,cases){
+            const real=original.apply(this,arguments);
+            if(challenge.id===id&&++proof.calls===1){
+              const before=read();renderChallenge();
+              // Wait for the normal mount microtask; the canonical judge
+              // invocation is already real but its continuation cannot be
+              // delivered until the actual replacement has been observed.
+              await new Promise(resolve=>requestAnimationFrame(resolve));
+              const after=read();
+              proof.redraw={replaced:!!after.panel&&before.panel!==after.panel&&!before.panel?.isConnected,
+                beforeNotice:before.notice,afterNotice:after.notice,beforeBusy:before.busy,afterBusy:after.busy,
+                samePieces:JSON.stringify(before.pieces)===JSON.stringify(after.pieces)};
+            }
+            return await real;
+          };
+          window.stopReplayProbe=()=>{judge=original;document.removeEventListener('click',click,true);delete window.stopReplayProbe;return proof;};
+        }""",challenge_id)
+    try:
+        check.tap()
+        expect(reward_brief).to_have_text('No new first-solve reward on replay.')
+        expect(status).to_contain_text('All Python tests passed. Replay complete.',timeout=20000)
+    finally:
+        if probe_replay:
+            replay_proof=page.evaluate('()=>window.stopReplayProbe()')
+            print('Trusted Assemble replay through actual judge-time card redraw:',replay_proof,flush=True)
+    if probe_replay:
+        assert replay_proof['touch']==[{'trusted':True,'owned':True}] and replay_proof['calls']==2,replay_proof
+        assert replay_proof['redraw']=={'replaced':True,'beforeNotice':'Running Python…','afterNotice':'Running Python…',
+          'beforeBusy':True,'afterBusy':True,'samePieces':True},replay_proof
     expect(overlay).not_to_have_class(re.compile(r'\bshow\b'))
     assert page.evaluate('window.__followupAwards')==1 and record()==returned
     write.tap()

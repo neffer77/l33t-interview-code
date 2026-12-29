@@ -2180,6 +2180,111 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_paths_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'unique-paths', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def unique_paths(m, n):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Unique Paths',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'unique-paths')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Unique Paths',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="sum-entry"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('never both as its final move')
+            panel.get_by_role('button',name='Practice unique paths rolling row operations',exact=True).tap()
+            choices=panel.locator('[data-paths-choice]')
+            trace=panel.locator('[data-paths-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-paths-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__pathsChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-paths-choice]');
+                    window.__pathsChoiceTouch={trusted:e.isTrusted,key:b?.dataset.pathsChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__pathsChoiceTouch')=={'trusted':True,'key':key}
+            for key,result in [
+                ('init-ones','row = [1, 1, 1, 1]'),
+                ('rows-after-top','2 updates: rows 1 and 2'),
+            ]:
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('cols-reverse')
+            expect(trace).to_contain_text('col = 3, 2, 1 (stale left)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('cols-left-right'); expect(trace).to_contain_text('col = 1, 2, 3')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('overwrite')
+            expect(trace).to_contain_text('row = [1, 2, 2, 1] (lost above)')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('row = [1, 2, 2, 1] (lost above)')
+            expect(panel.get_by_role('status')).to_contain_text('loses the old above count')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('add-above-left'); expect(trace).to_contain_text('row = [1, 2, 3, 1]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('reset-row')
+            expect(trace).to_contain_text('reset erases paths from above')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('rolling-trace'); expect(trace).to_contain_text('row = [1, 3, 6, 10]')
+            for key,result in [
+                ('single-axis','1×5 → 1; 5×1 → 1'),
+                ('return-last','returns 10'),
+            ]:
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+            expect(panel.get_by_role('status')).to_contain_text('O(mn) time and O(n) auxiliary space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'unique-paths-{width}-trace.png'))
+            assert progress(page)==before,'Unique Paths operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Unique Paths operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Unique Paths seven optional rolling row operations, trusted touch correction, reload, reverse scan, overwrite and reset errors, single row/column boundary, both draft modes and no rewards: OK',flush=True)
+
+
 def verify_decode_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -3164,6 +3269,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-unique-paths', action='store_true')
     cli.add_argument('--only-decode-ways', action='store_true')
     cli.add_argument('--only-jump-game', action='store_true')
     cli.add_argument('--only-container-water', action='store_true')
@@ -3178,7 +3284,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_decode_ways:
+        if args.only_unique_paths:
+            verify_paths_operations(browser,args)
+        elif args.only_decode_ways:
             verify_decode_operations(browser,args)
         elif args.only_jump_game:
             verify_jump_operations(browser,args)
@@ -3276,3 +3384,4 @@ if __name__ == '__main__':
                 verify_container_operations(browser, args)
                 verify_jump_operations(browser, args)
                 verify_decode_operations(browser, args)
+                verify_paths_operations(browser, args)
