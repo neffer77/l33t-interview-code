@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    jumpGame: { id: 'jump-game', label: 'Jump Game reach operations', choices: 'jumpChoice', trace: 'jumpTrace', model: A?.jumpOps, codingNav: true, leadRetry: true, revealFirst: true },
     containerWater: { id: 'container-water', label: 'Container two-pointer operations', choices: 'containerChoice', trace: 'containerTrace', model: A?.containerOps, codingNav: true, leadRetry: true, revealFirst: true },
     groupAnagrams: { id: 'group-anagrams', label: 'Anagram dictionary bucket operations', choices: 'anagramGroupChoice', trace: 'anagramGroupTrace', model: A?.anagramGroupOps, codingNav: true, leadRetry: true, revealFirst: true },
     rotated: { id: 'search-rotated', label: 'Rotated search interval operations', choices: 'rotatedChoice', trace: 'rotatedTrace', model: A?.rotatedOps, codingNav: true, leadRetry: true, revealFirst: true },

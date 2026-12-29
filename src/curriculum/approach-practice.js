@@ -1967,8 +1967,92 @@
     },
   ], true);
 
+  const jumpBrief = {
+    id: 'jump-game', title: 'Jump Game',
+    prompt: 'A survey team starts at the first city waystation. Each sign gives the maximum number of stations the team may jump forward; it may jump less. Can the team reach the last station without planning every possible route?',
+    correct: 'farthest-plan',
+    choices: [
+      ['largest-jump', 'Always take the full jump printed on the current sign', 'The numbers are maximum distances, not mandatory jumps. In [2,3,0,0,0], taking the full first jump lands at a dead end; taking one step instead reaches the sign that can reach the end.'],
+      ['farthest-plan', 'Track the farthest reachable station and extend it only from stations already reachable', 'Right. Every index up to that frontier can be reached because jumps may be shorter than the listed maximum. Once an index lies beyond the frontier, it cannot provide a jump.'],
+      ['zero-fails', 'Treat any zero on the route as a roadblock', 'Zeros prevent jumping from that one station; they do not prevent jumping over it. [2,0,0] can reach the last station directly.'],
+    ],
+  };
+
+  const jumpOps = operations([
+    {
+      id: 'setup', title: 'Begin at station zero and find the destination index',
+      question: 'The team starts at index 0. Which Python initialization tracks the farthest station reachable so far and the last valid index of the list?',
+      before: 'nums = [2, 3, 1, 1, 4]', correct: 'start-last',
+      choices: [
+        ['past-end', 'farthest = 0\nlast = len(nums)', 'len(nums) is the number of stations, not the last valid index. The goal is index 4, not index 5.', 'farthest = 0; last = 5 (outside list)'],
+        ['start-last', 'farthest = 0\nlast = len(nums) - 1', 'Yes. Only the first station is known reachable before scanning, and zero-based indexing puts the destination at len(nums)-1.', 'farthest = 0; last = 4'],
+        ['already-done', 'farthest = len(nums) - 1\nlast = len(nums) - 1', 'This assumes that the destination is already reachable, even for blocked inputs such as [1,0,2]. Reachability must be earned by valid jumps.', 'farthest = 4 (assumed without evidence)'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Read the index and the maximum step together',
+      question: 'Which Python loop gives both a station index and its maximum jump distance, in increasing index order?',
+      before: 'nums = [2, 3, 1, 1, 4]', correct: 'enumerate',
+      choices: [
+        ['values-only', 'for step in nums:', 'This gives only the jump sizes. Computing the destination requires the current station index too.', 'step = 2, 3, 1, 1, 4; no index'],
+        ['enumerate', 'for i, step in enumerate(nums):', 'Yes. enumerate supplies pairs of zero-based index and value, so i + step is the farthest destination from that station.', '(i, step) = (0,2), (1,3), (2,1), ...'],
+        ['reversed', 'for i, step in enumerate(reversed(nums)):', 'Reverse traversal with enumerate starts the index count at zero while reading the last station first. It would use jump sizes from stations whose reachability is not established.', '(i, step) = (0,4) (wrong station)'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Never use a jump from an unreachable station',
+      question: 'In [1,0,2], the first jump reaches index 1, then cannot extend farther. Which condition rejects index 2 before using its jump, but allows index 1 exactly at the frontier?',
+      before: 'nums = [1, 0, 2]; farthest = 1\nreachable i = 1; unreachable i = 2', correct: 'reachable-guard',
+      choices: [
+        ['guard-equal', '    if i >= farthest:\n        return False', 'Equality is reachable: index 1 is exactly the farthest known station. This guard rejects valid frontier stations, including index 0 at the start.', '1 >= 1 is True (wrong: index 1 is reachable)'],
+        ['guard-reversed', '    if i < farthest:\n        return False', 'Indices strictly below the frontier are already reachable; the danger is going past it. Without the correct guard, the unreachable station 2 may falsely extend reach.', '2 < 1 is False (wrong: station 2 gets used)'],
+        ['reachable-guard', '    if i > farthest:\n        return False', 'Yes. Use a jump only after confirming its source is reachable. Index 1 equals the frontier and is valid; index 2 is past it and its maximum step cannot help. [1,0,2] is False.', '1 > 1 is False; 2 > 1 is True → False'],
+      ],
+    },
+    {
+      id: 'extend', title: 'Keep the largest known reachable index',
+      question: 'The team can already reach index 3. It scans index 1, which offers zero steps. Which Python update preserves the known route to index 3?',
+      before: 'nums = [3, 0, 0, 1, 0]\ni = 1; step = 0; farthest = 3', correct: 'extend-max',
+      choices: [
+        ['overwrite', '    farthest = i + step', 'This overwrites reach with 1, losing a valid earlier jump to index 3. Then the guard would incorrectly reject index 2, even though index 3 can reach the destination.', 'farthest = 1 (lost index 3)'],
+        ['extend-max', '    farthest = max(farthest, i + step)', 'Yes. Reach never shrinks: max(3, 1+0)=3. When the scan reaches index 3, its step of 1 will extend the frontier to index 4.', 'farthest = 3; index 3 remains reachable'],
+        ['add', '    farthest += step', 'The new possible destination is i + step, not farthest + step. Adding directly to the frontier can claim a jump from a station that did not offer it.', 'farthest = 3 here; wrong for other steps'],
+      ],
+    },
+    {
+      id: 'success', title: 'Stop as soon as the destination is within reach',
+      question: 'The destination is index 4, and a reachable station now allows the team to jump as far as index 5. Which test correctly recognizes that the team can choose a shorter jump to reach index 4?',
+      before: 'last = 4; farthest = 5', correct: 'reach-last',
+      choices: [
+        ['equal-last', '    if farthest == last:\n        return True', 'Equality alone misses jumps whose maximum goes past the goal. The team can choose any shorter positive jump; reaching beyond the goal is enough.', '5 == 4 is False (misses a valid goal)'],
+        ['reach-last', '    if farthest >= last:\n        return True', 'Yes. Reaching the destination or any farther index proves success. A one-station input [0] succeeds because the starting and last indices are both zero.', '5 >= 4 is True → True'],
+        ['strict-last', '    if farthest > last:\n        return True', 'Strictly greater excludes exactly reaching the destination, which is valid and often the only way to finish.', '4 > 4 is False (misses exact reach)'],
+      ],
+    },
+    {
+      id: 'zeros', title: 'A zero can be skipped; an unreachable gap cannot',
+      question: 'Both routes contain zero. What are the correct outcomes if every jump is a maximum rather than a mandatory distance?',
+      before: 'A: [2, 0, 0]\nB: [1, 0, 2]', correct: 'zero-can-skip',
+      choices: [
+        ['both-fail', 'A: False; B: False', 'The zero in A does not matter: a jump of two from station 0 reaches the destination directly.', 'A incorrectly marked False'],
+        ['both-pass', 'A: True; B: True', 'The step of 2 in B is located at index 2, which cannot be reached from index 1. It may not be used to prove success.', 'B incorrectly marked True'],
+        ['zero-can-skip', 'A: True; B: False', 'Yes. For A, index 0 establishes farthest=2, the last index. For B, farthest=1 and the zero cannot extend it. Index 2 is unreachable, so the guard returns False.', 'A: 0 → 2; True. B: stops at 1; False.'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return a boolean, with explicit failure if no goal was proved',
+      question: 'The success check returns True inside the loop. Which final statement expresses failure if execution ever reaches the end without proving the destination reachable?',
+      before: 'No success returned during the scan.', correct: 'return-false',
+      choices: [
+        ['return-reach', 'return farthest', 'The required output is a boolean, not the largest reachable index. Return an explicit True or False.', 'returns integer (wrong type)'],
+        ['return-false', 'return False', 'Yes. This is a defensive final return; with the stated non-empty input, the earlier guard or the success check will decide the outcome first. Empty input is outside this mission’s contract. Each index is visited at most once, giving O(n) time and O(1) extra space.', 'return False (no success proved)'],
+        ['return-true', 'return True', 'If the success condition was never proved, an unconditional True after the scan would claim a route without evidence. Keep success in the reach-last condition.', 'returns True without proof'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -2224,5 +2308,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, scratch, dispatchTransfer };
 })();
