@@ -1725,8 +1725,92 @@
     },
   ], true);
 
+  const rotatedBrief = {
+    id: 'search-rotated', title: 'Search in Rotated Sorted Array',
+    prompt: 'A city supply list of distinct sorted IDs was rotated once. In [6, 7, 0, 1, 2, 3, 4, 5], ID 7 is at index 1. Which plan finds its original array index without scanning every item?',
+    correct: 'sorted-half',
+    choices: [
+      ['regular', 'Use ordinary binary search: if target is bigger than the middle value, always go right', 'Rotation can put larger values to the left of a small middle. Here 7 > 1 but 7 is on the left.'],
+      ['sorted-half', 'Check the middle, find the half that is sorted, and use its endpoints to choose the next half', 'Right. With distinct numbers, at least one half is normally sorted. Test whether the target can be in that half’s value range, then discard the other half.'],
+      ['sort-again', 'Sort the list and use ordinary binary search on the sorted version', 'Sorting changes the target’s index and costs O(n log n). The task asks for the index in the rotated input itself.'],
+    ],
+  };
+
+  const rotatedOps = operations([
+    {
+      id: 'setup', title: 'Use inclusive bounds for the remaining candidates',
+      question: 'Which Python initialization makes both lo and hi valid candidate indices for a nonempty list, and produces an empty interval for []?',
+      before: 'nums = [6, 7, 0, 1, 2, 3, 4, 5]\nn = 8', correct: 'inclusive-bounds',
+      choices: [
+        ['past-end', 'lo, hi = 0, len(nums)', 'hi is inclusive here. len(nums) is past the last valid index, and can be read later by the sorted-right test.', 'lo = 0; hi = 8 (invalid)'],
+        ['inclusive-bounds', 'lo, hi = 0, len(nums) - 1', 'Yes. Every index from 0 to 7 is a candidate. On an empty list, hi is -1 and the range is already empty.', 'lo = 0; hi = 7; empty → hi = -1'],
+        ['skip-first', 'lo, hi = 1, len(nums) - 1', 'Index 0 could hold the target. Starting at 1 incorrectly excludes it.', 'lo = 1; hi = 7 (0 missed)'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Continue even when exactly one candidate remains',
+      question: 'Which Python loop includes a one-element remaining interval and uses integer division to compute its midpoint?',
+      before: 'lo = 0; hi = 7\nthen consider lo = hi = 6', correct: 'scan-mid',
+      choices: [
+        ['strict-loop', 'while lo < hi:\n    mid = (lo + hi) // 2', 'This stops before checking the last remaining candidate. With lo == hi, the loop must still test that index.', 'lo = hi = 6 → skipped (wrong)'],
+        ['scan-mid', 'while lo <= hi:\n    mid = (lo + hi) // 2', 'Yes. Inclusive bounds keep the last candidate. // gives an integer index halfway between the endpoints.', 'lo = 0, hi = 7 → mid = 3; singleton mid = 6'],
+        ['float-mid', 'while lo <= hi:\n    mid = (lo + hi) / 2', 'Python / produces a float. Indexing nums with a float raises TypeError.', 'mid = 3.5 (not a list index)'],
+      ],
+    },
+    {
+      id: 'match', title: 'Check equality with the middle before discarding a side',
+      question: 'The middle value is the target. Which Python condition returns its actual index before any interval update?',
+      before: 'nums = [4, 5, 6, 7, 0, 1, 2]\nlo = 0; hi = 6; mid = 3\ntarget = 7; nums[mid] = 7', correct: 'match-first',
+      choices: [
+        ['return-value', '    if nums[mid] == target:\n        return nums[mid]', 'The task asks for an index, not the matching value. Returning 7 gives the wrong answer for this array.', '7 (value, not index)'],
+        ['match-first', '    if nums[mid] == target:\n        return mid', 'Yes. Once the middle matches, its exact index is the answer, regardless of which side is sorted.', 'return 3'],
+        ['midpoint-order', '    if nums[mid] > target:\n        return mid', 'A greater midpoint is not a match. Rotation also means value order alone does not identify its target index.', '7 > 7 is False; exact match missed'],
+      ],
+    },
+    {
+      id: 'which', title: 'Identify the sorted left half using its endpoints',
+      question: 'In [4, 5, 6, 7, 0, 1, 2], indices 0 through 3 are ascending. Which Python guard identifies the sorted left half, even when it contains only the midpoint?',
+      before: 'lo = 0; mid = 3; hi = 6\nnums[lo] = 4; nums[mid] = 7; nums[hi] = 2', correct: 'left-sorted',
+      choices: [
+        ['wrong-side', '    if nums[mid] <= nums[hi]:', 'This identifies sortedness on the right, not the left. In the example it evaluates false even though the left is sorted.', '7 <= 2 is False (left is sorted)'],
+        ['left-sorted', '    if nums[lo] <= nums[mid]:', 'Yes. With distinct rotated values, if the left endpoint is no larger than the midpoint, that half is ascending. Equality handles a one-cell half.', '4 <= 7 is True'],
+        ['descending', '    if nums[lo] > nums[mid]:', 'A drop between these endpoints means the rotation break lies in the left half, not that the left half is ascending.', '4 > 7 is False (wrong test)'],
+      ],
+    },
+    {
+      id: 'left', title: 'Keep the sorted left half only if its inclusive range contains the target',
+      question: 'The sorted left half is [4,5,6,7] but target 0 is outside its range. Which update discards it, while still retaining the left endpoint when target is 4?',
+      before: 'nums = [4, 5, 6, 7, 0, 1, 2]\nlo = 0; mid = 3; hi = 6; target = 0', correct: 'keep-left-range',
+      choices: [
+        ['exclude-left', '        if nums[lo] < target < nums[mid]:\n            hi = mid - 1\n        else:\n            lo = mid + 1', 'The lower endpoint is a candidate. Strict < at nums[lo] would discard index 0 when target equals 4.', 'target = 4 would wrongly set lo = 4'],
+        ['keep-left-range', '        if nums[lo] <= target < nums[mid]:\n            hi = mid - 1\n        else:\n            lo = mid + 1', 'Yes. The midpoint was already checked, but the left endpoint remains eligible. Target 0 is outside the sorted left range, so keep indices 4 through 6.', 'target 0 → lo = 4; target 4 → hi = 2'],
+        ['keep-mid', '        if nums[lo] <= target < nums[mid]:\n            hi = mid\n        else:\n            lo = mid', 'The midpoint cannot match because it was checked. Keeping it can repeat the same interval forever when mid equals lo or hi.', 'lo = mid = 0 → no progress'],
+      ],
+    },
+    {
+      id: 'right', title: 'Use the sorted right half’s range and discard the checked midpoint',
+      question: 'The right half of [6,7,0,1,2,3,4,5] is sorted, but its values cannot contain target 7. Which code keeps the correct half, and includes the right endpoint if the target is 5?',
+      before: 'nums = [6, 7, 0, 1, 2, 3, 4, 5]\nlo = 0; mid = 3; hi = 7\nnums[mid] = 1; nums[hi] = 5; target = 7', correct: 'keep-right-range',
+      choices: [
+        ['wrong-half', '    else:\n        if nums[mid] < target <= nums[hi]:\n            hi = mid - 1\n        else:\n            lo = mid + 1', 'The range test is correct but the updates are reversed. Target 7 is outside 1…5, so moving lo to 4 discards its true index 1.', 'target 7 → lo = 4 (index 1 lost)'],
+        ['keep-right-range', '    else:\n        if nums[mid] < target <= nums[hi]:\n            lo = mid + 1\n        else:\n            hi = mid - 1', 'Yes. The right endpoint is included, and the checked midpoint is excluded. Target 7 is outside, so keep the left interval; target 5 belongs to the sorted right half.', 'target 7 → hi = 2 (keep index 1); target 5 → lo = 4'],
+        ['exclude-right', '    else:\n        if nums[mid] < target < nums[hi]:\n            lo = mid + 1\n        else:\n            hi = mid - 1', 'Strict < on the right endpoint misses target 5, even though it is a valid candidate at hi. Only the already-checked midpoint should be exclusive.', 'target 5 → hi = 2 (index 7 lost)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the missing marker only after the interval is empty',
+      question: 'What should you return after lo > hi, when no candidate remains? With distinct rotated sorted numbers, what is the cost of halving the interval every iteration?',
+      before: 'nums = [1]; target = 0\nlo = 0; hi = -1 after the check\nempty [] starts with lo = 0; hi = -1', correct: 'absent',
+      choices: [
+        ['zero-absent', 'return 0', 'Index 0 can be a genuine match, so it cannot represent missing. A one-element list [1] must return -1 for target 0, but 0 for target 1.', 'missing → 0 (wrong)'],
+        ['absent', 'return -1', 'Yes. Return -1 when the candidates are exhausted. Every iteration discards the checked midpoint and roughly half the interval, giving O(log n) time and O(1) auxiliary space for distinct values. Duplicate values would require additional care identifying sorted halves.', '[] → -1; [1], target 0 → -1; target 1 → 0'],
+        ['last-mid', 'return mid', 'The final middle was not a match; returning it invents an answer. For empty input, mid was never assigned at all.', 'empty → UnboundLocalError'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1982,5 +2066,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, scratch, dispatchTransfer };
 })();
