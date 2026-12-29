@@ -26,6 +26,26 @@ mode='inspect';modal=true;assert(!ctx.can(h,stacks));
 modal=false;placed=0;assert(!ctx.can(h,stacks),'starter is not interrupted');
 console.log('Map clear: explicit guarded toggle, collapse and restore focus, no active tool or starter occlusion.');
 
+// The actual #676 D screenshot showed the entire dock hidden with
+// Show controls after the intended More/Less collapse. Give expanded Less
+// its own stable row and reject a retargeted Clear touch between down/click.
+assert.match(s,/\.hud-dock\.hud-dock-open>\.hud-dock-more\s*\{[^}]*flex:0 0 100%[^}]*min-height:44px/,'expanded Less needs exclusive full-width 44px footer');
+const guardStart=s.indexOf('  function bindClearActivation('),guardEnd=s.indexOf('  function ensureMapClear(',guardStart);
+assert(guardStart>=0&&guardEnd>guardStart,'Clear activation must verify the actual pointer press');
+const guardCtx=vm.createContext({});
+vm.runInContext(s.slice(guardStart,guardEnd)+';globalThis.bindClear=bindClearActivation;',guardCtx);
+let rect={left:10,top:360,width:120,height:44},invoked=0;
+const handlers={};
+const button={getBoundingClientRect:()=>({...rect,right:rect.left+rect.width,bottom:rect.top+rect.height}),contains:t=>t===button,
+  addEventListener:(type,fn)=>handlers[type]=fn};
+guardCtx.bindClear(button,()=>invoked++);
+const pointer=(x=40,y=380,detail=1)=>({target:button,clientX:x,clientY:y,detail,pointerId:7});
+handlers.click(pointer());assert.equal(invoked,0,'a retargeted click without Clear pointerdown must not hide the dock');
+handlers.pointerdown(pointer());rect={...rect,top:370};handlers.click(pointer());assert.equal(invoked,0,'a Clear target that moved during the press cannot hide the dock');
+rect={...rect,top:360};handlers.pointerdown(pointer());handlers.pointercancel(pointer());handlers.click(pointer());assert.equal(invoked,0,'cancelled press cannot hide controls');
+handlers.pointerdown(pointer());handlers.click(pointer());assert.equal(invoked,1,'normal owned stable native click hides controls');
+handlers.click(pointer(0,0,0));assert.equal(invoked,2,'keyboard click remains accessible');
+
 // Move is the exclusive City interaction, even on a cold resume. The
 // canvas and its exact Move HUD are exempt; overlay descendants cannot
 // regain hit testing via their own visibility rules.

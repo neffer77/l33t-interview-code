@@ -45,10 +45,28 @@ def move_checks(page,site,out,*,resumed=False):
         else: cancel.tap()
         expect(hud).to_be_hidden()
     def close_manager():
-        if manager.is_visible(): manager.get_by_role('button',name='Close',exact=True).tap()
+        if manager.is_visible():
+            manager.get_by_role('button',name='Close',exact=True).tap()
+        expect(manager).to_have_class(re.compile(r'\bhidden\b'),timeout=4000)
+        expect(manager).not_to_be_visible()
+    def dock_state():
+        return page.evaluate("""()=>{const h=document.querySelector('#phaserCityHost'),d=h?.querySelector('.hud-dock'),w=Codeopolis.game.world;
+          const box=b=>{if(!b)return null;const r=b.getBoundingClientRect(),css=getComputedStyle(b);
+            return {rect:[r.x,r.y,r.width,r.height],display:css.display,visibility:css.visibility,hidden:b.hidden,
+              owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}};
+          return {host:h?.className,dock:d?.className,mode:w.world.tool.mode,receipt:Codeopolis.ManualConstructionLoop.lastNeighborhoodPlot(w.state,w),
+            more:box(d?.querySelector('.hud-dock-more')),clear:box(d?.querySelector('.hud-map-clear-control')),
+            restore:box(h?.querySelector('.hud-map-restore')),find:box(d?.querySelector('.r4-last-job-fab')||h?.querySelector('.r4-last-job-fab')),
+            manager:document.querySelector('#p1BuildingManager')?.className,
+            trace:window.__moveDockTrace||[]};}""")
+
     def inspect():
         close_manager()
-        page.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
+        try:
+            page.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
+        except Exception:
+            print('Find last job actual UI state:',dock_state(),flush=True)
+            raise
         expect(manager).to_be_visible()
         expect(manager).to_contain_text('Park route signs checked')
     def start_move():
@@ -112,8 +130,17 @@ def move_checks(page,site,out,*,resumed=False):
         print('Actual House placement predates newer earned coding progress; old Undo protected:',latest,flush=True)
     print("Manager closed",flush=True)
     more=page.locator('.hud-dock-more')
+    page.evaluate("""()=>{
+      window.__moveDockTrace=[];
+      for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>{
+        const b=e.target.closest?.('button');if(!b||window.__moveDockTrace.length>=80)return;
+        const r=b.getBoundingClientRect();window.__moveDockTrace.push({type,trusted:e.isTrusted,
+          label:b.getAttribute('aria-label')||b.textContent.trim().slice(0,60),cls:b.className,
+          x:e.clientX,y:e.clientY,rect:[r.x,r.y,r.width,r.height]});},true);
+    }""")
     if more.is_visible() and more.get_attribute('aria-expanded')!='true':
         more.tap()
+    expect(more).to_have_attribute('aria-expanded','true')
     print('More opened',flush=True)
     spec_button=page.locator('.p1f-spec-fab')
     expect(spec_button).to_be_visible()
@@ -127,8 +154,35 @@ def move_checks(page,site,out,*,resumed=False):
     spec_panel.get_by_role('button',name=re.compile('Community Campus')).tap(timeout=8000)
     print('Campus selected',flush=True)
     spec_panel.get_by_role('button',name='Close',exact=True).tap(timeout=8000)
+    expect(spec_panel).not_to_be_visible()
     close_manager()
-    if more.is_visible() and more.get_attribute('aria-expanded')=='true':more.tap(timeout=8000)
+    print('Actual dock after closing specialization and manager:',dock_state(),flush=True)
+    expect(more).to_be_visible()
+    expect(more).to_have_attribute('aria-expanded','true')
+    if more.get_attribute('aria-expanded')=='true':
+        more.scroll_into_view_if_needed()
+        # Expanded Less is now an exclusive footer, not a wrapping point
+        # beside Clear map controls. Verify actual geometry and native
+        # path from pointerdown to click rather than relying on a locator tap.
+        hit=page.wait_for_function("""()=>{
+          const b=document.querySelector('.hud-dock-more'),d=b?.parentElement;
+          if(!b||!d?.classList.contains('hud-dock-open'))return null;
+          const r=b.getBoundingClientRect(),dr=d.getBoundingClientRect();
+          const owned=[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));
+          return owned?{x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,dockWidth:dr.width,
+            position:getComputedStyle(b).position,flexBasis:getComputedStyle(b).flexBasis}:null;
+        }""",timeout=8000).json_value()
+        assert hit['h']>=44 and hit['w']>=hit['dockWidth']-18 and hit['position']=='sticky' and hit['flexBasis']=='100%',hit
+        before_trace=page.evaluate('()=>window.__moveDockTrace.length')
+        page.touchscreen.tap(hit['x'],hit['y'])
+        expect(more).to_have_attribute('aria-expanded','false')
+        events=page.evaluate('n=>window.__moveDockTrace.slice(n)',before_trace)
+        print('Expanded Less physical footer and native touch trace:',hit,events,flush=True)
+        assert [e['type'] for e in events]==['pointerdown','pointerup','click'] and all(e['trusted'] and 'hud-dock-more' in e['cls'] for e in events),events
+    proof=dock_state()
+    print('Exact dock before original Find my last job:',proof,flush=True)
+    assert 'hud-map-clear' not in proof['host'] and proof['mode']=='inspect' and proof['receipt']['placedAt']==initial['placedAt'],proof
+    expect(page.get_by_role('button',name='Show controls',exact=True)).not_to_be_visible()
     base=status(page,site)
     assert base['spec']=='community',base
     print('Begin Move',flush=True)
