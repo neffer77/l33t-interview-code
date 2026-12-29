@@ -192,6 +192,56 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const jumpBrief=approach.getForChallenge('jump-game',null);
+assert.ok(jumpBrief,'Jump Game needs its own optional Think first');
+assert.equal(jumpBrief.correct,'farthest-plan');
+const jumpOps=approach.jumpOps;
+assert.deepEqual(Array.from(jumpOps.steps,s=>s.correct),['start-last','enumerate','reachable-guard','extend-max','reach-last','zero-can-skip','return-false']);
+const jumpPieces=[0,1,2,3,4,6].map(i=>{const step=jumpOps.steps[i];return step.choices.find(c=>c[0]===step.correct)[1];});
+const jumpOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from collections import deque
+parts=json.loads(sys.argv[1])
+body='def can_jump(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(nums):
+    # Explore every reachable index, not an interval maximum.
+    pending=deque([0]);seen={0}
+    while pending:
+        i=pending.popleft()
+        if i==len(nums)-1:return True
+        for j in range(i+1,min(len(nums),i+nums[i]+1)):
+            if j not in seen:seen.add(j);pending.append(j)
+    return False
+checks=0
+# The published mission requires a non-empty list of nonnegative jumps.
+for n in range(1,8):
+    for case in product(range(5),repeat=n):
+        nums=list(case);before=nums[:];actual=ns['can_jump'](nums);checks+=1
+        assert isinstance(actual,bool) and actual==oracle(before),(case,actual)
+        assert nums==before,(case,'mutated')
+for case,expected in [([0],True),([2,0,0],True),([1,0,2],False),([3,0,0,1,0],True),([2,3,1,1,4],True),([3,2,1,0,4],False),([10**9,0],True)]:
+    assert ns['can_jump'](case)==expected==oracle(case),case
+# Without the guard an unreachable index can illegally extend the frontier.
+wrong=body.replace('if i > farthest:\n            return False','if i < 0:\n            return False')
+bad={};exec(wrong,bad)
+assert bad['can_jump']([1,0,2]) and not oracle([1,0,2])
+# Overwriting (rather than maximizing) can lose a currently reachable index.
+wrong=body.replace('max(farthest, i + step)','i + step')
+bad={};exec(wrong,bad)
+assert not bad['can_jump']([3,0,0,1,0]) and oracle([3,0,0,1,0])
+print(f'Jump Game independent BFS index graph oracle {checks} nonempty arrays; unreachable and overwritten reach counterexamples')
+`,JSON.stringify(jumpPieces)],{encoding:'utf8'});
+assert.equal(jumpOracle.status,0,jumpOracle.stderr);console.log(jumpOracle.stdout.trim());
+const jumpProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(jumpProgress,'jump-game'));assert(approach.choose(jumpProgress,'jump-game','farthest-plan'));
+assert.deepEqual(jumpProgress.solved,[]);assert.deepEqual(jumpProgress.mastery,{});assert.deepEqual(jumpProgress.history,[]);assert.equal(jumpProgress.money,100);
+let jumpBeforeGuard=[];for(const [index,key] of [[0,'start-last'],[1,'enumerate']])jumpBeforeGuard=jumpOps.record(jumpBeforeGuard,index,key);
+assert.deepEqual(Array.from(jumpOps.retry(jumpOps.record(jumpBeforeGuard,2,'guard-equal'),2)),Array.from(jumpBeforeGuard));
+assert.equal(jumpOps.retry(jumpOps.record(jumpBeforeGuard,2,'reachable-guard'),2),null);
+assert.ok(!approach.variants.some(p=>p.id==='jump-game'),'same-job practice must not change mixed review');
+
 const containerBrief=approach.getForChallenge('container-water',null);
 assert.ok(containerBrief,'Container With Most Water needs its own optional Think first');
 assert.equal(containerBrief.correct,'shorter-wall-plan');
