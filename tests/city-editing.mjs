@@ -52,4 +52,44 @@ ok(!background.placeBuilding('lab',0,5,{relocation:true}).ok,'stale move confirm
 world.cancelRelocation();
 const undoBefore=world.ensureEditState().undo.length;world.setTool('road');world.beginCityEdit('Paint road stroke');for(const x of [1,2,3])world.setRoad(x,5,true);world.commitCityEdit();ok(world.ensureEditState().undo.length===undoBefore+1,'road stroke should create one undo step');ok([1,2,3].every(x=>world.tile(x,5)?.road),'road stroke should paint every tile');world.setTool('inspect');world.world.camera.panX=42;world.undoCityEdit();ok(world.world.tool.mode==='inspect'&&world.world.camera.panX===42,'road undo should not reopen the brush or move the map');ok([1,2,3].every(x=>!world.tile(x,5)?.road),'one undo should remove entire road stroke');
 const moneyBefore=state.money,ownedBefore=state.buildings.length;r=world.demolishBuilding(1,1);ok(r.ok,'demolition should succeed');state.money+=r.refund;ok(!world.tile(1,1)?.buildingId&&state.buildings.length===ownedBefore-1,'demolition should remove building and ownership');world.undoCityEdit();ok(world.tile(1,1)?.buildingId==='lab','undo demolition should restore building');ok(state.buildings.length===ownedBefore,'undo demolition should restore ownership');ok(state.money===moneyBefore,'undo demolition should restore pre-refund money');
+// Render the actual existing stack, not speculative future actions.
+run('src/civilization/city-editing-ui.js');
+const UI=Codeopolis.CityEditingUI,attrs={};
+const ui=Object.create(UI.prototype);
+ui.world=world;ui.action={textContent:''};ui.button={disabled:false,title:'',setAttribute(k,v){attrs[k]=v}};
+ui.render();
+ok(ui.action.textContent==='Place Graph Lab'&&attrs['aria-label']==='Undo Place Graph Lab'&&!ui.button.disabled,'visible next action must name the last committed placement');
+world.setRoad(1,5,true);ui.render();
+ok(ui.action.textContent==='Build road'&&attrs['aria-label']==='Undo Build road','single road edit replaces visible next action');
+world.beginCityEdit('Paint road stroke');world.setRoad(2,5,true);ui.render();
+ok(ui.action.textContent==='Build road','uncommitted stroke is not the next committed action');
+world.cancelCityEdit();ui.render();
+ok(ui.action.textContent==='Build road','cancelled stroke does not overwrite previous action');
+world.beginCityEdit('Paint road stroke');world.setRoad(2,5,true);world.setRoad(3,5,true);world.commitCityEdit();ui.render();
+ok(ui.action.textContent==='Paint roads'&&attrs['aria-label']==='Undo Paint road stroke','committed road stroke uses bounded visible label with exact accessible action');
+world.undoCityEdit();ui.render();ok(ui.action.textContent==='Build road','undo exposes prior real action');
+world.undoCityEdit();ui.render();ok(ui.action.textContent==='Place Graph Lab','second Undo exposes placement');
+world.beginRelocation(1,1);ui.render();
+ok(ui.action.textContent==='Cancel move'&&attrs['aria-label']==='Undo: Cancel move of Graph Lab','active Move cancels preview rather than prior committed action');
+world.cancelRelocation();ui.render();ok(ui.action.textContent==='Place Graph Lab','cancelled Move restores original label');
+world.beginRelocation(1,1);world.placeBuilding('lab',5,1,{relocation:true});ui.render();
+ok(ui.action.textContent==='Move Graph Lab'&&attrs['aria-label']==='Undo Move Graph Lab','committed Move uses actual metadata');
+world.undoCityEdit();ui.render();ok(ui.action.textContent==='Place Graph Lab','Move Undo leaves previous action');
+const uiReload=Object.create(UI.prototype);
+uiReload.world=new World(JSON.parse(JSON.stringify(state)));uiReload.action={textContent:''};uiReload.button=ui.button;
+uiReload.render();
+ok(uiReload.button.disabled&&uiReload.action.textContent==='No edits'&&attrs['aria-label']==='Undo unavailable: Nothing to undo','cold reload does not fabricate prior session history');
+world.demolishBuilding(1,1);ui.render();ok(ui.action.textContent==='Demolish Graph Lab'&&attrs['aria-label']==='Undo Demolish Graph Lab','demolition name comes from actual pre-edit anchor');world.undoCityEdit();
+// The inspected building is not necessarily the most recent edit. An
+// ordinary subsequent world placement (including automatic growth) owns
+// the top stack snapshot until the next successful edit.
+const twoBuildings=new World({money:5000,population:50,energy:50,buildings:['lab','grid'],world:{version:3,width:10,height:8,migrated:true,tiles:{},camera:{zoom:1,panX:0,panY:0},stats:{}}});
+ok(twoBuildings.placeBuilding('lab',1,1,{construction:false}).ok,'first placement for Undo provenance');
+ok(twoBuildings.placeBuilding('grid',5,1,{construction:false}).ok,'later placement for Undo provenance');
+const top=twoBuildings.ensureEditState().undo.at(-1);
+ok(top.label==='Place Power Grid'&&top.world.tiles['1,1']?.buildingId==='lab'&&!top.world.tiles['5,1']?.buildingId,'top snapshot actually predates grid and contains lab');
+twoBuildings.select(1,1);ui.world=twoBuildings;ui.render();
+ok(ui.action.textContent==='Place Power Grid'&&attrs['aria-label']==='Undo Place Power Grid','selected Lab must not replace later placement as visible Undo target');
+const reopened=new World(JSON.parse(JSON.stringify(twoBuildings.state)));ui.world=reopened;ui.render();
+ok(ui.button.disabled&&ui.action.textContent==='No edits','cold reload truthfully clears prior placement history');
 if(failures.length){console.error('CITY EDITING TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('City editing passed: placement undo, reversible relocation, road-stroke undo, demolition restoration, and metadata preservation verified.');

@@ -24,7 +24,7 @@ def status(page,site):
         placed:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}))};
     }""",site)
 
-def move_checks(page,site,out):
+def move_checks(page,site,out,*,resumed=False):
     manager=page.locator('#p1BuildingManager')
     hud=page.locator('.p1-placement-hud')
     cancel=hud.get_by_role('button',name='Cancel',exact=True)
@@ -80,6 +80,26 @@ def move_checks(page,site,out):
     assert initial['level']==3 and initial['receipt']['depotChecked'] and initial['receipt']['shelvesChecked'],initial
     print("Specialize earned Park: original",initial,flush=True)
     close_manager()
+    # The judged neighborhood journey also creates a House through the
+    # existing growth loop. Its actual placement is later than the Park, and
+    # it (not the currently inspected Park) owns the latest Undo snapshot.
+    latest=page.evaluate("""()=>{const w=Codeopolis.game.world,e=w.ensureEditState(),last=e.undo.at(-1);
+      return {labels:e.undo.map(s=>s.label),before:last?.world?.tiles||null};}""")
+    if resumed:
+        # Local diagnostic-only reopened profile has no live edit history.
+        assert latest=={'labels':[],'before':None},latest
+        starter.assert_contextual_undo(page,None,'No edits')
+    else:
+        houses=[b for b in initial['placed'] if b['id']=='house']
+        assert len(houses)==1 and houses[0]['placedAt']>initial['placedAt'],initial
+        house=houses[0]
+        assert latest['labels'][-1:]==['Place Housing Block'],latest
+        previous_park=latest['before'].get(f"{site['x']},{site['y']}",{})
+        previous_house=latest['before'].get(f"{house['x']},{house['y']}",{})
+        assert previous_park.get('buildingId')=='park' and previous_park.get('placedAt')==initial['placedAt'],latest
+        assert not previous_house.get('buildingId'),latest
+        starter.assert_contextual_undo(page,'Place Housing Block','Place House')
+        print('Latest actual Undo snapshot predates generated House but retains exact original Park:',latest['labels'],flush=True)
     print("Manager closed",flush=True)
     more=page.locator('.hud-dock-more')
     if more.is_visible() and more.get_attribute('aria-expanded')!='true':
@@ -117,6 +137,7 @@ def move_checks(page,site,out):
     }"""),'cold move must own City controls'
     touch_cancel()
     same(status(page,site),base)
+    close_manager();starter.assert_contextual_undo(page,None,'No edits')
     inspect()
     print('390×500 real Park: cold move remains cancellable; original level, specialization, receipts, wallet and ownership retained: OK',flush=True)
     page.set_viewport_size({'width':320,'height':390})
@@ -125,6 +146,7 @@ def move_checks(page,site,out):
     capture(page,out,'move-320.png')
     touch_cancel()
     same(status(page,site),base)
+    close_manager();undo_rect=starter.assert_contextual_undo(page,None,'No edits')
     start_move()
     targets=[p for p in starter.R14.aimed_map_points(page,True) if 0<=p['x']<100 and 0<=p['y']<100]
     assert targets,'No visible invalid relocation target'
@@ -141,8 +163,11 @@ def move_checks(page,site,out):
     inspect()
     capture(page,out,'moved-320.png')
     close_manager()
-    page.get_by_role('button',name=re.compile('Undo')).tap()
-    same(status(page,site),base);inspect()
+    starter.assert_contextual_undo(page,'Move Recovery Park','Move Park',previous=undo_rect)
+    page.locator('#p1UndoFab').tap()
+    same(status(page,site),base)
+    close_manager();starter.assert_contextual_undo(page,None,'No edits',previous=undo_rect)
+    inspect()
     print('320×390 real Park: Cancel, invalid tile, commit exact instance and same-session Undo retain all progress: OK',flush=True)
     # Reopen the genuinely played save at desktop size. No game state injected.
     url=page.url
@@ -153,6 +178,7 @@ def move_checks(page,site,out):
     hud=page.locator('.p1-placement-hud')
     cancel=hud.get_by_role('button',name='Cancel',exact=True)
     page.goto(url,wait_until='domcontentloaded');starter.R14.wait_city(page)
+    close_manager();starter.assert_contextual_undo(page,None,'No edits')
     start_move()
     cold()
     expect(hud).to_contain_text('Move Recovery Park')
@@ -312,7 +338,7 @@ if __name__=='__main__':
             else:
                 site=build_actual_park(page,args.url)
                 if args.local_earned_profile:ctx.storage_state(path=str(args.local_earned_profile))
-            move_checks(page,site,args.out)
+            move_checks(page,site,args.out,resumed=bool(args.resume_earned))
         except Exception:
             import traceback
             traceback.print_exc()

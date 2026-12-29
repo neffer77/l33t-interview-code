@@ -136,7 +136,7 @@
       const r=rawPlace.call(this,id,x,y,opts);if(auto){if(r?.ok)this.commitCityEdit();else e.tx=null}return r;
     };
     p.setRoad=function(x,y,value=true){const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;if(auto)this.beginCityEdit(value?'Build road':'Remove road');const r=rawRoad.call(this,x,y,value);if(auto){if(r?.ok&&r.changed)this.commitCityEdit();else e.tx=null}return r};
-    if(rawDemolish)p.demolishBuilding=function(x,y,opts={}){const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;if(auto)this.beginCityEdit('Demolish building');const r=rawDemolish.call(this,x,y,opts);if(auto){if(r?.ok)this.commitCityEdit();else e.tx=null}return r};
+    if(rawDemolish)p.demolishBuilding=function(x,y,opts={}){const e=this.ensureEditState(),auto=!e.restoring&&!e.tx;if(auto){const a=this.anchorFor?.(x,y)||{x,y},id=this.tile(a.x,a.y)?.buildingId,name=id&&this.buildingDef(id)?.name;this.beginCityEdit(name?'Demolish '+name:'Demolish building')}const r=rawDemolish.call(this,x,y,opts);if(auto){if(r?.ok)this.commitCityEdit();else e.tx=null}return r};
     return true;
   }
   C.register('CityEditing',{install});
