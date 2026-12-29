@@ -2811,15 +2811,78 @@ def check_road_planner(page, plot, out, reduced):
         # No mutation is injected to manufacture a reward or a history entry.
         fab.tap();expect(hud).to_be_visible()
         edge=plan['connect'][1]
-        point=page.wait_for_function("""p=>{
+        # Cold responsive framing and the 320px dock can move/cover the
+        # previously readable tile center. Keep the exact sole access edge,
+        # but sample its whole visible interior, not the stale center alone.
+        aim_edge="""p=>{
           const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,canvas=s.game.canvas,r=canvas.getBoundingClientRect(),scale=s.scale;
           const at=(x,y)=>c.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
           const a=at(r.left,r.top),b=at(r.right,r.top),d=at(r.left,r.bottom),ax=b.x-a.x,ay=b.y-a.y,bx=d.x-a.x,by=d.y-a.y,det=ax*by-bx*ay;
-          if(!det)return null;const v=s.toWorld(p.x,p.y),dx=v.x-a.x,dy=v.y-a.y;
-          const px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
-          const hit=s.fromWorld(at(px,py).x,at(px,py).y);
-          return document.elementFromPoint(px,py)===canvas&&hit.x===p.x&&hit.y===p.y?{px,py}:null;
-        }""",arg=edge,timeout=10000).json_value()
+          if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
+          const toScreen=v=>{const dx=v.x-a.x,dy=v.y-a.y;return {px:Math.round(r.left+(dx*by-dy*bx)/det*r.width),py:Math.round(r.top+(ax*dy-ay*dx)/det*r.height)}};
+          const center=toScreen(s.toWorld(p.x,p.y)),candidates=[center];
+          // Interior offsets stay within the diamond's own tile coordinates.
+          for(const dx of [-.3,0,.3])for(const dy of [-.3,0,.3])candidates.push(toScreen(s.toWorld(p.x+dx,p.y+dy)));
+          const samples=candidates.map(pt=>{const hit=s.fromWorld(at(pt.px,pt.py).x,at(pt.px,pt.py).y),owner=document.elementFromPoint(pt.px,pt.py);
+            return {...pt,tile:hit,owned:owner===canvas,interceptor:owner?.outerHTML?.slice(0,100)||null}});
+          const point=samples.find(q=>q.owned&&q.tile.x===p.x&&q.tile.y===p.y)||null;
+          const free=[];
+          for(let y=Math.max(0,r.top)+12;y<Math.min(innerHeight,r.bottom)-12;y+=12)
+            for(let x=Math.max(0,r.left)+12;x<Math.min(innerWidth,r.right)-12;x+=12)
+              if([[-8,0],[8,0],[0,-8],[0,8],[0,0]].every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===canvas)
+                &&Math.abs(x-center.px)+Math.abs(y-center.py)>12)free.push({x,y});
+          // Choose a canvas-owned point near the clear map's middle; keep
+          // the sampled road HUD/dock interception visible in diagnostics.
+          free.sort((a,b)=>Math.hypot(a.x-innerWidth/2,a.y-innerHeight*.42)-Math.hypot(b.x-innerWidth/2,b.y-innerHeight*.42));
+          return {point,center,samples,desired:free[0]||null,freeCount:free.length,
+            camera:[c.scrollX,c.scrollY,c.zoom],canvas:[r.x,r.y,r.width,r.height]};}"""
+        page.evaluate(frame)
+        aim=page.evaluate(aim_edge,edge)
+        if not aim or not aim['point']:
+            print('Cold earned Undo edge initial projection:',edge,aim,flush=True)
+            # First use the actual player's reset control when accessible.
+            # Do not invoke the camera model from the fixture.
+            done.tap();expect(hud).not_to_be_visible()
+            reset=page.get_by_role('button',name='Reset city camera',exact=True)
+            reset_owned=reset.is_visible() and reset.evaluate("""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
+            if reset_owned:reset.tap()
+            fab.tap();expect(hud).to_be_visible();page.evaluate(frame)
+            aim=page.evaluate(aim_edge,edge)
+            print('Cold earned Undo edge after real camera reset:',reset_owned,aim,flush=True)
+        # If framing still hides the edge (e.g. behind the compact dock),
+        # use ordinary native inspect-mode drags. Every gesture begins and
+        # ends on the painted canvas; no world/tool mutation is injected.
+        drag_device=page.context.new_cdp_session(page)
+        for attempt in range(4):
+            if aim and aim['point']:break
+            assert aim and aim['desired'],('No clear map target for exact edge',edge,aim)
+            desired,center=aim['desired'],aim['center']
+            dx,dy=desired['x']-center['px'],desired['y']-center['py']
+            scale=max(1,abs(dx)/80,abs(dy)/80)
+            delta={'x':round(dx/scale),'y':round(dy/scale)}
+            done.tap();expect(hud).not_to_be_visible()
+            before_pan=page.evaluate(road_state)
+            drag=page.evaluate("""d=>{
+              const canvas=Codeopolis.phaserCity.game.canvas,r=canvas.getBoundingClientRect();
+              for(let f of [1,.75,.5,.25]){
+                const dx=Math.round(d.x*f),dy=Math.round(d.y*f);if(Math.abs(dx)+Math.abs(dy)<=10)continue;
+                for(let y=Math.max(0,r.top)+12;y<Math.min(innerHeight,r.bottom)-12;y+=8)
+                  for(let x=Math.max(0,r.left)+12;x<Math.min(innerWidth,r.right)-12;x+=8)
+                    if([0,.25,.5,.75,1].every(t=>document.elementFromPoint(x+dx*t,y+dy*t)===canvas))
+                      return [{x,y},{x:x+dx,y:y+dy}];
+              }return null;}""",delta)
+            assert drag,('No genuine inspect pan gesture for edge',edge,aim,delta)
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[drag[0]]})
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[drag[1]]})
+            drag_device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            page.evaluate(frame)
+            assert page.evaluate(road_state)==before_pan,('Camera pan changed earned road state',before_pan,page.evaluate(road_state))
+            fab.tap();expect(hud).to_be_visible();page.evaluate(frame)
+            aim=page.evaluate(aim_edge,edge)
+            print('Cold earned Undo edge after native inspect pan:',attempt,drag,aim,flush=True)
+        assert aim and aim['point'],('Exact edge not reachable via real controls',edge,aim)
+        point=aim['point']
+        print('Cold earned Undo exact edge trusted target:',edge,point,flush=True)
         page.touchscreen.tap(point['px'],point['py'])
         expect(status).to_have_text('Road access lost: Recovery Park')
         assert_contextual_undo(page,'Remove road','Remove road')
