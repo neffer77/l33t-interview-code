@@ -192,6 +192,68 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const wordBrief=approach.getForChallenge('word-search',null);
+assert.ok(wordBrief,'Word Search needs its own optional Think first');
+assert.equal(wordBrief.correct,'current-path-dfs');
+const wordOps=approach.wordOps;
+assert.deepEqual(Array.from(wordOps.steps,s=>s.correct),['orthogonal','finished-first','ragged-bounds','reject-path-letter','mark-and-recurse','always-undo','every-start']);
+const wordPieces=wordOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const wordOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,copy
+from itertools import product,permutations
+parts=json.loads(sys.argv[1]);body='def exist(board, word):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines());ns={};exec(body,ns)
+def path_words(board):
+    # Build an independent oracle by enumerating permutations of distinct
+    # coordinates, retaining only paths where consecutive points are adjacent.
+    coords=[(r,c) for r,row in enumerate(board) for c in range(len(row))]
+    words={''}
+    for n in range(1,len(coords)+1):
+        for path in permutations(coords,n):
+            if all(abs(a[0]-b[0])+abs(a[1]-b[1])==1 for a,b in zip(path,path[1:])):
+                words.add(''.join(board[r][c] for r,c in path))
+    return words
+# Exhaust all binary cell assignments for shapes with up to 3 rows of
+# independently variable length 0–3 and at most five actual cells.
+shapes=[shape for rows in range(4) for shape in product(range(4),repeat=rows) if sum(shape)<=5]
+checks=0
+for shape in shapes:
+    for letters in product('AB',repeat=sum(shape)):
+        board=[];offset=0
+        for width in shape:
+            board.append(list(letters[offset:offset+width]));offset+=width
+        before=copy.deepcopy(board);possible=path_words(board)
+        for length in range(sum(shape)+2):
+            for chars in product('AB',repeat=length):
+                word=''.join(chars);checks+=1
+                assert ns['exist'](board,word)==(word in possible),(board,word)
+                assert board==before,(board,word,'mutated')
+classic=[list('ABCE'),list('SFCS'),list('ADEE')]
+for word,expected in [('ABCCED',True),('SEE',True),('ABCB',False)]:
+    before=copy.deepcopy(classic);assert ns['exist'](classic,word)==expected;assert classic==before
+# Deliberately omit backtracking in the generated candidate to verify a
+# minimal counterexample. Every enumerated rectangular/ragged shape with fewer than three cells and
+# binary word up to its size cannot distinguish this variant from the oracle.
+wrong=body.replace('        path.remove((r, c))','        pass');bad={};exec(wrong,bad)
+for shape in (shape for shape in shapes if sum(shape)<3):
+    for letters in product('AB',repeat=sum(shape)):
+        board=[];offset=0
+        for width in shape:board.append(list(letters[offset:offset+width]));offset+=width
+        for n in range(sum(shape)+1):
+            for chars in product('AB',repeat=n):
+                word=''.join(chars);assert bad['exist'](board,word)==(word in path_words(board)),(board,word)
+assert ns['exist']([list('ABB')],'BBA') is True
+assert bad['exist']([list('ABB')],'BBA') is False
+print(f'Word Search operation oracle {checks} binary/ragged board-word cases; minimum no-undo counterexample ABB/BBA')
+`,JSON.stringify(wordPieces)],{encoding:'utf8'});
+assert.equal(wordOracle.status,0,wordOracle.stderr);console.log(wordOracle.stdout.trim());
+const wordProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(wordProgress,'word-search'));assert(approach.choose(wordProgress,'word-search','current-path-dfs'));
+assert.deepEqual(wordProgress.solved,[]);assert.deepEqual(wordProgress.mastery,{});assert.deepEqual(wordProgress.history,[]);assert.equal(wordProgress.money,100);
+let wordBeforeUndo=[];for(const [index,key] of [[0,'orthogonal'],[1,'finished-first'],[2,'ragged-bounds'],[3,'reject-path-letter'],[4,'mark-and-recurse']])wordBeforeUndo=wordOps.record(wordBeforeUndo,index,key);
+assert.deepEqual(Array.from(wordOps.retry(wordOps.record(wordBeforeUndo,5,'global-visited'),5)),Array.from(wordBeforeUndo));
+assert.equal(wordOps.retry(wordOps.record(wordBeforeUndo,5,'always-undo'),5),null);
+assert.ok(!approach.variants.some(p=>p.id==='word-search'),'same-job practice must not change mixed review');
+
 const robberBrief=approach.getForChallenge('house-robber',null);
 assert.ok(robberBrief,'House Robber needs its own optional Think first');
 assert.equal(robberBrief.correct,'rolling-dp');

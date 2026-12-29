@@ -1641,8 +1641,92 @@
     },
   ], true);
 
+  const wordBrief = {
+    id: 'word-search', title: 'Word Search',
+    prompt: 'A city courier must spell a word by walking horizontally or vertically between letter tiles, never using a tile twice on the same route. On [A, B, B], BBA works from the rightmost B, even if the first B leads to a dead end. Which search plan can recover?',
+    correct: 'current-path-dfs',
+    choices: [
+      ['global-visited', 'Use DFS and mark each visited tile forever across all possible starts', 'A tile that led to a dead end on one route may still be essential on another. Permanent marks incorrectly reject valid routes.'],
+      ['current-path-dfs', 'Use DFS for the next letter, mark only the current path, and undo marks when returning', 'Right. The path remembers which coordinates this route already used. Try orthogonal neighbors for the next letter; undo temporary marks on every return so alternative paths can reuse those tiles.'],
+      ['diagonal', 'Search all eight surrounding tiles and allow a matching tile to be revisited', 'Only horizontal and vertical neighbors are allowed. A matching letter does not make an already-used coordinate reusable on the same route.'],
+    ],
+  };
+
+  const wordOps = operations([
+    {
+      id: 'setup', title: 'Use a temporary coordinate set and four orthogonal steps',
+      question: 'Which Python setup remembers coordinates on the current route and permits exactly the four horizontal or vertical directions?',
+      before: 'board = [["A", "B"], ["C", "D"]]\nstarting at (0, 0)', correct: 'orthogonal',
+      choices: [
+        ['letters', 'path = set()\nsteps = ((1, 0), (-1, 0))', 'A set is useful, but this only searches vertically. It cannot reach a matching letter immediately to the right.', 'right neighbor (0, 1) is missing'],
+        ['orthogonal', 'path = set()\nsteps = ((1, 0), (-1, 0), (0, 1), (0, -1))', 'Yes. Coordinate tuples identify exact tiles even when their letters match. The four offsets cover down, up, right and left, without diagonals.', 'valid from (0, 0): (1, 0), (0, 1)'],
+        ['diagonals', 'path = set()\nsteps = ((1, 1), (-1, -1), (1, -1), (-1, 1))', 'These are diagonal steps, which the rules specifically forbid.', 'would walk (0, 0) to (1, 1) (invalid)'],
+      ],
+    },
+    {
+      id: 'done', title: 'Stop successfully as soon as every letter is matched',
+      question: 'After matching the only letter A at (0, 0), one recursive call is dfs(1, 0, 1). Which first guard accepts completion before looking at that next coordinate?',
+      before: 'board = [["A"]]; word = "A"\nr = 1; c = 0; i = 1', correct: 'finished-first',
+      choices: [
+        ['early', 'def dfs(r, c, i):\n    if i == len(word) - 1:\n        return True', 'At i == len(word) - 1 there is still one letter to verify. This may accept even the wrong final tile.', 'last letter not checked (wrong)'],
+        ['finished-first', 'def dfs(r, c, i):\n    if i == len(word):\n        return True', 'Yes. i counts the next letter, and i == len(word) means nothing remains to match. The next coordinate can be outside the board because it is never read.', 'i = 1; len(word) = 1 → True'],
+        ['index-first', 'def dfs(r, c, i):\n    if board[r][c] == word[i]:\n        return True', 'This reads a potentially out-of-bounds coordinate or word index, and matching one letter is not proof the whole word is found.', 'IndexError at r = 1 or i = 1'],
+      ],
+    },
+    {
+      id: 'bounds', title: 'Reject out-of-bounds coordinates safely, including ragged rows',
+      question: 'The second row has just one column. Which short-circuit guard rejects (1, 1), negative coordinates and missing rows before reading the board?',
+      before: 'board = [["A", "B"], ["C"]]\nr = 1; c = 1', correct: 'ragged-bounds',
+      choices: [
+        ['rectangular', '    if not (0 <= r < len(board) and 0 <= c < len(board[0])):\n        return False', 'The first row length is not the length of every row. On a ragged board, (1, 1) is invalid even though row 0 has two cells.', 'passes bounds (wrong); board[1][1] raises IndexError'],
+        ['ragged-bounds', '    if not (0 <= r < len(board) and 0 <= c < len(board[r])):\n        return False', 'Yes. Check the row before indexing board[r], then check the actual chosen row length. and short-circuits when the row is invalid.', 'len(board[1]) = 1; c = 1 → False'],
+        ['negative-index', '    if r >= len(board) or c >= len(board[r]):\n        return False', 'This forgets lower bounds; Python negative indices silently wrap to the last row or column.', 'r = -1 can read the last row (wrong)'],
+      ],
+    },
+    {
+      id: 'reject', title: 'Reject used coordinates or a mismatched next letter',
+      question: 'On the classic board, the route has matched A→B→C at indices (0,0), (0,1), (0,2). For word ABCB, the next B at (0,1) has the right letter but is already on the route. Which guard rejects it?',
+      before: 'board row 0 = ["A", "B", "C", "E"]\nword = "ABCB"; i = 3\nr = 0; c = 1; path = {(0,0), (0,1), (0,2)}', correct: 'reject-path-letter',
+      choices: [
+        ['letter-only', '    if board[r][c] != word[i]:\n        return False', 'The letter matches, but its coordinate has already been used. This can incorrectly revisit B.', 'letter matches → would reuse (0, 1)'],
+        ['reject-path-letter', '    if (r, c) in path or board[r][c] != word[i]:\n        return False', 'Yes. Either a reused coordinate or wrong letter is enough to reject this branch. Matching duplicate letters on different unused tiles is allowed.', 'coordinate already in path → False'],
+        ['both-reject', '    if (r, c) in path and board[r][c] != word[i]:\n        return False', 'and only rejects when both errors happen together. The already-used B matches the desired letter, so this incorrectly continues.', 'True and False → False (would reuse)'],
+      ],
+    },
+    {
+      id: 'search', title: 'Mark the current coordinate and search for the next letter',
+      question: 'At A in the upper-left corner, which Python code marks this coordinate and tries any of the four neighbors for the next letter B?',
+      before: 'board = [["A", "B"], ["C", "D"]]\nword = "AB"; r = 0; c = 0; i = 0; path = set()', correct: 'mark-and-recurse',
+      choices: [
+        ['no-mark', '    found = any(dfs(r + dr, c + dc, i + 1)\n                for dr, dc in steps)', 'Without marking the current coordinate, a later step can walk back to it on this same route.', 'path remains empty (reuse possible)'],
+        ['mark-and-recurse', '    path.add((r, c))\n    found = any(dfs(r + dr, c + dc, i + 1)\n                for dr, dc in steps)', 'Yes. Mark A, then seek B at i + 1. Down is C and up is invalid, but right finds B. any stops at the first success.', 'path = {(0, 0)}; right matches B → found = True'],
+        ['all-neighbors', '    path.add((r, c))\n    found = all(dfs(r + dr, c + dc, i + 1)\n                for dr, dc in steps)', 'Only one neighboring path needs to work. all requires every neighbor to succeed, including the invalid ones.', 'down is C → found = False (wrong)'],
+      ],
+    },
+    {
+      id: 'undo', title: 'Undo the mark before returning, even when a branch succeeds',
+      question: 'For word BBA on [A, B, B], starting at the middle B leads to a dead end at the right B. The next starting tile must be free to try right→middle→left. Which code preserves that ability?',
+      before: 'board = [["A", "B", "B"]]; word = "BBA"\ncurrent (0, 2) is a dead end\npath = {(0, 1), (0, 2)}; found = False', correct: 'always-undo',
+      choices: [
+        ['global-visited', '    return found', 'This leaves the right B marked after failure, then the middle B too. The next starting attempt cannot use either tile. It falsely rejects BBA; both must become available again.', 'path stays {(0, 1), (0, 2)}; next start blocked'],
+        ['always-undo', '    path.remove((r, c))\n    return found', 'Yes. Remove this call’s mark regardless of found. When the failed start unwinds, both B coordinates are free and the next start finds BBA. Successful returns also restore the temporary state.', 'path = {(0, 1)}; after parent returns: set(); BBA → True'],
+        ['only-failed', '    if not found:\n        path.remove((r, c))\n    return found', 'Failure cleanup permits retries, but successful paths still leak their temporary marks across returns. Restoring every mark keeps the DFS contract consistent even if call results are later reused.', 'found = True → mark leaks (wrong invariant)'],
+      ],
+    },
+    {
+      id: 'start', title: 'Try every actual starting coordinate and handle empty words',
+      question: 'A valid route may start anywhere, and an empty word is already satisfied. Which return searches each existing cell on a ragged board and stops on success?',
+      before: 'board = [["A", "B", "C", "E"],\n         ["S", "F", "C", "S"],\n         ["A", "D", "E", "E"]]', correct: 'every-start',
+      choices: [
+        ['first-cell', 'return dfs(0, 0, 0)', 'Some routes start elsewhere, such as SEE at (1, 3). Checking only the upper-left tile misses them.', 'SEE → False (wrong)'],
+        ['every-start', 'return not word or any(\n    dfs(r, c, 0) for r, row in enumerate(board)\n    for c in range(len(row))\n)', 'Yes. ABCCED and SEE are reachable, ABCB is not without reusing B, and an empty word returns True even on an empty board. With L letters and R×C cells, O(R·C·4^L) is a loose exponential upper bound; path and call stack use O(L) extra space for the current route, capped by available cells.', 'ABCCED → True; SEE → True; ABCB → False; empty word → True'],
+        ['all-starts', 'return not word or all(\n    dfs(r, c, 0) for r, row in enumerate(board)\n    for c in range(len(row))\n)', 'One valid start is sufficient, not all of them. all also returns True for an empty board even with a nonempty word.', 'ABCCED → False (not every tile starts it)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -1898,5 +1982,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, scratch, dispatchTransfer };
 })();
