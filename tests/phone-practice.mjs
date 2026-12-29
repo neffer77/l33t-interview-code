@@ -192,6 +192,58 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const partitionBrief=approach.getForChallenge('partition-subset',null);
+assert.ok(partitionBrief,'Partition Equal Subset Sum needs its own optional Think first');
+assert.equal(partitionBrief.correct,'half-reachable');
+const partitionOps=approach.partitionOps;
+assert.deepEqual(Array.from(partitionOps.steps,s=>s.correct),['sum-all','odd-check','half-integer','seed-zero','scan-items','snapshot-sums','merge-union','return-membership']);
+const partitionPieces=partitionOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const partitionOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product,combinations
+parts=json.loads(sys.argv[1])
+body='def can_partition(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(a):
+    # Assign a distinct index to either of the two groups, never both.
+    total=sum(a)
+    if total%2:return False
+    for k in range(len(a)+1):
+        for chosen in combinations(range(len(a)),k):
+            selected=sum(a[i] for i in chosen)
+            if selected==total-selected:return True
+    return False
+checks=0
+for k in range(8):
+    for seq in product(range(1,6),repeat=k):
+        a=list(seq);original=a[:];actual=ns['can_partition'](a);expected=oracle(a);checks+=1
+        assert type(actual) is bool and actual==expected and a==original,(a,actual,expected)
+for a,expected in [([],True),([1],False),([2],False),([1,5,11,5],True),([1,2,3,5],False),([2,2,1,1],True),([2,2,3,5],False)]:
+    assert ns['can_partition'](a)==oracle(a)==expected
+bad={};exec(body.replace('reachable = {0}','reachable = set()'),bad)
+assert not bad['can_partition']([1,1])
+bad={};exec(body.replace('for value in nums:','for value in set(nums):'),bad)
+assert not bad['can_partition']([2,2,2,2,2,2])
+# Unbounded ascending recurrence permits the same item more than once.
+def reuse(a):
+    target=sum(a)//2;reachable={0}
+    if sum(a)%2:return False
+    for value in a:
+        for subtotal in range(target+1):
+            if subtotal in reachable and subtotal+value<=target:reachable.add(subtotal+value)
+    return target in reachable
+assert reuse([2,2,3,5]) and not oracle([2,2,3,5])
+print(f'Partition independent index-subset oracle {checks} arrays (positive items plus empty implementation edge); empty seed, deduplication and reuse counterexamples')
+`,JSON.stringify(partitionPieces)],{encoding:'utf8'});
+assert.equal(partitionOracle.status,0,partitionOracle.stderr);console.log(partitionOracle.stdout.trim());
+const partitionProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(partitionProgress,'partition-subset'));assert(approach.choose(partitionProgress,'partition-subset','half-reachable'));
+assert.deepEqual(partitionProgress.solved,[]);assert.deepEqual(partitionProgress.mastery,{});assert.deepEqual(partitionProgress.history,[]);assert.equal(partitionProgress.money,100);
+let partitionBefore=[];for(const [index,key] of [[0,'sum-all'],[1,'odd-check'],[2,'half-integer'],[3,'seed-zero'],[4,'scan-items']])partitionBefore=partitionOps.record(partitionBefore,index,key);
+assert.deepEqual(Array.from(partitionOps.retry(partitionOps.record(partitionBefore,5,'reuse-item'),5)),Array.from(partitionBefore));
+assert.equal(partitionOps.retry(partitionOps.record(partitionBefore,5,'snapshot-sums'),5),null);
+assert.ok(!approach.variants.some(p=>p.id==='partition-subset'),'same-job practice must not change mixed review');
+
 const lisBrief=approach.getForChallenge('lis',null);
 assert.ok(lisBrief,'LIS needs its own optional Think first');
 assert.equal(lisBrief.correct,'smallest-tails');
