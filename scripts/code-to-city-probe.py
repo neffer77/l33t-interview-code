@@ -2647,7 +2647,9 @@ def check_road_planner(page, plot, out, reduced):
               if(second&&!near.has(q.x+','+q.y)&&Math.hypot(first.px-second.px,first.py-second.py)>10){away=[first,second];break}
             }
           }
-          return connect&&away?{connect,away}:null;
+          const alternate=connect&&[...near].map(k=>point(...k.split(',').map(Number)))
+            .find(q=>q&&(q.x!==connect[1].x||q.y!==connect[1].y));
+          return connect&&away&&alternate?{connect,away,alternate}:null;
         }""",arg=plot,timeout=12000).json_value()
         model=lambda: page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),i=w.infrastructureStatus(p.x,p.y);
           return {placedAt:t.placedAt,road:i.roadConnected,power:i.powerConnected,solves:C.game.state.codingRewards.solves,
@@ -2722,21 +2724,48 @@ def check_road_planner(page, plot, out, reduced):
         for b in (done,undo):
             hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
         if out:page.screenshot(path=str(out.with_name(f'{out.stem}-named-road.png')))
+        def loss():
+            expect(status).to_have_text('Road access lost: Recovery Park')
+            expect(status).to_have_attribute('aria-label','Road access lost: Recovery Park. Power and other services are separate.')
+            result=cue_snapshot()
+            assert result=={'outcome':proof['outcome'],'cue':None},result
+            assert status.evaluate("el=>el.parentElement.classList.contains('has-loss') && getComputedStyle(el).color==='rgb(255, 223, 167)'")
+            assert model()==old and page.evaluate(get_camera)==camera_before
+            for b in (done,undo):
+                hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
+        def tap_road(pt):
+            assert page.evaluate("p=>document.elementFromPoint(p.px,p.py)===Codeopolis.phaserCity.game.canvas",pt),pt
+            page.touchscreen.tap(pt['px'],pt['py'])
+            page.evaluate(frame)
         undo.tap()
-        expect(status).to_have_text('')
-        assert page.evaluate(road_state)==baseline and model()==old
-        assert cue_snapshot()=={'outcome':None,'cue':None}
+        loss()
+        assert page.evaluate(road_state)==baseline
+        if out:page.screenshot(path=str(out.with_name(f'{out.stem}-access-lost.png')))
         stroke(plan['connect'])
         expect(status).to_have_text('Road access: Recovery Park')
+        # A second actual adjacent route keeps access when the first edge is erased.
+        tap_road(plan['alternate']);expect(status).to_have_text('');assert model()==new
+        tap_road(plan['connect'][1]);expect(status).to_have_text('');assert model()==new
+        tap_road(plan['alternate']);loss()
+        # Undo the last erase restores access, clearing the loss; then undo the
+        # earlier erase and alternate build to return to the original two-cell road.
+        undo.tap();expect(status).to_have_text('');assert model()==new
+        undo.tap();expect(status).to_have_text('');assert model()==new
+        undo.tap();expect(status).to_have_text('');assert model()==new
+        assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
+        stroke(plan['connect'],cancel=True);expect(status).to_have_text('');assert model()==new
+        stroke(plan['connect']);loss()
+        assert not page.evaluate(road_state)['roads']
+        undo.tap();expect(status).to_have_text('');assert model()==new
         done.tap();expect(hud).not_to_be_visible()
         assert model()==new
         events=page.evaluate('()=>window.roadOutcomeProbe')
         assert all(e['trusted'] for e in events['touch']) and events['touch'],events
-        assert events['strokes']==[{'count':2,'value':True}]*3,events
+        assert events['strokes']==[{'count':2,'value':True}]*3+[{'count':2,'value':False}],events
         page.reload(wait_until='domcontentloaded');R14.wait_city(page)
         assert model()==new and cue_snapshot()=={'outcome':None,'cue':None}
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
-        print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'false/cancel/Undo/reload no reward: OK',flush=True)
+        print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'actual last access loss by Undo/tap/stroke, alternate access, cancelled erasure, restoration and reload no reward: OK',flush=True)
         return
     expect(hud.get_by_text('Road planner',exact=False).first).to_be_visible()
     expect(hud).to_contain_text('Undo removes')
