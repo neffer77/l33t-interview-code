@@ -44,6 +44,9 @@ class IonicDelivery:
         status=row.get('status')
         return row.get('stage')=='finished' and isinstance(status,int) and 200<=status<400
 
+    def completed_entry(self):
+        return len(self.entry)==1 and all(row.get('stage')=='finished' and row.get('status')==200 for row in self.entry.values())
+
     def snapshot(self):
         return {'entry':list(self.entry.values()),'dependencies':list(self.dependencies.values())}
 

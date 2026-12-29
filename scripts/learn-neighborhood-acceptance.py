@@ -7,6 +7,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 from startup_diagnostics import watch_startup, startup_failure, watch_ionic_delivery
+from ionic_hold_server import IonicHoldServer
+from contextlib import nullcontext
 
 spec = importlib.util.spec_from_file_location('city_probe', Path(__file__).with_name('code-to-city-probe.py'))
 PROBE = importlib.util.module_from_spec(spec)
@@ -15,7 +17,7 @@ ACTION = 'Start Recovery Park job'
 DRAFT = 'def is_valid(s):\n    # my stack draft\n    return False\n'
 
 
-def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=False, coach=False):
+def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=False, coach=False, ionic_gate=None):
     shell = page.locator('#codeopolisIonicShell')
     playlist = page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
     section = page.locator('#learningTab .learning-card').filter(has_text='Adaptive Coach').first if coach else playlist
@@ -87,35 +89,34 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     after=PROBE.snapshot(page)
     # Hold Ionic on the second load. The loading surface must own the
     # viewport rather than exposing legacy or unfinished game controls.
-    held=[]
     startup=page.locator('#mobileStartup')
     failures=watch_startup(page)
-    ionic_module=re.compile(r"/(?:dist/ionic/)?ionic\.esm\.js$")
     delivery=watch_ionic_delivery(page) if slow_shell else None
     if slow_shell:
-        # Intercept exactly one real entry, not its imports or subsequent requests.
-        page.route(ionic_module, lambda route: held.append(route), times=1)
+        assert ionic_gate is not None, 'Slow shell requires a real loopback HTTP gate for the staged site'
+        ionic_gate.arm()
     page.reload(wait_until='domcontentloaded')
     expect(shell).to_be_attached(timeout=20000)
     if slow_shell:
-        for _ in range(60):
-            if held: break
-            page.wait_for_timeout(50)
-        assert len(held)==1, 'exactly one Ionic entry must actually be delayed for the cold-reload check'
+        assert ionic_gate.wait_held(3), f'Exactly one real Ionic entry must reach the server: {ionic_gate.snapshot()}'
         try:
             expect(startup).to_be_visible()
             expect(page.locator('main.app > .top')).not_to_be_visible()
             assert not shell.locator('ion-tab-bar').evaluate("bar=>bar.classList.contains('hydrated')")
             assert page.evaluate('''() => [[.2,.2],[.5,.5],[.8,.8]].every(([x,y]) =>
                 !!document.elementFromPoint(innerWidth*x,innerHeight*y)?.closest('#mobileStartup'))''')
+            assert ionic_gate.snapshot()['stage']=='held',ionic_gate.snapshot()
+            assert not delivery.completed_entry(),delivery.snapshot()
         finally:
-            held[0].continue_()
+            ionic_gate.release()
         try:
             expect(shell.locator('ion-tab-bar')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
             expect(shell.locator('ion-content')).to_have_class(re.compile(r'\bhydrated\b'),timeout=15000)
-            assert delivery.completed(held[0].request), 'held module did not finish with an HTTP success response'
+            assert ionic_gate.wait_finished(2), f'Server did not finish the held real entry: {ionic_gate.snapshot()}'
+            assert delivery.completed_entry(), 'held entry did not finish with actual HTTP200 browser delivery'
+            assert ionic_gate.snapshot()['heldCount']==1,ionic_gate.snapshot()
         except Exception as error:
-            raise AssertionError(f'Learn cold Ionic hydration failed after releasing {len(held)} held request(s): {startup_failure(page, failures)}; Ionic network lifecycle: {delivery.snapshot()}') from error
+            raise AssertionError(f'Learn cold Ionic hydration failed after releasing one held request: {startup_failure(page, failures)}; Ionic network lifecycle: {delivery.snapshot()}; server lifecycle: {ionic_gate.snapshot()}') from error
     try:
         expect(startup).not_to_be_visible(timeout=20000)
     except Exception as error:
@@ -141,7 +142,7 @@ def check(page, _placed_card, editor, viewport, out, regular_only, slow_shell=Fa
     receipt=page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)
     expect(receipt).to_contain_text('Park route signs checked')
     if slow_shell:
-        print(f'Learn Park cold shell {key}: actual entry delivery {delivery.snapshot()["entry"]}; loader owns touch while Ionic is held; first visible City tap opens original receipt: OK',flush=True)
+        print(f'Learn Park cold shell {key}: actual entry delivery {delivery.snapshot()["entry"]}; server {ionic_gate.snapshot()}; loader owns touch while Ionic is held; first visible City tap opens original receipt: OK',flush=True)
     now=PROBE.snapshot(page)
     for name in ('resources','solved','xp','placed'):
         assert now[name]==after[name],(name,now,after)
@@ -296,7 +297,10 @@ if __name__=='__main__':
     ap.add_argument('--coach',action='store_true')
     ap.add_argument('--proxy-server')
     ap.add_argument('--slow-shell-reload',action='store_true')
+    ap.add_argument('--slow-shell-site-dir',type=Path,help='Serve exact staged site through a test-only direct HTTP entry hold')
     args=ap.parse_args()
+    if args.slow_shell_reload and args.slow_shell_site_dir is None:
+        ap.error('--slow-shell-reload requires --slow-shell-site-dir with the exact staged site')
     sizes=[tuple(args.viewport)] if args.viewport else [(320,390),(390,500)]
     with sync_playwright() as p:
         launch_args=['--no-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
@@ -305,11 +309,13 @@ if __name__=='__main__':
         browser=p.chromium.launch(executable_path=args.browser,args=launch_args)
         for size in sizes:
             building = 'house' if args.depot and not args.regular_only and size[0] == 390 else 'park'
-            def after_placement(page, card, editor):
-                if args.depot:
-                    check_depot(page,card,editor,size,args.out,building,args.regular_only,args.coach)
-                else:
-                    check(page,card,editor,size,args.out,args.regular_only,args.slow_shell_reload,args.coach)
-            PROBE.run(browser,args.url,None,None,building,entry='code',reduced_motion='reduce',
-                      viewport=size,after_first_placement=after_placement)
+            server=IonicHoldServer(args.slow_shell_site_dir) if args.slow_shell_reload else nullcontext(None)
+            with server as gate:
+                def after_placement(page, card, editor):
+                    if args.depot:
+                        check_depot(page,card,editor,size,args.out,building,args.regular_only,args.coach)
+                    else:
+                        check(page,card,editor,size,args.out,args.regular_only,args.slow_shell_reload,args.coach,gate)
+                PROBE.run(browser,gate.url if gate else args.url,None,None,building,entry='code',reduced_motion='reduce',
+                          viewport=size,after_first_placement=after_placement)
         browser.close()

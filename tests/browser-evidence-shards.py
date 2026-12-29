@@ -104,18 +104,61 @@ class StartupFailureEvidence(unittest.TestCase):
         self.assertNotIn('dependency-0.js',proof)
 
 class IonicDeliveryEvidence(unittest.TestCase):
-    def test_one_shot_hold_and_traced_actual_completion(self):
+    def test_server_one_shot_hold_preserves_actual_bytes_and_serves_other_requests(self):
+        import sys
+        from concurrent.futures import ThreadPoolExecutor
+        from urllib.request import urlopen
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from ionic_hold_server import IonicHoldServer
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=2) as pool:
+            root=Path(directory);vendor=root/'vendor/@ionic/core/dist/ionic';vendor.mkdir(parents=True)
+            entry=vendor/'ionic.esm.js';chunk=vendor/'p-real.js'
+            entry.write_bytes(b'import "./p-real.js";');chunk.write_bytes(b'export const answer=42;')
+            with IonicHoldServer(root,hold_timeout=3) as gate:
+                def read(name):
+                    with urlopen(gate.url+'vendor/@ionic/core/dist/ionic/'+name,timeout=5) as response:
+                        return response.status,response.read(),response.headers.get('Cache-Control')
+                self.assertEqual(read(entry.name),(200,entry.read_bytes(),'no-store'))
+                gate.arm()
+                pending=pool.submit(read,entry.name)
+                self.assertTrue(gate.wait_held(2),gate.snapshot())
+                self.assertFalse(pending.done(),'actual HTTP entry must remain blocked')
+                self.assertEqual(read(chunk.name),(200,chunk.read_bytes(),'no-store'))
+                self.assertFalse(pending.done(),'dependency delivery may not implicitly release entry')
+                gate.release()
+                self.assertEqual(pending.result(3),(200,entry.read_bytes(),'no-store'))
+                self.assertTrue(gate.wait_finished(2),gate.snapshot())
+                proof=gate.snapshot()
+                self.assertEqual(proof['heldCount'],1)
+                self.assertEqual(proof['stage'],'finished')
+                self.assertTrue(any(r['path'].endswith('p-real.js') and r['status']==200 for r in proof['requests']))
+                self.assertEqual(read(entry.name),(200,entry.read_bytes(),'no-store'),'one-shot hold ends after release')
+                self.assertEqual(gate.snapshot()['heldCount'],1)
+    def test_server_hold_timeout_is_visible_and_bounded(self):
+        from urllib.request import urlopen
+        from urllib.error import HTTPError
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from ionic_hold_server import IonicHoldServer
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);entry=root/'vendor/@ionic/core/dist/ionic/ionic.esm.js'
+            entry.parent.mkdir(parents=True);entry.write_bytes(b'export {};')
+            with IonicHoldServer(root,hold_timeout=.1) as gate:
+                gate.arm()
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(gate.url+'vendor/@ionic/core/dist/ionic/ionic.esm.js',timeout=3)
+                self.assertEqual(error.exception.code,503)
+                self.assertEqual(gate.snapshot()['stage'],'expired')
+                self.assertEqual(gate.snapshot()['heldCount'],1)
+    def test_slow_shell_uses_server_gate_not_browser_interception(self):
         import ast
         script=ast.parse((ROOT/'scripts/learn-neighborhood-acceptance.py').read_text())
-        routes=[n for n in ast.walk(script) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)
-                and n.func.attr=='route' and n.args and isinstance(n.args[0],ast.Name) and n.args[0].id=='ionic_module']
-        self.assertEqual(len(routes),1)
-        times=next((kw.value for kw in routes[0].keywords if kw.arg=='times'),None)
-        self.assertIsNotNone(times,'A one-shot intercepted module must not leave a live route during graph delivery')
-        self.assertEqual(ast.literal_eval(times),1)
         self.assertFalse(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)
-                             and n.func.attr=='unroute' and n.args and isinstance(n.args[0],ast.Name)
-                             and n.args[0].id=='ionic_module' for n in ast.walk(script)))
+                             and n.func.attr in ('route','unroute') for n in ast.walk(script)),
+                         'Neither entry nor import graph may be intercepted by browser routing')
+        workflow=(ROOT/'.github/workflows/validate.yml').read_text()
+        self.assertEqual(workflow.count('--slow-shell-reload --slow-shell-site-dir _site'),2)
+        self.assertIn('--viewport 320 390 --slow-shell-reload',workflow)
+        self.assertIn('--viewport 390 500 --slow-shell-reload',workflow)
 
     def test_pending_entry_distinguished_from_pending_import_graph(self):
         sys.path.insert(0,str(ROOT/'scripts'))
@@ -130,10 +173,12 @@ class IonicDeliveryEvidence(unittest.TestCase):
         entry=request('ionic.esm.js');dep=request('p-1.js')
         page.handlers['request'](entry)
         self.assertFalse(delivery.completed(entry))
+        self.assertFalse(delivery.completed_entry())
         page.handlers['response'](SimpleNamespace(request=entry,status=200))
         self.assertFalse(delivery.completed(entry),'headers alone do not prove delivery')
         page.handlers['requestfinished'](entry)
         self.assertTrue(delivery.completed(entry))
+        self.assertTrue(delivery.completed_entry())
         page.handlers['request'](dep)
         proof=delivery.snapshot()
         self.assertEqual(proof['entry'][0]['stage'],'finished')
