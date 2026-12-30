@@ -2180,6 +2180,123 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_last_stone_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'last-stone', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def last_stone_weight(stones):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Last Stone Weight',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'last-stone')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Last Stone Weight',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="max-heap-smash"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('put back the negative')
+            launch=panel.get_by_role('button',name='Practice heap smash operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','lastStone')
+            launch.tap()
+            expect(panel.get_by_text('Import the standard heap module',exact=True)).to_be_visible()
+            choices=panel.locator('[data-last-stone-choice]')
+            trace=panel.locator('[data-last-stone-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-last-stone-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__lastStoneChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-last-stone-choice]');
+                    window.__lastStoneChoiceTouch={trusted:e.isTrusted,key:b?.dataset.lastStoneChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__lastStoneChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('import-deque')
+            expect(trace).to_contain_text('wrong: heapq undefined')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('import-heapq');expect(trace).to_contain_text('heapq.heapify/heappop/heappush available')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('positive-copy')
+            expect(trace).to_contain_text('wrong: keys [9,7,6] favor 6')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('negative-copy');expect(trace).to_contain_text('heap = [-9,-7,-6]; stones unchanged')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('assign-heapify')
+            expect(trace).to_contain_text('wrong: heap = None')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('wrong: heap = None')
+            expect(panel.get_by_role('status')).to_contain_text('returns None')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('heapify-copy');expect(trace).to_contain_text('heap[0] = -8')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('any-stone')
+            expect(trace).to_contain_text('wrong: attempts two pops from one stone')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('two-stones');expect(trace).to_contain_text('0 or 1 stops; 2 or more continues')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('raw-pop')
+            expect(trace).to_contain_text('wrong: heavier = -9, lighter = -7')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('decode-pop');expect(trace).to_contain_text('heavier = 9; lighter = 7; heap = [-6]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('positive-difference')
+            expect(trace).to_contain_text('wrong: inserts +2 instead of -2')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('reinsert-negative');expect(trace).to_contain_text('heap keys [-6,-2]; next pair 6 and 2')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-raw')
+            expect(trace).to_contain_text('wrong: returns -4')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('return-remainder');expect(trace).to_contain_text('returns 4 or 0')
+            expect(panel.get_by_role('status')).to_contain_text('O(n log n) time and O(n) extra space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'last-stone-{width}-trace.png'))
+            assert progress(page)==before,'Last Stone Weight operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Last Stone Weight operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Last Stone Weight seven optional heap smash operations, trusted heapify-return, sign, two-pop guard and cancellation correction and reload, both draft modes and no rewards: OK',flush=True)
+
+
+
 def verify_middle_list_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -5411,6 +5528,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-last-stone', action='store_true')
     cli.add_argument('--only-middle-list', action='store_true')
     cli.add_argument('--only-reverse-list', action='store_true')
     cli.add_argument('--only-merge-lists', action='store_true')
@@ -5446,7 +5564,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_middle_list:
+        if args.only_last_stone:
+            verify_last_stone_operations(browser,args)
+        elif args.only_middle_list:
             verify_middle_list_operations(browser,args)
         elif args.only_reverse_list:
             verify_reverse_list_operations(browser,args)
@@ -5607,3 +5727,4 @@ if __name__ == '__main__':
                 verify_merge_lists_operations(browser, args)
                 verify_reverse_list_operations(browser, args)
                 verify_middle_list_operations(browser, args)
+                verify_last_stone_operations(browser, args)
