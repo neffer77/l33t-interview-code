@@ -366,6 +366,121 @@ def complete_paid_farm(page,paid,site,out,mode):
     print(f'Ordinary paid Wind Farm {page.viewport_size} {mode}: actual completed plot {target}, {shown["placement"]}, manual camera/inspector and one trusted immediate next tab, same completed saved instance and no coding credit: OK',flush=True)
 
 
+def open_crew(page):
+    fab=page.locator('#p1ConstructionFab')
+    if not fab.is_visible():
+        page.locator('.hud-dock-more').tap()
+    fab.scroll_into_view_if_needed();expect(fab).to_be_visible()
+    fab.tap();panel=page.locator('#p1ConstructionPanel')
+    expect(panel).to_be_visible();expect(panel.get_by_role('heading',name='Construction crew')).to_be_visible()
+    close=panel.get_by_role('button',name='Close',exact=True)
+    hit=close.evaluate("""b=>{const r=b.getBoundingClientRect();return {w:r.width,h:r.height,
+      owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)))),
+      inside:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}}""")
+    assert hit['owned'] and hit['inside'] and min(hit['w'],hit['h'])>=44,hit
+    return panel
+
+def check_crew_queue(page,paid,out,mode):
+    # Both sites come from actual earned money/materials and genuine catalog
+    # purchases in the cloned earned save; no fabricated queue/timing.
+    resume(page);R14.wait_city(page)
+    points=R14.aimed_map_points(page);assert points
+    first=points[0];page.touchscreen.tap(first['px'],first['py'])
+    hud=page.locator('.p1-placement-hud');expect(hud).to_be_hidden()
+    close_manager(page)
+    build=page.get_by_role('button',name=re.compile('^🏗️ Build$'));build.tap()
+    catalog=page.locator('#p1BuildingCatalog:not(.hidden)')
+    action=catalog.locator('[data-build-id="solar"]');expect(action).to_be_enabled()
+    expect(action).to_have_text('Build')
+    quote=page.evaluate("()=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'solar').economyCost")
+    before=snapshot(page);action.tap();expect(hud).to_contain_text('Place Wind Farm')
+    second_paid=snapshot(page)
+    assert second_paid['owned'].count('solar')==before['owned'].count('solar')+1
+    assert all(second_paid['resources'][k]==before['resources'][k]-v for k,v in quote['resources'].items()),(before,second_paid,quote)
+    assert abs((before['money']-second_paid['money'])-quote['money'])<3,(before,second_paid,quote)
+    points=R14.aimed_map_points(page);assert points
+    second=points[0];page.touchscreen.tap(second['px'],second['py']);expect(hud).to_be_hidden()
+    assert (first['x'],first['y'])!=(second['x'],second['y'])
+    close_manager(page);panel=open_crew(page)
+    def row(site):
+        return panel.locator(f'[data-building-id="solar"][data-x="{site["x"]}"][data-y="{site["y"]}"]')
+    a,b=row(first),row(second)
+    expect(a).to_have_attribute('data-construction-status','active')
+    expect(b).to_have_attribute('data-construction-status','queued')
+    expect(a).to_contain_text('Building');expect(a).to_contain_text('remaining')
+    expect(b).to_contain_text('Queue 1');expect(b).to_contain_text('Waiting for a builder')
+    expect(panel.locator('.p1-construction-summary')).to_contain_text('1 of 1 builders busy · 1 waiting')
+    expect(b.locator('.p1-boost')).to_be_hidden()
+    first_at=int(a.get_attribute('data-placed-at'));second_at=int(b.get_attribute('data-placed-at'))
+    identities=page.evaluate("""p=>{const w=Codeopolis.game.world;return p.map(v=>[w.tile(v.x,v.y).placedAt,w.constructionJobAt(v.x,v.y).enqueuedAt])}""",[first,second])
+    assert identities==[[first_at,first_at],[second_at,second_at]],identities
+    # Capture stable actual node identities through a measurable countdown
+    # update, not a synthetic click or model advancement.
+    page.evaluate("""()=>{window.__crewNodes=[document.querySelector('.p1-construction-head button'),
+      ...document.querySelectorAll('.p1-construction-review')];window.__crewActive=document.querySelector('[data-construction-status="active"] .p1-construction-detail').textContent;}""")
+    page.wait_for_function("""()=>{const active=document.querySelector('[data-construction-status="active"] .p1-construction-detail');
+      return active&&active.textContent!==window.__crewActive}""",timeout=3000)
+    assert page.evaluate("""()=>window.__crewNodes.every(n=>n.isConnected)&&window.__crewNodes[0]===document.querySelector('.p1-construction-head button')""")
+    review=b.get_by_role('button',name=f'Review Wind Farm at plot {second["x"]}, {second["y"]}',exact=True)
+    review.scroll_into_view_if_needed()
+    hit=review.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+      owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+    assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+    page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;
+      window.__crewReview={debits:[],trusted:null};C.events.on('economy:spent',e=>window.__crewReview.debits.push(e));
+      document.addEventListener('pointerdown',e=>{if(e.target.closest('.p1-construction-review'))window.__crewReview.trusted={trusted:e.isTrusted,type:e.pointerType,camera:[cam.scrollX,cam.scrollY,cam.zoom],solved:[...state.solved],current:state.current,owned:[...state.buildings],money:state.money,resources:C.ConceptResources.balances(state)}} ,true);}""")
+    page.touchscreen.tap(hit['x'],hit['y']);expect(panel).to_be_hidden()
+    manager=page.locator('#p1BuildingManager');expect(manager).to_be_visible()
+    proof=page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;
+      return {selected:C.game.world.world.selected,inspector:C.phaserCity.manager.selected(),trace:window.__crewReview,
+        camera:[cam.scrollX,cam.scrollY,cam.zoom],current:state.current,solved:[...state.solved],owned:[...state.buildings]}}""")
+    assert proof['selected']=={'x':second['x'],'y':second['y']} and proof['inspector']['tile']['placedAt']==second_at,proof
+    press=proof['trace']['trusted'];assert press['trusted'] and press['type']=='touch' and not proof['trace']['debits']
+    for k in ('camera','current','solved','owned'):assert proof[k]==press[k],(k,proof)
+    # This handoff used to leave More expanded, forcing the ordinary
+    # inspector behind the resource HUD. Prove actual visible Close owns
+    # nine native touch points, then restore the resource strip naturally.
+    close=manager.get_by_role('button',name='Close',exact=True)
+    ownership=close.evaluate("""b=>{const r=b.getBoundingClientRect(),m=b.closest('#p1BuildingManager'),hud=document.querySelector('#p2ResourceHud'),
+      points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)));
+      return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,inside:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,
+        all:points.every(v=>b.contains(v)),owners:points.map(v=>v?.id||v?.className),
+        moreOpen:!!document.querySelector('.hud-dock-open'),managerZ:getComputedStyle(m).zIndex,hudZ:getComputedStyle(hud).zIndex};}""")
+    print('Crew inspector Close ownership',page.viewport_size,ownership,flush=True)
+    assert ownership['all'] and ownership['inside'] and min(ownership['w'],ownership['h'])>=44 and not ownership['moreOpen'],ownership
+    page.evaluate("""()=>{window.__crewInspectorClose=null;document.addEventListener('pointerdown',e=>{
+      if(e.target.closest('.p1-manager-close'))window.__crewInspectorClose={trusted:e.isTrusted,type:e.pointerType};},{once:true,capture:true})}""")
+    page.touchscreen.tap(ownership['x'],ownership['y']);expect(manager).to_be_hidden()
+    assert page.evaluate('()=>window.__crewInspectorClose')=={'trusted':True,'type':'touch'}
+    resource=page.locator('#p2ResourceHud');expect(resource).to_be_visible()
+    assert resource.evaluate("""h=>{const r=h.getBoundingClientRect();return h.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""),'Resource HUD reclaims actual hit ownership after Close'
+    panel=open_crew(page);b=row(second)
+    # Wait for actual elapsed construction time to release a builder. There
+    # must never be a guessed queue finish timestamp.
+    expect(b).to_have_attribute('data-construction-status','active',timeout=25000)
+    expect(b).to_have_attribute('data-placed-at',str(second_at))
+    expect(b).to_contain_text('remaining');expect(a).to_have_count(0)
+    expect(panel.locator('.p1-construction-summary')).to_contain_text('1 of 1 builders busy · 0 waiting')
+    assert page.evaluate("""()=>window.__crewNodes[2].isConnected"""),'queued plot review survived transition'
+    snap(page,out,f'crew-{page.viewport_size["width"]}-{mode}.png')
+    cold(page)
+    # Reopen the actual saved construction queue. If real elapsed reload
+    # crosses completion, the exact finished lot remains authoritative.
+    panel=open_crew(page)
+    result=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y),j=w.constructionJobAt(p.x,p.y);
+      return {id:t.buildingId,at:t.placedAt,status:t.constructionStatus,job:j?.enqueuedAt||null}}""",second)
+    assert result['id']=='solar' and result['at']==second_at and result['status'] in ('active','complete'),result
+    if result['status']=='active':
+        assert result['job']==second_at
+        expect(panel.locator(f'[data-building-id="solar"][data-placed-at="{second_at}"]')).to_have_attribute('data-construction-status','active')
+    page.wait_for_function("""p=>Codeopolis.game.world.tile(p.x,p.y)?.constructionStatus==='complete'""",arg=second,timeout=25000)
+    expect(panel.locator(f'[data-building-id="solar"][data-placed-at="{second_at}"]')).to_have_count(0)
+    final=snapshot(page)
+    assert final['owned']==second_paid['owned'] and final['solved']==second_paid['solved'] and final['tech']==second_paid['tech']
+    assert len(final['placed'])==len(paid['placed'])+2
+    assert page.evaluate('()=>window.Codeopolis.game.world.world.construction.queue.length')==0
+    print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, cold identity and completion: OK',flush=True)
+
 def main(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
         page=ctx.new_page();move.build_actual_park(page,args.url)
@@ -423,6 +538,15 @@ def main(browser,args):
             check_inventory_payoff(page,site,args.out,mode)
             complete_paid_farm(page,paid,site,args.out,mode)
             assert snapshot(page)['placed']==new['placed']
+    for width,height,mode in [(320,390,'reduce'),(390,500,'normal')]:
+        with browser.new_context(viewport={'width':width,'height':height},is_mobile=True,has_touch=True,
+                                 storage_state=saved,reduced_motion='reduce' if mode=='reduce' else 'no-preference',
+                                 service_workers='block') as crew:
+            page=crew.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page);close_manager(page)
+            if mode=='normal':
+                page.wait_for_function("()=>!!Codeopolis.game?.phase11?.ui")
+                page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
+            no_charge(page,paid);check_crew_queue(page,paid,args.out,mode)
     with browser.new_context(viewport={'width':1280,'height':800},storage_state=saved,reduced_motion='reduce',service_workers='block') as desk:
         page=desk.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page);close_manager(page)
         no_charge(page,paid);resume(page);cancel_touch(page,page.locator('.p1-placement-hud'),args.out,'desktop-paid.png',mouse=True);no_charge(page,paid)

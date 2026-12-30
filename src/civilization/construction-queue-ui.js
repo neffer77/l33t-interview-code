@@ -1,23 +1,151 @@
 (function(C){
   'use strict';
   const fmt=ms=>`${Math.max(0,Math.ceil(ms/1000))}s`;
+  const text=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+  const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value)n.textContent=value;return n};
   class ConstructionQueueUI{
-    constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.opened=false;this.install();this.bind();this.timer=setInterval(()=>this.render(),500);this.render()}
+    static model(world,s,now){
+      const jobs=[...s.active,...s.queued].map((j,i)=>{
+        const active=j.status==='active',elapsed=active?Math.max(0,now-(Number(j.startedAt)||now))+(Number(j.boostMs)||0):0;
+        return {key:`${j.id}:${j.x},${j.y}:${j.enqueuedAt}`,id:j.id,name:world.buildingDef(j.id)?.name||j.id,
+          x:j.x,y:j.y,placedAt:j.enqueuedAt,status:j.status,position:active?null:i-s.active.length+1,
+          remainingMs:active?Math.max(0,j.durationMs-elapsed):null,progress:active?Math.max(0,Math.min(1,elapsed/j.durationMs)):0};
+      });
+      return {builders:s.builders,busy:s.active.length,waiting:s.queued.length,boostBankMs:s.boostBankMs,jobs};
+    }
+    constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.opened=false;this.rows=new Map();this.install();this.bind();this.timer=setInterval(()=>this.render(),500);this.render()}
     install(){
       if(document.getElementById('p1ConstructionFab'))return;
       const style=document.createElement('style');style.textContent=`
-      .p1-construction-fab{position:absolute;right:12px;top:54px;z-index:72;min-height:42px;border:1px solid #8c7440;border-radius:999px;padding:8px 12px;background:#2a2418eF;color:#ffe4a3;font:800 12px system-ui;box-shadow:0 5px 18px #0007}.p1-construction-panel{position:absolute;right:8px;top:102px;z-index:92;width:min(340px,calc(100% - 16px));max-height:min(62vh,430px);overflow:auto;background:#111c24f8;border:1px solid #76633e;border-radius:14px;padding:11px;color:#edf5f3;box-shadow:0 14px 35px #000a}.p1-construction-panel.hidden{display:none}.p1-construction-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.p1-construction-head button{min-width:40px;min-height:40px;border:0;border-radius:9px;background:#293944;color:#fff}.p1-construction-job{margin-top:8px;padding:9px;background:#182731;border:1px solid #344a54;border-radius:10px}.p1-construction-job.queued{opacity:.75}.p1-construction-row{display:flex;justify-content:space-between;gap:8px;font:12px system-ui}.p1-construction-bar{height:7px;margin-top:6px;border-radius:99px;overflow:hidden;background:#314047}.p1-construction-fill{height:100%;background:#e7bd55}.p1-construction-actions{display:flex;gap:7px;margin-top:8px}.p1-construction-actions button{flex:1;min-height:39px;border:0;border-radius:8px;font-weight:850}.p1-boost{background:#70c98d;color:#102219}.p1-boost:disabled{opacity:.45}.p1-construction-empty{padding:12px 4px;color:#aebfc2;font:12px system-ui}.p1-construction-note{font:11px system-ui;color:#b7c7c7;margin-top:8px}@media(max-width:600px){.p1-construction-fab{right:9px;top:48px}.p1-construction-panel{top:96px}}
+        .p1-construction-fab{position:absolute;right:12px;top:54px;z-index:72;min-height:44px;border:1px solid #8c7440;border-radius:999px;padding:8px 12px;background:#2a2418eF;color:#ffe4a3;font:800 12px system-ui;box-shadow:0 5px 18px #0007}
+        .p1-construction-panel{box-sizing:border-box;position:absolute;right:8px;top:102px;z-index:125;width:min(340px,calc(100% - 16px));max-height:min(430px,calc(100% - 110px),var(--construction-visible-height,430px));display:flex;flex-direction:column;overflow:hidden;background:#111c24f8;border:1px solid #76633e;border-radius:14px;padding:10px;color:#edf5f3;box-shadow:0 14px 35px #000a}
+        .p1-construction-panel.hidden{display:none}
+        .p1-construction-head{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;border-bottom:1px solid #344a54}
+        .p1-construction-head h3{margin:0;font:800 15px/1.2 system-ui}
+        .p1-construction-summary{font:12px/1.3 system-ui;color:#c5d5d5;margin-top:3px}
+        .p1-construction-head button,.p1-construction-actions button{min-width:44px;min-height:44px;border:1px solid #536976;border-radius:9px;background:#293944;color:#fff;font:750 13px/1.2 system-ui;touch-action:manipulation}
+        .p1-construction-head button{flex:none}
+        .p1-construction-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+        .p1-construction-job{margin-top:8px;padding:8px;background:#182731;border:1px solid #344a54;border-radius:10px}
+        .p1-construction-job.queued{border-color:#887747}
+        .p1-construction-row{display:flex;justify-content:space-between;gap:8px;font:14px/1.3 system-ui;color:#e8f1ee}
+        .p1-construction-row span{color:#d3e4dd;font-weight:750;text-align:right}
+        .p1-construction-detail{margin-top:4px;font:13px/1.35 system-ui;color:#d3e1df}
+        .p1-construction-bar{height:7px;margin-top:6px;border-radius:99px;overflow:hidden;background:#314047}
+        .p1-construction-fill{height:100%;background:#e7bd55}
+        .p1-construction-actions{display:flex;gap:7px;margin-top:7px}
+        .p1-construction-actions button{flex:1;min-width:44px}
+        .p1-construction-actions .p1-boost{background:#70c98d;color:#102219;border-color:#70c98d}
+        .p1-construction-actions .p1-boost:disabled{background:#344752;color:#bdcbce;border-color:#536976}
+        .p1-construction-actions button[hidden],.p1-construction-bar[hidden],.p1-construction-empty[hidden]{display:none}
+        .p1-construction-empty,.p1-construction-note{padding:8px 2px;color:#c6d4d3;font:13px/1.35 system-ui}
+        .p1-construction-panel button:focus-visible,.p1-construction-fab:focus-visible{outline:2px solid #ffe5a1;outline-offset:-2px}
+        @media(max-width:899px){
+          .p1-construction-fab{right:9px;top:48px}
+          .p1-construction-panel{top:var(--construction-visible-top,8px);max-height:min(430px,calc(100% - 16px),var(--construction-visible-height,430px))}
+        }
       `;document.head.appendChild(style);
-      this.host.style.position='relative';const fab=document.createElement('button');fab.id='p1ConstructionFab';fab.className='p1-construction-fab';fab.onclick=()=>{this.opened=!this.opened;this.render()};this.host.appendChild(fab);this.fab=fab;
-      const panel=document.createElement('section');panel.className='p1-construction-panel hidden';this.host.appendChild(panel);this.panel=panel;
+      this.host.style.position='relative';
+      const fab=el('button','p1-construction-fab');fab.id='p1ConstructionFab';fab.type='button';
+      fab.setAttribute('aria-controls','p1ConstructionPanel');fab.setAttribute('aria-expanded','false');
+      fab.onclick=()=>this.opened?this.close({focus:true}):this.open();this.host.appendChild(fab);this.fab=fab;
+      const panel=el('section','p1-construction-panel hidden');panel.id='p1ConstructionPanel';panel.setAttribute('aria-labelledby','p1ConstructionHeading');
+      const head=el('header','p1-construction-head'),info=el('div'),heading=el('h3','','Construction crew'),summary=el('div','p1-construction-summary');
+      heading.id='p1ConstructionHeading';info.append(heading,summary);
+      const close=el('button','','Close');close.type='button';close.onclick=()=>this.close({focus:true});head.append(info,close);
+      const body=el('div','p1-construction-body'),list=el('div','p1-construction-list'),empty=el('p','p1-construction-empty','No active or queued projects. Place a building to start construction.');
+      const note=el('p','p1-construction-note','Queued sites reserve their footprint. They start in order as builders become available. Solving coding challenges earns optional build boosts.');
+      body.append(list,empty,note);panel.append(head,body);this.host.appendChild(panel);
+      this.panel=panel;this.summary=summary;this.list=list;this.empty=empty;this.closeButton=close;
+      panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close({focus:true})}});
+      const fit=()=>this.fit();window.addEventListener('resize',fit,{passive:true});
+      window.visualViewport?.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('scroll',fit,{passive:true});
+      if(window.ResizeObserver)new ResizeObserver(fit).observe(this.host);
     }
-    bind(){for(const evt of ['world:construction-queued','world:construction-started','world:construction-complete','world:construction-boost-earned','world:construction-boost-applied','world:building-unplaced'])C.events.on?.(evt,()=>this.render())}
-    close(){this.opened=false;this.render()}
-    boost(x,y){const r=this.world.applyConstructionBoost?.(5000,x,y);if(!r?.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${r?.reason||'Boost unavailable'}`);return}try{typeof persist==='function'&&persist(false)}catch{}C.phaserCity?.catalog?.notify?.(`⚡ Build accelerated by ${Math.round(r.ms/1000)}s`);this.render()}
-    render(){if(!this.fab||!this.panel)return;const now=Date.now(),s=this.world.constructionSummary?.(now)||{builders:1,active:[],queued:[],total:0,boostBankMs:0};this.fab.textContent=`🏗️ ${s.active.length}/${s.builders}${s.queued.length?` · +${s.queued.length}`:''}`;this.panel.classList.toggle('hidden',!this.opened);if(!this.opened)return;
-      const jobs=[...s.active,...s.queued];this.panel.innerHTML=`<div class="p1-construction-head"><div><b>🏗️ Construction Crew</b><div style="font:11px system-ui;color:#afc0bf">${s.builders} builder${s.builders===1?'':'s'} · ⚡ ${fmt(s.boostBankMs)} code boost bank</div></div><button type="button" aria-label="Close">×</button></div>${jobs.length?jobs.map((j,i)=>{const t=this.world.tile(j.x,j.y),p=j.status==='active'?this.world.constructionProgress(t,now):0,elapsed=j.status==='active'?Math.max(0,now-(j.startedAt||now))+(j.boostMs||0):0,remain=j.status==='active'?Math.max(0,j.durationMs-elapsed):j.durationMs;return`<div class="p1-construction-job ${j.status}"><div class="p1-construction-row"><b>${j.status==='active'?'🔨':'⏳'} ${this.world.buildingDef(j.id)?.name||j.id}</b><span>${j.status==='active'?fmt(remain):`Queue ${i-s.active.length+1}`}</span></div><div class="p1-construction-bar"><div class="p1-construction-fill" style="width:${Math.round(p*100)}%"></div></div>${j.status==='active'?`<div class="p1-construction-actions"><button class="p1-boost" data-x="${j.x}" data-y="${j.y}" ${s.boostBankMs<=0?'disabled':''}>⚡ Use 5s code boost</button></div>`:''}</div>`}).join(''):'<div class="p1-construction-empty">No active projects. Place a building to start construction.</div>'}<div class="p1-construction-note">Solving coding challenges earns build acceleration. Queued buildings reserve their footprint immediately, but only active crews advance them.</div>`;
-      this.panel.querySelector('.p1-construction-head button').onclick=()=>this.close();for(const b of this.panel.querySelectorAll('.p1-boost'))b.onclick=()=>this.boost(Number(b.dataset.x),Number(b.dataset.y));
-      if(this.world.updateConstruction?.(now)){try{typeof persist==='function'&&persist(false)}catch{}}
+    fit(){
+      if(!this.opened||!this.panel)return;
+      if(!window.matchMedia('(max-width:899px)').matches){this.panel.style.removeProperty('--construction-visible-height');this.panel.style.removeProperty('--construction-visible-top');return}
+      const host=this.host.getBoundingClientRect(),v=window.visualViewport,viewTop=v?.offsetTop||0,viewBottom=viewTop+(v?.height||innerHeight),
+        tab=document.querySelector('#codeopolisIonicShell ion-tab-bar')?.getBoundingClientRect();
+      if(host.height<=0)return;
+      const top=Math.max(host.top,viewTop)+8,bottom=Math.min(host.bottom,viewBottom,tab?.height&&tab.top>0?tab.top:viewBottom)-8;
+      this.panel.style.setProperty('--construction-visible-top',Math.ceil(top-host.top)+'px');
+      this.panel.style.setProperty('--construction-visible-height',Math.max(0,Math.floor(bottom-top))+'px');
+    }
+    bind(){
+      for(const evt of ['world:construction-queued','world:construction-started','world:construction-complete','world:construction-boost-earned','world:construction-boost-applied','world:construction-cancelled','world:building-unplaced'])C.events.on?.(evt,()=>this.render());
+      C.events.on?.('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect'&&this.opened)this.close()});
+      C.events.on?.('world:selected',()=>{if(this.opened)this.close()});
+    }
+    open(){
+      if(this.world.world.tool?.mode!=='inspect')return;
+      C.phaserCity?.catalog?.close?.();C.phaserCity?.manager?.close?.();C.phaserCity?.services?.close?.();
+      this.opened=true;this.render();this.fit();this.closeButton?.focus({preventScroll:true});
+    }
+    close({focus=false}={}){this.opened=false;this.render();if(focus&&this.fab?.getClientRects().length)this.fab.focus({preventScroll:true})}
+    matchesPlot(mark){const t=this.world.tile(mark.x,mark.y);return !!t&&t.buildingId===mark.id&&t.placedAt===mark.placedAt}
+    matchesJob(mark,status){const j=this.world.constructionJobAt?.(mark.x,mark.y);return this.matchesPlot(mark)&&j?.id===mark.id&&j.enqueuedAt===mark.placedAt&&j.status===status}
+    review(mark){
+      if(this.world.world.tool?.mode!=='inspect'||!this.matchesPlot(mark))return false;
+      this.close();
+      // More owns the foreground while expanded (ordinary inspector is
+      // intentionally below it and the resource HUD). Transfer ownership
+      // through the existing dock toggle before opening the exact inspector.
+      this.host?.querySelector?.('.hud-dock-open .hud-dock-more')?.click();
+      this.world.select(mark.x,mark.y);return true;
+    }
+    boost(mark){
+      // A completed/replaced job may disappear between a press and click.
+      // Never spend a stale boost on the next project or a different plot.
+      if(!this.matchesJob(mark,'active')){this.render();return}
+      const r=this.world.applyConstructionBoost?.(5000,mark.x,mark.y);
+      if(!r?.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${r?.reason||'Boost unavailable'}`);return}
+      try{typeof persist==='function'&&persist(false)}catch{}C.phaserCity?.catalog?.notify?.(`⚡ Build accelerated by ${Math.round(r.ms/1000)}s`);this.render()
+    }
+    makeRow(j){
+      const root=el('article','p1-construction-job'),row=el('div','p1-construction-row'),name=el('b'),status=el('span'),detail=el('div','p1-construction-detail'),
+        bar=el('div','p1-construction-bar'),fill=el('div','p1-construction-fill'),actions=el('div','p1-construction-actions'),
+        review=el('button','p1-construction-review','Review plot'),boost=el('button','p1-boost','Use 5s boost');
+      review.type=boost.type='button';
+      const data={root,name,status,detail,bar,fill,review,boost,mark:j};
+      review.onclick=()=>this.review(data.mark);boost.onclick=()=>this.boost(data.mark);
+      bar.append(fill);row.append(name,status);actions.append(review,boost);root.append(row,detail,bar,actions);
+      return data;
+    }
+    updateRow(r,j,m){
+      r.mark=j;const active=j.status==='active';
+      r.root.classList.toggle('queued',!active);r.root.dataset.constructionStatus=j.status;
+      r.root.dataset.buildingId=j.id;r.root.dataset.x=j.x;r.root.dataset.y=j.y;r.root.dataset.placedAt=j.placedAt;
+      text(r.name,j.name);text(r.status,active?'Building':`Queue ${j.position}`);
+      text(r.detail,active?`Plot ${j.x}, ${j.y} · ${fmt(j.remainingMs)} remaining`:`Plot ${j.x}, ${j.y} · Waiting for a builder`);
+      r.bar.hidden=!active;r.fill.style.width=Math.round(j.progress*100)+'%';
+      r.review.setAttribute('aria-label',`Review ${j.name} at plot ${j.x}, ${j.y}`);
+      r.boost.hidden=!active;r.boost.disabled=!active||m.boostBankMs<=0;
+    }
+    render(){
+      if(!this.fab||!this.panel||this.rendering)return;
+      this.rendering=true;
+      try{
+        const now=Date.now(),s=this.world.constructionSummary?.(now)||{builders:1,active:[],queued:[],total:0,boostBankMs:0},m=ConstructionQueueUI.model(this.world,s,now);
+        text(this.fab,`🏗️ Crew ${m.busy}/${m.builders}${m.waiting?` · +${m.waiting}`:''}`);
+        this.fab.setAttribute('aria-label',`Construction crew: ${m.busy} of ${m.builders} builders busy, ${m.waiting} waiting`);
+        this.fab.setAttribute('aria-expanded',String(this.opened));this.panel.classList.toggle('hidden',!this.opened);
+        if(!this.opened)return;
+        text(this.summary,`${m.busy} of ${m.builders} builders busy · ${m.waiting} waiting · ${fmt(m.boostBankMs)} boost bank`);
+        const keys=new Set(m.jobs.map(j=>j.key));let lostFocus=false;
+        for(const [key,r] of this.rows)if(!keys.has(key)){
+          lostFocus ||= r.root.contains(document.activeElement);r.root.remove();this.rows.delete(key)
+        }
+        for(const [index,j] of m.jobs.entries()){
+          let r=this.rows.get(j.key);if(!r){r=this.makeRow(j);this.rows.set(j.key,r)}
+          this.updateRow(r,j,m);
+          // Keep matching controls attached through active countdown ticks
+          // and queued→active transitions. Reorder only when needed.
+          if(this.list.children[index]!==r.root)this.list.insertBefore(r.root,this.list.children[index]||null);
+        }
+        this.empty.hidden=m.jobs.length>0;if(lostFocus)this.closeButton.focus({preventScroll:true});
+        if(this.world.updateConstruction?.(now)){try{typeof persist==='function'&&persist(false)}catch{}}
+      }finally{this.rendering=false}
     }
   }
   C.ConstructionQueueUI=ConstructionQueueUI;
