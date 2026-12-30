@@ -2,6 +2,7 @@
   'use strict';
   const MAX_CUES=3,LIFETIME=2200;
   const keyFor=(x,y)=>`${x},${y}`;
+  const sameOrigin=(a,b)=>a?.id===b?.id&&a?.x===b?.x&&a?.y===b?.y&&a?.placedAt===b?.placedAt;
   function center(scene,b){return scene.iso?.footprintCenter?.({footprint:b.footprint||{w:1,h:1}},b.x,b.y,scene.layout)||scene.toWorld?.(b.x,b.y)}
   function shortageText(row){
     const defs=C.ConceptResources?.RESOURCE_DEFS||{};
@@ -11,6 +12,7 @@
   function draw(scene){
     const state=C.game?.state||window.state,model=C.CitySupplyModel;
     scene.shortageLabels=[];
+    if(scene.shortageLayout)scene.shortageLayout.dirty=true;
     if(!state||!model?.ensure(state).overlay){clearShortageAction(scene);return}
     for(const b of scene.snapshot?.buildings||[]){
       const s=scene.world?.buildingSupplyStatus?.(b.x,b.y)||b.supply;if(!s?.hasRecipe)continue;
@@ -23,27 +25,110 @@
           scene.shortageLabels.push({origin:{id:b.id,x:b.x,y:b.y,placedAt:b.placedAt},label,name:b.name||b.id});
       }
     }
-    updateShortageAction(scene);
+    // Wait for the remaining renderer wrappers to finish atlas/tier art.
+    // A stale identity is hidden immediately; the same exact press can still
+    // survive a passive redraw and must revalidate against final geometry.
+    if(!scene.shortageLabels.length||!shortageModelAllowed(scene)||
+      (scene.shortageAction?.row&&!scene.shortageLabels.some(r=>sameOrigin(r.origin,scene.shortageAction.row.origin))))clearShortageAction(scene);
   }
   function clearShortageAction(scene){
     const cue=scene.shortageAction;if(!cue)return;
     if(cue.row?.label?.active)cue.row.label.setVisible?.(true);
-    cue.row=null;cue.press=null;cue.node.hidden=true;
+    cue.row=null;cue.press=null;if(!cue.node.hidden)cue.node.hidden=true;
   }
-  function shortageAllowed(scene){
-    const p=C.phaserCity,state=scene.adapter?.state;
-    return !!p?.economy&&allowed(scene)&&!p.host?.classList?.contains('hud-map-clear')
+  // Cheap authoritative ownership checks: no layout or topology lookup.
+  function shortageModelAllowed(scene){
+    const p=C.phaserCity,state=scene.adapter?.state,panelOpen=v=>!!v&&!v.classList?.contains('hidden');
+    return !!p?.economy&&p.active!==false&&typeof document!=='undefined'&&document.visibilityState!=='hidden'&&scene.world?.world?.tool?.mode==='inspect'
+      &&state?.citySupplyChain?.overlay!==false&&state?.citySupplyChain?.enabled!==false&&!p.manager?.isOpen?.()&&!p.economy.open&&!p.campaign?.open
+      &&!panelOpen(p.catalog?.panel)&&!panelOpen(p.services?.panel)&&!p.host?.classList?.contains('hud-map-clear')
       &&!state?.interviewCityCampaign?.active&&!state?.r4Construction?.neighborhoodJob
       &&!state?.townCenterAdvancement?.practiceId&&!state?.worldOriginMissions?.active
       &&!state?.learningCity?.active&&!state?.cityCrises?.active
-      &&!scene.drag&&!scene.pinch&&!scene.productionCues?.size
-      &&!p.host?.querySelector?.('.city-completion-cue,.p1-road-hud.show,.p2-supplies-panel:not([hidden]),.r11-crisis-panel.show');
+      &&!scene.drag&&!scene.pinch&&!scene.productionCues?.size;
+  }
+  function shortageAllowed(scene){
+    return shortageModelAllowed(scene)&&C.CityPayoff?.cityVisible?.()===true
+      &&!C.phaserCity.host?.querySelector?.('.city-completion-cue,.p1-road-hud.show,.p2-supplies-panel:not([hidden]),.r11-crisis-panel.show');
+  }
+  function cameraStamp(scene){
+    const cam=scene.cameras?.main,v=window.visualViewport;
+    return [cam?.scrollX,cam?.scrollY,cam?.zoom,cam?.width,cam?.height,innerWidth,innerHeight,v?.offsetLeft,v?.offsetTop,v?.width,v?.height].join('|');
+  }
+  // Observe actual map/chrome layout changes, not our own button's writes.
+  // A stable City has no repeated Phaser bounds, model lookup, DOM geometry
+  // or hit-test work from the standing shortage label.
+  function ensureShortageLayout(scene){
+    if(scene.shortageLayout)return scene.shortageLayout;
+    const host=C.phaserCity?.host,canvas=scene.game?.canvas;
+    if(!host||!canvas||typeof document==='undefined')return null;
+    const layout=scene.shortageLayout={dirty:true,allowed:null,stamp:null,snapshot:null,visible:false,lastCheck:-Infinity,
+      costs:[...new Set(Object.values(C.CitySupplyModel?.RECIPES||{}).map(r=>Number(r.moneyCost)||0).filter(n=>n>0))],budget:null};
+    const own=node=>scene.shortageAction?.node===node||scene.shortageAction?.node?.contains?.(node);
+    const invalidate=()=>{layout.dirty=true};
+    const observed=new Set();
+    const ro=typeof ResizeObserver==='function'?new ResizeObserver(invalidate):null;
+    function observeChrome(){
+      if(!ro)return;
+      const current=new Set([host,canvas,...(host.children||[])].filter(n=>!own(n)));
+      // A wrapping outer shell can move the whole canvas without changing
+      // its own size. Observe the host ancestry as well as direct HUD chrome.
+      for(let n=host.parentElement;n;n=n.parentElement)current.add(n);
+      for(const n of observed)if(!current.has(n)){ro.unobserve?.(n);observed.delete(n)}
+      for(const n of current)if(!observed.has(n)){ro.observe(n);observed.add(n)}
+    }
+    observeChrome();
+    const mo=typeof MutationObserver==='function'?new MutationObserver(records=>{
+      const relevant=records.some(m=>{
+        const n=m.target;
+        if(own(n))return false;
+        if(m.type==='attributes'&&n.getAttribute?.(m.attributeName)===m.oldValue)return false;
+        if(m.type==='childList'){
+          // Pure text changes are covered by ResizeObserver if their size changes.
+          const nodes=[...(m.addedNodes||[]),...(m.removedNodes||[])];
+          if(!nodes.some(v=>!own(v)&&v.nodeType===1))return false;
+        }
+        return n===host||host.contains?.(n)||n.contains?.(host)||n===document.body
+          ||n.parentElement===document.body||!!n.closest?.('dialog,[role="dialog"],.r4-start-panel');
+      });
+      if(relevant){observeChrome();invalidate();if(!shortageModelAllowed(scene))clearShortageAction(scene)}
+    }):null;
+    mo?.observe(document.body||host,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['class','style','hidden','open','aria-hidden','data-view','data-codeopolis-view']});
+    const targets=[[window,'resize'],[window,'scroll',true],[document,'visibilitychange'],[window.visualViewport,'resize'],[window.visualViewport,'scroll'],[document.fonts,'loadingdone'],[document,'transitionend',true]];
+    for(const [target,event,options] of targets)target?.addEventListener?.(event,invalidate,options);
+    layout.observed=!!mo&&!!ro;
+    const sleep=()=>{invalidate();clearShortageAction(scene)};
+    scene.events?.on?.('sleep',sleep);scene.events?.on?.('wake',invalidate);
+    scene.events?.once?.('shutdown',()=>{
+      scene.events?.off?.('sleep',sleep);scene.events?.off?.('wake',invalidate);mo?.disconnect();ro?.disconnect();for(const [target,event,options] of targets)target?.removeEventListener?.(event,invalidate,options);
+      scene.shortageLayout=null;
+    });
+    return layout;
+  }
+  function invalidateShortageLayout(scene){if(scene?.shortageLayout)scene.shortageLayout.dirty=true}
+  function refreshShortageLayout(scene,force=false,time=0){
+    if(!scene.shortageLabels?.length){clearShortageAction(scene);return false}
+    const layout=ensureShortageLayout(scene);if(!layout)return false;
+    const stamp=cameraStamp(scene),gate=shortageModelAllowed(scene);
+    // Passive coin income is continuous; only crossing a recipe budget
+    // threshold can change the advertised operating shortage.
+    const budget=layout.costs.map(n=>Number(scene.adapter?.state?.money)>=n).join('|');
+    if(budget!==layout.budget){layout.budget=budget;layout.dirty=true}
+    if(stamp!==layout.stamp){layout.stamp=stamp;layout.dirty=true;clearShortageAction(scene)}
+    if(scene.snapshot!==layout.snapshot){layout.snapshot=scene.snapshot;layout.dirty=true}
+    if(gate!==layout.allowed){layout.allowed=gate;layout.dirty=true}
+    if(!gate){if(scene.shortageAction?.row)clearShortageAction(scene);layout.visible=false;return false}
+    if(!force&&time-layout.lastCheck<120)return layout.visible;
+    if(force||layout.dirty||!layout.observed){
+      layout.dirty=false;layout.lastCheck=time;layout.visible=updateShortageAction(scene);
+    }
+    return layout.visible;
   }
   function reviewBadge(scene,origin){
     if(!shortageAllowed(scene))return false;
     const economy=C.phaserCity?.economy;
-    if(!economy?.currentShortage?.(origin))return false;
-    clearShortageAction(scene);
+    if(!economy?.currentShortage?.(origin)){clearShortageAction(scene);if(scene.shortageLayout)scene.shortageLayout.dirty=true;return false}
+    clearShortageAction(scene);invalidateShortageLayout(scene);
     return economy.reviewShortage(origin);
   }
   function ensureShortageAction(scene){
@@ -55,11 +140,18 @@
     const bounds=()=>{const r=node.getBoundingClientRect();return [r.left,r.top,r.width,r.height]};
     const key=r=>r&&[r.origin.id,r.origin.x,r.origin.y,r.origin.placedAt].join(':');
     node.addEventListener('pointerdown',e=>{
-      cue.press=cue.row&&node.contains(e.target)?{key:key(cue.row),bounds:bounds()}:null
+      cue.press=cue.row&&node.contains(e.target)?{key:key(cue.row),bounds:bounds(),camera:cameraStamp(scene)}:null
     });
     node.addEventListener('pointercancel',()=>{cue.press=null});
     node.addEventListener('click',e=>{
-      const press=cue.press;cue.press=null;const row=cue.row;
+      const press=cue.press;cue.press=null;
+      if(press&&press.camera!==cameraStamp(scene)){clearShortageAction(scene);if(scene.shortageLayout)scene.shortageLayout.dirty=true;return}
+      // A change notified between press and release may affect the target.
+      // Refit once before comparing the exact pressed identity and rectangle.
+      // A real release is rare; revalidate current map geometry even if no
+      // observer fired (e.g. a CSS animation or a same-frame HUD change).
+      refreshShortageLayout(scene,true);
+      const row=cue.row;
       if(!row||node.hidden)return;
       // A moving camera, changed lot or stale target must not turn this tap
       // into another building's review. Keyboard activation remains genuine.
@@ -239,7 +331,7 @@
       .map(([id,n])=>`+${n} ${defs[id]?.name||id}`).join(' · ');
     if(!text)return decision(scene,'zero-output',row);
     // Committed output briefly owns the cue surface, not the standing alert.
-    clearShortageAction(scene);
+    clearShortageAction(scene);invalidateShortageLayout(scene);
     const key=keyFor(row.x,row.y),identity=[row.id,row.placedAt,row.cycle,row.at].join(':');
     const seen=scene.productionSeen||(scene.productionSeen=new Map());if(seen.get(key)===identity)return decision(scene,'duplicate',row);
     seen.set(key,identity);if(seen.size>64)seen.delete(seen.keys().next().value);
@@ -254,9 +346,11 @@
     const Scene=C.PhaserCityScene;if(!Scene||Scene.prototype.__r9SupplyVisuals)return false;
     Scene.prototype.__r9SupplyVisuals=true;
     const old=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){old.apply(this,arguments);draw(this);drawProduction(this)};
-    const update=Scene.prototype.update;Scene.prototype.update=function(time){update?.apply(this,arguments);if(time-(this.lastProductionCueCheck||0)>120){this.lastProductionCueCheck=time;if(this.productionCues?.size)drawProduction(this);updateShortageAction(this)}};
-    if(!install._events){install._events=true;C.events?.on?.('economy:building-produced',e=>burst(C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),e));C.events?.on?.('economy:updated',()=>C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.());C.events?.on?.('economy:overlay',()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.())}
+    const update=Scene.prototype.update;Scene.prototype.update=function(time){update?.apply(this,arguments);if(time-(this.lastProductionCueCheck||0)>120){this.lastProductionCueCheck=time;if(this.productionCues?.size)drawProduction(this)}refreshShortageLayout(this,false,time)};
+    if(!install._events){install._events=true;
+      for(const evt of ['economy:cycle','economy:enabled','world:tool','world:construction-complete','world:relocation-finished','world:city-restored','campaign:mission-started','campaign:mission-complete','city-crisis:triggered','city-crisis:resolved'])C.events?.on?.(evt,()=>{const s=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');invalidateShortageLayout(s);if(s&&!shortageModelAllowed(s))clearShortageAction(s)});
+      C.events?.on?.('economy:building-produced',e=>burst(C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),e));C.events?.on?.('economy:updated',()=>{const s=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(s?.shortageLayout)s.shortageLayout.dirty=true;return C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):s?.refresh?.()});C.events?.on?.('economy:overlay',()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.())}
     return true;
   }
-  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState,shortageText,reviewBadge,updateShortageAction,protectedMapArt,clearMapArt};
+  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState,shortageText,reviewBadge,updateShortageAction,protectedMapArt,clearMapArt,invalidateShortageLayout};
 })(window.Codeopolis);
