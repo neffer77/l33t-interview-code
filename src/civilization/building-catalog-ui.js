@@ -144,7 +144,16 @@
       });this.filters.querySelector('[data-catalog-jobs]').onclick=()=>this.openSupplyJobs();this.tileLabel=panel.querySelector('#p1CatalogTile');this.heading=panel.querySelector('#p1CatalogHeading');this.feedback=panel.querySelector('#p3LearningFeedback');
     }
     bind(){
-      C.events.on('world:selected',s=>{this.placementReturn=null;this.selected=s;const t=s?this.world.selectedTile():null;if(s&&t&&!t.buildingId&&!t.occupiedBy&&!t.road&&this.world.world.tool?.mode==='inspect')this.open(s);else this.render()});
+      C.events.on('world:selected',s=>{
+        this.placementReturn=null;this.selected=s;const t=s?this.world.selectedTile():null;
+        // A first-run map tap is still a normal selection, but the player has
+        // not earned permission to build yet. Don't automatically replace
+        // the only supplies CTA with a locked catalog. Explicit catalog opens
+        // and ordinary/post-supply selected plots retain their existing path.
+        const waiting=C.ManualConstructionLoop?.unclaimedStarter?.(this.state,this.world);
+        if(s&&t&&!t.buildingId&&!t.occupiedBy&&!t.road&&this.world.world.tool?.mode==='inspect'&&!waiting)this.open(s);
+        else this.render();
+      });
       C.events.on('world:tool',()=>{
         const mark=this.placementReturn,tool=this.world.world.tool;
         if(mark&&tool?.mode!=='inspect'&&(mark.phase!=='placing'||tool?.mode!=='building'||tool.buildingId!==mark.id))

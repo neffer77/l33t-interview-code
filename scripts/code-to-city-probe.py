@@ -2586,6 +2586,41 @@ def assert_contextual_undo(page, label, compact, *, previous=None, unavailable_r
     return proof['rect']
 
 
+def check_venue_geometry(page,plot,out=None,phase='paid'):
+    # Use actual Phaser world-space bounds and the original purchased plot,
+    # after all atlas/renderer wrappers have drawn. No state is manufactured.
+    proof=page.wait_for_function("""p=>{
+      const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),layer=s.systemVenueLayer,cam=s.cameras.main,
+        canvas=s.game.canvas,r=canvas.getBoundingClientRect();
+      if(!layer?.active||!layer.visible||!s.children.exists(layer)||s.systemVenueAnchors?.size!==5||cam.panEffect?.isRunning)return null;
+      const b=s.buildingRefs.get(p.x+','+p.y)?.image?.getBounds();if(!b)return null;
+      const current=s.systemVenueScale,expected=C.ExistingSystemWorldVenues.scaleFor(s);
+      if(current!==expected)return null;
+      const boxes=[...s.systemVenueAnchors.values()].map(a=>{const point=s.toWorld(a.x,a.y),t=w.tile(a.x,a.y),rect=a.label.getBounds();
+        return {id:a.id,x:a.x,y:a.y,exact:a.label.x===point.x&&a.label.y===point.y,empty:!t?.road&&!t?.buildingId&&!t?.occupiedBy,
+          inside:w.inside(a.x,a.y),outside:a.outside,rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},font:parseFloat(a.label.style.fontSize)*cam.zoom*a.label.scaleX*r.width/cam.width,
+          alpha:a.label.alpha,tween:s.tweens.isTweening(a.label),interactive:!!a.label.input};});
+      const other=[...s.buildingRefs.values()].map(ref=>ref.image?.getBounds?.()).filter(Boolean).map(v=>({x:v.x,y:v.y,width:v.width,height:v.height}));
+      for(const road of w.roadTiles()){const point=s.toWorld(road.x,road.y);other.push({x:point.x-34,y:point.y-36,width:82,height:54})}
+      return {boxes,other,ownArt:{x:b.x,y:b.y,width:b.width,height:b.height},motion:C.CityPayoff.reducedMotion(),
+        placed:w.placedBuildings().map(t=>({id:t.id,x:t.x,y:t.y,placedAt:t.tile.placedAt})),wallet:C.ConceptResources.balances(C.game.state),
+        solves:C.game.state.codingRewards?.solves,cam:[cam.scrollX,cam.scrollY,cam.zoom]};}""",arg=plot,timeout=10000).json_value()
+    assert len(proof['boxes'])==5,proof
+    overlap=lambda a,b:a['x']+a['width']>b['x'] and b['x']+b['width']>a['x'] and a['y']+a['height']>b['y'] and b['y']+b['height']>a['y']
+    for i,item in enumerate(proof['boxes']):
+        assert item['exact'] and item['empty'] and item['inside']!=item['outside'] and not item['interactive'] and not item['tween'] and item['alpha']==1,proof
+        assert 11<=item['font']<=15,proof
+        assert not any(overlap(item['rect'],other) for other in proof['other']),proof
+        assert not any(overlap(item['rect'],other['rect']) for other in proof['boxes'][i+1:]),proof
+    # Verify geometry/readability did not change the paid plot, rewards,
+    # wallet or camera. Existing trusted City buttons and road flows remain.
+    after=page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;return {
+      placed:w.placedBuildings().map(t=>({id:t.id,x:t.x,y:t.y,placedAt:t.tile.placedAt})),wallet:C.ConceptResources.balances(C.game.state),
+      solves:C.game.state.codingRewards?.solves,cam:[cam.scrollX,cam.scrollY,cam.zoom]};}""")
+    assert after=={k:proof[k] for k in after},(proof,after)
+    if out:page.screenshot(path=str(out.with_name(f'{out.stem}-venue-geometry-{phase}.png')))
+    print(f'Actual {page.viewport_size} {phase} venue geometry: five readable noninteractive nonoverlapping ISO signs outside real paid art/roads, no wallet/plot/camera changes; Comfort={proof["motion"]}',proof,flush=True)
+
 def check_road_planner(page, plot, out, reduced):
     fab = page.locator('#p1RoadFab')
     hud = page.locator('.p1-road-hud')
@@ -2896,6 +2931,7 @@ def check_road_planner(page, plot, out, reduced):
         if close_plot.is_visible():close_plot.tap()
         assert_contextual_undo(page,None,'No edits')
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
+        check_venue_geometry(page,plot,out,'road-cold')
         print('Actual ordinary Park road stroke',page.viewport_size,'static' if reduced else 'normal',proof,events,'actual last access loss by Undo/tap/stroke, alternate access, cancelled erasure, restoration and reload no reward: OK',flush=True)
         # Separate real journey: erase the access road in the new session,
         # earn a genuinely judged coding job, then undo only that road edit.
@@ -4249,6 +4285,8 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     assert final['placed'] == 1 and final['structures'][0]['id'] == building, final
     assert final['resources']['materials'] < after['resources']['materials'], final
     check_surround_backing(page,phase='after paid placement')
+    if viewport in ((320,390),(390,500)):
+        check_venue_geometry(page,final['structures'][0],out)
     placed_card = page.locator(f'.r4-start-panel[data-starter-building="{building}"]')
     expect(placed_card.locator('[data-r4-title]')).to_contain_text(f'{building_name} placed')
     expect(placed_card).to_contain_text('Next job (optional)')

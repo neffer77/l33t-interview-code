@@ -84,7 +84,7 @@
        difference between view and shown width inside it. */
     frameAxis(scroll,view,shown,world){const k=(shown-view)/2;
       return shown>=world?world/2-view/2:Math.min(Math.max(scroll,k),world-shown+k)}
-    update(time){this.frameCamera();if(time-this.lastConstructionTick<120)return;this.lastConstructionTick=time;let complete=false;for(const [k,ref] of this.buildingRefs){if(ref.progress>=1)continue;const [x,y]=k.split(',').map(Number),tile=this.world.tile(x,y);if(!tile?.buildingId){complete=true;continue}const p=this.world.constructionProgress(tile);ref.progress=p;if(p>=1){complete=true}}if(complete)this.snapshot=this.adapter.snapshot()}
+    update(time){this.frameCamera();if(time-this.lastConstructionTick<120)return;this.lastConstructionTick=time;C.ExistingSystemWorldVenues?.refreshScale?.(this);let complete=false;for(const [k,ref] of this.buildingRefs){if(ref.progress>=1)continue;const [x,y]=k.split(',').map(Number),tile=this.world.tile(x,y);if(!tile?.buildingId){complete=true;continue}const p=this.world.constructionProgress(tile);ref.progress=p;if(p>=1){complete=true}}if(complete)this.snapshot=this.adapter.snapshot()}
     pixel(g,x,y,w,h,color,alpha=1){g.fillStyle(color,alpha);g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
     texture(key,draw,w=64,h=64){if(this.hasArt(key)||this.textures.exists(key))return;const g=this.make.graphics({x:0,y:0,add:false});draw(g);g.generateTexture(key,w,h);g.destroy()}
     diamond(g,color,alpha=1,y0=0){g.fillStyle(color,alpha);g.fillTriangle(32,y0,64,y0+16,32,y0+32);g.fillTriangle(32,y0,32,y0+32,0,y0+16)}
@@ -169,7 +169,8 @@
       for(const object of scenery)if(object.active)object.destroy();
       for(const cue of this.connectionCues.values())if(cue.label)this.tweens.killTweensOf(cue.label);
       for(const ref of this.buildingRefs.values())C.BuildingTierVisuals?.clearConstructionMark?.(ref);
-      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor()}
+      C.ExistingSystemWorldVenues?.destroy?.(this);C.ExistingSystemWorldVenues?.clearEffects?.(this);
+      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor();C.ExistingSystemWorldVenues?.render?.(this)}
     /* The playable grid is a wide, short diamond and no viewport shares that
        shape, so framing it always leaves empty space around it. Fill that with
        the same grass lattice, behind everything, so the city sits in a
