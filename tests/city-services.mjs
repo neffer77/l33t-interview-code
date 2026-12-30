@@ -142,6 +142,40 @@ if(JSON.stringify(crisisState)!==crisisBefore||!crisisQuote.build||crisisQuote.b
 if(!C.MultiResourceEconomy.purchaseBuilding(crisisWorld,crisisState,'house').ok||!crisisWorld.placeBuilding('house',crisisQuote.build.x,crisisQuote.build.y,{construction:false}).ok||crisisWorld.cityServiceSummary().housingCapacity!==crisisQuote.build.after.capacity)throw new Error('Actual fully built house during crisis must match its same-condition preview');
 console.log('Active severity-3 crisis forecast: affected house capacity and real new purchase agree, quote read-only: OK');
 
+// New paid-plot forecast uses exact detached model and all footprint cells,
+// not nominal nameplate power or the city-wide capacity floor.
+BUILDINGS.push({id:'solar',name:'Wind Farm',district:'core',cost:360,energy:6,powerSupply:18},
+  {id:'hub',name:'Graph Transit Hub',district:'graphs',cost:600,population:20,happiness:4,footprint:{w:2,h:2}});
+{
+  const state={money:1000,population:18,energy:5,buildings:['park','house','solar','hub'],world:{width:8,height:6,migrated:true}};
+  const w=new (C.get('WorldSystem'))(state);C.game={state,world:w};
+  C.ConceptResources.ensure(state).balances={materials:20,trade:20,stability:8,compute:4};
+  w.placeBuilding('park',1,1,{construction:false});w.placeBuilding('house',3,1,{construction:false});
+  for(let x=1;x<=5;x++)w.setRoad(x,2,true);
+  C.BuildingOperations.install(state,w);C.CitySupplyChain.install(state,w);C.CityCrisisSystem.install(state,w);
+  const baseline=w.infrastructureNetwork(),before=JSON.stringify(state),events=[];
+  C.events.emit=(name)=>events.push(name);
+  const disconnected=C.MultiResourceEconomy.previewOwnedPlacement(w,'solar',7,5);
+  if(!disconnected||disconnected.roadConnected||disconnected.gridSupplyDelta!==0||disconnected.newlyPowered.length)
+    throw new Error('Disconnected Wind Farm must not advertise distributed power or serve other plots');
+  const connected=C.MultiResourceEconomy.previewOwnedPlacement(w,'solar',5,1);
+  if(!connected||!connected.roadConnected||connected.gridSupplyDelta<=0||connected.newlyPowered.length!==2)
+    throw new Error('Connected Wind Farm must independently find exactly the two connected existing consumers');
+  const hub=C.MultiResourceEconomy.previewOwnedPlacement(w,'hub',5,3);
+  if(!hub||hub.cells.length!==4||!hub.roadConnected||hub.workerDemand<=0)
+    throw new Error('Multi-cell legal placement must forecast actual footprint and worker demand');
+  for(const [id,x,y] of [['solar',1,1],['solar',2,2],['solar',8,5],['hub',7,5],['house',0,0]])
+    if(C.MultiResourceEconomy.previewOwnedPlacement(w,id,x,y)!==null)throw new Error('No forecast for occupied, road, outside, clipped or unowned placement');
+  if(JSON.stringify(state)!==before||events.length)throw new Error('Forecast altered real tiles/resources/state or emitted an event');
+  w.placeBuilding('solar',5,1,{construction:false});
+  const actual=w.infrastructureNetwork(),fx=w.buildingEffects(5,1),profile=w.serviceProfile(5,1);
+  if(connected.gridSupplyDelta!==actual.powerSupply-baseline.powerSupply||connected.powerDemand!==profile.powerDemand
+    ||connected.happiness!==fx.happiness||connected.newlyPowered.some(p=>!actual.buildings.some(q=>q.x===p.x&&q.y===p.y&&q.id===p.id&&q.powerConnected)))
+    throw new Error('Actual same-condition finished Wind Farm must match exact predicted grid/consumer/effect model');
+  if(C.MultiResourceEconomy.previewOwnedPlacement(w,'solar',7,5)!==null)throw new Error('Consuming the only owned unit removes forecast entitlement');
+}
+console.log('Exact paid placement forecast: two actual existing powered-road connections, disconnected zero distributed supply, 2x2 footprint, blocked/road/edge/unowned null, genuine completed model match, no mutation/events');
+
 // Actual Services render uses the same layout key across numeric updates.
 // Model DOM attachment explicitly: writing the section's innerHTML
 // disconnects its heading, whereas writing a dedicated body cannot.

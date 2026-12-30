@@ -515,10 +515,11 @@ def check_crew_queue(page,paid,out,mode):
 def check_dry_paid_preview(page,paid,mode,out):
     hud=page.locator('.p1-placement-hud')
     status=hud.locator('[data-placement-status]')
+    impact=hud.locator('[data-placement-impact]')
     cancel=hud.get_by_role('button',name='Cancel',exact=True)
     def boundary():
-        return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,e=w.ensureEditState(),p=C.phaserCity;
-          return {inventory:w.inventory(),tiles:JSON.stringify(w.world.tiles),selected:w.world.selected,
+        return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,e=w.ensureEditState(),p=C.phaserCity,cam=p.game.scene.getScene('CodeopolisCity').cameras.main;
+          return {camera:[cam.scrollX,cam.scrollY,cam.zoom],inventory:w.inventory(),tiles:JSON.stringify(w.world.tiles),selected:w.world.selected,
             stats:JSON.stringify(w.world.stats),undo:e.undo.length,tx:!!e.tx,
             resources:C.ConceptResources.balances(state),xp:state.xp,solved:[...state.solved],
             rewards:state.codingRewards?.history||[],current:state.current};}""")
@@ -550,6 +551,8 @@ def check_dry_paid_preview(page,paid,mode,out):
     touch('touchStart',blocked)
     rejected=preview(blocked,False)
     expect(status).to_contain_text('Blocked · Another building occupies part of this footprint')
+    expect(impact).to_be_hidden()
+    assert page.evaluate('()=>!Codeopolis.phaserCity.placement.impactPreview')
     assert boundary()==prior,'Blocked preview changed city model'
     snap(page,out,f'placement-blocked-{page.viewport_size["width"]}-{mode}.png')
     touch('touchEnd')
@@ -561,14 +564,52 @@ def check_dry_paid_preview(page,paid,mode,out):
     valid=R14.aimed_map_points(page)[0]
     touch('touchStart',valid);preview(valid,True)
     expect(status).to_contain_text('Ready · Release to place')
+    expect(impact).to_be_visible()
+    forecast=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,forecast=C.phaserCity.placement.impactPreview;
+      const road=w.neighbors(p.x,p.y).some(n=>w.tile(n.x,n.y)?.road);
+      const el=document.querySelector('[data-placement-impact]'),r=el.getBoundingClientRect(),cs=getComputedStyle(el);
+      return {forecast,road,text:el.textContent,static:cs.animationName==='none',
+        readable:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&r.height>0&&el.scrollHeight<=el.clientHeight+1};
+    }""",valid)
+    assert forecast['forecast'] and forecast['forecast']['id']=='solar' and [forecast['forecast']['x'],forecast['forecast']['y']]==[valid['x'],valid['y']],forecast
+    assert forecast['forecast']['roadConnected']==forecast['road'] and forecast['readable'] and forecast['static'],forecast
+    assert 'Completed-site estimate today' in forecast['text'] and ('Road connected' if forecast['road'] else 'No road') in forecast['text'],forecast
+    if not forecast['road']:assert forecast['forecast']['gridSupplyDelta']==0 and forecast['forecast']['newlyPowered']==[] and '0 grid power' in forecast['text'],forecast
     assert boundary()==prior
     snap(page,out,f'placement-ready-{page.viewport_size["width"]}-{mode}.png')
     touch('touchCancel')
     expect(status).to_contain_text('Touch a tile to preview')
-    assert page.evaluate('()=>!Codeopolis.phaserCity.placement.preview&&!Codeopolis.phaserCity.placement.down')
+    expect(impact).to_be_hidden()
+    assert page.evaluate('()=>!Codeopolis.phaserCity.placement.preview&&!Codeopolis.phaserCity.placement.down&&!Codeopolis.phaserCity.placement.impactPreview')
     assert boundary()==prior and page.evaluate('()=>window.__r14Placement.receipts.length')==1
     no_charge(page,paid)
-    print('Trusted held occupied rejection and valid dry touch cancellation, exact static footprint and nine owned Cancel points',page.viewport_size,mode,rejected,flush=True)
+    print('Trusted held occupied rejection and valid dry touch cancellation, exact static impact/footprint and nine owned Cancel points',page.viewport_size,mode,rejected,forecast,flush=True)
+    return valid
+
+def observe_exact_impact(page):
+    # Capture the preview from the real physical press and compare it to a
+    # read-only copy of the independently committed world in the actual event.
+    # The boundary excludes future construction/resource ticks.
+    page.evaluate("""()=>{const C=Codeopolis,p=C.phaserCity,w=C.game.world,s=p.game.scene.getScene('CodeopolisCity');
+      const detached=()=>{const copy=Object.create(Object.getPrototypeOf(w)),cl=structuredClone({state:w.state,model:w.world});
+        copy.world=cl.state.world=cl.model;copy.state=copy.previewEffectState=cl.state;return copy};
+      const trace=window.__exactPlacementImpact={press:null,actual:null};
+      s.input.on('pointerdown',pointer=>{
+        if(p.placement.tool().buildingId!=='solar')return;
+        const prior=detached().infrastructureNetwork();
+        trace.press={impact:structuredClone(p.placement.impactPreview),prior:prior.buildings.map(b=>({id:b.id,x:b.x,y:b.y,connected:b.powerConnected})),supply:prior.powerSupply};
+      });
+      C.events.on('world:building-placed',row=>{
+        if(row.id!=='solar'||!trace.press||trace.actual)return;
+        const c=detached(),net=c.infrastructureNetwork(),site=net.buildings.find(b=>b.x===row.x&&b.y===row.y&&b.id===row.id);
+        const fx=c.buildingEffects(row.x,row.y),prior=new Map(trace.press.prior.map(b=>[b.x+','+b.y,b]));
+        const newlyPowered=net.buildings.filter(b=>{const old=prior.get(b.x+','+b.y);return old?.id===b.id&&!old.connected&&b.powerConnected&&b.profile.powerDemand>0})
+          .map(b=>({id:b.id,x:b.x,y:b.y,placedAt:c.tile(b.x,b.y).placedAt}));
+        trace.actual={id:row.id,x:row.x,y:row.y,roadConnected:site.roadConnected,powerConnected:site.powerConnected,
+          dedicatedSupply:site.profile.powerSupply,gridSupplyDelta:net.powerSupply-trace.press.supply,powerDemand:site.profile.powerDemand,
+          workerDemand:site.profile.workerDemand,housingCapacity:site.profile.housingCapacity,happiness:fx.happiness,newlyPowered};
+      });
+    }""")
 
 
 def main(browser,args):
@@ -617,10 +658,16 @@ def main(browser,args):
                 page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
                 assert page.evaluate("()=>!matchMedia('(prefers-reduced-motion: reduce)').matches&&!Codeopolis.CityPayoff.reducedMotion()")
             no_charge(page,paid);resume(page);R14.wait_city(page)
-            R14.observe_placement(page);check_dry_paid_preview(page,paid,mode,args.out)
-            R14.observe_placement(page);observe_inventory_payoff(page)
-            points=R14.aimed_map_points(page);assert points
-            site=points[0];page.touchscreen.tap(site['px'],site['py']);expect(page.locator('.p1-placement-hud')).to_be_hidden()
+            R14.observe_placement(page);site=check_dry_paid_preview(page,paid,mode,args.out)
+            R14.observe_placement(page);observe_inventory_payoff(page);observe_exact_impact(page)
+            points=R14.aimed_map_points(page)
+            site=next(p for p in points if (p['x'],p['y'])==(site['x'],site['y']))
+            page.touchscreen.tap(site['px'],site['py']);expect(page.locator('.p1-placement-hud')).to_be_hidden()
+            exact=page.evaluate('()=>window.__exactPlacementImpact')
+            assert exact['press'] and exact['press']['impact'] and exact['actual'],exact
+            assert all(exact['press']['impact'][k]==v for k,v in exact['actual'].items()),exact
+            expect(page.locator('[data-placement-impact]')).to_be_hidden()
+            print('Exact press site estimate equals model of genuinely placed plot at commit boundary',page.viewport_size,mode,exact,flush=True)
             trace=page.evaluate('()=>window.__r14Placement')
             assert any(e['trusted'] and e['canvas'] and e['type']=='touch' for e in trace['dom']),trace
             assert [(e['id'],e['x'],e['y']) for e in trace['receipts'] if e['kind']=='placement:confirmed']==[('solar',site['x'],site['y'])],trace

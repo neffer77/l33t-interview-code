@@ -105,3 +105,19 @@ hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(v
   assert.equal(calls.filter(c=>c[0]==='commit').length,1,'resize invalidates dry target');
   console.log('Placement dry press, exact release, pan, pinch, native cancel/outside and resize: OK');
 }
+
+
+// Format the actual completed-site projection without claiming new people,
+// guaranteed production or full power merely from a connected component.
+{
+  const format=pctx.window.Codeopolis.PlacementController.impactText;
+  assert.equal(typeof format,'function','paid location choice needs a readable model-derived result');
+  assert.equal(format({id:'solar',dedicatedSupply:9,roadConnected:false,gridSupplyDelta:0,newlyPowered:[]}),
+    'No road · 0 grid power');
+  assert.equal(format({id:'solar',dedicatedSupply:18,roadConnected:true,gridSupplyDelta:18,newlyPowered:[{},{}],powerRatio:.5,powerDemand:1}),
+    'Road connected · +18 grid power · 2 more plots with powered-road access · grid constrained');
+  assert.equal(format({id:'house',roadConnected:false,housingCapacity:15,powerDemand:2,powerConnected:false,workerDemand:1}),
+    'No road · +15 housing capacity · 2 power demand · 1 worker demand');
+  assert.equal(format({id:'park',roadConnected:true,happiness:2,powerDemand:2,powerConnected:false,workerDemand:2}),
+    'Road connected · +2 happiness contribution · no powered road · 2 power demand · 2 worker demand');
+}

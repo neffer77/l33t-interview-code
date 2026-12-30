@@ -28,6 +28,39 @@
     const next=worldCopy.buildingEffects(a.x,a.y);
     return next?{cost,current,next,affordable}:null;
   }
+  // Exact, completed-site estimate for an already-owned, unplaced building.
+  // Never call placeBuilding/updateConstruction on a preview: those publish
+  // real construction/selection/Undo receipts, even on a detached world.
+  function previewOwnedPlacement(world,id,x,y){
+    if(!world?.state||!world.infrastructureNetwork||!world.serviceProfile||!world.buildingEffects||world.world.relocation)return null;
+    const w=Object.create(Object.getPrototypeOf(world));
+    const {state,model}=structuredClone({state:world.state,model:world.world});
+    w.world=state.world=model;w.state=w.previewEffectState=state;
+    const verdict=w.canPlaceBuilding(id,x,y);
+    if(!verdict.ok||!verdict.cells?.length)return null;
+    const before=w.infrastructureNetwork(),beforeByLot=new Map(before.buildings.map(b=>[b.x+','+b.y,b]));
+    const now=Date.now(),anchor=x+','+y;
+    // Canonical cells including occupiedBy children preserve actual network
+    // contact across a larger footprint; the copy assumes completion only.
+    for(const c of verdict.cells){
+      const t=w.ensureTile(c.x,c.y);t.road=false;
+      if(c.anchor)Object.assign(t,{buildingId:id,level:1,placedAt:now,constructionMs:0,constructionStatus:'complete',footprint:{...verdict.footprint}});
+      else t.occupiedBy=anchor;
+    }
+    const after=w.infrastructureNetwork(),site=after.buildings.find(b=>b.x===x&&b.y===y&&b.id===id);
+    if(!site?.profile)return null;
+    const p=site.profile,fx=w.buildingEffects(x,y);
+    if(!fx)return null;
+    const newlyPowered=after.buildings.filter(b=>{
+      const old=beforeByLot.get(b.x+','+b.y);
+      return !!old&&old.id===b.id&&!old.powerConnected&&b.powerConnected&&(b.profile?.powerDemand||0)>0;
+    }).map(b=>({id:b.id,x:b.x,y:b.y,placedAt:w.tile(b.x,b.y)?.placedAt}));
+    return {id,x,y,cells:verdict.cells.map(({x,y})=>({x,y})),
+      roadConnected:!!site.roadConnected,powerConnected:!!site.powerConnected,powerRatio:site.powerRatio,
+      dedicatedSupply:p.powerSupply,powerDemand:p.powerDemand,workerDemand:p.workerDemand,housingCapacity:p.housingCapacity,
+      happiness:fx.happiness,moneyRate:fx.moneyRate,researchRate:fx.researchRate,
+      gridSupplyDelta:after.powerSupply-before.powerSupply,newlyPowered};
+  }
   // Quote the actual installed service model on a detached copy. Residents
   // are held constant: migration, construction and supply changes are future
   // events, not automatic payout for a purchased building.
@@ -95,5 +128,5 @@
   function formatMissing(state,cost={}){const m=missing(state,cost),parts=[];if(m.money)parts.push(`💰 ${m.money}`);for(const [id,n] of Object.entries(m.resources||{})){const d=C.ConceptResources.RESOURCE_DEFS[id];parts.push(`${d?.icon||'◆'} ${n} ${d?.name||id}`)}return parts.join(' · ')}
   function purchaseBuilding(world,state,id){const s=C.BuildingRegistry.status(world,state,id);if(s.locked)return{ok:false,reason:s.locked};if(s.owned)return{ok:true,owned:true,cost:null};const cost=s.economyCost||buildCost(s.def);if(!canAfford(state,cost))return{ok:false,reason:`Need ${formatMissing(state,cost)}`,missing:missing(state,cost),cost};const paid=spend(state,cost,`building:${id}`);if(!paid.ok)return paid;state.buildings=state.buildings||[];state.buildings.push(id);C.events?.emit?.('economy:building-purchased',{id,cost});return{ok:true,owned:false,cost}}
   function install(){const World=C.get?.('WorldSystem');if(!World||World.prototype.__p2bEconomyInstalled)return false;const p=World.prototype;p.__p2bEconomyInstalled=true;const legacyDemolish=p.demolishBuilding;p.multiResourceUpgradeCost=function(x,y){return upgradeCost(this,x,y)};p.upgradeBuilding=function(x,y,state){const a=this.anchorFor?.(x,y)||{x,y},t=this.tile(a.x,a.y);if(!t?.buildingId)return{ok:false,reason:'No building selected'};const level=this.buildingLevel?.(a.x,a.y)||1;if(level>=3)return{ok:false,reason:'Building is already max level'};if(this.constructionProgress?.(t)<1)return{ok:false,reason:'Finish construction before upgrading'};const cost=upgradeCost(this,a.x,a.y);if(!canAfford(state,cost))return{ok:false,reason:`Need ${formatMissing(state,cost)}`,cost,missing:missing(state,cost)};const paid=spend(state,cost,`upgrade:${t.buildingId}:L${level+1}`);if(!paid.ok)return{ok:false,reason:'Insufficient resources',...paid};t.level=level+1;t.upgradedAt=Date.now();C.events.emit('world:building-upgraded',{id:t.buildingId,x:a.x,y:a.y,fromLevel:level,level:t.level,placedAt:t.placedAt,upgradedAt:t.upgradedAt,cost:cost.money,economyCost:cost});C.events.emit('world:selected',this.world.selected);return{ok:true,id:t.buildingId,x:a.x,y:a.y,level:t.level,cost:cost.money,economyCost:cost}};p.upgradeBuilding.__p2bWrapped=true;if(legacyDemolish)p.demolishBuilding=function(x,y,opts={}){const a=this.anchorFor?.(x,y)||{x,y},t=this.tile(a.x,a.y),def=t?.buildingId?C.BuildingRegistry.definition(this,t.buildingId):null,resourceCost=def?buildCost(def):null,r=legacyDemolish.call(this,x,y,opts);if(r?.ok&&resourceCost){const rate=Number(opts.refundRate)||.35;r.resourceRefund=refund(this.state,resourceCost,rate,`demolish:${r.id}`,{includeMoney:false}).resources;C.events?.emit?.('economy:demolition-refund',{id:r.id,resources:r.resourceRefund})}return r};return true}
-  C.MultiResourceEconomy={SUPPORT,primaryFor,buildCost,upgradeCost,previewUpgrade,previewHousing,missing,canAfford,spend,refund,format,formatMissing,purchaseBuilding,install};
+  C.MultiResourceEconomy={SUPPORT,primaryFor,buildCost,upgradeCost,previewUpgrade,previewHousing,previewOwnedPlacement,missing,canAfford,spend,refund,format,formatMissing,purchaseBuilding,install};
 })(window.Codeopolis);
