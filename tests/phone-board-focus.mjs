@@ -130,3 +130,43 @@ for(const stale of ['edit','close','job','owner','tab']){
   assert.notEqual(display.noticeValue,'Mission cleared. This was an assisted solve.');
 }
 console.log('Exact Assemble replay run survives legitimate card remount, rejects changed draft, close, job, owner and tab before/after replacement; only recorded completed catalog job can present after job consumption.');
+
+// Run the actual approach/operation renderer and click dispatcher against the
+// real curriculum models; text/route contracts should not first fail in CI.
+{
+  function element(tag){return {tag,dataset:{},children:[],textContent:'',disabled:false,
+    get childElementCount(){return this.children.length},get firstElementChild(){return this.children[0]},
+    append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+    setAttribute(){},focus(){},scrollIntoView(){},closest(){return this}}}
+  const doc={createElement:element},window={},state={},view={parent:{id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor'},approach:element('section')};
+  const flat=node=>[node,...(node?.children||[]).filter(x=>typeof x==='object'&&x!==null).flatMap(flat)];
+  const ctx=vm.createContext({window,document:doc,state,active:view,
+    paintPrep:(v,prep)=>{v.prep=prep},approachHeader:()=>({top:element('header'),heading:element('h2')}),
+    prepNav:()=>element('nav'),approachFeedback:()=>element('p'),persist(){},
+    approachJobBrief:()=>null,construction:()=>null,city:()=>null});
+  vm.runInContext(fs.readFileSync('src/curriculum/phone-practice.js','utf8'),ctx);
+  vm.runInContext(fs.readFileSync('src/curriculum/approach-practice.js','utf8'),ctx);
+  vm.runInContext('const M=window.CodeopolisPhonePractice,A=window.CodeopolisApproachPractice;const approachFor=id=>A.getForChallenge(id,null);'+
+    source.slice(source.indexOf('  const drills ='),source.indexOf('  if (!M) return;'))+
+    source.slice(source.indexOf('  function el('),source.indexOf('  const text ='))+
+    source.slice(source.indexOf('  function optionButtons('),source.indexOf('  function showThinkFirst('))+
+    source.slice(source.indexOf('  function showApproach('),source.indexOf('  function restorePrep('))+
+    source.slice(source.indexOf('  function handleClick('),source.indexOf('  function clearReturnFocus('))+
+    ';globalThis.show=showApproach;globalThis.click=handleClick;',ctx);
+  const controls=()=>flat(view.approach).filter(n=>n.tag==='button');
+  function press(node){assert.ok(node);ctx.click(view,{target:node})}
+  ctx.show(view,view.parent.id);
+  assert.equal(controls().filter(b=>b.dataset.ppAction==='operation-open').length,0,'Require approach answer first');
+  press(controls().find(b=>b.dataset.ppAction==='approach-reveal'));
+  press(controls().find(b=>b.dataset.approachChoice==='directed-walk'));
+  const launch=controls().find(b=>b.dataset.ppAction==='operation-open'&&b.dataset.ppId==='lca');
+  assert.equal(launch?.textContent,'Practice BST ancestor node-walk operations','Preserve readable BST acronym on actual accessible launch button');
+  press(launch);
+  assert.equal(view.prep.mode,'lca');assert.equal(view.prep.index,0);assert.equal(view.prep.revealed,false);
+  assert.equal(controls().filter(b=>b.dataset.lcaChoice).length,0,'Do not reveal first answer by starting operations');
+  press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
+  assert.deepEqual(controls().filter(b=>b.dataset.lcaChoice).map(b=>b.dataset.lcaChoice),['while-value','while-node','while-index']);
+  press(controls().find(b=>b.dataset.lcaChoice==='while-node'));
+  assert.equal(view.prep.answers[0],'while-node');assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},'lcaTrace')));
+  console.log('LCA actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
+}

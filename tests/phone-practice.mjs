@@ -192,6 +192,55 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const lcaBrief=approach.getForChallenge('lca-bst',null);
+assert.ok(lcaBrief,'Lowest Common Ancestor needs its own optional Think first');
+assert.equal(lcaBrief.correct,'directed-walk');
+const lcaOps=approach.lcaOps;
+assert.deepEqual(Array.from(lcaOps.steps,s=>s.correct),['while-node','both-smaller','move-left','both-greater','move-right','return-node']);
+const lcaPieces=lcaOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const lcaOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from functools import lru_cache
+from itertools import permutations
+parts=json.loads(sys.argv[1]);body='def lowest_common_ancestor(root,p,q):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['lowest_common_ancestor']
+class Node:
+    def __init__(self,val,left=None,right=None):self.val,self.left,self.right=val,left,right
+@lru_cache(None)
+def trees(lo,hi):
+    if lo>hi:return (None,)
+    return tuple(Node(3*k-8,left,right) for k in range(lo,hi+1) for left in trees(lo,k-1) for right in trees(k+1,hi))
+def walk(root,path=()):
+    if root is not None:
+        yield path+(root,);yield from walk(root.left,path+(root,));yield from walk(root.right,path+(root,))
+def oracle(a,b):
+    return next(n for n in reversed(a) if n in b)
+checks=0
+for n in range(2,8):
+    for root in trees(0,n-1):
+        paths=list(walk(root));before=[(a[-1],a[-1].left,a[-1].right,a[-1].val) for a in paths]
+        for a,b in permutations(paths,2):
+            assert solve(root,a[-1],b[-1]) is oracle(a,b);checks+=1
+        assert before==[(a[-1],a[-1].left,a[-1].right,a[-1].val) for a in walk(root)]
+root=Node(6,Node(2,Node(0),Node(4)),Node(8,Node(7),Node(9)))
+def wrong(old,new,p,q):
+    bad={};exec(body.replace(old,new),bad)
+    a,b=next(a for a in walk(root) if a[-1].val==p),next(a for a in walk(root) if a[-1].val==q)
+    assert bad['lowest_common_ancestor'](root,a[-1],b[-1]) is not oracle(a,b)
+wrong('p.val < root.val and q.val < root.val','p.val < root.val or q.val < root.val',2,8)
+wrong('p.val > root.val and q.val > root.val','p.val >= root.val and q.val >= root.val',8,9)
+wrong('return root','return root.val',2,4)
+print(f'LCA independent path-intersection oracle: {checks} ordered distinct target pairs across all BST shapes of size 2–7, negative, skew, equality, unchanged nodes; wrong OR/non-strict/value counterexamples')
+`,JSON.stringify(lcaPieces)],{encoding:'utf8'});
+assert.equal(lcaOracle.status,0,lcaOracle.stderr);console.log(lcaOracle.stdout.trim());
+const lcaProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(lcaProgress,'lca-bst'));assert(approach.choose(lcaProgress,'lca-bst','directed-walk'));
+assert.deepEqual(lcaProgress.solved,[]);assert.deepEqual(lcaProgress.mastery,{});assert.deepEqual(lcaProgress.history,[]);assert.equal(lcaProgress.money,100);
+let lcaBefore=[];for(const [index,key] of [[0,'while-node'],[1,'both-smaller'],[2,'move-left']])lcaBefore=lcaOps.record(lcaBefore,index,key);
+assert.deepEqual(Array.from(lcaOps.retry(lcaOps.record(lcaBefore,3,'right-equality'),3)),Array.from(lcaBefore));
+assert.equal(lcaOps.retry(lcaOps.record(lcaBefore,3,'both-greater'),3),null);
+assert.ok(!approach.variants.some(p=>p.id==='lca-bst'),'same-job practice must not change mixed review');
+
 const subsetsBrief=approach.getForChallenge('subsets',null);
 assert.ok(subsetsBrief,'Subsets needs its own optional Think first');
 assert.equal(subsetsBrief.correct,'include-exclude');
