@@ -94,3 +94,56 @@ console.log('Ordinary named quote: actual discount, missing amounts, ready/paid/
   assert.equal(toast.textContent,'Place later');
 }
 console.log('Only duplicate matching placement toast is immediately hidden; following real notices still render.');
+
+// A paid placement return belongs only to the actual catalog card and
+// same in-memory visit; never to an unrelated selected map tile or cold load.
+{
+  const c=Object.create(UI),action={disabled:false,getBoundingClientRect:()=>({top:130,bottom:174,height:44}),getClientRects:()=>[{}],focus(opts){this.focused=opts.preventScroll}};
+  const classes=new Set(['hidden']),calls=[];
+  c.panel={classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+  c.fab={setAttribute(){},focus(){}};c.closeButton={focus(){calls.push('close-focus')}};
+  c.grid={scrollTop:410,clientHeight:140,getBoundingClientRect:()=>({top:100,bottom:240}),querySelector:s=>s.includes('solar')?action:null};
+  c.catalogFilter='ready';c.reviewId='solar';c.selected={x:4,y:5};c.state={};
+  c.world={world:{tool:{mode:'inspect'}},inventory:()=>[{id:'solar',count:1}]};
+  c.isOrdinaryOpen=()=>!classes.has('hidden');
+  c.render=()=>calls.push('render');
+  classes.delete('hidden');
+  assert.equal(typeof c.rememberPlacementOrigin,'function','ordinary placement must save its exact browsing origin');
+  c.rememberPlacementOrigin('solar');
+  assert.equal(c.placementReturn.phase,'placing');
+  assert.equal(c.placementReturn.filter,'ready');assert.equal(c.placementReturn.reviewId,'solar');
+  assert.equal(c.placementReturn.scrollTop,410);
+  classes.add('hidden');
+  assert.equal(c.markPlacementCancelled('market'),false,'unrelated cancellation cannot arm a stale return');
+  assert.equal(c.placementReturn,null);
+  classes.delete('hidden');c.rememberPlacementOrigin('solar');classes.add('hidden');
+  assert.equal(c.markPlacementCancelled('solar'),true);
+  assert.equal(c.placementReturn.phase,'cancelled');
+  c.catalogFilter='all';c.reviewId=null;c.grid.scrollTop=0;
+  c.open(null,{focusClose:true,opener:c.fab});
+  assert.equal(c.catalogFilter,'ready');assert.equal(c.reviewId,'solar');
+  assert.equal(c.grid.scrollTop,410);assert.ok(action.focused);
+  assert.equal(c.placementReturn,null,'return is one-shot');
+  assert.ok(!calls.includes('close-focus'),'focus belongs to the actual card');
+  c.rememberPlacementOrigin('solar');classes.add('hidden');
+  c.markPlacementCancelled('solar');c.world.inventory=()=>[];
+  c.open(null,{focusClose:true,opener:c.fab});
+  assert.equal(c.catalogFilter,'all');assert.equal(c.placementReturn,null);
+  assert.ok(calls.includes('close-focus'),'missing paid inventory cannot restore stale card');
+}
+console.log('Exact ordinary paid placement bookmark: filter/review/scroll/focus, matching cancellation only, one-shot and stale inventory guard.');
+{
+  const c=Object.create(UI),handlers={};C.events={on:(event,cb)=>handlers[event]=cb};
+  c.world={world:{tool:{mode:'inspect'}},selectedTile:()=>({buildingId:'park'})};
+  c.render=()=>{};c.close=()=>{};c.notify=()=>{};c.bind();
+  c.placementReturn={id:'solar',phase:'placing'};
+  c.world.world.tool={mode:'building',buildingId:'solar'};handlers['world:tool']();
+  assert.equal(c.placementReturn.id,'solar','same actual placement stays live');
+  c.world.world.tool={mode:'inspect'};handlers['world:tool']();
+  assert.equal(c.placementReturn.phase,'placing','actual Cancel is still required to arm');
+  c.placementReturn.phase='cancelled';
+  handlers['world:selected']({x:3,y:4});assert.equal(c.placementReturn,null,'unrelated map selection supersedes the bookmark');
+  c.placementReturn={id:'solar',phase:'cancelled'};c.world.world.tool={mode:'road'};handlers['world:tool']();
+  assert.equal(c.placementReturn,null,'unrelated editing supersedes the bookmark');
+  c.placementReturn={id:'solar',phase:'placing'};handlers['world:building-placed']({id:'solar'});assert.equal(c.placementReturn,null,'real placement clears bookmark');
+}
