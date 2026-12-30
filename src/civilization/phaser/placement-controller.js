@@ -3,6 +3,39 @@
   const STARTER_CANCEL_NOTE='Cancel saves this building for later.';
   const PAID_CANCEL_NOTE='Touch a tile to preview; release to place. Drag to pan. Cancel keeps your paid building.';
   class PlacementController{
+    // A site estimate is not an operating receipt or proof of full power.
+    // The underlying numbers come from the detached completed plot model.
+    static impactText(impact){
+      if(!impact)return '';
+      const p=impact,parts=[p.roadConnected?'Road connected':'No road'];
+      if(p.id==='solar'||p.dedicatedSupply>0){
+        const n=p.gridSupplyDelta;
+        parts.push(`${n>0?'+':''}${n} grid power`);
+        if(p.roadConnected){
+          const count=p.newlyPowered.length;
+          parts.push(`${count} more plot${count===1?'':'s'} with powered-road access`);
+          if(p.powerRatio<.999)parts.push('grid constrained');
+        }
+      }else{
+        if(p.housingCapacity>0)parts.push(`+${p.housingCapacity} housing capacity`);
+        if(p.happiness>0)parts.push(`+${p.happiness} happiness contribution`);
+        if(p.powerDemand>0){
+          if(p.roadConnected&&!p.powerConnected)parts.push('no powered road');
+          else if(p.powerConnected&&p.powerRatio<.999)parts.push('grid constrained');
+          parts.push(`${p.powerDemand} power demand`);
+        }
+        if(p.workerDemand>0)parts.push(`${p.workerDemand} worker demand`);
+      }
+      return parts.join(' · ');
+    }
+    setImpact(impact){
+      this.impactPreview=impact||null;
+      const region=this.hud?.querySelector('[data-placement-impact]');
+      if(!region)return;
+      const text=PlacementController.impactText(impact);
+      region.hidden=!text;
+      region.textContent=text?'Completed-site estimate today: '+text:'';
+    }
     constructor(scene,world){this.scene=scene;this.world=world;this.iso=C.PixelWorldProjection;this.layout=scene.layout||this.iso.layout(world.world.width,world.world.height);this.preview=null;this.down=null;this.lastTile=null;this.hud=null;this.bind();this.installHud();this.syncTool()}
     bind(){
       const input=this.scene.input;
@@ -61,7 +94,7 @@
     abortPress(){this.down=null;this.clearPreview();this.idleStatus()}
     tool(){return this.world.world.tool||{mode:'inspect',buildingId:null}}
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
-    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status role="status" aria-live="polite" aria-atomic="true" style="margin-top:2px">Move over the map, then tap a green footprint.</div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud;
+    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status role="status" aria-live="polite" aria-atomic="true" style="margin-top:2px">Move over the map, then tap a green footprint.</div><div data-placement-impact aria-live="polite" aria-atomic="true" hidden style="color:#e8e0b3;font-size:12px;line-height:1.25;margin-top:4px"></div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud;
       const fit=()=>this.fitMoveHud();
       window.addEventListener('resize',fit,{passive:true});
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
@@ -130,8 +163,15 @@
     pointerTile(p){const wp=p.positionToCamera(this.scene.cameras.main),q=this.scene.fromWorld?this.scene.fromWorld(wp.x,wp.y):this.iso.fromWorld(wp.x,wp.y,this.layout);return q}
     updatePreview(p){const tool=this.tool();if(tool.mode!=='building'||!tool.buildingId){this.clearPreview();return}const tile=this.pointerTile(p);if(this.lastTile&&tile.x===this.lastTile.x&&tile.y===this.lastTile.y)return;this.lastTile=tile;this.drawPreview(tile.x,tile.y,tool.buildingId)}
     refreshPreview(){if(this.tool().mode!=='building')this.clearPreview();else if(this.lastTile)this.drawPreview(this.lastTile.x,this.lastTile.y,this.tool().buildingId)}
-    clearPreview(){this.preview?.destroy?.();this.preview=null;this.previewTarget=null;this.lastTile=null}
-    drawPreview(x,y,id){this.preview?.destroy?.();const verdict=this.world.canPlaceBuilding(id,x,y),def=C.BuildingRegistry.definition(this.world,id),g=this.scene.add.graphics().setDepth(20000),ok=verdict.ok,color=ok?0x76e39a:0xff6b6b,cells=C.BuildingRegistry.cells(def,x,y),zoning=C.DistrictZoning?.placementStatus?.(C.game?.state||window.state,this.world,id,x,y),zoneText=zoning?` · ${zoning.label}`:'';g.fillStyle(color,.24);g.lineStyle(3,color,.96);for(const c of cells){const pts=(this.scene.tilePolygon?this.scene.tilePolygon(c.x,c.y):this.iso.corners(c.x,c.y,this.layout));g.fillPoints(pts,true);g.strokePoints(pts,true)}const center=this.iso.footprintCenter(def,x,y,this.layout),label=this.scene.add.text(center.x,center.y-26,ok?`✓ ${def.name}${zoneText}`:`✕ ${verdict.reason}`,{fontFamily:'monospace',fontSize:'10px',color:ok?'#d9ffe6':'#ffd8d8',backgroundColor:'#13202bdd',padding:{x:5,y:3},wordWrap:{width:230}}).setOrigin(.5,1).setDepth(20001);this.preview=this.scene.add.container(0,0,[g,label]).setDepth(20000);this.previewTarget={x,y,id,ok,reason:verdict.reason||null,cells:cells.map(c=>({x:c.x,y:c.y}))};this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:this.hud?.classList.contains('p1-placement-hud--paid')?`Ready · ${this.down?'Release to place':'Tap to place'}${zoneText}`:`Tap to move${zoneText}`):this.blockedStatus(verdict.reason),ok)}
+    clearPreview(){this.preview?.destroy?.();this.preview=null;this.previewTarget=null;this.lastTile=null;this.setImpact(null)}
+    drawPreview(x,y,id){this.preview?.destroy?.();const verdict=this.world.canPlaceBuilding(id,x,y),def=C.BuildingRegistry.definition(this.world,id),g=this.scene.add.graphics().setDepth(20000),ok=verdict.ok,color=ok?0x76e39a:0xff6b6b,cells=C.BuildingRegistry.cells(def,x,y),zoning=C.DistrictZoning?.placementStatus?.(C.game?.state||window.state,this.world,id,x,y),zoneText=zoning?` · ${zoning.label}`:'';g.fillStyle(color,.24);g.lineStyle(3,color,.96);for(const c of cells){const pts=(this.scene.tilePolygon?this.scene.tilePolygon(c.x,c.y):this.iso.corners(c.x,c.y,this.layout));g.fillPoints(pts,true);g.strokePoints(pts,true)}const center=this.iso.footprintCenter(def,x,y,this.layout),label=this.scene.add.text(center.x,center.y-26,ok?`✓ ${def.name}${zoneText}`:`✕ ${verdict.reason}`,{fontFamily:'monospace',fontSize:'10px',color:ok?'#d9ffe6':'#ffd8d8',backgroundColor:'#13202bdd',padding:{x:5,y:3},wordWrap:{width:230}}).setOrigin(.5,1).setDepth(20001);this.preview=this.scene.add.container(0,0,[g,label]).setDepth(20000);this.previewTarget={x,y,id,ok,reason:verdict.reason||null,cells:cells.map(c=>({x:c.x,y:c.y}))};
+      let impact=null;
+      if(ok&&this.hud?.classList.contains('p1-placement-hud--paid')){
+        // The forecast is optional presentation; older/malformed models may
+        // lack an effect wrapper. Never prevent the actual legal placement.
+        try{impact=C.MultiResourceEconomy?.previewOwnedPlacement?.(this.world,id,x,y)||null}catch{}
+      }
+      this.setImpact(impact);this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:this.hud?.classList.contains('p1-placement-hud--paid')?`Ready · ${this.down?'Release to place':'Tap to place'}${zoneText}`:`Tap to move${zoneText}`):this.blockedStatus(verdict.reason),ok)}
     confirm(p){
       const tool=this.tool();
       if(tool.mode!=='building'||!tool.buildingId)return;
