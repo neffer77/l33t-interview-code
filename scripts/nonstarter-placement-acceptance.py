@@ -437,7 +437,24 @@ def check_crew_queue(page,paid,out,mode):
     assert proof['selected']=={'x':second['x'],'y':second['y']} and proof['inspector']['tile']['placedAt']==second_at,proof
     press=proof['trace']['trusted'];assert press['trusted'] and press['type']=='touch' and not proof['trace']['debits']
     for k in ('camera','current','solved','owned'):assert proof[k]==press[k],(k,proof)
-    close_manager(page);panel=open_crew(page);b=row(second)
+    # This handoff used to leave More expanded, forcing the ordinary
+    # inspector behind the resource HUD. Prove actual visible Close owns
+    # nine native touch points, then restore the resource strip naturally.
+    close=manager.get_by_role('button',name='Close',exact=True)
+    ownership=close.evaluate("""b=>{const r=b.getBoundingClientRect(),m=b.closest('#p1BuildingManager'),hud=document.querySelector('#p2ResourceHud'),
+      points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)));
+      return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,inside:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,
+        all:points.every(v=>b.contains(v)),owners:points.map(v=>v?.id||v?.className),
+        moreOpen:!!document.querySelector('.hud-dock-open'),managerZ:getComputedStyle(m).zIndex,hudZ:getComputedStyle(hud).zIndex};}""")
+    print('Crew inspector Close ownership',page.viewport_size,ownership,flush=True)
+    assert ownership['all'] and ownership['inside'] and min(ownership['w'],ownership['h'])>=44 and not ownership['moreOpen'],ownership
+    page.evaluate("""()=>{window.__crewInspectorClose=null;document.addEventListener('pointerdown',e=>{
+      if(e.target.closest('.p1-manager-close'))window.__crewInspectorClose={trusted:e.isTrusted,type:e.pointerType};},{once:true,capture:true})}""")
+    page.touchscreen.tap(ownership['x'],ownership['y']);expect(manager).to_be_hidden()
+    assert page.evaluate('()=>window.__crewInspectorClose')=={'trusted':True,'type':'touch'}
+    resource=page.locator('#p2ResourceHud');expect(resource).to_be_visible()
+    assert resource.evaluate("""h=>{const r=h.getBoundingClientRect();return h.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""),'Resource HUD reclaims actual hit ownership after Close'
+    panel=open_crew(page);b=row(second)
     # Wait for actual elapsed construction time to release a builder. There
     # must never be a guessed queue finish timestamp.
     expect(b).to_have_attribute('data-construction-status','active',timeout=25000)

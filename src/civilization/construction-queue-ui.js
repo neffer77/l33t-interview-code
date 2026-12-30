@@ -87,7 +87,12 @@
     matchesJob(mark,status){const j=this.world.constructionJobAt?.(mark.x,mark.y);return this.matchesPlot(mark)&&j?.id===mark.id&&j.enqueuedAt===mark.placedAt&&j.status===status}
     review(mark){
       if(this.world.world.tool?.mode!=='inspect'||!this.matchesPlot(mark))return false;
-      this.close();this.world.select(mark.x,mark.y);return true;
+      this.close();
+      // More owns the foreground while expanded (ordinary inspector is
+      // intentionally below it and the resource HUD). Transfer ownership
+      // through the existing dock toggle before opening the exact inspector.
+      this.host?.querySelector?.('.hud-dock-open .hud-dock-more')?.click();
+      this.world.select(mark.x,mark.y);return true;
     }
     boost(mark){
       // A completed/replaced job may disappear between a press and click.

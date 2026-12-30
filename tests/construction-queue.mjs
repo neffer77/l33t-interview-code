@@ -17,11 +17,13 @@ ok(initial.jobs[0].name==='Housing Block'&&initial.jobs[0].status==='active'&&in
 ok(initial.jobs[1].name==='Graph Transit Hub'&&initial.jobs[1].status==='queued'&&initial.jobs[1].position===1&&initial.jobs[1].remainingMs===null,'queued has actual position, no guessed ETA');
 ok(initial.jobs[1].x===4&&initial.jobs[1].y===1&&initial.jobs[1].placedAt===world.tile(4,1).placedAt,'exact queued identity');
 ok(JSON.stringify(state)===raw,'presentation calculation never mutates world');
-let selected=null,closed=0;const ui=Object.create(Queue.prototype);ui.world=world;
-ui.close=()=>closed++;const originalSelect=world.select.bind(world);
-world.select=(x,y)=>{selected={x,y};return originalSelect(x,y)};
-ok(!ui.review({...initial.jobs[1],placedAt:initial.jobs[1].placedAt-1})&&!selected&&!closed,'stale identity cannot select');
+let selected=null,closed=0,moreOpen=true;const handoff=[];const ui=Object.create(Queue.prototype);ui.world=world;
+ui.host={querySelector(s){return s==='.hud-dock-open .hud-dock-more'&&moreOpen?{click(){moreOpen=false;handoff.push('collapse')}}:null}};
+ui.close=()=>{closed++;handoff.push('close-crew')};const originalSelect=world.select.bind(world);
+world.select=(x,y)=>{selected={x,y};handoff.push('select');return originalSelect(x,y)};
+ok(!ui.review({...initial.jobs[1],placedAt:initial.jobs[1].placedAt-1})&&!selected&&!closed&&moreOpen,'stale identity cannot select or collapse More');
 ok(ui.review(initial.jobs[1])&&selected.x===4&&selected.y===1&&closed===1,'explicit review selects exact live plot');
+ok(handoff.join(',')==='close-crew,collapse,select'&&!moreOpen,'handoff must release expanded More before the exact ordinary inspector owns foreground');
 world.setTool('road');ok(!ui.review(initial.jobs[0])&&closed===1,'review cannot hijack road edit');world.setTool('inspect');
 const active=world.constructionJobAt(1,1),half=active.startedAt+Math.floor(active.durationMs/2);const halfProgress=world.constructionProgress(world.tile(1,1),half);ok(halfProgress>.45&&halfProgress<.55,'active construction should advance against its duration');ok(!world.unplaceBuilding(1,1).ok,'active construction should not be movable');
 world.grantConstructionBoost(60000,'test');const boost=world.applyConstructionBoost(50000,1,1);ok(boost.ok,'earned code boost should accelerate an active project');world.updateConstruction(Date.now());s=world.constructionSummary();ok(!world.constructionJobAt(1,1),'large boost should complete the first project');const completion=emitted.filter(e=>e.name==='world:construction-complete');ok(completion.length===1&&completion[0].detail.id==='house'&&completion[0].detail.placedAt===active.enqueuedAt&&completion[0].detail.placedAt===world.tile(1,1).placedAt,'completion emits exact original construction job identity');ok(world.constructionJobAt(4,1)?.status==='active','next queued project should start when builder frees up');ok(s.boostBankMs===10000,'unused construction boost should remain banked');
