@@ -192,6 +192,62 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const validateBstBrief=approach.getForChallenge('validate-bst',null);
+assert.ok(validateBstBrief,'Validate BST needs its own optional Think first');
+assert.equal(validateBstBrief.correct,'ancestor-bounds');
+const validateBstOps=approach.validateBstOps;
+assert.deepEqual(Array.from(validateBstOps.steps,s=>s.correct),['carry-bounds','empty-valid','strict-lower','strict-upper','left-tighten','right-tighten','root-unbounded']);
+const validateBstParts=validateBstOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const validateBstOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from functools import lru_cache
+parts=json.loads(sys.argv[1]);body='def is_valid_bst(root):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['is_valid_bst']
+class Node:
+    def __init__(self,val,left=None,right=None):self.val,self.left,self.right=val,left,right
+@lru_cache(None)
+def shapes(n):
+    if n==0:return (None,)
+    return tuple((l,r) for i in range(n) for l in shapes(i) for r in shapes(n-1-i))
+def build(shape,vals):
+    if shape is None:return None
+    return Node(next(vals),build(shape[0],vals),build(shape[1],vals))
+def inorder(r):return inorder(r.left)+[r.val]+inorder(r.right) if r else []
+def snapshot(r):return (r.val,snapshot(r.left),snapshot(r.right),id(r)) if r else None
+def oracle(r):
+    vals=inorder(r)
+    return all(a<b for a,b in zip(vals,vals[1:]))
+checks=0
+for n in range(7):
+    for shape in shapes(n):
+        for vals in product((-2,0,3),repeat=n):
+            root=build(shape,iter(vals));before=snapshot(root)
+            assert solve(root)==oracle(root),(shape,vals)
+            assert snapshot(root)==before;checks+=1
+ext=10**1000
+assert solve(Node(0,Node(-ext),Node(ext)))
+bad1=Node(10,Node(5,None,Node(12)),Node(15))
+bad2=Node(10,Node(5),Node(15,Node(6),None))
+assert not solve(bad1) and not solve(bad2)
+def wrong(old,new,root):
+    bad={};exec(body.replace(old,new),bad);assert bad['is_valid_bst'](root)!=oracle(root)
+wrong('node.val <= lo','node.val < lo',Node(2,None,Node(2)))
+wrong('node.val >= hi','node.val > hi',Node(2,Node(2),None))
+wrong('valid(node.left, lo, node.val)','valid(node.left, None, node.val)',bad2)
+wrong('valid(node.right, node.val, hi)','valid(node.right, node.val, None)',bad1)
+wrong('if node is None:\n            return True','if node is None:\n            return False',Node(0))
+print(f'Validate BST independent strict inorder oracle: {checks} arbitrary tree shape/key cases sizes 0–6, duplicate/zero/negative/extreme and deep ancestor violations; unchanged nodes and wrong-bound counterexamples')
+`,JSON.stringify(validateBstParts)],{encoding:'utf8'});
+assert.equal(validateBstOracle.status,0,validateBstOracle.stderr);console.log(validateBstOracle.stdout.trim());
+const validateBstProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(validateBstProgress,'validate-bst'));assert(approach.choose(validateBstProgress,'validate-bst','ancestor-bounds'));
+assert.deepEqual(validateBstProgress.solved,[]);assert.deepEqual(validateBstProgress.mastery,{});assert.deepEqual(validateBstProgress.history,[]);assert.equal(validateBstProgress.money,100);
+let validateBstBefore=[];for(const [index,key] of [[0,'carry-bounds'],[1,'empty-valid'],[2,'strict-lower'],[3,'strict-upper']])validateBstBefore=validateBstOps.record(validateBstBefore,index,key);
+assert.deepEqual(Array.from(validateBstOps.retry(validateBstOps.record(validateBstBefore,4,'drop-lower'),4)),Array.from(validateBstBefore));
+assert.equal(validateBstOps.retry(validateBstOps.record(validateBstBefore,4,'left-tighten'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='validate-bst'),'same-job practice must not change mixed review');
+
 const kthBstBrief=approach.getForChallenge('kth-smallest-bst',null);
 assert.ok(kthBstBrief,'Kth Smallest BST needs its own optional Think first');
 assert.equal(kthBstBrief.correct,'inorder-stack');
