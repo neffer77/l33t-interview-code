@@ -192,6 +192,71 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const redundantBrief=approach.getForChallenge('redundant-connection',null);
+assert.ok(redundantBrief,'Redundant Connection needs its own optional Think first');
+assert.equal(redundantBrief.correct,'compare-representatives');
+const redundantOps=approach.redundantOps;
+assert.deepEqual(Array.from(redundantOps.steps,s=>s.correct),['identity-parent','find-definition','path-halving','return-root','edge-roots','same-root-cycle','swap-roots','attach-smaller']);
+const redundantParts=redundantOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const redundantOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import combinations
+parts=json.loads(sys.argv[1]);body='def find_redundant_connection(edges):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['find_redundant_connection']
+def oracle(edges):
+    graph={}
+    for a,b in edges:
+        todo=[a];seen=set()
+        while todo:
+            v=todo.pop()
+            if v==b:return [a,b]
+            if v in seen:continue
+            seen.add(v);todo.extend(graph.get(v,[]))
+        graph.setdefault(a,[]).append(b);graph.setdefault(b,[]).append(a)
+def connected(n,edges):
+    graph={i:set() for i in range(1,n+1)}
+    for a,b in edges:graph[a].add(b);graph[b].add(a)
+    group={1};todo=[1]
+    while todo:
+        v=todo.pop()
+        for w in graph[v]-group:group.add(w);todo.append(w)
+    return len(group)==n
+checks=0
+for n in range(3,7):
+    pairs=list(combinations(range(1,n+1),2))
+    for combo in combinations(pairs,n):
+        if not connected(n,combo):continue
+        for seq in (combo,combo[::-1],combo[1:]+combo[:1],tuple((b,a) for a,b in combo[::-1])):
+            edges=[list(v) for v in seq];before=[v[:] for v in edges]
+            assert solve(edges)==oracle(edges),(edges,solve(edges),oracle(edges))
+            assert edges==before;checks+=1
+# Four already-seen endpoints are not necessarily one component.
+edges=[[1,2],[3,4],[2,3],[1,4]];assert solve(edges)==[1,4]
+# Instrument the exact accepted operation snippets separately, not a
+# second hand-written version of find.
+parents=[0,1,1,2,3]
+findns={'parent':parents};exec('\n'.join(parts[1:4]),findns)
+assert findns['find'](4)==1 and parents[4]==2
+def wrong(old,new):
+    bad={};exec(body.replace(old,new),bad)
+    assert bad['find_redundant_connection'](edges)!=oracle(edges),(old,new)
+wrong('parent = list(range(len(edges) + 1))','parent = [0] * (len(edges) + 1)')
+wrong('ra, rb = find(a), find(b)','ra, rb = a, b')
+wrong('return [a, b]','return [ra, rb]')
+# The non-copy swap must preserve the smaller representative.
+edges=[[1,2],[3,1],[3,2]]
+wrong('ra, rb = rb, ra','ra = rb')
+print(f'Redundant Connection independent prior-edge reachability oracle: {checks} connected tree-plus-edge order/orientation cases; separate previously seen groups, path halving, nonmutation')
+`,JSON.stringify(redundantParts)],{encoding:'utf8'});
+assert.equal(redundantOracle.status,0,redundantOracle.stderr);console.log(redundantOracle.stdout.trim());
+const redundantProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(redundantProgress,'redundant-connection'));assert(approach.choose(redundantProgress,'redundant-connection','compare-representatives'));
+assert.deepEqual(redundantProgress.solved,[]);assert.deepEqual(redundantProgress.mastery,{});assert.deepEqual(redundantProgress.history,[]);assert.equal(redundantProgress.money,100);
+let redundantBefore=[];for(const [index,key] of [[0,'identity-parent'],[1,'find-definition']])redundantBefore=redundantOps.record(redundantBefore,index,key);
+assert.deepEqual(Array.from(redundantOps.retry(redundantOps.record(redundantBefore,2,'jump-no-compression'),2)),Array.from(redundantBefore));
+assert.equal(redundantOps.retry(redundantOps.record(redundantBefore,2,'path-halving'),2),null);
+assert.ok(!approach.variants.some(p=>p.id==='redundant-connection'),'same-job practice must not change mixed review');
+
 const componentsBrief=approach.getForChallenge('connected-components',null);
 assert.ok(componentsBrief,'Connected Components needs its own optional Think first');
 assert.equal(componentsBrief.correct,'all-unseen-components');

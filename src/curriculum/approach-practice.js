@@ -3054,6 +3054,99 @@
     },
   ], true);
 
+  const redundantBrief = {
+    id: 'redundant-connection', title: 'Redundant Connection',
+    prompt: 'The city started as a tree of n intersections numbered 1 through n, then gained one extra two-way road. Read the n roads in their given order. How can you tell when adding a road would close a cycle, rather than join two separate districts?',
+    correct: 'compare-representatives',
+    choices: [
+      ['seen-endpoints', 'Return a road whenever both endpoint labels have appeared before', 'After 1–2 and 3–4, both labels 2 and 3 have appeared, but 2–3 still joins separate districts.'],
+      ['compare-representatives', 'Use Union Find: compare the two connected-set representatives before joining', 'Right. Matching roots mean the endpoints already share a path; adding their road closes a cycle. Different roots mean the road safely joins groups.'],
+      ['edge-count-only', 'Use the number of roads to choose the last road in the input', 'There may be branches after the cycle-closing road. The total edge count does not identify which insertion closes the cycle.'],
+    ],
+  };
+  const redundantOps = operations([
+    {
+      id: 'setup', title: 'Give every vertex its own parent and size one',
+      question: 'A tree on n labels 1 through n has n−1 edges; the extra road makes len(edges) equal n. Index 0 is unused. Which Python declarations make every label a separate group?',
+      before: 'len(edges) = 4; labels 1,2,3,4', correct: 'identity-parent',
+      choices: [
+        ['all-zero-parents', 'parent = [0] * (len(edges) + 1)\nsizes = [1] * len(parent)', 'Every vertex points to 0, falsely placing all intersections in one group before reading any road.', 'wrong: all roots are 0'],
+        ['identity-parent', 'parent = list(range(len(edges) + 1))\nsizes = [1] * len(parent)', 'Yes. Each label begins as its own representative. A size of one counts the single vertex. There are n+1 entries because labels begin at 1.', 'parent = [0,1,2,3,4]; sizes = [1,1,1,1,1]'],
+        ['zero-index-short', 'parent = list(range(len(edges)))\nsizes = [1] * len(parent)', 'This omits label n. Reading an edge containing vertex 4 would index beyond the list.', 'wrong: label 4 has no parent entry'],
+      ],
+    },
+    {
+      id: 'find', title: 'Define a helper to find a representative by label',
+      question: 'The helper needs to start from one vertex, follow its parent links and return the root. Which signature lets find(3) work while sharing the outer parent list?',
+      before: 'parent = [0,1,1,2,4]; want root of label 3', correct: 'find-definition',
+      choices: [
+        ['find-no-arg', 'def find():', 'The caller passes a vertex label. Without a parameter find(3) raises TypeError.', 'wrong: helper cannot accept 3'],
+        ['find-definition', 'def find(node):', 'Yes. The nested function receives the current label as node and can read and update the parent list defined outside it.', 'node = 3 in the helper'],
+        ['find-parent-index', 'def find(parent):', 'This parameter would shadow the outer parent list. Calling find(3) would bind an integer to parent, rather than a vertex index.', 'wrong: parent would be integer 3'],
+      ],
+    },
+    {
+      id: 'climb', title: 'Climb to the root and shorten parent paths',
+      question: 'The parent chain for 4 is 4→3→2→1, with 1 its own parent. Which loop does path halving, redirecting each visited node to its grandparent before taking that step?',
+      before: 'node = 4; parent = [0,1,1,2,3]', correct: 'path-halving',
+      choices: [
+        ['reset-root', '    while node != parent[node]:\n        parent[node] = node\n        node = parent[node]', 'Making 4 point to itself detaches it from its connected group. Finding a root must preserve connectivity.', 'wrong: 4 becomes a separate root'],
+        ['path-halving', '    while node != parent[node]:\n        parent[node] = parent[parent[node]]\n        node = parent[node]', 'Yes. First 4 points to 2 instead of 3, then 2 points to 1. The loop stops when node is its own parent. Shorter paths make later finds faster without splitting a group.', 'node = 1; parent[4] = 2'],
+        ['jump-no-compression', '    while node != parent[node]:\n        node = parent[node]', 'This also finds the right root, but does not compress any links. The question asks for the path-halving version used with union by size in this Assemble mission.', 'node = 1; parent[4] still 3'],
+      ],
+    },
+    {
+      id: 'representative', title: 'Return the root after the loop finishes',
+      question: 'The loop reached vertex 1 and parent[1] is 1. Which line returns the representative as a single vertex label, including when the input was already a root?',
+      before: 'node = 1; parent[1] = 1', correct: 'return-root',
+      choices: [
+        ['return-chain', '    return parent', 'This returns the entire parent array, not the representative of this vertex. Comparing two such arrays cannot tell whether the two vertices share a root.', 'wrong: whole list returned'],
+        ['return-root', '    return node', 'Yes. The loop stopped at a self-parented vertex, so node is the root. Returning outside the while loop also handles an input that started at its root.', 'returns 1'],
+        ['return-inside', '        return node', 'This exits after the first step, even if node is not yet a root. If the input already was a root, the loop never runs and the function returns None.', 'wrong: may return 2 or None'],
+      ],
+    },
+    {
+      id: 'edges', title: 'Process roads in order and find both endpoint roots',
+      question: 'Roads 1–2 and 3–4 were already joined. The next road is 2–3. Which loop compares the whole connected groups rather than the raw endpoint labels?',
+      before: 'next edge = [2,3]; parent = [0,1,1,3,3]', correct: 'edge-roots',
+      choices: [
+        ['raw-endpoints', 'for a, b in edges:\n    ra, rb = a, b', 'The endpoint labels differ even if a previous path connects them. Root comparison is needed to detect an indirect cycle.', 'wrong: compares 2 and 3, not roots'],
+        ['edge-roots', 'for a, b in edges:\n    ra, rb = find(a), find(b)', 'Yes. For 2–3, find(2) is 1 and find(3) is 3. Different representatives mean separate groups even though both endpoints appeared earlier.', 'ra = 1; rb = 3'],
+        ['immediate-parents', 'for a, b in edges:\n    ra, rb = parent[a], parent[b]', 'An immediate parent need not be the root. For a chain 4→3→2→1, parent[4] is 3, but the representative is 1.', 'wrong: may compare intermediate links'],
+      ],
+    },
+    {
+      id: 'cycle', title: 'Return the original edge if the roots match',
+      question: 'After also joining 2–3, the next input is [1,4]. Both have representative 1. Which guard identifies the extra edge and returns its original endpoints, before doing any union?',
+      before: 'a = 1; b = 4; ra = rb = 1', correct: 'same-root-cycle',
+      choices: [
+        ['different-root-cycle', '    if ra != rb:\n        return [a, b]', 'Different roots mean the road connects two separate groups. It cannot create a cycle yet.', 'wrong: rejects a valid joining road'],
+        ['same-root-cycle', '    if ra == rb:\n        return [a, b]', 'Yes. A path already connects the endpoints. This specific road closes a cycle, so return the original input pair in its given orientation.', 'returns [1,4]'],
+        ['return-roots', '    if ra == rb:\n        return [ra, rb]', 'The question asks for the input edge, not both representative labels. [1,1] is not the road [1,4].', 'wrong: returns [1,1]'],
+      ],
+    },
+    {
+      id: 'size', title: 'Choose the larger group as the new root',
+      question: 'The next eligible road joins ra = 1 (size 1) to rb = 3 (size 3). Before the shared attach step, which condition swaps local roots so ra is always the larger group?',
+      before: 'ra = 1; size 1; rb = 3; size 3', correct: 'swap-roots',
+      choices: [
+        ['swap-larger', '    if sizes[ra] > sizes[rb]:\n        ra, rb = rb, ra', 'That leaves ra as the smaller group. Attaching larger trees under smaller can create longer parent chains.', 'wrong: ra stays 1 (size 1)'],
+        ['swap-roots', '    if sizes[ra] < sizes[rb]:\n        ra, rb = rb, ra', 'Yes. After swapping, ra = 3 with size 3 and rb = 1 with size 1. Equal sizes may choose either root.', 'ra = 3; rb = 1'],
+        ['overwrite-root', '    if sizes[ra] < sizes[rb]:\n        ra = rb', 'This overwrites the first representative without saving it. Both variables would refer to 3, losing the other group.', 'wrong: both ra and rb become 3'],
+      ],
+    },
+    {
+      id: 'join', title: 'Attach the smaller root and update the surviving size',
+      question: 'Root 3 represents three vertices and root 1 represents one. Which lines join the groups without changing the input road and keep the next size comparison accurate?',
+      before: 'ra = 3; rb = 1; sizes[3] = 3; sizes[1] = 1', correct: 'attach-smaller',
+      choices: [
+        ['attach-endpoint', '    parent[b] = a\n    sizes[a] += sizes[b]', 'The raw endpoints may be internal members, not roots. Reparenting a non-root can move only part of a group or create broken links.', 'wrong: changes raw endpoint rather than representative'],
+        ['attach-smaller', '    parent[rb] = ra\n    sizes[ra] += sizes[rb]', 'Yes. Link the smaller root to the larger root and add its vertex count to the surviving root. With path compression and union by size, n edge operations take amortized O(n α(n)) time (almost linear), O(n) auxiliary space.', 'parent[1] = 3; sizes[3] = 4'],
+        ['size-wrong-root', '    parent[rb] = ra\n    sizes[rb] += sizes[ra]', 'The connection is correct, but size must live at the surviving representative, ra. Future root-size comparisons would use the stale count.', 'wrong: sizes[3] remains 3'],
+      ],
+    },
+  ], true);
+
   const componentsBrief = {
     id: 'connected-components', title: 'Number of Connected Components',
     prompt: 'The city has n intersections labeled 0 through n−1, connected by two-way roads. Some intersections may have no roads. How can you count groups that can reach each other without counting the same group twice?',
@@ -3576,7 +3669,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3832,5 +3925,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, scratch, dispatchTransfer };
 })();

@@ -2180,6 +2180,123 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_redundant_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'redundant-connection', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def find_redundant_connection(edges):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Redundant Connection',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'redundant-connection')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Redundant Connection',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="compare-representatives"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('Different roots mean the road safely joins groups')
+            launch=panel.get_by_role('button',name='Practice Union Find operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','redundant')
+            launch.tap()
+            expect(panel.get_by_text('Give every vertex its own parent and size one',exact=True)).to_be_visible()
+            choices=panel.locator('[data-redundant-choice]')
+            trace=panel.locator('[data-redundant-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-redundant-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__redundantChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-redundant-choice]');
+                    window.__redundantChoiceTouch={trusted:e.isTrusted,key:b?.dataset.redundantChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__redundantChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('all-zero-parents')
+            expect(trace).to_contain_text('wrong: all roots are 0')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('identity-parent');expect(trace).to_contain_text('parent = [0,1,2,3,4]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('find-definition')
+            expect(trace).to_contain_text('node = 3 in the helper')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('reset-root')
+            expect(trace).to_contain_text('wrong: 4 becomes a separate root')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('wrong: 4 becomes a separate root')
+            expect(panel.get_by_role('status')).to_contain_text('Finding a root must preserve connectivity')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('path-halving');expect(trace).to_contain_text('node = 1; parent[4] = 2')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-inside')
+            expect(trace).to_contain_text('wrong: may return 2 or None')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('return-root');expect(trace).to_contain_text('returns 1')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('edge-roots')
+            expect(trace).to_contain_text('ra = 1; rb = 3')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-roots')
+            expect(trace).to_contain_text('wrong: returns [1,1]')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('same-root-cycle');expect(trace).to_contain_text('returns [1,4]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('overwrite-root')
+            expect(trace).to_contain_text('wrong: both ra and rb become 3')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('swap-roots');expect(trace).to_contain_text('ra = 3; rb = 1')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('size-wrong-root')
+            expect(trace).to_contain_text('wrong: sizes[3] remains 3')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('attach-smaller');expect(trace).to_contain_text('parent[1] = 3; sizes[3] = 4')
+            expect(panel.get_by_role('status')).to_contain_text('O(n α(n)) time')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'redundant-connection-{width}-trace.png'))
+            assert progress(page)==before,'Redundant Connection operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Redundant Connection operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Redundant Connection eight optional Union Find operations, trusted setup/path/representative/size correction and reload, both draft modes and no rewards: OK',flush=True)
+
+
 def verify_components_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -4953,6 +5070,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-redundant', action='store_true')
     cli.add_argument('--only-components', action='store_true')
     cli.add_argument('--only-same-tree', action='store_true')
     cli.add_argument('--only-invert-tree', action='store_true')
@@ -4984,7 +5102,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_components:
+        if args.only_redundant:
+            verify_redundant_operations(browser,args)
+        elif args.only_components:
             verify_components_operations(browser,args)
         elif args.only_same_tree:
             verify_same_tree_operations(browser,args)
@@ -5133,3 +5253,4 @@ if __name__ == '__main__':
                 verify_invert_tree_operations(browser, args)
                 verify_same_tree_operations(browser, args)
                 verify_components_operations(browser, args)
+                verify_redundant_operations(browser, args)
