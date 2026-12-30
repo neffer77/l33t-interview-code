@@ -1,13 +1,67 @@
 (function(C){
   'use strict';
   const STARTER_CANCEL_NOTE='Cancel saves this building for later.';
-  const PAID_CANCEL_NOTE='Tap a green footprint. Cancel keeps your paid building.';
+  const PAID_CANCEL_NOTE='Touch a tile to preview; release to place. Drag to pan. Cancel keeps your paid building.';
   class PlacementController{
     constructor(scene,world){this.scene=scene;this.world=world;this.iso=C.PixelWorldProjection;this.layout=scene.layout||this.iso.layout(world.world.width,world.world.height);this.preview=null;this.down=null;this.lastTile=null;this.hud=null;this.bind();this.installHud();this.syncTool()}
-    bind(){const input=this.scene.input;input.on('pointerdown',p=>{this.down={id:p.id,x:p.x,y:p.y,moved:false}});input.on('pointermove',p=>{if(this.down&&this.down.id===p.id&&Math.abs(p.x-this.down.x)+Math.abs(p.y-this.down.y)>8)this.down.moved=true;this.updatePreview(p)});input.on('pointerup',p=>{const tap=this.down&&this.down.id===p.id&&!this.down.moved;this.down=null;if(tap)this.confirm(p)});C.events.on('world:tool',()=>this.syncTool());C.events.on('world:building-placed',()=>this.clearPreview());C.events.on('world:building-unplaced',()=>this.refreshPreview());C.events.on('placement:rejected',e=>this.setHudStatus(e.reason,false))}
+    bind(){
+      const input=this.scene.input;
+      input.on('pointerdown',p=>{
+        const tool=this.tool();
+        if(tool.mode!=='building'||!tool.buildingId)return;
+        if(this.scene.pinch||input.manager?.pointers?.filter(q=>q.isDown).length>1){this.abortPress();return}
+        const tile=this.pointerTile(p);
+        this.down={id:p.id,x:p.x,y:p.y,tile,buildingId:tool.buildingId,moved:false};
+        this.lastTile=tile;
+        this.drawPreview(tile.x,tile.y,tool.buildingId);
+      });
+      input.on('pointermove',p=>{
+        if(this.scene.pinch||input.manager?.pointers?.filter(q=>q.isDown).length>1){if(this.down)this.abortPress();return}
+        if(this.down&&this.down.id===p.id){
+          if(Math.abs(p.x-this.down.x)+Math.abs(p.y-this.down.y)>7){
+            if(!this.down.moved){this.clearPreview();this.idleStatus()}
+            this.down.moved=true;
+          }
+          // A drag pans the camera; it must not follow the finger with a
+          // misleading footprint. The original dry press stays exact.
+          return;
+        }
+        if(!p.wasTouch&&!p.isDown)this.updatePreview(p);
+      });
+      input.on('pointerup',p=>{
+        const down=this.down;
+        if(!down||down.id!==p.id)return;
+        this.down=null;
+        const tool=this.tool(),tile=this.pointerTile(p);
+        if(down.moved||p.event?.type==='touchcancel'||this.scene.pinch
+          ||tool.mode!=='building'||tool.buildingId!==down.buildingId
+          ||Math.abs(p.x-down.x)+Math.abs(p.y-down.y)>7
+          ||tile.x!==down.tile.x||tile.y!==down.tile.y){this.abortPress();return}
+        this.confirm(p);
+      });
+      input.on('pointerupoutside',()=>this.abortPress());
+      const cancel=()=>this.abortPress();
+      this.scene.game?.canvas?.addEventListener?.('touchcancel',cancel,{capture:true,passive:true});
+      this.scene.scale?.on?.('resize',cancel);this.scene.events?.on?.('sleep',cancel);
+      window.addEventListener('blur',cancel);
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
+      C.events.on('world:tool',()=>{this.down=null;this.clearPreview();this.syncTool()});
+      C.events.on('world:city-restored',cancel);
+      C.events.on('world:building-placed',()=>this.clearPreview());
+      C.events.on('world:building-unplaced',()=>this.refreshPreview());
+      C.events.on('world:road-changed',()=>this.refreshPreview());
+      C.events.on('placement:rejected',e=>this.setHudStatus(this.blockedStatus(e.reason),false));
+    }
+    blockedStatus(reason){return this.hud?.classList.contains('p1-placement-hud--paid')?'Blocked · '+reason:reason}
+    idleStatus(){
+      if(this.tool().mode!=='building')return;
+      const starter=this.hud?.classList.contains('p1-placement-hud--starter'),moving=!!this.world.ensureEditState?.()?.relocation;
+      this.setHudStatus(starter?STARTER_CANCEL_NOTE:moving?'Tap a green footprint. Cancel restores the original location.':PAID_CANCEL_NOTE,true);
+    }
+    abortPress(){this.down=null;this.clearPreview();this.idleStatus()}
     tool(){return this.world.world.tool||{mode:'inspect',buildingId:null}}
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
-    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status style="opacity:.75;margin-top:2px">Move over the map, then tap a green footprint.</div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud;
+    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status role="status" aria-live="polite" aria-atomic="true" style="margin-top:2px">Move over the map, then tap a green footprint.</div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud;
       const fit=()=>this.fitMoveHud();
       window.addEventListener('resize',fit,{passive:true});
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
@@ -68,7 +122,7 @@
       if(!placing){this.clearPreview();return}
       const def=C.BuildingRegistry.definition(this.world,tool.buildingId),title=this.hud?.querySelector('[data-placement-title]');
       if(title)title.textContent=starter?`Tap an empty tile to place ${def.name}`:`${moving?'↔️ Move':'🏗️ Place'} ${def.name} · ${def.footprint.w}×${def.footprint.h}`;
-      this.setHudStatus(starter?STARTER_CANCEL_NOTE:moving?'Tap a green footprint. Cancel restores the original location.':PAID_CANCEL_NOTE,true);
+      this.idleStatus();
       try{if(typeof switchTab==='function')switchTab('city')}catch{}
       requestAnimationFrame(()=>{const shell=document.querySelector('#codeopolisIonicShell');if(shell)shell.dataset.view='city'});
       this.refreshPreview();
@@ -76,8 +130,8 @@
     pointerTile(p){const wp=p.positionToCamera(this.scene.cameras.main),q=this.scene.fromWorld?this.scene.fromWorld(wp.x,wp.y):this.iso.fromWorld(wp.x,wp.y,this.layout);return q}
     updatePreview(p){const tool=this.tool();if(tool.mode!=='building'||!tool.buildingId){this.clearPreview();return}const tile=this.pointerTile(p);if(this.lastTile&&tile.x===this.lastTile.x&&tile.y===this.lastTile.y)return;this.lastTile=tile;this.drawPreview(tile.x,tile.y,tool.buildingId)}
     refreshPreview(){if(this.tool().mode!=='building')this.clearPreview();else if(this.lastTile)this.drawPreview(this.lastTile.x,this.lastTile.y,this.tool().buildingId)}
-    clearPreview(){this.preview?.destroy?.();this.preview=null;this.lastTile=null}
-    drawPreview(x,y,id){this.preview?.destroy?.();const verdict=this.world.canPlaceBuilding(id,x,y),def=C.BuildingRegistry.definition(this.world,id),g=this.scene.add.graphics().setDepth(20000),ok=verdict.ok,color=ok?0x76e39a:0xff6b6b,cells=C.BuildingRegistry.cells(def,x,y),zoning=C.DistrictZoning?.placementStatus?.(C.game?.state||window.state,this.world,id,x,y),zoneText=zoning?` · ${zoning.label}`:'';g.fillStyle(color,.24);g.lineStyle(3,color,.96);for(const c of cells){const pts=(this.scene.tilePolygon?this.scene.tilePolygon(c.x,c.y):this.iso.corners(c.x,c.y,this.layout));g.fillPoints(pts,true);g.strokePoints(pts,true)}const center=this.iso.footprintCenter(def,x,y,this.layout),label=this.scene.add.text(center.x,center.y-26,ok?`${def.icon} ${def.name}${zoneText}`:`✕ ${verdict.reason}`,{fontFamily:'monospace',fontSize:'10px',color:ok?'#d9ffe6':'#ffd8d8',backgroundColor:'#13202bdd',padding:{x:5,y:3},wordWrap:{width:230}}).setOrigin(.5,1).setDepth(20001);this.preview=this.scene.add.container(0,0,[g,label]).setDepth(20000);this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:`Tap to ${this.world.ensureEditState?.()?.relocation?'move':'construct'}${zoneText}`):verdict.reason,ok)}
+    clearPreview(){this.preview?.destroy?.();this.preview=null;this.previewTarget=null;this.lastTile=null}
+    drawPreview(x,y,id){this.preview?.destroy?.();const verdict=this.world.canPlaceBuilding(id,x,y),def=C.BuildingRegistry.definition(this.world,id),g=this.scene.add.graphics().setDepth(20000),ok=verdict.ok,color=ok?0x76e39a:0xff6b6b,cells=C.BuildingRegistry.cells(def,x,y),zoning=C.DistrictZoning?.placementStatus?.(C.game?.state||window.state,this.world,id,x,y),zoneText=zoning?` · ${zoning.label}`:'';g.fillStyle(color,.24);g.lineStyle(3,color,.96);for(const c of cells){const pts=(this.scene.tilePolygon?this.scene.tilePolygon(c.x,c.y):this.iso.corners(c.x,c.y,this.layout));g.fillPoints(pts,true);g.strokePoints(pts,true)}const center=this.iso.footprintCenter(def,x,y,this.layout),label=this.scene.add.text(center.x,center.y-26,ok?`✓ ${def.name}${zoneText}`:`✕ ${verdict.reason}`,{fontFamily:'monospace',fontSize:'10px',color:ok?'#d9ffe6':'#ffd8d8',backgroundColor:'#13202bdd',padding:{x:5,y:3},wordWrap:{width:230}}).setOrigin(.5,1).setDepth(20001);this.preview=this.scene.add.container(0,0,[g,label]).setDepth(20000);this.previewTarget={x,y,id,ok,reason:verdict.reason||null,cells:cells.map(c=>({x:c.x,y:c.y}))};this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:this.hud?.classList.contains('p1-placement-hud--paid')?`Ready · ${this.down?'Release to place':'Tap to place'}${zoneText}`:`Tap to move${zoneText}`):this.blockedStatus(verdict.reason),ok)}
     confirm(p){
       const tool=this.tool();
       if(tool.mode!=='building'||!tool.buildingId)return;
