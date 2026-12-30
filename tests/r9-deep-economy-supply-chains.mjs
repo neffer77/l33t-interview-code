@@ -123,6 +123,15 @@ const scene={adapter:{state:cueState},world:cueWorld,snapshot:{buildings:cueWorl
   tweens:{add(){tweens++},killTweensOf(){}},add:{text(x,y,text){return {x,y,text,active:true,setOrigin(){return this},setDepth(){return this},setName(){return this},setScale(){return this},setAlpha(){return this},setPosition(a,b){this.x=a;this.y=b;return this},getBounds(){return{x:this.x-35,y:this.y-22,width:70,height:22}},destroy(){this.active=false}}}}};
 const V=C.SupplyChainVisuals;
 assert.equal(V.shortageText({missing:{materials:2,trade:1}}),'2 Materials · 1 Trade');
+// The canvas owns every DOM sample even over roads/roof art. Reserve the
+// actual map envelopes before placing a DOM button, including curb props.
+const geometryScene={snapshot:{roads:[{x:8,y:4}]},toWorld:()=>({x:200,y:220}),
+  buildingRefs:new Map([['other',{image:{active:true,getBounds:()=>({x:90,y:100,width:60,height:80})}}]])};
+const protectedArt=V.protectedMapArt(geometryScene,(x,y)=>({x,y}));
+assert.equal(V.clearMapArt({left:184,top:193,right:242,bottom:240},protectedArt),false,'road and raised curb fixture must remain unoccluded');
+assert.equal(V.clearMapArt({left:100,top:110,right:144,bottom:154},protectedArt),false,'another building is a real map target, not free canvas');
+assert.equal(V.clearMapArt({left:250,top:100,right:294,bottom:144},protectedArt),true,'empty adjacent canvas still supports review');
+
 let badgeReviews=0;
 const originalPhaser=C.phaserCity;
 C.phaserCity={host:{classList:{contains:()=>false},querySelector:()=>null},

@@ -69,6 +69,30 @@
     scene.events?.once?.('shutdown',()=>{node.remove();scene.shortageAction=null});
     return cue;
   }
+  // A DOM hit test only identifies the canvas, not what has been painted
+  // inside it. Keep the touch target outside occupied building sprites and
+  // road/curb art, including the age fixtures on the road's raised right edge.
+  function protectedMapArt(scene,project){
+    const boxes=[];
+    function add(x,y,w,h){
+      const a=project(x,y),b=project(x+w,y+h);
+      if([a.x,a.y,b.x,b.y].every(Number.isFinite))boxes.push({left:a.x,top:a.y,right:b.x,bottom:b.y});
+    }
+    for(const {image} of scene.buildingRefs?.values?.()||[]){
+      const b=image?.active&&image.getBounds?.();if(b)add(b.x,b.y,b.width,b.height);
+    }
+    for(const r of scene.snapshot?.roads||[]){
+      const p=scene.toWorld(r.x,r.y);if(!p)continue;
+      // Road diamond ±32 by ±16. All age fixture recipes share the curb
+      // anchor (+21,-5), reaching up 24px and right at most 10px; keep
+      // additional breathing room for the raised fixture and surrounding road.
+      add(p.x-34,p.y-36,82,54);
+    }
+    return boxes;
+  }
+  function clearMapArt(rect,protectedArt){
+    return protectedArt.every(b=>rect.right+3<=b.left||rect.left-3>=b.right||rect.bottom+3<=b.top||rect.top-3>=b.bottom);
+  }
   function updateShortageAction(scene){
     if(!scene.shortageLabels?.length||!shortageAllowed(scene)){clearShortageAction(scene);return false}
     const host=C.phaserCity.host,canvas=scene.game?.canvas,cam=scene.cameras?.main,bounds=canvas?.getBoundingClientRect?.(),hr=host?.getBoundingClientRect?.();
@@ -79,7 +103,7 @@
       y:bounds.top+((y-cy)*z+cam.height/2)*bounds.height/cam.height});
     const area={left:Math.max(0,bounds.left,hr.left)+3,top:Math.max(0,bounds.top,hr.top)+3,
       right:Math.min(innerWidth,bounds.right,hr.right)-3,bottom:Math.min(innerHeight,bounds.bottom,hr.bottom)-3};
-    const node=cue.node;
+    const node=cue.node,protectedArt=protectedMapArt(scene,project);
     for(const row of scene.shortageLabels){
       const actual=C.phaserCity.economy.currentShortage(row.origin),label=row.label;
       if(!actual||!label?.active||!isVisiblePlot(scene,center(scene,row.origin)))continue;
@@ -97,9 +121,13 @@
         q=project(b.x+b.width/2,b.y+b.height),gap=5;
       // Same badge slot first, then only adjacent free canvas outside the
       // actual sprite; never put a floating action over another HUD control.
-      const candidates=[[q.x-w/2,q.y-h],[q.x-w/2,c.y+gap],[c.x+gap,(a.y+c.y-h)/2],[a.x-w-gap,(a.y+c.y-h)/2]];
+      const candidates=[[q.x-w/2,q.y-h],[q.x-w/2,a.y-h-gap],[q.x-w/2,c.y+gap],
+        [c.x+gap,(a.y+c.y-h)/2],[a.x-w-gap,(a.y+c.y-h)/2],
+        [c.x+gap,a.y-h-gap],[a.x-w-gap,a.y-h-gap],
+        [c.x+gap,c.y+gap],[a.x-w-gap,c.y+gap]];
       for(const [x,y] of candidates){
         if(x<area.left||y<area.top||x+w>area.right||y+h>area.bottom)continue;
+        if(!clearMapArt({left:x,top:y,right:x+w,bottom:y+h},protectedArt))continue;
         const below=(px,py)=>document.elementsFromPoint?.(px,py)?.find(el=>el!==node&&!node.contains(el))||document.elementFromPoint(px,py);
         const owned=[.08,.5,.92].every(i=>[.08,.5,.92].every(j=>below(x+w*i,y+h*j)===canvas));
         if(!owned)continue;
@@ -230,5 +258,5 @@
     if(!install._events){install._events=true;C.events?.on?.('economy:building-produced',e=>burst(C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),e));C.events?.on?.('economy:updated',()=>C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.());C.events?.on?.('economy:overlay',()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.())}
     return true;
   }
-  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState,shortageText,reviewBadge,updateShortageAction};
+  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState,shortageText,reviewBadge,updateShortageAction,protectedMapArt,clearMapArt};
 })(window.Codeopolis);

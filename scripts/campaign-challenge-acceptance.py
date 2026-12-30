@@ -996,6 +996,18 @@ def check_recurrent_supply(page, editor, out):
         geometry=map_cue.evaluate('''b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
           clear:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}''')
         assert geometry['clear'] and min(geometry['w'],geometry['h'])>=44,geometry
+        # DOM ownership alone misses occupied Phaser targets. Independently
+        # project actual building sprite bounds and road/curb envelopes.
+        covered=map_cue.evaluate("""b=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main,
+          c=s.game.canvas.getBoundingClientRect(),r=b.getBoundingClientRect(),wx=cam.scrollX+cam.width/2,wy=cam.scrollY+cam.height/2;
+          const px=x=>c.left+((x-wx)*cam.zoom+cam.width/2)*c.width/cam.width,
+            py=y=>c.top+((y-wy)*cam.zoom+cam.height/2)*c.height/cam.height;
+          const overlap=(x,y,w,h)=>r.right>px(x)&&r.left<px(x+w)&&r.bottom>py(y)&&r.top<py(y+h);
+          const covered=[];
+          for(const [key,ref] of s.buildingRefs){const a=ref.image.getBounds();if(overlap(a.x,a.y,a.width,a.height))covered.push('building:'+key)}
+          for(const road of s.snapshot.roads){const p=s.toWorld(road.x,road.y);if(overlap(p.x-32,p.y-30,72,46))covered.push('road:'+road.x+','+road.y)}
+          return covered}""")
+        assert not covered,('Map shortage covers occupied art',covered,geometry)
         before=map_state()
         page.evaluate("""()=>{window.__shortageTap=null;document.addEventListener('click',e=>{const b=e.target.closest?.('.r9-map-shortage');
           window.__shortageTap={trusted:e.isTrusted,key:b?.dataset.plot||null}},{once:true,capture:true})}""")
