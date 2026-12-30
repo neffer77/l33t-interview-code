@@ -3054,6 +3054,79 @@
     },
   ], true);
 
+  const lcaBrief = {
+    id: 'lca-bst', title: 'Lowest Common Ancestor of a BST',
+    prompt: 'Two requested address nodes are in the city’s ordered directory tree. At each junction, smaller keys are on the left and greater keys on the right. Find their deepest shared ancestor, which may be one of the requested nodes. What makes the search fast?',
+    correct: 'directed-walk',
+    choices: [
+      ['closest-value', 'Find the node whose value is closest to the two target values', 'Numeric closeness does not identify an ancestor. Both nodes must descend from (or equal) that actual node.'],
+      ['directed-walk', 'Walk one branch when both targets are on the same side; otherwise stop at this node', 'Right. BST ordering lets us discard the opposite branch. If targets split, or one equals the current node, this is the deepest shared ancestor.'],
+      ['scan-both', 'Always traverse both subtrees and compare every value', 'A general tree search can work, but it ignores the ordering that makes a single directed walk sufficient for a BST.'],
+    ],
+  };
+  const lcaOps = operations([
+    {
+      id: 'loop', title: 'Walk actual tree nodes',
+      question: 'root is a TreeNode, not a list or a numeric index. Which loop keeps examining a current node as long as there is one?',
+      before: 'root.val = 6; p.val = 2; q.val = 4', correct: 'while-node',
+      choices: [
+        ['while-value', 'while root.val:', 'A value of 0 is valid; negative values are also valid. This is a truth test on the key rather than whether a node exists.', 'stops incorrectly at a node with value 0'],
+        ['while-node', 'while root is not None:', 'Yes. This checks the actual node reference. With both target nodes present, their common ancestor is reached before the walk runs out of nodes.', 'current node 6 is present'],
+        ['while-index', 'for root in range(len(root)):', 'TreeNode has children, not list indices or a length. The next node follows one branch.', 'TreeNode is not an indexed collection'],
+      ],
+    },
+    {
+      id: 'left-condition', title: 'Both targets must lie strictly left',
+      question: 'At 6, p = 2 and q = 4 are both smaller. Which Python condition guarantees both nodes lie in the left subtree, without descending past a target?',
+      before: 'root.val = 6; p.val = 2; q.val = 4', correct: 'both-smaller',
+      choices: [
+        ['either-smaller', '    if p.val < root.val or q.val < root.val:', 'With p = 2 and q = 8, this would incorrectly go left and lose the target on the right. Both must be smaller.', 'wrong for split targets 2 and 8'],
+        ['both-smaller', '    if p.val < root.val and q.val < root.val:', 'Yes. The strict comparisons mean neither target is this node, and both are somewhere in the left subtree.', 'both 2 and 4 lie left of 6'],
+        ['left-equality', '    if p.val <= root.val and q.val <= root.val:', 'If p = 6 and q = 2, the current node is already their ancestor. Including equality would descend past it.', 'wrong when a target equals 6'],
+      ],
+    },
+    {
+      id: 'left-move', title: 'Move the reference to the left child',
+      question: 'In a separate search for 3 and 5, both are strictly smaller than 6, and the left child is node 2 (its right subtree contains 4, 3 and 5). Which line continues one level down?',
+      before: 'root.val = 6; root.left.val = 2; targets 3 and 5', correct: 'move-left',
+      choices: [
+        ['return-left', '        return root.left', 'Node 2 is above both targets, but the deeper node 4 is their common ancestor. Keep walking until the split.', 'stops before checking node 2'],
+        ['move-left', '        root = root.left', 'Yes. Reassign the local reference, not the tree’s links. Next iteration examines the left child.', 'root now references node 2'],
+        ['overwrite-node', '        root.val = root.left.val', 'This mutates the tree key rather than moving to the child. It damages the BST and loses the next step.', 'mutates node 6; does not descend'],
+      ],
+    },
+    {
+      id: 'right-condition', title: 'Both targets must lie strictly right',
+      question: 'Now consider a separate search starting at 6 with targets 8 and 9. After the left condition fails, which branch rules out split targets and equality?',
+      before: 'root.val = 6; p.val = 8; q.val = 9', correct: 'both-greater',
+      choices: [
+        ['right-equality', '    elif p.val >= root.val and q.val >= root.val:', 'At node 8 on the next iteration, p = 8 equals the current node. Descending again would lose the correct ancestor.', 'wrong: descends past target node 8'],
+        ['both-greater', '    elif p.val > root.val and q.val > root.val:', 'Yes. Both keys are strictly greater, so both lie in the right subtree. At node 8 the equality will stop this branch.', 'both 8 and 9 lie right of 6'],
+        ['either-greater', '    elif p.val > root.val or q.val > root.val:', 'If one target is on either side, this would descend into only the right branch and lose the left target.', 'wrong for split targets 2 and 8'],
+      ],
+    },
+    {
+      id: 'right-move', title: 'Follow one right child, not a new stack',
+      question: 'In a separate tree, targets 9 and 10 lie right of node 6. Its right child is node 8, whose right child is node 9 with child 10. Which line moves to node 8 for the next comparison?',
+      before: 'root.val = 6; root.right.val = 8; targets 9 and 10', correct: 'move-right',
+      choices: [
+        ['move-wrong-side', '        root = root.left', 'The left subtree holds smaller keys, so neither greater target is there.', 'loses both requested nodes'],
+        ['move-right', '        root = root.right', 'Yes. The loop follows one branch. At node 8, both keys are still greater; the next comparison continues to node 9.', 'root now references node 8'],
+        ['return-right', '        return root.right', 'Node 8 is above both targets here, but node 9 is their deepest common ancestor. Examine node 8 before returning.', 'premature return on a deeper BST'],
+      ],
+    },
+    {
+      id: 'split', title: 'Return the actual ancestor at split or equality',
+      question: 'At node 8 with p = 8 and q = 9, neither strict same-side test passes. At node 6 with p = 2 and q = 8 neither passes either. What should the final branch return?',
+      before: 'equality at 8, split at 6; either is a common ancestor', correct: 'return-node',
+      choices: [
+        ['return-key', '    else:\n        return root.val', 'The numeric key is not the requested TreeNode. The judge displays the returned node’s value, but your function should return the node itself.', 'returns integer 8, not node 8'],
+        ['return-node', '    else:\n        return root', 'Yes. This is the deepest common ancestor: neither child can contain both targets. Negative keys obey the same strict ordering. The directed walk costs O(h) time, O(1) auxiliary space; h may be n in a skewed tree, or logarithmic in a balanced tree.', 'returns actual node 8 (or node 6 at split)'],
+        ['keep-descending', '    else:\n        root = root.right', 'At a split or an exact target, either descent leaves at least one target behind. The search must stop.', 'loses ancestor node 8'],
+      ],
+    },
+  ], true);
+
   const subsetsBrief = {
     id: 'subsets', title: 'Subsets',
     prompt: 'The city can choose any combination of its distinct upgrades, including choosing none. For each new upgrade, every existing selection has two possibilities: leave it out or include it. How can you enumerate all selections?',
@@ -3118,7 +3191,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3374,5 +3447,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, scratch, dispatchTransfer };
 })();
