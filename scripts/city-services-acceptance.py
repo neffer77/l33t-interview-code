@@ -70,9 +70,50 @@ def migration_visible(panel,out,label):
     panel.evaluate('e=>e.scrollTop=0')
     print(label,'stable migration heading through natural tick; actual migration text',card.inner_text(),flush=True)
 
+def exact_plot_service(page,site,out,label):
+    manager=page.locator('#p1BuildingManager')
+    if not manager.is_visible():
+        page.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
+    expect(manager).to_be_visible()
+    details=manager.get_by_role('button',name='Details',exact=True)
+    if details.is_visible():details.tap()
+    panel=manager.locator('[data-plot-service]')
+    expect(panel).to_be_visible()
+    expect(panel).to_contain_text(f'Tile {site["x"]}, {site["y"]}')
+    expect(panel).to_contain_text('No road access')
+    expect(panel).to_contain_text('No powered road')
+    assert page.evaluate("""p=>{const w=Codeopolis.game.world,st=w.buildingServiceStatus(p.x,p.y);
+      return !st.roadConnected&&!st.powerConnected&&st.city.powerRatio>=.999&&w.world.selected.x===p.x&&w.world.selected.y===p.y}""",site)
+    # Reused static map marker (no DOM hit target or Comfort animation).
+    marker=page.wait_for_function("""p=>{const s=Codeopolis.phaserCity.roads.scene;
+      const b=s.children.getByName('plot-service:'+p.x+','+p.y);
+      return b?.active&&b.text.includes('POWER')?{text:b.text,alpha:b.alpha,tween:s.tweens.isTweening(b)}:null}""",arg=site,timeout=10000).json_value()
+    assert marker['alpha']==1 and not marker['tween'],marker
+    btn=panel.get_by_role('button',name='Plan road for this plot',exact=True)
+    btn.scroll_into_view_if_needed();expect(btn).to_be_in_viewport(ratio=1)
+    points=btn.evaluate("""b=>{const r=b.getBoundingClientRect();return {height:r.height,owned:[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+    assert points['height']>=44 and all(points['owned']),points
+    capture(page,out,label)
+    before=model(page)
+    camera=page.evaluate("""()=>{const c=Codeopolis.phaserCity.roads.scene.cameras.main;return [c.scrollX,c.scrollY,c.zoom]}""")
+    btn.tap();hud=page.locator('.p1-road-hud');expect(hud).to_be_visible()
+    expect(manager).to_be_hidden()
+    now=model(page)
+    assert now['selected']=={'x':site['x'],'y':site['y']} and now['tool']['mode']=='road',now
+    assert wallet(now)==wallet(before),(before,now)
+    assert page.evaluate("""()=>{const c=Codeopolis.phaserCity.roads.scene.cameras.main;return [c.scrollX,c.scrollY,c.zoom]}""")==camera,'Inspector road plan must not automatically reframe'
+    guide=page.evaluate("""()=>Codeopolis.phaserCity.roads.guideLot""")
+    assert guide['x']==site['x'] and guide['y']==site['y'] and guide['id']=='park',guide
+    hud.get_by_role('button',name='Done').tap()
+    print(label,'actual exact disconnected and unpowered earned plot, 9 owned points, voluntary road planner no pan or ledger change',flush=True)
+
 def route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
-        p=ctx.new_page();move.build_actual_park(p,args.url)
+        p=ctx.new_page();site=move.build_actual_park(p,args.url)
+        exact_plot_service(p,site,args.out,'plot-services-390.png')
+        p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
+        exact_plot_service(p,site,args.out,'plot-services-320.png')
+        p.set_viewport_size({'width':390,'height':500});move.starter.R14.wait_city(p)
         panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
         capture(p,args.out,'services-initial.png')
         semantics(panel,before['summary']);migration_visible(panel,args.out,'migration-390.png')
@@ -156,6 +197,22 @@ def route(browser,args):
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
         panel=open_services(p);semantics(panel,model(p)['summary'])
         assert not model(p)['summary']['disconnectedBuildings']
+        panel.get_by_role('button',name='Close services').tap()
+        p.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
+        manager=p.locator('#p1BuildingManager')
+        expect(manager).to_be_visible()
+        details=manager.get_by_role('button',name='Details',exact=True)
+        if details.is_visible():details.tap()
+        local=manager.locator('[data-plot-service]')
+        expect(local).to_contain_text('Road connected')
+        expect(local).to_contain_text('No powered road')
+        expect(local.locator('[data-plot-service-action="generator"]')).to_have_count(1)
+        expect(local.locator('[data-plot-service-action="road"]')).to_have_count(0)
+        assert p.evaluate('''()=>{const g=Codeopolis.game,w=g.world,p=w.world.selected,s=w.buildingServiceStatus(p.x,p.y);
+          return s.roadConnected&&!s.powerConnected&&w.tile(p.x,p.y).buildingId==='park'}''')
+        capture(p,args.out,'plot-services-cold-connected-320.png')
+        manager.get_by_role('button',name='Close',exact=True).tap()
+        panel=open_services(p);semantics(panel,model(p)['summary'])
         print('320×390 actual service panel, keyboard road action, connect erase Undo reload: OK',flush=True)
         storage=ctx.storage_state()
     with browser.new_context(viewport={'width':1280,'height':800},service_workers='block',reduced_motion='reduce',storage_state=storage) as desktop:

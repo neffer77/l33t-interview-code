@@ -179,3 +179,34 @@ run('src/civilization/city-services-ui.js');
   if(!old.isConnected||card.heading!==old)throw Error('Real road layout change detached existing migration heading');
   console.log('Services migration heading survives same-layout resident and real road layout changes; live body still updates: OK');
 }
+
+// Exact plot power status must not mirror nominal city-wide capacity.
+const powerState={money:1000,population:12,energy:5,buildings:['house','grid'],world:{width:7,height:5,migrated:true}};
+const powerWorld=new(C.get('WorldSystem'))(powerState); C.game={state:powerState,world:powerWorld};
+powerWorld.placeBuilding('house',1,1,{construction:false});powerWorld.placeBuilding('grid',5,1,{construction:false});
+const statusAt=()=>C.PlotServiceStatus.describe(powerWorld.buildingServiceStatus(1,1),true);
+let service=statusAt();
+if(service.power.label!=='No powered road'||service.road.label!=='No road access'||service.action!=='road')throw Error('disconnected plot must not show nominal city power');
+powerWorld.setRoad(1,2,true);service=statusAt();
+if(service.road.label!=='Road connected'||service.power.label!=='No powered road'||service.action!=='power')throw Error('road alone does not deliver power');
+for(let x=2;x<=5;x++)powerWorld.setRoad(x,2,true);
+service=statusAt();if(service.power.label!=='Powered road · 100%'||service.action)throw Error('actual connected local generator must clear warning');
+if(C.PlotServiceStatus.describe(powerWorld.buildingServiceStatus(1,1),false)!==null)throw Error('do not advertise finished service during construction');
+const source=fs.readFileSync('src/civilization/building-management-ui.js','utf8');
+if(!source.includes('C.PlotServiceStatus')||!source.includes('data-plot-service-action'))throw Error('actual inspector must use exact plot status and action');
+console.log('Exact finished plot road and distributed power status: OK');
+run('src/civilization/phaser/service-visuals.js');
+const labels=[],plot={x:1,y:1,id:'house',progress:1,footprint:{w:1,h:1}};
+const fakeScene={world:powerWorld,snapshot:{buildings:[plot]},iso:{footprintCenter:()=>({x:20,y:20}),depth:()=>1},
+  toWorld:()=>({x:20,y:20}),add:{graphics:()=>({setDepth(){return this},fillStyle(){},fillEllipse(){}}),
+    text(x,y,t){labels.push(t);return {setOrigin(){return this},setDepth(){return this}}}}};
+C.ServiceVisuals.drawInfrastructure(fakeScene);
+if(labels.length)throw Error('healthy local plot should not display service warning');
+powerWorld.setRoad(3,2,false);C.ServiceVisuals.drawInfrastructure(fakeScene);
+if(!labels.at(-1)?.startsWith('POWER '))throw Error('isolated local power not visibly distinguished');
+plot.progress=.5;labels.length=0;C.ServiceVisuals.drawInfrastructure(fakeScene);
+if(labels.length)throw Error('unfinished plot must not receive service badge');
+plot.progress=1;powerWorld.setRoad(1,2,false);plot.supply={state:'disconnected'};
+C.ServiceVisuals.drawInfrastructure(fakeScene);
+if(labels.some(t=>t.includes('ROAD')))throw Error('do not duplicate logistics road warning');
+console.log('Existing service map marker: healthy and unfinished hidden, exact local power and no duplicate logistics badge: OK');

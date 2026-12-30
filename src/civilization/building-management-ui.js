@@ -55,6 +55,12 @@
       .p1-manager-supply{display:grid;gap:5px;margin:8px 0;padding:9px;border:1px solid #80694b;
         border-radius:9px;background:#2b2920;color:#f7e9cd;font:13px/1.35 system-ui}
       .p1-manager-supply p{margin:0}
+      .p1-plot-service{margin:6px 0;color:#dce8df;font:13px/1.3 system-ui}
+      .p1-plot-service .p1-adj-chip{font-size:12px}
+      .p1-plot-service p{margin:4px 0}
+      .p1-plot-service button{min-height:44px;width:100%;border:1px solid #80694b;border-radius:8px;
+        padding:5px 9px;background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
+      .p1-plot-service button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
       .p1-manager-supply button{min-height:44px;padding:8px;border:0;border-radius:8px;
         background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
       .p1-manager-supply button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
@@ -157,7 +163,7 @@
       // touch's down and click. Keep the pressed Close target alive; all
       // other controls still revalidate their action normally.
       this.el?.addEventListener('pointerdown',e=>{
-        if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding]'))this.beginClosePress(e.pointerId);
+        if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action]'))this.beginClosePress(e.pointerId);
       },true);
       window.addEventListener('pointerup',e=>this.endClosePress(e.pointerId),true);
       window.addEventListener('pointercancel',e=>this.endClosePress(e.pointerId),true);
@@ -168,6 +174,7 @@
           ||this.world.buildingSupplyStatus?.(b.x,b.y)?.state==='shortage'))this.render();
       };
       C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
+      for(const event of ['population:updated','economy:cycle','economy:enabled'])C.events.on(event,()=>this.updatePlotServiceText());
       C.events.on('economy:building-produced',e=>{
         const b=this.selected();
         if(this.isOpen()&&b?.x===e.x&&b?.y===e.y&&b.tile.placedAt===e.placedAt)this.updateProductionReceipt();
@@ -627,6 +634,59 @@
       }
       this.el.querySelector('.p1-plot-details')?.prepend(pane);
     }
+    supplyStateLabel(supply){return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
+      disconnected:'No logistics road',budget:'Operating budget short',shortage:'Needs operating supplies'}[supply?.state]}
+    updatePlotServiceText(){
+      const pane=this.el?.querySelector('[data-plot-service]'),b=this.selected();
+      if(!this.isOpen()||!pane||pane.hidden||!b)return;
+      const st=C.PlotServiceStatus?.describe(this.world.buildingServiceStatus?.(b.x,b.y),this.world.constructionProgress(b.tile)>=1);
+      if(!st)return;
+      for(const [key,text,warn] of [['road',st.road.label,st.road.warn],['power',st.power.label,st.power.warn],
+        ['workers',st.workers+'% workforce',st.workers<100],['service',st.service+'% service',st.warn]]){
+        const chip=pane.querySelector('[data-plot-service-chip="'+key+'"]');
+        if(chip){if(chip.textContent!==text)chip.textContent=text;chip.classList.toggle('warn',warn);chip.classList.toggle('on',!warn)}
+      }
+      const issues=pane.querySelector('[data-plot-service-issues]'),text=st.issues.join(' · ');
+      if(issues){issues.hidden=!text;if(issues.textContent!==text)issues.textContent=text}
+      const supply=pane.querySelector('[data-plot-service-supply]'),label=this.supplyStateLabel(this.world.buildingSupplyStatus?.(b.x,b.y));
+      if(supply&&label&&supply.textContent!=='Production: '+label)supply.textContent='Production: '+label;
+    }
+    describePlotService(plot){
+      const pane=this.el.querySelector('[data-plot-service]'),b=this.selected();
+      if(!pane||!b)return;
+      const same=()=>{const selected=this.selected();return this.isOpen()&&selected?.x===plot.x&&selected?.y===plot.y
+        &&selected.tile.buildingId===plot.id&&selected.tile.placedAt===plot.placedAt};
+      const st=C.PlotServiceStatus?.describe(this.world.buildingServiceStatus?.(b.x,b.y),this.world.constructionProgress(b.tile)>=1);
+      if(!st){pane.hidden=true;return}
+      pane.hidden=false;
+      const chip=(key,text,warn)=>{const el=document.createElement('span');el.dataset.plotServiceChip=key;el.className='p1-adj-chip '+(warn?'warn':'on');el.textContent=text;return el};
+      const row=document.createElement('div');row.className='p1-adjacency-row';
+      row.append(chip('road',st.road.label,st.road.warn),chip('power',st.power.label,st.power.warn),chip('workers',st.workers+'% workforce',st.workers<100),chip('service',st.service+'% service',st.warn));
+      const title=document.createElement('strong');title.textContent='Plot services · Tile '+plot.x+', '+plot.y;
+      pane.append(title,row);
+      const issues=document.createElement('p');issues.dataset.plotServiceIssues='';issues.hidden=!st.issues.length;issues.textContent=st.issues.join(' · ');pane.append(issues);
+      const supply=this.world.buildingSupplyStatus?.(b.x,b.y);
+      if(supply?.hasRecipe){const p=document.createElement('p');
+        const label=this.supplyStateLabel(supply);
+        if(label){p.dataset.plotServiceSupply='';p.textContent='Production: '+label;pane.append(p)}
+      }
+      const roads=C.phaserCity?.roads,plan=st.action==='power'?C.CityPowerGuide?.plan(this.world,plot):null;
+      const kind=st.action==='road'&&roads?.canStartServiceLot?.(plot)?'road'
+        :plan?.kind==='connect'?'power':plan?.kind==='review-generator'?'generator':null;
+      if(!kind)return;
+      const button=document.createElement('button');button.type='button';button.dataset.plotServiceAction=kind;
+      button.textContent=kind==='road'?'Plan road for this plot':kind==='power'?'Plan powered roads':'Review Wind Farm';
+      button.onclick=()=>{
+        if(!same()||this.world.world.tool?.mode!=='inspect')return;
+        const current=C.PlotServiceStatus.describe(this.world.buildingServiceStatus(b.x,b.y),this.world.constructionProgress(this.world.tile(b.x,b.y))>=1);
+        const keyboard=document.activeElement===button;
+        if(kind==='road'&&current?.action==='road')roads.startServiceLot(plot,{keyboard,locate:false});
+        else if(kind==='power'&&current?.action==='power')roads.startPowerConnection(plot,{keyboard,locate:false});
+        else if(kind==='generator'&&current?.action==='power'&&C.CityPowerGuide.plan(this.world,plot).kind==='review-generator'){
+          this.close();C.phaserCity?.catalog?.open?.(null,{reviewId:'solar'});
+        }
+      };pane.append(button);
+    }
     render(){if(this.deferCloseRedraw())return;const b=this.selected();if(!b||!this.el)return;
       const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt};
       // Construction/resource events can redraw the inspector after a keyboard
@@ -648,8 +708,8 @@
         ||jobs.length);
       this.el.classList.toggle('p1-plot-peek',peek);
       const expanded=this.el.classList.contains('p1-plot-expanded');
-      const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId),fx=this.world.buildingEffects(b.x,b.y),adj=this.world.adjacencyStatus?.(b.x,b.y),svc=this.world.buildingServiceStatus?.(b.x,b.y),legacyCost=this.world.upgradeCost(b.x,b.y),economyCost=this.world.multiResourceUpgradeCost?.(b.x,b.y),costText=economyCost?C.MultiResourceEconomy.format(economyCost):`💰 ${legacyCost}`,missing=economyCost?C.MultiResourceEconomy.formatMissing(this.state,economyCost):'',affordable=economyCost?C.MultiResourceEconomy.canAfford(this.state,economyCost):(this.state.money||0)>=legacyCost,complete=this.world.constructionProgress(b.tile)>=1,max=fx.level>=fx.maxLevel;const effects=[[def.id==='house'?'🏠 Housing capacity':'👥 Population',def.id==='house'?(svc?.housingCapacity??fx.population):fx.population],['⚡ Energy',fx.energy],['😊 Happiness',fx.happiness],['💰 /min',fx.moneyRate],['🔬 /min',fx.researchRate]].filter(x=>x[1]);const serviceChips=svc?`<span class="p1-adj-chip ${svc.roadConnected?'on':'warn'}">🛣️ ${svc.roadConnected?'Connected':'Disconnected'}</span><span class="p1-adj-chip ${svc.city.powerRatio>=.999?'on':'warn'}">⚡ ${Math.round(svc.city.powerRatio*100)}%</span><span class="p1-adj-chip ${svc.city.workerRatio>=.999?'on':'warn'}">👷 ${Math.round(svc.city.workerRatio*100)}%</span><span class="p1-adj-chip ${svc.efficiency>=.999?'on':'warn'}">⚙️ ${Math.round(svc.efficiency*100)}% service</span>`:'';
-      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}${serviceChips}</div>${svc?.issues?.length?`<div class="p1-manager-upgrade">⚠️ ${svc.issues.join(' · ')}</div>`:''}<div class="p1-manager-upgrade" data-upgrade-status>${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
+      const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId),fx=this.world.buildingEffects(b.x,b.y),adj=this.world.adjacencyStatus?.(b.x,b.y),svc=this.world.buildingServiceStatus?.(b.x,b.y),legacyCost=this.world.upgradeCost(b.x,b.y),economyCost=this.world.multiResourceUpgradeCost?.(b.x,b.y),costText=economyCost?C.MultiResourceEconomy.format(economyCost):`💰 ${legacyCost}`,missing=economyCost?C.MultiResourceEconomy.formatMissing(this.state,economyCost):'',affordable=economyCost?C.MultiResourceEconomy.canAfford(this.state,economyCost):(this.state.money||0)>=legacyCost,complete=this.world.constructionProgress(b.tile)>=1,max=fx.level>=fx.maxLevel;const effects=[[def.id==='house'?'🏠 Housing capacity':'👥 Population',def.id==='house'?(svc?.housingCapacity??fx.population):fx.population],['⚡ Energy',fx.energy],['😊 Happiness',fx.happiness],['💰 /min',fx.moneyRate],['🔬 /min',fx.researchRate]].filter(x=>x[1]);
+      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}</div><section class="p1-plot-service" data-plot-service hidden aria-label="Plot services"></section><div class="p1-manager-upgrade" data-upgrade-status>${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
       const toggle=this.el.querySelector('.p1-plot-details-toggle');
       if(comparing){
         this.el.classList.remove('p1-manager-has-preview');
@@ -658,7 +718,7 @@
         toggle.onclick=()=>{this.earnedCompare=null;this.render();this.el.querySelector('.p1-earned-compare')?.focus({preventScroll:true})};
       }else{
         this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer,plot);
-        this.describeSupplyShortage(plot);this.updateProductionReceipt();
+        this.describeSupplyShortage(plot);this.updateProductionReceipt();this.describePlotService(plot);
         toggle.onclick=()=>this.togglePlotDetails();
       }
       if(keepHeadingFocus&&document.activeElement===document.body){

@@ -105,20 +105,20 @@
       return this.world.world.tool?.mode==='inspect'&&!!lot&&
         this.guideHouseAccess(lot)===false&&this.roadGuideOptions(lot).length>0;
     }
-    startServiceLot(lot,{keyboard=false}={}){
+    startServiceLot(lot,{keyboard=false,locate=true}={}){
       if(!this.canStartServiceLot(lot))return false;
       this.world.select(lot.x,lot.y);
       this.start({cityAlreadyOpen:true,guideLot:{...lot}});
-      this.centerGuideLot();
+      if(locate)this.centerGuideLot();
       if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
       return true;
     }
-    startPowerConnection(lot,{keyboard=false}={}){
+    startPowerConnection(lot,{keyboard=false,locate=true}={}){
       const plan=C.CityPowerGuide?.plan(this.world,lot);
       if(this.world.world.tool?.mode!=='inspect'||plan?.kind!=='connect')return false;
       this.world.select(lot.x,lot.y);
       this.start({cityAlreadyOpen:true,guideLot:lot,powerLot:lot});
-      this.centerGuideLot();
+      if(locate)this.centerGuideLot();
       if(keyboard)this.hud.querySelector('.p1-road-done')?.focus({preventScroll:true});
       return true;
     }
