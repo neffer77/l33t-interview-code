@@ -86,6 +86,7 @@
       const starter=C.ManualConstructionLoop;
       const firstPaid=!moving&&this.world.world.stats.buildingsPlaced===0
         &&starter?.paidStarterOffer?.(state,this.world,'two-sum')?.id===tool.buildingId;
+      const inventoryBefore=this.world.inventory?.().find(v=>v.id===tool.buildingId)?.count||0;
       const result=this.world.placeBuilding(tool.buildingId,tile.x,tile.y,moving?{relocation:true}:undefined);
       if(!result.ok){
         this.drawPreview(tile.x,tile.y,tool.buildingId);
@@ -107,10 +108,14 @@
       try{typeof render==='function'&&render()}catch{}
       const def=C.BuildingRegistry.definition(this.world,tool.buildingId);
       const center=this.iso.footprintCenter(def,tile.x,tile.y,this.layout);
-      const receipt={...tile,id:tool.buildingId,footprint:result.footprint,moved:moving};
+      const actual=this.world.tile(tile.x,tile.y),inventoryAfter=this.world.inventory?.().find(v=>v.id===tool.buildingId)?.count||0;
+      const receipt={...tile,id:tool.buildingId,footprint:result.footprint,moved:moving,placedAt:actual?.placedAt,
+        constructionStatus:actual?.constructionStatus,fromInventory:!moving&&inventoryBefore>0&&inventoryAfter===inventoryBefore-1};
       const first=C.ManualConstructionLoop?.firstPaidPlacement?.(state,this.world,receipt);
       const reduced=C.CityPayoff?.reducedMotion?.()??!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      if(!first||!reduced)
+      // Keep the player’s chosen frame for ordinary new inventory. The
+      // starter and relocation retain their existing dedicated behavior.
+      if(moving||(first&&!reduced)||(!first&&!receipt.fromInventory))
         this.scene.cameras.main.pan(center.x,center.y,420,'Sine.easeInOut');
       C.events.emit('placement:confirmed',receipt);if(moving){this.scene.refresh?.();C.phaserCity?.catalog?.notify?.('↔️ Building moved · upgrades preserved')}this.clearPreview();
     }

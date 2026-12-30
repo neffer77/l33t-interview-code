@@ -80,3 +80,17 @@ assert.equal(quote({...row,economyCost:{money:0,resources:{}},affordable:true,mi
 assert.equal(row.economyCost.money,88);
 assert.equal(row.missing.money,7.125);
 console.log('Ordinary named quote: actual discount, missing amounts, ready/paid/locked, no mutation.');
+
+// The new exact status supersedes only the old matching placement notice;
+// unrelated errors and subsequent notices must remain visible.
+{
+  const classes=new Set(),toast={hidden:false,textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)}};
+  const model={};vm.runInNewContext(fs.readFileSync('src/civilization/building-catalog-ui.js','utf8'),{window:{Codeopolis:model},document:{getElementById:()=>toast},setTimeout:()=>1,clearTimeout(){}});
+  const c=Object.create(model.BuildingCatalogUI.prototype),lot={id:'solar',x:2,y:3};
+  c.notify('Wind Farm construction started',lot);assert.ok(classes.has('show')&&!toast.hidden);
+  assert.equal(c.dismissPlacementToast({...lot,x:4}),false);assert.ok(classes.has('show')&&!toast.hidden);
+  assert.equal(c.dismissPlacementToast(lot),true);assert.ok(!classes.has('show')&&toast.hidden);
+  c.notify('Place later');assert.ok(classes.has('show')&&!toast.hidden);assert.equal(c.dismissPlacementToast(lot),false);
+  assert.equal(toast.textContent,'Place later');
+}
+console.log('Only duplicate matching placement toast is immediately hidden; following real notices still render.');
