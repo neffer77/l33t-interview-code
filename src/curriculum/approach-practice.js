@@ -2971,8 +2971,91 @@
     },
   ], true);
 
+  const palindromeBrief = {
+    id: 'valid-palindrome', title: 'Valid Palindrome',
+    prompt: 'A city register must read the same from either end once spaces and punctuation are ignored and case is normalized. Digits still count. How can you compare the register without creating a second string?',
+    correct: 'skip-compare-inward',
+    choices: [
+      ['compare-raw', 'Compare every character directly from both ends', 'That treats spaces, punctuation and uppercase letters as differences even when the meaningful characters match.'],
+      ['skip-compare-inward', 'Use two pointers; skip non-alphanumeric characters, compare in lowercase, move inward', 'Right. The two pointers compare only meaningful mirrored characters, keeping letters and digits, without building a cleaned copy.'],
+      ['sort-first', 'Sort the letters and digits before comparing', 'Sorting destroys the original order. A palindrome depends on symmetry in that order.'],
+    ],
+  };
+  const palindromeOps = operations([
+    {
+      id: 'bounds', title: 'Start at the first and last valid indices',
+      question: 'For s = "A!a" (length 3), which Python initialization puts the pointers at indices 0 and 2? It should also be safe when the input is empty.',
+      before: 's = "A!a"; len(s) = 3', correct: 'endpoint-bounds',
+      choices: [
+        ['one-past', 'left, right = 0, len(s)', 'The last valid index is len(s)-1. Accessing s[3] would be outside a three-character string.', 'left = 0; right = 3 (out of bounds)'],
+        ['endpoint-bounds', 'left, right = 0, len(s) - 1', 'Yes. For an empty string, right is -1 and the comparison loop must not run. No special empty-string copy is needed.', 'left = 0; right = 2'],
+        ['middle-start', 'left, right = 1, len(s) - 2', 'That skips the endpoints, which might be the first mismatch.', 'left = 1; right = 1 (skipped ends)'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Only compare while the pointers remain distinct',
+      question: 'The pointers may meet at the middle, cross after a successful pair, or start crossed for an empty string. Which loop avoids unnecessary or unsafe comparisons?',
+      before: 'Empty: left=0, right=-1; odd middle: left=right=1', correct: 'while-distinct',
+      choices: [
+        ['until-equal', 'while left != right:', 'For an empty string or an even-length palindrome, the pointers can cross without ever becoming equal. That risks invalid indexing.', '0 != -1 is True (unsafe)'],
+        ['while-distinct', 'while left < right:', 'Yes. Once they meet or cross, no distinct mirrored pair remains. An empty or single-character input can immediately succeed.', '0 < -1 is False; 1 < 1 is False'],
+        ['while-right', 'while right >= 0:', 'This ignores the left pointer and can keep comparing beyond the middle.', 'continues despite crossing'],
+      ],
+    },
+    {
+      id: 'left', title: 'Skip non-alphanumeric characters from the left',
+      question: 's = "! A0A". Which guarded Python loop advances left past punctuation and whitespace but keeps letters and digits such as 0?',
+      before: 'left = 0 (!); right = 4 (A)', correct: 'skip-left-alnum',
+      choices: [
+        ['alpha-only', '    while left < right and not s[left].isalpha():\n        left += 1', 'isalpha() excludes digits. For "0P" it skips the 0 and incorrectly accepts the string. Use isalnum() to keep both.', 'skips 0 (wrong)'],
+        ['skip-left-alnum', '    while left < right and not s[left].isalnum():\n        left += 1', 'Yes. isalnum() keeps letters and numbers. Put the bound first, so short-circuit evaluation stops indexing as soon as the pointers meet.', 'left = 2 (A); digits retained'],
+        ['unguarded-left', '    while not s[left].isalnum():\n        left += 1', 'An all-punctuation string has no alphanumeric character. Without the bound, this loop can run past the end.', 'may run out of bounds'],
+      ],
+    },
+    {
+      id: 'right', title: 'Apply the same guard from the opposite end',
+      question: 's = "A0a !"; right starts at the last exclamation mark. Which loop moves right inward past the ignored characters, preserving the digit?',
+      before: 'left = 0 (A); right = 4 (!)', correct: 'skip-right-alnum',
+      choices: [
+        ['move-outward', '    while left < right and not s[right].isalnum():\n        right += 1', 'Growing the right index moves outside the string, not toward the next meaningful character.', 'right = 5 (out of bounds)'],
+        ['skip-right-alnum', '    while left < right and not s[right].isalnum():\n        right -= 1', 'Yes. Reduce right until it reaches a letter/digit or meets left. With both guarded skips, an all-punctuation string can safely succeed.', 'right = 2 (a)'],
+        ['wrong-side', '    while left < right and not s[left].isalnum():\n        right -= 1', 'This checks the wrong character. Punctuation at the right would not be skipped.', 'right stays at ! (wrong)'],
+      ],
+    },
+    {
+      id: 'compare', title: 'Normalize the current pair and reject a mismatch',
+      question: 'At the remaining pair A and a, compare ignoring case. At 0 and P, reject because the digit is meaningful. Which Python test handles both?',
+      before: '"A".lower() = "a"; "0".lower() = "0"', correct: 'lower-mismatch',
+      choices: [
+        ['raw-compare', '    if s[left] != s[right]:\n        return False', 'This rejects "Aa" because uppercase and lowercase are different raw characters.', 'A != a → False result (wrong)'],
+        ['lower-mismatch', '    if s[left].lower() != s[right].lower():\n        return False', 'Yes. The lowercase characters must match. Return False immediately for the first unequal meaningful pair, including 0 versus p.', 'A/a matches; 0/P rejects'],
+        ['reject-equal', '    if s[left].lower() == s[right].lower():\n        return False', 'This rejects precisely when the mirrored characters match, reversing the condition.', 'A/a rejects (wrong)'],
+      ],
+    },
+    {
+      id: 'move', title: 'Advance both pointers after a successful pair',
+      question: 'For "aBba", the outer a/a pair matches. Which update moves both pointers to the next inner pair B/b?',
+      before: 'left = 0; right = 3; pair matches', correct: 'move-both',
+      choices: [
+        ['left-only', '    left += 1', 'Moving one pointer compares the next left character with the already matched right character. This can reject a real palindrome.', 'left = 1; right = 3 (wrong pair)'],
+        ['move-both', '    left += 1\n    right -= 1', 'Yes. Move each inward exactly once after a match, preserving mirrored comparisons. For an even-length string the final pair can cross.', 'left = 1; right = 2'],
+        ['both-up', '    left += 1\n    right += 1', 'The right pointer must shrink toward the center, not grow beyond the input.', 'right = 4 (out of bounds)'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return True only after all remaining pairs match',
+      question: 'For "abca", a/a matches but b/c does not. Where can you safely return True, so later mismatches are not missed?',
+      before: 'Outer match does not prove every inner pair matches', correct: 'return-after',
+      choices: [
+        ['early-true', '    return True', 'Indented inside the loop, this accepts after the first matching pair. "abca" would wrongly pass and an empty string would return None.', 'abca accepted too early'],
+        ['return-after', 'return True', 'Yes. Return True outside the loop, after all meaningful pairs match or no pair remains. Each pointer moves at most n times: O(n) time and O(1) extra space. A cleaned-string copy also takes linear time, but uses O(n) extra space.', 'abca rejects; empty and "! ?" succeed'],
+        ['finish-false', 'return False', 'Reaching the end means no mismatch was found. Returning False would reject correct palindromes.', 'valid inputs rejected'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3228,5 +3311,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, scratch, dispatchTransfer };
 })();

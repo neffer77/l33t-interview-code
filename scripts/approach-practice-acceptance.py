@@ -2180,6 +2180,106 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_palindrome_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'valid-palindrome', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def is_palindrome(s):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Valid Palindrome',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'valid-palindrome')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Valid Palindrome',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="skip-compare-inward"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('compare only meaningful mirrored characters')
+            panel.get_by_role('button',name='Practice valid palindrome pointer operations',exact=True).tap()
+            choices=panel.locator('[data-palindrome-choice]')
+            trace=panel.locator('[data-palindrome-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-palindrome-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__palindromeChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-palindrome-choice]');
+                    window.__palindromeChoiceTouch={trusted:e.isTrusted,key:b?.dataset.palindromeChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__palindromeChoiceTouch')=={'trusted':True,'key':key}
+            for key,result in [('endpoint-bounds','left = 0; right = 2'),('while-distinct','0 < -1 is False; 1 < 1 is False')]:
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('alpha-only')
+            expect(trace).to_contain_text('skips 0 (wrong)')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('skips 0 (wrong)')
+            expect(panel.get_by_role('status')).to_contain_text('isalpha() excludes digits')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('skip-left-alnum');expect(trace).to_contain_text('left = 2 (A); digits retained')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('skip-right-alnum')
+            expect(trace).to_contain_text('right = 2 (a)')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('raw-compare')
+            expect(trace).to_contain_text('A != a')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('lower-mismatch');expect(trace).to_contain_text('A/a matches; 0/P rejects')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('move-both')
+            expect(trace).to_contain_text('left = 1; right = 2')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('early-true')
+            expect(trace).to_contain_text('abca accepted too early')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('return-after');expect(trace).to_contain_text('abca rejects; empty')
+            expect(panel.get_by_role('status')).to_contain_text('O(n) time and O(1) extra space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'valid-palindrome-{width}-trace.png'))
+            assert progress(page)==before,'Palindrome operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Palindrome operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Valid Palindrome seven optional two-pointer operations, trusted digit/case/early-return correction and reload, both draft modes and no rewards: OK',flush=True)
+
 def verify_top_k_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -4109,6 +4209,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-valid-palindrome', action='store_true')
     cli.add_argument('--only-top-k-frequent', action='store_true')
     cli.add_argument('--only-combination-sum', action='store_true')
     cli.add_argument('--only-kth-largest', action='store_true')
@@ -4132,7 +4233,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_top_k_frequent:
+        if args.only_valid_palindrome:
+            verify_palindrome_operations(browser,args)
+        elif args.only_top_k_frequent:
             verify_top_k_operations(browser,args)
         elif args.only_combination_sum:
             verify_combo_operations(browser,args)
@@ -4257,3 +4360,4 @@ if __name__ == '__main__':
                 verify_kth_operations(browser, args)
                 verify_combo_operations(browser, args)
                 verify_top_k_operations(browser, args)
+                verify_palindrome_operations(browser, args)
