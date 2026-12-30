@@ -62,3 +62,47 @@ for(const name of ctx.window.Codeopolis.UIIcons.NAMES)assert.ok(fs.existsSync(`a
 assert.match(fs.readFileSync('src/civilization/phaser/building-tier-visuals.js','utf8'),/BASE_PAD=4/,'renderer and importer agree on the base anchor');
 assert.match(fs.readFileSync('tools/import-sheets.py','utf8'),/BASE_PAD = 4/,'importer and renderer agree on the base anchor');
 console.log('Sprite art contract: ok');
+
+// Same progress 0 has two materially different world states. Exercise
+// the actual tier renderer with atlas frames and captured graphics commands.
+{
+  const c={};const env={window:{Codeopolis:c}};vm.createContext(env);
+  for(const f of ['pixel-world-projection','building-asset-system','building-tier-visuals'])
+    vm.runInContext(fs.readFileSync('src/civilization/phaser/'+f+'.js','utf8'),env);
+  const make=()=>{const obj={visible:true,alpha:1,active:true,draws:0};
+    for(const k of ['setTexture','setOrigin','setPosition','setDepth','setScale','setAlpha','setVisible','clearTint','lineStyle','fillStyle','fillRect','beginPath','moveTo','lineTo','strokePath','strokePoints','fillPoints'])obj[k]=function(...args){if(k==='setTexture')this.frame=args[1]||args[0];if(k==='setVisible')this.visible=args[0];if(k==='setAlpha')this.alpha=args[0];if(k==='fillRect'||k==='strokePath'||k==='strokePoints'||k==='fillPoints')this.draws++;return this};
+    obj.clear=function(){this.clears=(this.clears||0)+1;this.draws=0;return this};obj.destroy=function(){this.active=false};return obj};
+  const iso=c.PixelWorldProjection,layout=iso.layout(8,7),made=[];
+  const scene={iso,layout,hasArt:k=>!!frames[k],textures:{getFrame:(_a,k)=>({height:frames[k]?.sourceSize.h})},
+    toWorld:(x,y)=>iso.toWorld(x,y,layout),sprite:()=>make(),
+    add:{graphics(){const g=make();made.push(g);return g}}};
+  const tiers=c.BuildingTierVisuals;
+  for(const [id,w,h] of [['solar',1,1],['lab',2,2]]){
+    const b={id,x:2,y:2,known:true,district:'core',level:1,ageLevel:1,footprint:{w,h},progress:0,construction:{status:'queued'}},ref={image:make()};
+    tiers.apply(scene,b,ref);
+    assert.equal(ref.stage,'queued','reserved queued site must not render as active foundation');
+    assert.equal(ref.image.frame,'prop-timber','reserved site uses existing material art rather than active scaffold');
+    assert.equal(ref.image.alpha,1,'keep crisp atlas pixels');
+    assert.ok(ref.constructionMarker?.active&&ref.constructionMarker.draws>0);
+    const marker=ref.constructionMarker;
+    assert.equal(ref.constructionMark.kind,'queued');
+    assert.deepEqual(JSON.parse(JSON.stringify(ref.constructionMark.points)),[iso.corners(b.x,b.y,layout)[0],iso.corners(b.x+w-1,b.y,layout)[1],iso.corners(b.x+w-1,b.y+h-1,layout)[2],iso.corners(b.x,b.y+h-1,layout)[3]].map(p=>({x:p.x,y:p.y})));
+    b.construction.status='active';tiers.apply(scene,b,ref);
+    assert.equal(ref.stage,'foundation');assert.equal(ref.image.frame,w===2?'build2-foundation':'build-foundation');
+    assert.equal(ref.constructionMarker,marker,'same site marker reused through queue promotion');
+    assert.equal(ref.constructionMark.kind,'active');assert.equal(ref.constructionMark.bucket,0);
+    b.progress=.5;tiers.apply(scene,b,ref);assert.equal(ref.stage,'frame');
+    assert.equal(ref.constructionMarker,marker);assert.equal(ref.constructionMark.bucket,6);
+    const count=marker.clears;b.progress=.51;tiers.syncConstructionMark(scene,b,ref);
+    assert.equal(marker.clears,count,'unchanged visual bucket must not redraw');
+    b.progress=.59;tiers.syncConstructionMark(scene,b,ref);
+    assert.equal(marker.clears,count+1,'actual new bucket redraws same graphics only');
+    b.progress=1;b.construction=null;tiers.apply(scene,b,ref);
+    assert.equal(ref.stage,'complete');assert.equal(ref.image.frame,'bld-'+id+'-1');
+    assert.equal(ref.constructionMarker,null);assert.equal(marker.active,false,'completion retires temporary map mark');
+  }
+  const fallback=make();const noAtlas={...scene,hasArt:()=>false},ref={image:fallback},b={id:'solar',x:1,y:1,level:1,ageLevel:1,progress:0,footprint:{w:1,h:1},construction:{status:'queued'}};
+  tiers.apply(noAtlas,b,ref);assert.equal(ref.stage,'queued');assert.equal(fallback.visible,false,'no atlas must not show fake finished building');
+  assert.ok(ref.constructionMarker.active);tiers.clearConstructionMark(ref);assert.equal(ref.constructionMarker,null);
+}
+console.log('Exact queued reserve vs active stages for 1×1/2×2: real atlas frames, footprint perimeter, stable marker and clean completion.');
