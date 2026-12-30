@@ -2670,8 +2670,10 @@ def check_road_planner(page, plot, out, reduced):
           const ax=b.x-a.x,ay=b.y-a.y,bx=c.x-a.x,by=c.y-a.y,det=ax*by-bx*ay;
           if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
           const fp=w.footprintCellsAt(p.x,p.y)?.cells||[p],near=new Set(fp.flatMap(q=>w.neighbors(q.x,q.y)).map(q=>q.x+','+q.y));
-          const point=(x,y)=>{
-            const t=w.tile(x,y);if(!w.inside(x,y)||t?.road||t?.buildingId||t?.occupiedBy||w.decorationAt?.(x,y))return null;
+          const point=(x,y,blocked=false)=>{
+            const t=w.tile(x,y);if(!w.inside(x,y)||t?.road)return null;
+            const can=w.canSetRoad(x,y,true);
+            if(blocked?can.ok:!can.ok)return null;
             const v=s.toWorld(x,y),dx=v.x-a.x,dy=v.y-a.y,px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
             if(document.elementFromPoint(px,py)!==canvas)return null;
             const mapped=map(px,py),tile=s.fromWorld(mapped.x,mapped.y);
@@ -2695,7 +2697,16 @@ def check_road_planner(page, plot, out, reduced):
           }
           const alternate=connect&&[...near].map(k=>point(...k.split(',').map(Number)))
             .find(q=>q&&(q.x!==connect[1].x||q.y!==connect[1].y));
-          return connect&&away&&alternate?{connect,away,alternate}:null;
+          let blocked=null;
+          for(const b of w.placedBuildings())for(const cell of w.footprintCellsAt(b.x,b.y)?.cells||[b]){
+            const obstacle=point(cell.x,cell.y,true);if(!obstacle)continue;
+            for(const n of w.neighbors(cell.x,cell.y)){
+              const from=point(n.x,n.y);
+              if(from&&Math.hypot(from.px-obstacle.px,from.py-obstacle.py)>10){blocked=[from,obstacle];break}
+            }
+            if(blocked)break;
+          }
+          return connect&&away&&alternate&&blocked?{connect,away,alternate,blocked}:null;
         }""",arg=plot,timeout=12000).json_value()
         model=lambda: page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),i=w.infrastructureStatus(p.x,p.y);
           return {placedAt:t.placedAt,road:i.roadConnected,power:i.powerConnected,solves:C.game.state.codingRewards.solves,
@@ -2731,17 +2742,78 @@ def check_road_planner(page, plot, out, reduced):
         }""")
         cue_snapshot=lambda:page.evaluate("""p=>{const C=Codeopolis,r=C.phaserCity.roads,s=r.scene,key='road:'+p.x+','+p.y,c=s.connectionCues.get(key);
           return {outcome:r.roadOutcome?.lots||null,cue:c?{lot:c.lot,text:c.label?.text,alpha:c.label?.alpha,animate:!!c.animate,tween:s.tweens.isTweening(c.label)}:null};}""",plot)
-        def stroke(points, *, cancel=False):
+        preview_boundary="""()=>{const C=Codeopolis,w=C.game.world,s=C.game.state,e=w.ensureEditState();
+          const save=JSON.parse(localStorage.getItem('codeopolis-save')||'{}');
+          return {roads:w.roadTiles(),savedRoads:Object.entries(save.world?.tiles||{}).filter(([,t])=>t.road).map(([k])=>k).sort(),
+            selected:w.world.selected,tx:e.tx,undo:e.undo.length,roadsBuilt:w.world.stats.roadsBuilt,
+            solves:s.codingRewards.solves,resources:C.ConceptResources.balances(s)};}"""
+        preview_copy=hud.locator('.p1-road-preview-copy')
+        outcome_node=hud.locator('.p1-road-edge[role="status"]')
+        expect(outcome_node).to_have_count(1)
+        expect(status).to_have_count(1)
+        retained_status=outcome_node.element_handle()
+        preview_pan=hud.get_by_role('button',name='Pan map',exact=True)
+        def stroke(points, *, cancel=False, blocked=False):
+            dry=page.evaluate(preview_boundary)
             for i,point in enumerate(points):
                 device.send('Input.dispatchTouchEvent',{'type':'touchStart' if i==0 else 'touchMove',
                     'touchPoints':[{'x':point['px'],'y':point['py']}]})
                 page.evaluate(frame)
-            expect(status).to_have_text('')
+                assert page.evaluate(preview_boundary)==dry,'Pressed native road preview must not write roads, save, selection, Undo, transaction or reward'
+            # The old committed outcome node is deliberately hidden from
+            # the accessibility tree during the visible dry preview; prove
+            # it is still the SAME attached, blank node, not a torn-down HUD.
+            expect(hud).to_be_visible()
+            expect(outcome_node).to_have_count(1)
+            assert retained_status.evaluate("e=>e.isConnected&&e===document.querySelector('.p1-road-edge[role=status]')")
+            expect(outcome_node).to_have_text('')
+            expect(outcome_node).to_be_hidden()
+            assert outcome_node.evaluate("e=>e.parentElement.classList.contains('has-preview')&&getComputedStyle(e).visibility==='hidden'")
+            expect(status).to_have_count(0)
+            assert page.evaluate("()=>Codeopolis.phaserCity.roads.painting()"),'Held preview must retain active road planner'
             assert cue_snapshot()=={'outcome':None,'cue':None},'preview stroke must not announce'
+            expect(preview_copy).to_have_count(1)
+            expect(preview_copy).to_be_visible()
+            expect(preview_copy).to_have_attribute('aria-hidden','false')
+            current=page.evaluate("""()=>{const r=Codeopolis.phaserCity.roads,g=r.roadPreview;
+              return {cells:[...r.stroke.cells.values()],active:g.active&&r.scene.children.exists(g),
+                alpha:g.alpha,tween:r.scene.tweens.isTweening(g),interactive:!!g.input,commands:g.commandBuffer.length};}""")
+            assert current['active'] and current['alpha']==1 and not current['tween'] and not current['interactive'] and current['commands']>0,current
+            assert [(c['x'],c['y']) for c in current['cells']]==[(pt['x'],pt['y']) for pt in points],current
+            if blocked:
+                assert [c['kind'] for c in current['cells']]==['add','blocked'],current
+                expect(preview_copy).to_have_text('Add 1 · Blocked 1')
+                expect(preview_copy).to_have_attribute('title',re.compile('A building occupies this tile.*No road changes yet'))
+                if out:page.screenshot(path=str(out.with_name(f'{out.stem}-blocked-road-preview.png')))
+            else:
+                assert all(c['kind'] in ('add','erase') for c in current['cells']),current
+                expect(preview_copy).to_have_text(('Add ' if current['cells'][0]['kind']=='add' else 'Erase ')+str(len(points)))
+            for b in (done,undo,preview_pan):
+                expect(b).to_have_count(1)
+                hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
             device.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
             page.evaluate(frame)
+            expect(hud).to_be_visible()
+            expect(preview_copy).to_have_text('')
+            expect(preview_copy).to_have_attribute('aria-hidden','true')
+            expect(preview_copy).to_be_hidden()
+            expect(outcome_node).to_have_count(1)
+            expect(status).to_have_count(1)
+            assert outcome_node.evaluate("e=>!e.parentElement.classList.contains('has-preview')&&getComputedStyle(e).visibility==='visible'")
+            assert retained_status.evaluate("e=>e.isConnected&&e===document.querySelector('.p1-road-edge[role=status]')")
+            assert page.evaluate("()=>{const r=Codeopolis.phaserCity.roads;return r.painting()&&!r.roadPreview&&!r.stroke&&!r.down}"), 'Planner must remain active but retire preview graphics and pointer state'
+            for b in (done,undo,preview_pan):
+                expect(b).to_have_count(1)
+                hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
+            if cancel:
+                expect(status).to_have_text('')
+                assert page.evaluate(preview_boundary)==dry,'Cancelled held preview must not change model, save, Undo, selection, transaction or reward'
         # The existing paid placement is the prior committed edit.
         undo_rect=assert_contextual_undo(page,'Place Recovery Park','Place Park')
+        # Actual occupied footprint blocks the proposed cell before any write.
+        stroke(plan['blocked'],cancel=True,blocked=True)
+        assert page.evaluate(road_state)==baseline
+        assert_contextual_undo(page,'Place Recovery Park','Place Park',previous=undo_rect)
         # Disconnected commit and explicit cancelled connection never qualify.
         stroke(plan['away'])
         assert_contextual_undo(page,'Paint road stroke','Paint roads',previous=undo_rect)
@@ -3363,19 +3435,44 @@ def check_road_planner(page, plot, out, reduced):
     expect(cue).not_to_be_visible()
     assert page.evaluate(road_state)==before_stroke
     print(f"Road edge {page.viewport_size}: outside start cannot paint, inline status stays clear of Done, valid stroke past grid keeps exact tiles and one Undo: OK",flush=True)
+    # The old tests treated actual model writes during a held finger as
+    # evidence of painting. The dry brush instead must show the exact staged
+    # path while the model, persisted roads and edit ownership remain unchanged.
+    saved_roads = "() => Object.entries(JSON.parse(localStorage.getItem('codeopolis-save')).world.tiles).filter(([,t])=>t.road).map(([k])=>k)"
+    dry_boundary="""()=>{const w=Codeopolis.game.world,e=w.ensureEditState();
+      return {selected:w.world.selected,tx:e.tx,roadsBuilt:w.world.stats.roadsBuilt,undo:e.undo.length};}"""
+    preview=page.locator('.p1-road-preview-copy')
+    def expect_held_roads(expected,boundary):
+        proof=page.evaluate("""()=>{const r=Codeopolis.phaserCity.roads,g=r.roadPreview;
+          return {cells:[...(r.stroke?.cells?.values()||[])].map(c=>[c.x,c.y,c.kind]),
+            graphic:!!g?.active&&r.scene.children.exists(g),alpha:g?.alpha??null,
+            tween:!!g&&r.scene.tweens.isTweening(g),interactive:!!g?.input,commands:g?.commandBuffer?.length||0};}""")
+        assert proof['cells']==[[p['x'],p['y'],'add'] for p in expected],proof
+        assert proof['graphic'] and proof['alpha']==1 and not proof['interactive'] and not proof['tween'] and proof['commands']>0,proof
+        expect(preview).to_be_visible()
+        expect(preview).to_have_text('Add '+str(len(expected)))
+        assert page.evaluate(road_state)==before_stroke,'Held finger must not commit roads or an Undo entry'
+        assert page.evaluate(dry_boundary)==boundary,'Held finger must not start a model edit, change selection or road stats'
+        assert not page.evaluate(saved_roads),'Held preview must not persist uncommitted roads'
+    def expect_preview_retired():
+        expect(preview).to_have_text('')
+        assert page.evaluate("()=>{const r=Codeopolis.phaserCity.roads;return !r.roadPreview&&!r.stroke&&!r.down}"),'Released or cancelled gesture must retire its renderer and pointer state'
     points = page.wait_for_function(map_points).json_value()
     first=points[0]
     anchor = page.evaluate(camera)
     cash_before = page.evaluate('() => Codeopolis.game.state.money')
     samples = []
+    held_boundary=page.evaluate(dry_boundary)
     device.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':first['px'],'y':first['py']}]})
+    page.evaluate(frame);expect_held_roads([first],held_boundary)
     # Deliberately skip the middle tile in a single fast input sample.
     for pt in points[2:]:
         device.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':pt['px'],'y':pt['py']}]})
         page.evaluate(frame)
         samples.append(page.evaluate(camera))
+    expect_held_roads(points,held_boundary)
     device.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
-    page.evaluate(frame)
+    page.evaluate(frame);expect_preview_retired()
     samples.append(page.evaluate(camera))
     assert all(sample==anchor for sample in samples), ('Road paint must not move the camera',anchor,samples)
     expect(undo).to_have_attribute('title','Undo Paint road stroke')
@@ -3386,7 +3483,6 @@ def check_road_planner(page, plot, out, reduced):
     assert road_set==expected, ('A steady stroke must paint the exact endpoints and middle',road_set,expected)
     assert all(painted[k]==before_stroke[k] for k in ('resources','structures','solved'))
     assert page.evaluate('() => Codeopolis.game.state.money') >= cash_before, 'Road paint unexpectedly debited cash'
-    saved_roads = "() => Object.entries(JSON.parse(localStorage.getItem('codeopolis-save')).world.tiles).filter(([,t])=>t.road).map(([k])=>k)"
     assert set(page.evaluate(saved_roads))=={f'{x},{y}' for x,y in expected}
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-road-stroke.png')))
@@ -3409,12 +3505,15 @@ def check_road_planner(page, plot, out, reduced):
         points=page.wait_for_function(map_points).json_value()
         a,b,c=points
         anchor=page.evaluate(camera)
+        held_boundary=page.evaluate(dry_boundary)
         page.mouse.move(a['px'],a['py'])
         page.mouse.down()
         page.mouse.move(c['px'],c['py'])
         page.evaluate(frame)
+        expect_held_roads(points,held_boundary)
         assert page.evaluate(camera)==anchor, 'Mouse paint moved the camera'
         page.mouse.up()
+        page.evaluate(frame);expect_preview_retired()
         assert {tuple(x) for x in page.evaluate(road_state)['roads']}=={(pt['x'],pt['y']) for pt in points}
         done.tap()
         undo.tap()
@@ -3429,16 +3528,23 @@ def check_road_planner(page, plot, out, reduced):
         def touch(kind, *fingers):
             device.send('Input.dispatchTouchEvent', {'type':kind,'touchPoints':list(fingers)})
             page.evaluate(frame)
+        held_boundary=page.evaluate(dry_boundary)
         touch('touchStart',finger(a,0))
+        expect_held_roads([a],held_boundary)
         touch('touchMove',finger(b,0))
-        assert page.evaluate(road_state)['roads'], 'First finger did not begin painting'
+        expect_held_roads([a,b],held_boundary)
         zoom=page.evaluate(camera)[2]
         touch('touchStart',finger(b,0),finger(c,1))
+        expect_preview_retired()
+        assert page.evaluate(road_state)==before_stroke
+        assert page.evaluate(dry_boundary)==held_boundary and not page.evaluate(saved_roads)
         dx=1 if c['px']>b['px'] else -1
         touch('touchMove',finger(b,0,-10*dx),finger(c,1,10*dx))
         touch('touchEnd')
+        expect_preview_retired()
         assert page.evaluate(camera)[2]>zoom, 'Pinch must still zoom in Road mode'
         assert page.evaluate(road_state)==before_stroke, 'A pinch must not leave paint or an Undo entry'
+        assert page.evaluate(dry_boundary)==held_boundary and not page.evaluate(saved_roads)
         done.tap()
         page.evaluate(frame)
         points=page.wait_for_function(map_points).json_value()
@@ -3452,7 +3558,7 @@ def check_road_planner(page, plot, out, reduced):
                 break
         assert page.evaluate(camera)[:2]!=anchor[:2], 'Done must restore ordinary one-finger pan'
         assert page.evaluate(road_state)==before_stroke
-        print('390x500 touch and mouse: steady Road paint, pinch rolls back partial stroke, Done restores pan: OK',flush=True)
+        print('390x500 touch and mouse: steady dry Road preview and exact commit, pinch discards pre-release plan, Done restores pan: OK',flush=True)
     # On exit Done is absent from hit-testing and the ordinary Build control
     # remains usable; returning to Roads must not reopen More.
     assert hud.evaluate("""h=>h.getClientRects().length===0""")
