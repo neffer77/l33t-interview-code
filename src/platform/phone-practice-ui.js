@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    invertTree: { id: 'invert-tree', label: 'Tree mirror operations', practiceLabel: 'Practice tree mirror operations', choices: 'invertTreeChoice', trace: 'invertTreeTrace', model: A?.invertTreeOps, codingNav: true, leadRetry: true, revealFirst: true },
     validateBst: { id: 'validate-bst', label: 'BST inherited-bound operations', practiceLabel: 'Practice BST inherited-bound operations', choices: 'validateBstChoice', trace: 'validateBstTrace', model: A?.validateBstOps, codingNav: true, leadRetry: true, revealFirst: true },
     kthBst: { id: 'kth-smallest-bst', label: 'BST inorder stack operations', practiceLabel: 'Practice BST inorder stack operations', choices: 'kthBstChoice', trace: 'kthBstTrace', model: A?.kthBstOps, codingNav: true, leadRetry: true, revealFirst: true },
     lca: { id: 'lca-bst', label: 'BST ancestor node-walk operations', practiceLabel: 'Practice BST ancestor node-walk operations', choices: 'lcaChoice', trace: 'lcaTrace', model: A?.lcaOps, codingNav: true, leadRetry: true, revealFirst: true },

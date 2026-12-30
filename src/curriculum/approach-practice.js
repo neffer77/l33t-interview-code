@@ -3054,6 +3054,69 @@
     },
   ], true);
 
+  const invertTreeBrief = {
+    id: 'invert-tree', title: 'Invert Binary Tree',
+    prompt: 'Mirror a branching city directory. A left child must move right, a right child must move left, and their own descendants must mirror too. Which operation builds the full mirror, not just a new ordering at the root?',
+    correct: 'mirror-recursively',
+    choices: [
+      ['swap-root', 'Swap the two children of the root only', 'That moves whole branches but leaves all deeper links in the original orientation. Every node needs a mirror.'],
+      ['mirror-recursively', 'Recursively mirror both old child branches and exchange their positions', 'Right. Each call returns the mirrored child root; save both results before updating the parent’s links. A single child also moves to the opposite side.'],
+      ['sort-keys', 'Sort the keys in reverse order and write them back', 'The mirror changes the shape and child links, not the ordering of values. Duplicate keys must also keep their node identities.'],
+    ],
+  };
+  const invertTreeOps = operations([
+    {
+      id: 'empty', title: 'Stop at a missing child',
+      question: 'invert_tree(root) may receive None as an empty tree or missing child. It must return a TreeNode or None, not a count. Which base case prevents reading child links on None?',
+      before: 'root = None', correct: 'empty-none',
+      choices: [
+        ['empty-zero', 'if root is None:\n    return 0', 'Zero is an integer, not an absent TreeNode reference. Returning it would insert invalid child links when an ancestor swaps.', 'wrong: returns integer 0'],
+        ['empty-none', 'if root is None:\n    return None', 'Yes. An empty branch mirrors to an empty branch. Return before accessing .left or .right.', 'empty tree returns None'],
+        ['empty-root-value', 'if not root.val:\n    return None', 'This reads .val on None and treats a real node with key zero as absent. The reference, not its key, determines existence.', 'wrong: None has no .val; zero is a node'],
+      ],
+    },
+    {
+      id: 'right', title: 'Mirror the old right branch for the new left link',
+      question: 'At node 4, old left is 2 and old right is 7 (whose left and right children are 6 and 9). Which line obtains a fully mirrored branch rooted at 7 without changing node 4’s links yet?',
+      before: 'root.val = 4; root.left.val = 2; root.right.val = 7; 7.left = 6, 7.right = 9', correct: 'right-to-left',
+      choices: [
+        ['right-direct', 'new_left = root.right', 'This saves the right child without mirroring its own children. At node 7, leaves 6 and 9 would remain in the wrong order.', 'wrong: 7 still has left 6, right 9'],
+        ['right-to-left', 'new_left = invert_tree(root.right)', 'Yes. The recursive call mirrors the entire old right subtree and returns its root. Save it for the new left link; no parent pointer has changed yet.', 'new_left is node 7 with left 9, right 6'],
+        ['same-side-left', 'new_left = invert_tree(root.left)', 'That chooses the old left child for the new left position. A mirror sends it to the opposite side.', 'wrong: new_left is node 2'],
+      ],
+    },
+    {
+      id: 'left', title: 'Mirror the old left branch for the new right link',
+      question: 'At node 4 the old left child is still node 2 (children 1 and 3). The newly mirrored node 7 is saved in new_left. Which line obtains the mirrored other branch without losing either child?',
+      before: 'old root.left = 2; old root.right = 7; new_left = mirrored 7', correct: 'left-to-right',
+      choices: [
+        ['left-direct', 'new_right = root.left', 'This leaves node 2’s own children unmirrored. It is not enough to reverse only the current pair.', 'wrong: 2 still has left 1, right 3'],
+        ['left-to-right', 'new_right = invert_tree(root.left)', 'Yes. Now both saved results point to fully mirrored subtrees, and the original child links at node 4 have not yet been changed.', 'new_right is node 2 with left 3, right 1'],
+        ['call-root-again', 'new_right = invert_tree(root)', 'The call receives the same root again, so it never makes progress toward a missing child and can exceed Python’s recursion limit.', 'wrong: recursion repeats root 4'],
+      ],
+    },
+    {
+      id: 'swap', title: 'Swap the saved child references without overwriting',
+      question: 'The old links are 2 and 7. You saved mirrored 7 in new_left and mirrored 2 in new_right. Which assignment connects them correctly without losing old left? If only one child exists, the other saved reference is simply None.',
+      before: 'root.left = 2; root.right = 7; new_left = 7; new_right = 2', correct: 'swap-saved',
+      choices: [
+        ['overwrite-left', 'root.left = root.right\nroot.right = root.left', 'The second line reads the already overwritten left link. Both now reference node 7; node 2 is lost. Save both results before changing links.', 'wrong: left and right both reference node 7'],
+        ['swap-saved', 'root.left, root.right = new_left, new_right', 'Yes. The saved references assign the old right branch to the left and old left branch to the right. A single child moves to the empty side rather than being skipped.', 'root.left = 7; root.right = 2'],
+        ['swap-back', 'root.left, root.right = new_right, new_left', 'This reconnects both mirrored branches on their original sides instead of exchanging them.', 'wrong: left remains 2; right remains 7'],
+      ],
+    },
+    {
+      id: 'return', title: 'Return the same root with its mirrored child links',
+      question: 'Node 4 now has mirrored 7 on the left and mirrored 2 on the right. Which return value gives the caller the entire mirrored tree, not just a branch or a key?',
+      before: 'root.val = 4; root.left = 7; root.right = 2', correct: 'return-root',
+      choices: [
+        ['return-child', 'return new_left', 'This discards the current node and the other branch. Even a leaf would return None.', 'wrong: caller receives only node 7'],
+        ['return-root', 'return root', 'Yes. Return the TreeNode reference with changed child links. Each node is visited once, O(n) time; O(h) auxiliary recursive stack space, where h is tree height (up to n for a skewed tree). No extra tree is allocated.', 'returns original node 4, now mirrored'],
+        ['return-key', 'return root.val', 'The integer 4 does not contain child links. Recursive callers need the root object of the mirrored subtree.', 'wrong: returns integer 4'],
+      ],
+    },
+  ], true);
+
   const validateBstBrief = {
     id: 'validate-bst', title: 'Validate Binary Search Tree',
     prompt: 'Check the city address directory for ordering errors. A node 6 can be the left child of 15, yet still be invalid when both are on the right of 10. Which check catches these deeper violations?',
@@ -3357,7 +3420,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3613,5 +3676,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, scratch, dispatchTransfer };
 })();

@@ -192,6 +192,72 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const invertTreeBrief=approach.getForChallenge('invert-tree',null);
+assert.ok(invertTreeBrief,'Invert Binary Tree needs its own optional Think first');
+assert.equal(invertTreeBrief.correct,'mirror-recursively');
+const invertTreeOps=approach.invertTreeOps;
+assert.deepEqual(Array.from(invertTreeOps.steps,s=>s.correct),['empty-none','right-to-left','left-to-right','swap-saved','return-root']);
+const invertTreeParts=invertTreeOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const invertTreeOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from functools import lru_cache
+parts=json.loads(sys.argv[1]);body='def invert_tree(root):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['invert_tree']
+class Node:
+    def __init__(self,val,left=None,right=None):self.val,self.left,self.right=val,left,right
+@lru_cache(None)
+def shapes(n):
+    if not n:return (None,)
+    return tuple((l,r) for i in range(n) for l in shapes(i) for r in shapes(n-1-i))
+def build(shape,vals):
+    if shape is None:return None
+    return Node(next(vals),build(shape[0],vals),build(shape[1],vals))
+def by_path(root):
+    if root is None:return {}
+    paths={};queue=[('',root)]
+    for path,node in queue:
+        assert id(node) not in {pair[0] for pair in paths.values()},'cycle or alias'
+        paths[path]=(id(node),node.val)
+        if node.left is not None:queue.append((path+'L',node.left))
+        if node.right is not None:queue.append((path+'R',node.right))
+    return paths
+mirror=lambda paths:{k.translate(str.maketrans('LR','RL')):v for k,v in paths.items()}
+checks=0
+for n in range(7):
+    for shape in shapes(n):
+        for vals in product((-2,0,3),repeat=n):
+            root=build(shape,iter(vals));before=by_path(root)
+            assert solve(root) is root
+            assert by_path(root)==mirror(before),(shape,vals)
+            assert solve(root) is root and by_path(root)==before
+            checks+=1
+def wrong(old,new):
+    bad={};exec(body.replace(old,new),bad)
+    root=Node(1,Node(2,None,Node(4)),Node(3));want=mirror(by_path(root))
+    try:
+        actual=bad['invert_tree'](root)
+        assert actual is root and by_path(actual)==want
+    except (AssertionError,AttributeError,RecursionError):return
+    raise AssertionError((old,new))
+wrong('return None','return 0')
+wrong('invert_tree(root.right)','invert_tree(root.left)')
+wrong('root.left, root.right = new_left, new_right','root.left = root.right\n    root.right = root.left')
+wrong('return root','return new_left')
+root=Node(1,None,Node(2,None,Node(3)));before=by_path(root);assert solve(root) is root and by_path(root)==mirror(before)
+bad={};exec(body.replace('new_right = invert_tree(root.left)','new_right = root.left'),bad)
+root=Node(1,Node(2,None,Node(4)));want=mirror(by_path(root));bad['invert_tree'](root);assert by_path(root)!=want
+print(f'Invert Binary Tree independent mirrored path identity/value oracle: {checks} arbitrary trees sizes 0–6, double inversion, negative/zero/duplicates, single-child/deep, cycle/alias and wrong-operation counterexamples')
+`,JSON.stringify(invertTreeParts)],{encoding:'utf8'});
+assert.equal(invertTreeOracle.status,0,invertTreeOracle.stderr);console.log(invertTreeOracle.stdout.trim());
+const invertTreeProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(invertTreeProgress,'invert-tree'));assert(approach.choose(invertTreeProgress,'invert-tree','mirror-recursively'));
+assert.deepEqual(invertTreeProgress.solved,[]);assert.deepEqual(invertTreeProgress.mastery,{});assert.deepEqual(invertTreeProgress.history,[]);assert.equal(invertTreeProgress.money,100);
+let invertTreeBefore=[];for(const [index,key] of [[0,'empty-none'],[1,'right-to-left'],[2,'left-to-right']])invertTreeBefore=invertTreeOps.record(invertTreeBefore,index,key);
+assert.deepEqual(Array.from(invertTreeOps.retry(invertTreeOps.record(invertTreeBefore,3,'overwrite-left'),3)),Array.from(invertTreeBefore));
+assert.equal(invertTreeOps.retry(invertTreeOps.record(invertTreeBefore,3,'swap-saved'),3),null);
+assert.ok(!approach.variants.some(p=>p.id==='invert-tree'),'same-job practice must not change mixed review');
+
 const validateBstBrief=approach.getForChallenge('validate-bst',null);
 assert.ok(validateBstBrief,'Validate BST needs its own optional Think first');
 assert.equal(validateBstBrief.correct,'ancestor-bounds');

@@ -135,6 +135,7 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
 // real curriculum models; text/route contracts should not first fail in CI.
 for(const fixture of [
   {id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor',approach:'directed-walk',mode:'lca',label:'Practice BST ancestor node-walk operations',choice:'lcaChoice',keys:['while-value','while-node','while-index'],correct:'while-node',trace:'lcaTrace'},
+  {id:'invert-tree',title:'Invert Binary Tree',prompt:'Mirror the tree',approach:'mirror-recursively',mode:'invertTree',label:'Practice tree mirror operations',choice:'invertTreeChoice',keys:['empty-zero','empty-none','empty-root-value'],correct:'empty-none',trace:'invertTreeTrace'},
   {id:'validate-bst',title:'Validate Binary Search Tree',prompt:'Validate the tree',approach:'ancestor-bounds',mode:'validateBst',label:'Practice BST inherited-bound operations',choice:'validateBstChoice',keys:['node-only','carry-bounds','one-bound'],correct:'carry-bounds',trace:'validateBstTrace'},
   {id:'kth-smallest-bst',title:'Kth Smallest Element in a BST',prompt:'Find the ranked key',approach:'inorder-stack',mode:'kthBst',label:'Practice BST inorder stack operations',choice:'kthBstChoice',keys:['none-stack','empty-stack','set-stack'],correct:'empty-stack',trace:'kthBstTrace'},
 ]){
