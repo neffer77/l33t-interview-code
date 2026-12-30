@@ -79,6 +79,25 @@
     }
     return {kind:'blocked',target:from};
   }
+  // Nominal city generation is not power delivered to this exact plot.
+  // Construction is a separate state; never label an unfinished site active.
+  function describePlotService(st,complete){
+    if(!complete||!st)return null;
+    const pct=v=>Math.max(0,Math.min(100,Math.round(v*100)));
+    const road=st.roadRequired
+      ? {label:st.roadConnected?'Road connected':'No road access',warn:!st.roadConnected}
+      : {label:'Road not required',warn:false};
+    const ratio=st.infrastructure?.powerRatio;
+    const known=typeof st.powerConnected==='boolean'&&Number.isFinite(ratio);
+    const power=!st.powerDemand?{label:'Power not required',warn:false}
+      : !known?{label:'Local power unknown',warn:false}
+      : !st.powerConnected?{label:'No powered road',warn:true}
+      : {label:'Powered road · '+pct(ratio)+'%',warn:ratio<.999};
+    return {road,power,action:road.warn?'road':known&&st.powerDemand&&!st.powerConnected?'power':null,
+      service:pct(st.efficiency),workers:pct(st.city.workerRatio),
+      issues:st.issues||[],warn:road.warn||power.warn||st.efficiency<.999};
+  }
+  C.PlotServiceStatus={describe:describePlotService};
   C.CityPowerGuide={overview:powerOverview,plan:powerPlan};
   C.register('CityServices',{install});
 })(window.Codeopolis);
