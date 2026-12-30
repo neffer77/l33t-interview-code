@@ -36,7 +36,9 @@
       const id=t.buildingId,fp=t.footprint||{w:1,h:1};for(let dy=0;dy<fp.h;dy++)for(let dx=0;dx<fp.w;dx++){const k=C.util.key(a.x+dx,a.y+dy),cell=this.world.tiles[k];if(!cell)continue;delete cell.buildingId;delete cell.occupiedBy;delete cell.placedAt;delete cell.constructionMs;delete cell.footprint;if(!cell.road)delete this.world.tiles[k]}
       this.world.stats.buildingsMoved++;this.world.selected=null;C.events.emit('world:building-unplaced',{id,x:a.x,y:a.y,footprint:fp});return{ok:true,id};
     };
-    p.setRoad=function(x,y,value=true){if(!this.inside(x,y))return{ok:false,reason:'Outside city limits'};const t=this.ensureTile(x,y);if(t.buildingId||t.occupiedBy)return{ok:false,reason:'A building occupies this tile'};const changed=!!t.road!==!!value;t.road=!!value;if(changed&&value)this.world.stats.roadsBuilt++;C.events.emit('world:road-changed',{x,y,value:!!value});return{ok:true,changed}};
+    // Read-only canonical legality for the pressed map preview and commit.
+    p.canSetRoad=function(x,y,value=true){if(!this.inside(x,y))return{ok:false,reason:'Outside city limits'};const t=this.tile(x,y);if(t?.buildingId||t?.occupiedBy)return{ok:false,reason:'A building occupies this tile'};return{ok:true,changed:!!t?.road!==!!value}};
+    p.setRoad=function(x,y,value=true){const proposal=this.canSetRoad(x,y,value);if(!proposal.ok)return proposal;const t=this.ensureTile(x,y),changed=proposal.changed;t.road=!!value;if(changed&&value)this.world.stats.roadsBuilt++;C.events.emit('world:road-changed',{x,y,value:!!value});return{ok:true,changed}};
     p.selectedTile=function(){const s=this.world.selected;if(!s)return null;const a=this.anchorFor(s.x,s.y),base=originalSelected.call(this);if(a.x===s.x&&a.y===s.y)return base;return Object.assign({x:s.x,y:s.y,anchorX:a.x,anchorY:a.y},this.tile(a.x,a.y)||{}, {occupiedBy:`${a.x},${a.y}`})};
     p.normalize=function(world){originalNormalize.call(this,world);restoreFootprints(this,world)};
     p.placedBuildings=function(){return originalPlaced.call(this).map(b=>({ ...b, footprint:b.tile?.footprint||{w:1,h:1} }))};

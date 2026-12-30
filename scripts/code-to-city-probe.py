@@ -2670,8 +2670,10 @@ def check_road_planner(page, plot, out, reduced):
           const ax=b.x-a.x,ay=b.y-a.y,bx=c.x-a.x,by=c.y-a.y,det=ax*by-bx*ay;
           if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
           const fp=w.footprintCellsAt(p.x,p.y)?.cells||[p],near=new Set(fp.flatMap(q=>w.neighbors(q.x,q.y)).map(q=>q.x+','+q.y));
-          const point=(x,y)=>{
-            const t=w.tile(x,y);if(!w.inside(x,y)||t?.road||t?.buildingId||t?.occupiedBy||w.decorationAt?.(x,y))return null;
+          const point=(x,y,blocked=false)=>{
+            const t=w.tile(x,y);if(!w.inside(x,y)||t?.road)return null;
+            const can=w.canSetRoad(x,y,true);
+            if(blocked?can.ok:!can.ok)return null;
             const v=s.toWorld(x,y),dx=v.x-a.x,dy=v.y-a.y,px=Math.round(r.left+(dx*by-dy*bx)/det*r.width),py=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
             if(document.elementFromPoint(px,py)!==canvas)return null;
             const mapped=map(px,py),tile=s.fromWorld(mapped.x,mapped.y);
@@ -2695,7 +2697,16 @@ def check_road_planner(page, plot, out, reduced):
           }
           const alternate=connect&&[...near].map(k=>point(...k.split(',').map(Number)))
             .find(q=>q&&(q.x!==connect[1].x||q.y!==connect[1].y));
-          return connect&&away&&alternate?{connect,away,alternate}:null;
+          let blocked=null;
+          for(const b of w.placedBuildings())for(const cell of w.footprintCellsAt(b.x,b.y)?.cells||[b]){
+            const obstacle=point(cell.x,cell.y,true);if(!obstacle)continue;
+            for(const n of w.neighbors(cell.x,cell.y)){
+              const from=point(n.x,n.y);
+              if(from&&Math.hypot(from.px-obstacle.px,from.py-obstacle.py)>10){blocked=[from,obstacle];break}
+            }
+            if(blocked)break;
+          }
+          return connect&&away&&alternate&&blocked?{connect,away,alternate,blocked}:null;
         }""",arg=plot,timeout=12000).json_value()
         model=lambda: page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),i=w.infrastructureStatus(p.x,p.y);
           return {placedAt:t.placedAt,road:i.roadConnected,power:i.powerConnected,solves:C.game.state.codingRewards.solves,
@@ -2731,17 +2742,47 @@ def check_road_planner(page, plot, out, reduced):
         }""")
         cue_snapshot=lambda:page.evaluate("""p=>{const C=Codeopolis,r=C.phaserCity.roads,s=r.scene,key='road:'+p.x+','+p.y,c=s.connectionCues.get(key);
           return {outcome:r.roadOutcome?.lots||null,cue:c?{lot:c.lot,text:c.label?.text,alpha:c.label?.alpha,animate:!!c.animate,tween:s.tweens.isTweening(c.label)}:null};}""",plot)
-        def stroke(points, *, cancel=False):
+        preview_boundary="""()=>{const C=Codeopolis,w=C.game.world,s=C.game.state,e=w.ensureEditState();
+          const save=JSON.parse(localStorage.getItem('codeopolis-save')||'{}');
+          return {roads:w.roadTiles(),savedRoads:Object.entries(save.world?.tiles||{}).filter(([,t])=>t.road).map(([k])=>k).sort(),
+            selected:w.world.selected,tx:e.tx,undo:e.undo.length,roadsBuilt:w.world.stats.roadsBuilt,
+            solves:s.codingRewards.solves,resources:C.ConceptResources.balances(s)};}"""
+        preview_copy=hud.locator('.p1-road-preview-copy')
+        def stroke(points, *, cancel=False, blocked=False):
+            dry=page.evaluate(preview_boundary)
             for i,point in enumerate(points):
                 device.send('Input.dispatchTouchEvent',{'type':'touchStart' if i==0 else 'touchMove',
                     'touchPoints':[{'x':point['px'],'y':point['py']}]})
                 page.evaluate(frame)
+                assert page.evaluate(preview_boundary)==dry,'Pressed native road preview must not write roads, save, selection, Undo, transaction or reward'
             expect(status).to_have_text('')
             assert cue_snapshot()=={'outcome':None,'cue':None},'preview stroke must not announce'
+            expect(preview_copy).to_be_visible()
+            current=page.evaluate("""()=>{const r=Codeopolis.phaserCity.roads,g=r.roadPreview;
+              return {cells:[...r.stroke.cells.values()],active:g.active&&r.scene.children.exists(g),
+                alpha:g.alpha,tween:r.scene.tweens.isTweening(g),interactive:!!g.input,commands:g.commandBuffer.length};}""")
+            assert current['active'] and current['alpha']==1 and not current['tween'] and not current['interactive'] and current['commands']>0,current
+            assert [(c['x'],c['y']) for c in current['cells']]==[(pt['x'],pt['y']) for pt in points],current
+            if blocked:
+                assert [c['kind'] for c in current['cells']]==['add','blocked'],current
+                expect(preview_copy).to_have_text('Add 1 · Blocked 1')
+                expect(preview_copy).to_have_attribute('title',re.compile('A building occupies this tile.*No road changes yet'))
+                if out:page.screenshot(path=str(out.with_name(f'{out.stem}-blocked-road-preview.png')))
+            else:
+                assert all(c['kind'] in ('add','erase') for c in current['cells']),current
+                expect(preview_copy).to_have_text(('Add ' if current['cells'][0]['kind']=='add' else 'Erase ')+str(len(points)))
+            for b in (done,undo):
+                hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
             device.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
             page.evaluate(frame)
+            expect(preview_copy).to_have_text('')
+            assert page.evaluate('()=>!Codeopolis.phaserCity.roads.roadPreview'), 'Preview graphics must retire on release or cancel'
         # The existing paid placement is the prior committed edit.
         undo_rect=assert_contextual_undo(page,'Place Recovery Park','Place Park')
+        # Actual occupied footprint blocks the proposed cell before any write.
+        stroke(plan['blocked'],cancel=True,blocked=True)
+        assert page.evaluate(road_state)==baseline
+        assert_contextual_undo(page,'Place Recovery Park','Place Park',previous=undo_rect)
         # Disconnected commit and explicit cancelled connection never qualify.
         stroke(plan['away'])
         assert_contextual_undo(page,'Paint road stroke','Paint roads',previous=undo_rect)

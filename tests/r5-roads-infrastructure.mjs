@@ -19,6 +19,7 @@ planner.world={
   setRoad(x,y,on){const k=key(x,y),changed=roads.has(k)!==on;if(plots[k])return {ok:false};
     if(on)roads.add(k); else roads.delete(k); return {ok:true,changed}},
   select(x,y){selected=[x,y]},
+  beginCityEdit(){before=new Set(roads);return true},
   commitCityEdit(){return true},
   cancelCityEdit(){roads=new Set(before);return true}
 };
@@ -47,14 +48,14 @@ assert.equal(cues.length,2,'restoration announces genuine gain once');
 planner.setBoundaryHint(false);
 roads.clear();before=new Set(roads);
 roads.add('4,2');roads.add('4,3');before=new Set(roads);
-planner.down={id:1};planner.stroke={value:false,changed:0};
-planner.paint(4,2);planner.paint(4,3);
+planner.down={id:1};planner.stroke={value:false,changed:0,cells:new Map(),dragged:true};
+planner.stageRoad(4,2);planner.stageRoad(4,3);
 assert.equal(planner.edgeHint.textContent,'','uncommitted erasure is not announced');
 planner.cancelStroke();
 assert.equal(roads.size,2,'cancel restores roads');
 assert.equal(planner.edgeHint.textContent,'','cancel never shows loss');
-planner.down={id:1};planner.stroke={value:false,changed:0};
-planner.paint(4,2);planner.paint(4,3);planner.finishPointer({id:1},true);
+planner.down={id:1};planner.stroke={value:false,changed:0,cells:new Map(),dragged:true};
+planner.stageRoad(4,2);planner.stageRoad(4,3);planner.finishPointer({id:1},true);
 assert.equal(planner.edgeHint.textContent,'Road access lost: Housing Block','committed erase stroke reports exact lost access');
 const lossTimer=clockTimers.get(planner.roadOutcome.timer);lossTimer.fn();
 assert.equal(planner.edgeHint.textContent,'','loss expires');
@@ -62,10 +63,10 @@ roads.clear();planner.setBoundaryHint(false);
 assert.equal(planner.edgeHint.textContent,'','a new gesture never repeats previous outcome');
 assert.ok(!captionClasses.has('has-access'));
 roads.clear();before=new Set(roads);
-planner.stroke={value:true,changed:0};planner.paint(4,2);planner.cancelStroke();
+planner.stroke={value:true,changed:0,cells:new Map(),dragged:true};planner.stageRoad(4,2);planner.cancelStroke();
 assert.equal(roads.size,0);assert.equal(cues.length,2,'cancelled stroke must not announce');
-planner.down={id:1};planner.stroke={value:true,changed:0};
-planner.paint(4,2);planner.paint(4,3);
+planner.down={id:1};planner.stroke={value:true,changed:0,cells:new Map(),dragged:true};
+planner.stageRoad(4,2);planner.stageRoad(4,3);
 assert.equal(cues.length,2,'uncommitted stroke must not announce');
 planner.finishPointer({id:1},true);
 assert.deepEqual(cues,[[[2,2]],[[2,2]],[[2,2]]],'commit announces the building once across the stroke');
@@ -74,7 +75,7 @@ const committedTimer=clockTimers.get(planner.roadOutcome.timer);
 assert.ok(committedTimer&&committedTimer.ms<=3200);
 committedTimer.fn();assert.equal(planner.edgeHint.textContent,'','bounded status expires independent of renderer');
 roads.clear();before=new Set(roads);
-planner.down={id:1};planner.stroke={value:true,changed:0};planner.paint(4,2);planner.finishPointer({id:1},true);
+planner.down={id:1};planner.stroke={value:true,changed:0,cells:new Map(),dragged:true};planner.stageRoad(4,2);planner.finishPointer({id:1},true);
 assert.equal(planner.edgeHint.textContent,'Road access: Housing Block');
 roads.clear();planner.refreshRoadOutcome();assert.equal(planner.edgeHint.textContent,'','actual disconnect clears outcome');
 planner.applyAt({x:4,y:2});
@@ -171,21 +172,21 @@ real.setRoad=(x,y,on)=>{
 };
 real.select=()=>{};
 real.adjacencyStatus=(x,y)=>({roadConnected:real.infrastructureStatus(x,y)?.roadConnected});
-real.commitCityEdit=()=>true;
+real.beginCityEdit=()=>true;real.commitCityEdit=()=>true;
 real.cancelCityEdit=()=>{delete real.tiles['2,1'];return true};
 const powerPlanner=Object.create(liveC.RoadPlannerUI.prototype),powerCues=[];
 Object.assign(powerPlanner,{world:real,state:real.state,pointerTile:p=>p,haptic(){},
   scene:{showPowerConnection(p){powerCues.push([p.id,p.x,p.y,p.placedAt])}}});
 powerPlanner.applyAt({x:3,y:2});
 assert.deepEqual(powerCues,[],'new road without live supply does not announce power');
-powerPlanner.down={id:9};powerPlanner.stroke={value:true,changed:0};
-powerPlanner.paint(2,1);
-assert.equal(real.infrastructureStatus(3,0).powerConnected,true);
-assert.deepEqual(powerCues,[],'uncommitted live network must not announce power');
+powerPlanner.down={id:9};powerPlanner.stroke={value:true,changed:0,cells:new Map(),dragged:true};
+powerPlanner.stageRoad(2,1);
+assert.equal(real.infrastructureStatus(3,0).powerConnected,false);
+assert.deepEqual(powerCues,[],'uncommitted preview does not create live power or announce');
 powerPlanner.cancelStroke();
 assert.equal(real.infrastructureStatus(3,0).powerConnected,false);
-powerPlanner.down={id:9};powerPlanner.stroke={value:true,changed:0};
-powerPlanner.paint(2,1);
+powerPlanner.down={id:9};powerPlanner.stroke={value:true,changed:0,cells:new Map(),dragged:true};
+powerPlanner.stageRoad(2,1);
 powerPlanner.finishPointer({id:9},true);
 assert.deepEqual(powerCues,[['house',3,0,12]],'a committed remote join must announce power at the exact paid House');
 powerPlanner.applyAt({x:2,y:1});
@@ -223,7 +224,7 @@ assert.equal(panPlanner.painting(),true);
 assert.equal(panPlanner.setPanning(true),true);
 assert.equal(panPlanner.painting(),false);
 assert.equal(panWorld.world.tool.mode,'road');
-assert.equal(panWorld.cancelled,1);
+assert.equal(panWorld.cancelled,0,'dry preview does not open an edit to roll back');
 assert.equal(panPlanner.stroke,null);
 assert.equal(panPlanner.down,null);
 assert.equal(panPlanner.scene.drag,null);
@@ -384,3 +385,32 @@ sceneC.CityPayoff.reducedMotion=()=>false;
 roadScene.showRoadConnections(many.slice(2,3));
 assert.equal(animated,1,'normal motion gets one gentle map label animation');
 console.log('Road map cues: existing exact lot badges bounded, saved Comfort static, normal gentle motion, stale and elapsed cues retired.');
+
+// A pressed brush is a plan, not real road state; the last release owns
+// the authoritative transaction. Test actual planner methods before any edit.
+const brush=Object.create(plannerC.RoadPlannerUI.prototype),brushRoads=new Set(['0,1']);
+let brushWrites=0,brushBegins=0,brushSelected=null;
+Object.assign(brush,{world:{world:{tool:{mode:'road'}},inside:(x,y)=>x>=0&&y>=0&&x<4&&y<4,
+  tile:(x,y)=>x===2&&y===1?{occupiedBy:'2,0'}:{road:brushRoads.has(key(x,y))},
+  decorationAt:(x,y)=>x===3&&y===1?{id:'tree'}:null,
+  canSetRoad(x,y,v){const t=this.tile(x,y);return !this.inside(x,y)?{ok:false,reason:'Outside city limits'}:t.occupiedBy?{ok:false,reason:'A building occupies this tile'}:v&&this.decorationAt(x,y)?{ok:false,reason:'Remove the decoration before building a road'}:{ok:true,changed:!!t.road!==!!v}},
+  beginCityEdit(){brushBegins++;return true},setRoad(x,y,v){brushWrites++;const r=this.canSetRoad(x,y,v);if(r.ok&&r.changed)v?brushRoads.add(key(x,y)):brushRoads.delete(key(x,y));return r},
+  select(x,y){brushSelected=[x,y]},neighbors:()=>[],commitCityEdit:()=>true,cancelCityEdit(){throw Error('A dry preview has no edit to roll back')}},
+  scene:{},haptic(){},stroke:{value:true,changed:0,cells:new Map(),dragged:true},down:{id:1}});
+for(let x=0;x<4;x++)brush.stageRoad(x,1);
+assert.equal(brushWrites,0);assert.equal(brushBegins,0);assert.equal(brushSelected,null);
+assert.deepEqual(Array.from(brush.stroke.cells.values(),c=>c.kind),['unchanged','add','blocked','blocked']);
+brush.cancelStroke();assert.deepEqual([...brushRoads],['0,1']);
+brush.stroke={value:true,changed:0,cells:new Map(),dragged:true};brush.down={id:1};
+for(let x=0;x<4;x++)brush.stageRoad(x,1);
+brush.finishPointer({id:1},true);
+assert.equal(brushBegins,1);assert.equal(brushWrites,1);assert.deepEqual([...brushRoads],['0,1','1,1']);
+assert.deepEqual(brushSelected,[1,1]);assert.equal(brush.stroke,null);
+const originalLegality=brush.world.canSetRoad;
+brush.stroke={value:true,changed:0,cells:new Map(),dragged:true};brush.down={id:1};brush.stageRoad(1,2);
+brush.world.canSetRoad=()=>({ok:false,reason:'A building occupies this tile'});
+brush.finishPointer({id:1},true);
+assert.equal(brushBegins,1);assert.equal(brushWrites,1,'a newly blocked planned cell must be revalidated before opening an edit');
+brush.world.canSetRoad=originalLegality;
+
+console.log('Dry road preview: unchanged, valid and blocked cells classified without mutation, cancel only discards plan.');
