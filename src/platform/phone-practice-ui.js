@@ -14,7 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
-    lca: { id: 'lca-bst', label: 'BST ancestor node-walk operations', choices: 'lcaChoice', trace: 'lcaTrace', model: A?.lcaOps, codingNav: true, leadRetry: true, revealFirst: true },
+    lca: { id: 'lca-bst', label: 'BST ancestor node-walk operations', practiceLabel: 'Practice BST ancestor node-walk operations', choices: 'lcaChoice', trace: 'lcaTrace', model: A?.lcaOps, codingNav: true, leadRetry: true, revealFirst: true },
     subsets: { id: 'subsets', label: 'Subsets include/exclude operations', choices: 'subsetsChoice', trace: 'subsetsTrace', model: A?.subsetsOps, codingNav: true, leadRetry: true, revealFirst: true },
     validPalindrome: { id: 'valid-palindrome', label: 'Valid Palindrome pointer operations', choices: 'palindromeChoice', trace: 'palindromeTrace', model: A?.palindromeOps, codingNav: true, leadRetry: true, revealFirst: true },
     topKFrequent: { id: 'top-k-frequent', label: 'Top K Frequent heap operations', choices: 'topKChoice', trace: 'topKTrace', model: A?.topKOps, codingNav: true, leadRetry: true, revealFirst: true },
