@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    redundant: { id: 'redundant-connection', label: 'Union Find operations', practiceLabel: 'Practice Union Find operations', choices: 'redundantChoice', trace: 'redundantTrace', model: A?.redundantOps, codingNav: true, leadRetry: true, revealFirst: true },
     components: { id: 'connected-components', label: 'Connected component DFS operations', practiceLabel: 'Practice connected component DFS operations', choices: 'componentsChoice', trace: 'componentsTrace', model: A?.componentsOps, codingNav: true, leadRetry: true, revealFirst: true },
     sameTree: { id: 'same-tree', label: 'Tree equality operations', practiceLabel: 'Practice tree equality operations', choices: 'sameTreeChoice', trace: 'sameTreeTrace', model: A?.sameTreeOps, codingNav: true, leadRetry: true, revealFirst: true },
     invertTree: { id: 'invert-tree', label: 'Tree mirror operations', practiceLabel: 'Practice tree mirror operations', choices: 'invertTreeChoice', trace: 'invertTreeTrace', model: A?.invertTreeOps, codingNav: true, leadRetry: true, revealFirst: true },
