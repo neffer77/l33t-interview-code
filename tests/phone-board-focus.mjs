@@ -133,12 +133,15 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
 
 // Run the actual approach/operation renderer and click dispatcher against the
 // real curriculum models; text/route contracts should not first fail in CI.
-{
+for(const fixture of [
+  {id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor',approach:'directed-walk',mode:'lca',label:'Practice BST ancestor node-walk operations',choice:'lcaChoice',keys:['while-value','while-node','while-index'],correct:'while-node',trace:'lcaTrace'},
+  {id:'kth-smallest-bst',title:'Kth Smallest Element in a BST',prompt:'Find the ranked key',approach:'inorder-stack',mode:'kthBst',label:'Practice BST inorder stack operations',choice:'kthBstChoice',keys:['none-stack','empty-stack','set-stack'],correct:'empty-stack',trace:'kthBstTrace'},
+]){
   function element(tag){return {tag,dataset:{},children:[],textContent:'',disabled:false,
     get childElementCount(){return this.children.length},get firstElementChild(){return this.children[0]},
     append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
     setAttribute(){},focus(){},scrollIntoView(){},closest(){return this}}}
-  const doc={createElement:element},window={},state={},view={parent:{id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor'},approach:element('section')};
+  const doc={createElement:element},window={},state={},view={parent:{id:fixture.id,title:fixture.title,prompt:fixture.prompt},approach:element('section')};
   const flat=node=>[node,...(node?.children||[]).filter(x=>typeof x==='object'&&x!==null).flatMap(flat)];
   const ctx=vm.createContext({window,document:doc,state,active:view,
     paintPrep:(v,prep)=>{v.prep=prep},approachHeader:()=>({top:element('header'),heading:element('h2')}),
@@ -158,15 +161,15 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
   ctx.show(view,view.parent.id);
   assert.equal(controls().filter(b=>b.dataset.ppAction==='operation-open').length,0,'Require approach answer first');
   press(controls().find(b=>b.dataset.ppAction==='approach-reveal'));
-  press(controls().find(b=>b.dataset.approachChoice==='directed-walk'));
-  const launch=controls().find(b=>b.dataset.ppAction==='operation-open'&&b.dataset.ppId==='lca');
-  assert.equal(launch?.textContent,'Practice BST ancestor node-walk operations','Preserve readable BST acronym on actual accessible launch button');
+  press(controls().find(b=>b.dataset.approachChoice===fixture.approach));
+  const launch=controls().find(b=>b.dataset.ppAction==='operation-open'&&b.dataset.ppId===fixture.mode);
+  assert.equal(launch?.textContent,fixture.label,'Preserve readable BST acronym on actual accessible launch button');
   press(launch);
-  assert.equal(view.prep.mode,'lca');assert.equal(view.prep.index,0);assert.equal(view.prep.revealed,false);
-  assert.equal(controls().filter(b=>b.dataset.lcaChoice).length,0,'Do not reveal first answer by starting operations');
+  assert.equal(view.prep.mode,fixture.mode);assert.equal(view.prep.index,0);assert.equal(view.prep.revealed,false);
+  assert.equal(controls().filter(b=>b.dataset[fixture.choice]).length,0,'Do not reveal first answer by starting operations');
   press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
-  assert.deepEqual(controls().filter(b=>b.dataset.lcaChoice).map(b=>b.dataset.lcaChoice),['while-value','while-node','while-index']);
-  press(controls().find(b=>b.dataset.lcaChoice==='while-node'));
-  assert.equal(view.prep.answers[0],'while-node');assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},'lcaTrace')));
-  console.log('LCA actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
+  assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
+  press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
+  assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  console.log(fixture.title+' actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
 }
