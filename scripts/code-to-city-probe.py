@@ -992,7 +992,22 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
           compact:!!rect&&rect.width>0&&rect.width<=42&&rect.height>0&&rect.height<=38,
           width:rect?.width,height:rect?.height,
           decorative:!!art&&art.getAttribute('aria-hidden')==='true'&&getComputedStyle(art).pointerEvents==='none',
-          visible,title:text,cost:card.querySelector('.p1-building-cost').innerText.trim(),
+          visible,title:text,cost:card.querySelector('[data-catalog-cost]').textContent.trim(),
+          missing:card.querySelector('[data-catalog-missing]')?.textContent.trim()||'',
+          expectedCost:status.owned?'Already paid · No second payment':[
+            ...(status.economyCost.money?[status.economyCost.money+' Coins']:[]),
+            ...Object.entries(status.economyCost.resources).filter(([,n])=>n>0).map(([id,n])=>n+' '+Codeopolis.ConceptResources.RESOURCE_DEFS[id].name)
+          ].join(' · ')||'Free',
+          expectedMissing:status.owned?'':[
+            ...(status.missing.money?[Math.ceil(status.missing.money*100)/100+' Coins']:[]),
+            ...Object.entries(status.missing.resources||{}).filter(([,n])=>n>0).map(([id,n])=>n+' '+Codeopolis.ConceptResources.RESOURCE_DEFS[id].name)
+          ].join(' · '),
+          readable:['.p1-building-title','.p1-building-desc','.p1-building-cost','.p1-building-meta'].every(selector=>{
+            const n=card.querySelector(selector),r=n.getBoundingClientRect();
+            return parseFloat(getComputedStyle(n).fontSize)>=(selector==='.p1-building-meta'?12:14)
+              &&n.scrollWidth<=n.clientWidth+1&&r.width>0;
+          }),
+          actionHeight:card.querySelector('[data-build-id]').getBoundingClientRect().height,
           expectedJobs:named?.challenge?[named.challenge,...named.alternatives].map(c=>c.id):[],
           actualJobs:train.map(b=>b.dataset.trainingChallenge||null),
           actionable:train.every(b=>{
@@ -1005,6 +1020,10 @@ def assert_ordinary_catalog_art(page, catalog, inspect_fallback):
           reason:named?.reason||null, reasonVisible:!named?.reason||card.innerText.includes(named.reason)};
       });
     }""")
+    assert all(row['cost']==row['expectedCost'] and row['missing']==(
+        'Still needed: '+row['expectedMissing'] if row['expectedMissing'] else '')
+        and row['readable'] and row['actionHeight']>=44 for row in rows), ('Named exact costs and readable ordinary cards',rows)
+    assert any(row['expectedMissing'] for row in rows), 'Actual earned city must show an unaffordable quote'
     native = [row for row in rows if row['known']]
     assert {'house', 'market', 'park', 'transit', 'lab', 'knowledge-exchange', 'routing-nexus',
             'optimization-institute', 'resilience-center'}.issubset({row['id'] for row in native}), rows
@@ -4220,8 +4239,11 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         ordinary_prices = catalog.locator('article').evaluate_all('''cards => ['house','park'].map(id => {
           const card=cards.find(c=>c.querySelector(`[data-build-id="${id}"]`));
           const C=Codeopolis, world=C.game.world, state=C.game.state;
-          return [card.querySelector('.p1-building-cost').textContent,
-            C.MultiResourceEconomy.format(C.BuildingRegistry.status(world,state,id).economyCost)];
+          const status=C.BuildingRegistry.status(world,state,id),cost=status.economyCost;
+          return [card.querySelector('[data-catalog-cost]').textContent,
+            status.owned?'Already paid · No second payment':[
+              cost.money+' Coins',...Object.entries(cost.resources).map(([k,v])=>v+' '+C.ConceptResources.RESOURCE_DEFS[k].name)
+            ].join(' · ')];
         })''')
         assert all(actual == expected for actual, expected in ordinary_prices), ordinary_prices
         print(f'Starter price {building} {viewport}: reload keeps one paid plot and ordinary prices unchanged: OK', flush=True)

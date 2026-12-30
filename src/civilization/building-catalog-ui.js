@@ -13,6 +13,21 @@
   }
   const escapeText=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   class BuildingCatalogUI{
+    // Costs come from the actual purchase quote; owned inventory needs no
+    // second debit. Coin deficits round upward to cents (passive income is fractional).
+    static ordinaryQuote(row){
+      const named=cost=>{
+        const parts=[];
+        if(cost.money)parts.push(`${Math.ceil(cost.money*100)/100} Coins`);
+        for(const [id,n] of Object.entries(cost.resources||{}))if(n)
+          parts.push(`${n} ${C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||id}`);
+        return parts.join(' · ');
+      };
+      const status=row.locked?'Locked':row.owned?'Paid · Place':row.affordable?'Ready':'Need supplies';
+      return {cost:row.owned?'Already paid · No second payment':named(row.economyCost||{money:row.def.cost})||'Free',
+        missing:row.owned?'':named(row.missing||{}),status,
+        action:row.locked?'Locked':row.owned?`Place owned ×${row.owned}`:row.affordable?'Build':'Need supplies'};
+    }
     static ready(row){return !row.locked&&!!(row.owned||row.affordable)}
     static visibleRows(rows,filter){return filter==="ready"?rows.filter(BuildingCatalogUI.ready):rows}
     constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.selected=null;this.catalogFilter="all";this.install();this.bind()}
@@ -34,7 +49,24 @@
         .p1-catalog-filters button[data-catalog-jobs]{border-color:#a58c55;color:#ffe2a0;background:#2e362b}
         .p1-building-ready{color:#b9edca;background:#214733}
         .p1-catalog-empty{grid-column:1/-1;margin:0;padding:14px;color:#d5e4e0;font-size:14px;line-height:1.35}
-        .p1-catalog:not(.p1-catalog--starter) .p1-building-action{min-height:44px}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-action{min-height:44px;font-size:14px}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-card{min-width:0;gap:6px}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-title{font-size:16px;line-height:1.25}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-meta{font-size:12px;line-height:1.35}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-desc,
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-cost,
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-reason,
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-learning,
+        .p1-catalog:not(.p1-catalog--starter) .p1-wind-materials{font:14px/1.4 system-ui;overflow-wrap:anywhere}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-desc{flex:none;color:#dce8e7}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-cost{padding:7px 8px;border-radius:8px;background:#20343f;color:#ffe4a1}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-cost b{color:#e6efec}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-missing{color:#ffccb2;margin-top:4px}
+        .p1-catalog:not(.p1-catalog--starter) .p1-building-blocked{background:#392e29;color:#ffccb2}
+        .p1-catalog:not(.p1-catalog--starter) .p3-learning-action{font-size:14px;min-height:44px}
+        @media(min-width:431px) and (max-width:600px) and (max-height:550px){
+          .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{grid-template-columns:1fr!important}
+        }
 
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-grid{min-height:0;grid-auto-rows:max-content;align-content:start;overscroll-behavior:contain}
         .p1-catalog:not(.p1-catalog--starter) .p1-catalog-close{min-width:44px;min-height:44px;flex:none}
@@ -292,7 +324,7 @@
           :'Starter supplies cover either build.';
         else this.tileLabel.textContent='Check the supplies needed for each building.';
       }
-      const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!BuildingCatalogUI.ready(s),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,
+      const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},quote=BuildingCatalogUI.ordinaryQuote(s),costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!BuildingCatalogUI.ready(s),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,
         windNeed=!comparing&&C.LearningCityLoop?.windMaterialsNeed?.(this.state,s),
         trainingOffer=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract,s),
         learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${!trainingOffer&&mission?`<br>🎯 ${escapeText(mission.title||mission.name||mission.id)} · ${escapeText(mission.diff||mission.difficulty||'')}`:''}</div>`:'',
@@ -301,7 +333,7 @@
             :`<div class="p1-building-learning">${escapeText(trainingOffer.reason)}</div>`
           :'',highlight=pending?.unlocked&&pending.buildingId===d.id?'just-unlocked':'',verb=s.owned?'Place':'Build',
         resume=starter&&s.owned&&!disabled?'Place your paid '+d.name:null,
-        shortAction=resume||((starter&&!disabled)?`${verb} ${d.id==='house'?'house':'park'}`:action),
+        shortAction=starter?(resume||(!disabled?`${verb} ${d.id==='house'?'house':'park'}`:action)):comparing?action:quote.action,
         preview=starter&&previews.get(d.id),
         meter=!comparing&&d.id==='solar'&&C.LearningCityLoop?.windMaterialsProgress?.(this.state,s),
         wallet=windNeed?`<div class="p1-building-learning" data-wind-wallet>${meter?'':`Materials to spend: ${windNeed.balance} / ${windNeed.cost} · `}${windNeed.remaining?`Need ${windNeed.remaining} more Materials to build`:'Enough Materials to build'}</div>`:'',
@@ -314,7 +346,10 @@
         research=!comparing&&d.id==='solar'&&typeof windFarmResearch==='function'&&windFarmResearch(),
         market=!comparing&&d.id==='market'&&typeof cityResearchPath==='function'&&C.TechnologyTree?.status?.(this.state,'indexed_data'),
         cityGate=market&&cityResearchPath('maps').at(-1),
-        marketGates=market&&cityGate?`<button type="button" class="p3-learning-action p1-market-tech">Review Indexed Data</button><section class="p1-building-learning" data-market-research>
+        // On the return from Indexed Data, the focused title and the primary
+        // research action must fit in the shortest phone sheet without scrolling.
+        marketReview=market&&cityGate?`<button type="button" class="p3-learning-action p1-market-tech">Review Indexed Data</button>`:'',
+        marketGates=market&&cityGate?`<section class="p1-building-learning" data-market-research>
           <b>Two research gates</b><br>City Research: Hash Infrastructure · ${cityGate.unlocked?'Researched':`${cityGate.cost} Research · ${cityGate.balance} available${cityGate.missingPrerequisites.length?' · Requires '+escapeText(cityGate.missingPrerequisites.join(', ')):''}`}<br>
           Concept Tech: Indexed Data · ${market.unlocked?'Unlocked':market.researchable?'Ready to research':'Locked'}${!market.unlocked?`<br><small>${market.requirements.filter(r=>!r.met).map(r=>escapeText(r.type==='age'?`Age ${r.have}/${r.need}`:r.type==='mastery'?`${r.have}/${r.need} concepts at mastery ${r.level}+`:r.type==='resource'?`${r.have}/${r.need} ${C.ConceptResources?.RESOURCE_DEFS?.[r.id]?.name||r.id}`:C.TechnologyTree.formatMissing(r))).join(' · ')||'All requirements met'}</small>`:''}
           </section>`:'',
@@ -324,7 +359,7 @@
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${marketGates}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}</span><span class="p1-building-chip">${d.district}</span>${!disabled?`<span class="p1-building-chip p1-building-ready">${s.owned?'Paid · Place':'Ready'}</span>`:''}</div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):costText}</div>${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${housingPreview}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:''} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${marketReview}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}${comparing?'':' tiles'}</span><span class="p1-building-chip">${d.district}</span>${comparing?(!disabled?`<span class="p1-building-chip p1-building-ready">${s.owned?'Paid · Place':'Ready'}</span>`:''):`<span class="p1-building-chip ${disabled?'p1-building-blocked':'p1-building-ready'}">${quote.status}</span>`}</div>`}${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):comparing?costText:`<b>${s.owned?'Inventory':'Build cost'}</b><div data-catalog-cost>${escapeText(quote.cost)}</div>${quote.missing?`<div class="p1-building-missing ${s.locked?'':'p1-building-reason'}" data-catalog-missing><b>Still needed:</b> ${escapeText(quote.missing)}</div>`:''}`}</div>${housingPreview}${marketGates}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(comparing&&!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:comparing?'':`aria-label="${escapeText(quote.action)} · ${escapeText(d.name)}"`} ${disabled?'disabled':''}>${shortAction}</button></article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${ordered.map(s=>renderCard(s,true)).join('')}</section>`:'';

@@ -74,9 +74,25 @@ def proof(p,card,args,label,purchase=False):
     expect(card.locator('.p1-building-title')).to_be_focused()
     review=card.get_by_role('button',name='Review Indexed Data',exact=True)
     expect(review).to_be_in_viewport(ratio=1)
-    assert review.evaluate('b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}')
+    geometry=review.evaluate('''b=>{const r=b.getBoundingClientRect(),grid=b.closest('.p1-catalog-grid').getBoundingClientRect();
+      return {w:r.width,h:r.height,top:r.top,bottom:r.bottom,gridTop:grid.top,gridBottom:grid.bottom,
+      owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}''')
+    assert min(geometry['w'],geometry['h'])>=44 and geometry['owned'] and geometry['top']>=geometry['gridTop'] and geometry['bottom']<=geometry['gridBottom'],geometry
+    print('Hash Market return primary Review, nine physical hit points and full grid containment:',label,geometry,flush=True)
     unchanged(current,snapshot(p))
     if args.out:p.screenshot(path=args.out/f'{label}-market.png')
+    price=card.locator('[data-catalog-cost]')
+    exact=p.evaluate("""()=>{const C=Codeopolis,s=C.BuildingRegistry.status(C.game.world,state,'market'),c=s.economyCost;
+      return s.owned?'Already paid · No second payment':[c.money+' Coins',...Object.entries(c.resources).map(([id,n])=>n+' '+C.ConceptResources.RESOURCE_DEFS[id].name)].join(' · ')}""")
+    expect(price).to_have_text(exact)
+    price.scroll_into_view_if_needed()
+    expect(price).to_be_in_viewport(ratio=1)
+    assert price.evaluate('n=>parseFloat(getComputedStyle(n).fontSize)>=14&&n.scrollWidth<=n.clientWidth+1')
+    close=p.locator('#p1BuildingCatalog .p1-catalog-close')
+    expect(close).to_be_in_viewport(ratio=1)
+    assert close.evaluate('b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+    if args.out:p.screenshot(path=args.out/f'{label}-market-price.png')
+    unchanged(current,snapshot(p))
     return card,current
 
 def main(browser,args):
