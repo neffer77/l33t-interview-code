@@ -192,6 +192,49 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const palindromeBrief=approach.getForChallenge('valid-palindrome',null);
+assert.ok(palindromeBrief,'Valid Palindrome needs its own optional Think first');
+assert.equal(palindromeBrief.correct,'skip-compare-inward');
+const palindromeOps=approach.palindromeOps;
+assert.deepEqual(Array.from(palindromeOps.steps,s=>s.correct),['endpoint-bounds','while-distinct','skip-left-alnum','skip-right-alnum','lower-mismatch','move-both','return-after']);
+const palindromePieces=palindromeOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const palindromeOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1])
+body='def is_palindrome(s):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(s):
+    chars=[ch.lower() for ch in s if ch.isalnum()]
+    return chars==chars[::-1]
+checks=0
+for size in range(7):
+    for seq in product('aA0bB! ',repeat=size):
+        s=''.join(seq);actual=ns['is_palindrome'](s);checks+=1
+        assert type(actual) is bool and actual==oracle(s),(s,actual,oracle(s))
+for s,want in [('A man, a plan, a canal: Panama',True),('race a car',False),(' ',True),('0P',False),('',True),('a',True),('a1A',True),('AB!ba',True),('!A?b',False),('Éé',True),('İi',False),('Σσ',True)]:
+    assert ns['is_palindrome'](s)==want==oracle(s)
+def wrong(old,new,s):
+    bad={};exec(body.replace(old,new),bad)
+    try: got=bad['is_palindrome'](s)
+    except IndexError: return
+    assert got!=oracle(s),(old,new,s,got)
+wrong('len(s) - 1','len(s)','aa')
+wrong('.isalnum()','.isalpha()','0P')
+wrong('.lower()','','Aa')
+wrong('        right -= 1\n    return True','        right += 1\n    return True','abba')
+wrong('    return True','        return True','abca')
+print(f'Valid Palindrome independent filtered per-character lower/reverse oracle: {checks} ASCII strings, empty/single/odd/even mixed case digits punctuation, additional Unicode per-character examples, wrong boundaries/isalpha/case/pointer/early return')
+`,JSON.stringify(palindromePieces)],{encoding:'utf8'});
+assert.equal(palindromeOracle.status,0,palindromeOracle.stderr);console.log(palindromeOracle.stdout.trim());
+const palindromeProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(palindromeProgress,'valid-palindrome'));assert(approach.choose(palindromeProgress,'valid-palindrome','skip-compare-inward'));
+assert.deepEqual(palindromeProgress.solved,[]);assert.deepEqual(palindromeProgress.mastery,{});assert.deepEqual(palindromeProgress.history,[]);assert.equal(palindromeProgress.money,100);
+let palindromeBefore=[];for(const [index,key] of [[0,'endpoint-bounds'],[1,'while-distinct']])palindromeBefore=palindromeOps.record(palindromeBefore,index,key);
+assert.deepEqual(Array.from(palindromeOps.retry(palindromeOps.record(palindromeBefore,2,'alpha-only'),2)),Array.from(palindromeBefore));
+assert.equal(palindromeOps.retry(palindromeOps.record(palindromeBefore,2,'skip-left-alnum'),2),null);
+assert.ok(!approach.variants.some(p=>p.id==='valid-palindrome'),'same-job practice must not change mixed review');
+
 const topKBrief=approach.getForChallenge('top-k-frequent',null);
 assert.ok(topKBrief,'Top K Frequent needs its own optional Think first');
 assert.equal(topKBrief.correct,'count-then-retain');
