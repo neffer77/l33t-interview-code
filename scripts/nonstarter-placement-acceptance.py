@@ -512,6 +512,65 @@ def check_crew_queue(page,paid,out,mode):
     assert page.evaluate('()=>window.Codeopolis.game.world.world.construction.queue.length')==0
     print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, cold identity and completion: OK',flush=True)
 
+def check_dry_paid_preview(page,paid,mode,out):
+    hud=page.locator('.p1-placement-hud')
+    status=hud.locator('[data-placement-status]')
+    cancel=hud.get_by_role('button',name='Cancel',exact=True)
+    def boundary():
+        return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,e=w.ensureEditState(),p=C.phaserCity;
+          return {inventory:w.inventory(),tiles:JSON.stringify(w.world.tiles),selected:w.world.selected,
+            stats:JSON.stringify(w.world.stats),undo:e.undo.length,tx:!!e.tx,
+            resources:C.ConceptResources.balances(state),xp:state.xp,solved:[...state.solved],
+            rewards:state.codingRewards?.history||[],current:state.current};}""")
+    def preview(target,ok):
+        observed=page.evaluate("""()=>{const p=Codeopolis.phaserCity.placement,v=p.preview;
+          return {target:p.previewTarget,active:!!v?.active,visible:!!v?.visible,
+            interactive:!!v?.input,children:v?.list?.map(c=>({visible:c.visible,interactive:!!c.input,text:c.text||null}))||[]};}""")
+        assert observed['target'] and observed['target']['id']=='solar' and observed['target']['ok']==ok,observed
+        assert [observed['target']['x'],observed['target']['y']]==[target['x'],target['y']],(target,observed)
+        assert observed['active'] and observed['visible'] and not observed['interactive'] and all(c['visible'] and not c['interactive'] for c in observed['children']),observed
+        assert len(observed['children'])==2 and observed['children'][1]['text'].startswith('✓' if ok else '✕'),observed
+        assert observed['target']['cells']==[{'x':target['x'],'y':target['y']}],observed
+        hit=cancel.evaluate("""b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&
+          r.top>=0&&r.bottom<=innerHeight&&[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}""")
+        assert hit,observed
+        return observed
+    def touch(kind,point=None):
+        device.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':point['px'],'y':point['py'],'id':1}] if point else []})
+        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+    # A held, trusted touch must predict a real occupied tile without changing
+    # any world/ledger state; rejected release must keep the inventory and
+    # exact error. Then a valid dry touch is cancelled, not purchased.
+    candidates=R14.aimed_map_points(page,rejected=True)
+    for candidate in candidates:
+        if page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return !!(t?.buildingId||t?.occupiedBy)}""",candidate):
+            blocked=candidate;break
+    else:raise AssertionError(('No actual visible occupied footprint',page.viewport_size,candidates,snapshot(page)))
+    prior=boundary();device=page.context.new_cdp_session(page)
+    touch('touchStart',blocked)
+    rejected=preview(blocked,False)
+    expect(status).to_contain_text('Blocked · Another building occupies part of this footprint')
+    assert boundary()==prior,'Blocked preview changed city model'
+    snap(page,out,f'placement-blocked-{page.viewport_size["width"]}-{mode}.png')
+    touch('touchEnd')
+    expect(status).to_contain_text(rejected['target']['reason'])
+    assert boundary()==prior and page.locator('.city-placement-cue').count()==0
+    trace=page.evaluate('()=>window.__r14Placement')
+    assert any(e['trusted'] and e['canvas'] and e['type']=='touch' for e in trace['dom']),trace
+    assert trace['receipts']==[{'kind':'placement:rejected','id':'solar','x':blocked['x'],'y':blocked['y'],'reason':rejected['target']['reason'],'at':trace['receipts'][0]['at']}],trace
+    valid=R14.aimed_map_points(page)[0]
+    touch('touchStart',valid);preview(valid,True)
+    expect(status).to_contain_text('Ready · Release to place')
+    assert boundary()==prior
+    snap(page,out,f'placement-ready-{page.viewport_size["width"]}-{mode}.png')
+    touch('touchCancel')
+    expect(status).to_contain_text('Touch a tile to preview')
+    assert page.evaluate('()=>!Codeopolis.phaserCity.placement.preview&&!Codeopolis.phaserCity.placement.down')
+    assert boundary()==prior and page.evaluate('()=>window.__r14Placement.receipts.length')==1
+    no_charge(page,paid)
+    print('Trusted held occupied rejection and valid dry touch cancellation, exact static footprint and nine owned Cancel points',page.viewport_size,mode,rejected,flush=True)
+
+
 def main(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
         page=ctx.new_page();move.build_actual_park(page,args.url)
@@ -558,6 +617,7 @@ def main(browser,args):
                 page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
                 assert page.evaluate("()=>!matchMedia('(prefers-reduced-motion: reduce)').matches&&!Codeopolis.CityPayoff.reducedMotion()")
             no_charge(page,paid);resume(page);R14.wait_city(page)
+            R14.observe_placement(page);check_dry_paid_preview(page,paid,mode,args.out)
             R14.observe_placement(page);observe_inventory_payoff(page)
             points=R14.aimed_map_points(page);assert points
             site=points[0];page.touchscreen.tap(site['px'],site['py']);expect(page.locator('.p1-placement-hud')).to_be_hidden()

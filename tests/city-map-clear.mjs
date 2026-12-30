@@ -63,3 +63,45 @@ placement.hud={classList:{contains:()=>true},parentElement:{getBoundingClientRec
 placement.fitMoveHud();assert.equal(vars.get('--city-move-clipped-bottom'),'50px');
 hostRect={width:390,height:397,top:48,bottom:445};placement.fitMoveHud();assert.equal(vars.get('--city-move-clipped-bottom'),'0px');
 hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(vars.has('--city-move-clipped-bottom'),false);
+
+// Actual placement controller input callbacks must draw a dry footprint on
+// press, not wait for a hover that a touchscreen does not have.
+{
+  const callbacks=new Map(),events=new Map(),scale=new Map(),sceneEvents=new Map(),calls=[];
+  const C=pctx.window.Codeopolis;C.events={on:(k,f)=>events.set(k,f)};
+  pctx.window.addEventListener=()=>{};pctx.document.addEventListener=()=>{};
+  const world={world:{tool:{mode:'building',buildingId:'solar'}}};
+  const scene={input:{on:(k,f)=>callbacks.set(k,f),manager:{pointers:[]}},
+    scale:{on:(k,f)=>scale.set(k,f)},events:{on:(k,f)=>sceneEvents.set(k,f)}};
+  const ctrl=Object.assign(Object.create(C.PlacementController.prototype),{world,scene,
+    pointerTile:p=>({x:p.x,y:p.y}),drawPreview:(x,y,id)=>calls.push(['preview',x,y,id]),
+    clearPreview:()=>calls.push(['clear']),setHudStatus(){},confirm:p=>calls.push(['commit',p.x,p.y])});
+  ctrl.bind();
+  const p=(id,x,y,extra={})=>({id,x,y,wasTouch:true,isDown:true,...extra});
+  const a=p(1,4,5);
+  scene.input.manager.pointers=[a];callbacks.get('pointerdown')(a);
+  assert.deepEqual(calls.at(-1),['preview',4,5,'solar'],'touch press must show exact dry preview immediately');
+  assert.equal(calls.some(c=>c[0]==='commit'),false);
+  callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
+  assert.deepEqual(calls.at(-1),['commit',4,5],'same release confirms exactly once');
+  callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1);
+  callbacks.get('pointerdown')(a);callbacks.get('pointerup')(p(1,5,5,{isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'different tile cannot confirm unseen target');
+  callbacks.get('pointerdown')(a);callbacks.get('pointermove')(p(1,20,5));
+  callbacks.get('pointerup')(p(1,20,5,{isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'pan cannot place');
+  callbacks.get('pointerdown')(a);const b=p(2,7,8);scene.input.manager.pointers=[a,b];
+  callbacks.get('pointerdown')(b);callbacks.get('pointerup')(p(2,7,8,{isDown:false}));
+  callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'pinch cannot place either finger');
+  scene.input.manager.pointers=[a];callbacks.get('pointerdown')(a);
+  callbacks.get('pointerup')(p(1,4,5,{event:{type:'touchcancel'},isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'native touchcancel cannot place');
+  callbacks.get('pointerdown')(a);callbacks.get('pointerupoutside')(p(1,4,5,{isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'outside release cannot place');
+  callbacks.get('pointerdown')(a);scale.get('resize')();
+  callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
+  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'resize invalidates dry target');
+  console.log('Placement dry press, exact release, pan, pinch, native cancel/outside and resize: OK');
+}

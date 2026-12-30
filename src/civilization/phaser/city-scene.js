@@ -47,7 +47,7 @@
         this.groundTap=false;
         const still=this.input.manager.pointers.filter(q=>q.isDown&&q.id!==p.id);
         if(this.pinch){if(still.length<2)this.pinch=null;this.drag=null;return}
-        if(this.world.world.tool?.mode!=='road'&&this.drag&&this.drag.id===p.id&&!this.drag.moved)this.groundTap=this.selectPointer(p,over);
+        if(!['road','building'].includes(this.world.world.tool?.mode)&&this.drag&&this.drag.id===p.id&&!this.drag.moved)this.groundTap=this.selectPointer(p,over);
         this.drag=null;
       });
       this.input.on('wheel',(_p,_g,_dx,dy)=>{cam.setZoom(Math.max(.55,Math.min(2.5,cam.zoom-dy*.001)));this.persistCamera()});this.scale.on('resize',()=>this.cameras.main.setViewport(0,0,this.scale.width,this.scale.height));
