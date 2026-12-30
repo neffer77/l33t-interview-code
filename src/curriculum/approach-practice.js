@@ -3054,6 +3054,89 @@
     },
   ], true);
 
+  const lastStoneBrief = {
+    id: 'last-stone', title: 'Last Stone Weight',
+    prompt: 'Two heaviest stone shipments enter the city crusher together each round. Equal weights cancel; otherwise the difference returns to the remaining shipments. Which structure efficiently finds the two current heaviest weights each time?',
+    correct: 'max-heap-smash',
+    choices: [
+      ['initial-sort-only', 'Sort once, then repeatedly take the last two without reordering the remainder', 'A new difference may be lighter than every remaining stone. In [9,7,6,5], the new difference 2 is lighter than both 6 and 5, which must be the next pair.'],
+      ['max-heap-smash', 'Use a max-priority queue and reinsert each nonzero difference', 'Right. Python heapq is a min-heap, so store negated weights. Pop the two smallest negatives to retrieve the two heaviest originals, then put back the negative of their difference if unequal.'],
+      ['smallest-first', 'Smash the two lightest shipments first', 'That changes the specified sequence. For [9,7,6], the actual heaviest-first result is 4, not 8.'],
+    ],
+  };
+  const lastStoneOps = operations([
+    {
+      id: 'import', title: 'Import the standard heap module',
+      question: 'This version uses heapq.heapify, heapq.heappop and heapq.heappush on a Python list. Which import makes those names available?',
+      before: 'stones = [2,7,4,1,8,1]', correct: 'import-heapq',
+      choices: [
+        ['import-deque', 'from collections import deque', 'A deque provides efficient insertion and removal at the ends, but not removal of the current priority extreme. It does not define heapq.', 'wrong: heapq undefined'],
+        ['import-heapq', 'import heapq', 'Yes. The standard heapq module supplies min-heap operations on a regular list. No special heap class is needed.', 'heapq.heapify/heappop/heappush available'],
+        ['import-priority', 'from queue import PriorityQueue', 'PriorityQueue is another priority structure, but this exact list-heap approach calls the heapq module functions, which would remain undefined.', 'wrong: heapq still undefined'],
+      ],
+    },
+    {
+      id: 'negate', title: 'Make the heaviest originals the smallest heap keys',
+      question: 'Python removes the smallest heap key. Which new list will let weight 9 outrank 7 and 6 without changing the supplied stones list?',
+      before: 'stones = [9,7,6]; heap not yet made', correct: 'negative-copy',
+      choices: [
+        ['positive-copy', 'heap = list(stones)', 'With positive keys, a min-heap removes 6 first, even though the problem requires 9. Merely copying does not reverse priority.', 'wrong: keys [9,7,6] favor 6'],
+        ['negative-copy', 'heap = [-weight for weight in stones]', 'Yes. For positive weights, ordering reverses under negation: -9 < -7 < -6. The comprehension constructs a separate list and does not mutate the input.', 'heap = [-9,-7,-6]; stones unchanged'],
+        ['alias-input', 'heap = stones', 'That aliases the supplied list and still uses increasing weights as priorities. Heap operations then reorder and remove the original input values.', 'wrong: aliases positive input'],
+      ],
+    },
+    {
+      id: 'heapify', title: 'Establish the heap invariant before popping',
+      question: 'The copied keys are [-2,-7,-4,-1,-8,-1]. Which single call establishes the min-heap invariant in place so the root is -8?',
+      before: 'heap = [-2,-7,-4,-1,-8,-1]', correct: 'heapify-copy',
+      choices: [
+        ['assume-heap', 'pass', 'An arbitrary negative list is not necessarily a heap. The first element -2 here is not the smallest key; heappop expects the invariant already holds.', 'wrong: root remains -2'],
+        ['heapify-copy', 'heapq.heapify(heap)', 'Yes. heapify rearranges the existing list into a min-heap in O(n) time. Its root is the smallest key, -8; the entire list need not be sorted.', 'heap[0] = -8'],
+        ['assign-heapify', 'heap = heapq.heapify(heap)', 'heapify mutates its list in place and returns None. Reassigning heap would lose the actual heap list.', 'wrong: heap = None'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Continue only while two stones actually remain',
+      question: 'Each round pops twice. After equal stones cancel, the heap might be empty; if one remains, it is already the answer. Which guard handles both cases?',
+      before: 'heap can be [], [-4], or [-9,-7,-6]', correct: 'two-stones',
+      choices: [
+        ['any-stone', 'while heap:', 'A one-stone heap is truthy. The first pop would succeed but the second would raise IndexError. No smash is possible with one stone.', 'wrong: attempts two pops from one stone'],
+        ['two-stones', 'while len(heap) > 1:', 'Yes. At least two stones are needed for a round. Empty and one-element heaps skip the loop.', '0 or 1 stops; 2 or more continues'],
+        ['more-than-two', 'while len(heap) > 2:', 'When exactly two remain they still need to smash. This guard would stop prematurely; [4,4] must end at 0.', 'wrong: stops on two stones'],
+      ],
+    },
+    {
+      id: 'take', title: 'Pop two smallest keys and decode both weights',
+      question: 'The heap holds -9, -7 and -6. Which block returns the actual heavier and lighter original weights while removing them from the heap?',
+      before: 'heap keys contain [-9,-7,-6]', correct: 'decode-pop',
+      choices: [
+        ['raw-pop', '    heavier = heapq.heappop(heap)\n    lighter = heapq.heappop(heap)', 'The popped keys are negative, and the names are supposed to hold actual positive weights. Subtraction using these raw keys reverses the sign of the needed difference.', 'wrong: heavier = -9, lighter = -7'],
+        ['decode-pop', '    heavier = -heapq.heappop(heap)\n    lighter = -heapq.heappop(heap)', 'Yes. Pop -9 then -7, negate both to recover 9 and 7. Weight 6 remains stored as -6; the difference will be 2.', 'heavier = 9; lighter = 7; heap = [-6]'],
+        ['peek-twice', '    heavier = -heap[0]\n    lighter = -heap[0]', 'Peeking does not remove either object. You would read the same stone twice and make no progress through the heap.', 'wrong: reads 9 twice; heap unchanged'],
+      ],
+    },
+    {
+      id: 'repeat', title: 'Reinsert only a nonzero difference using a negative key',
+      question: 'Weights 9 and 7 smash, leaving weight 2; another weight 6 is still present. Which block puts the leftover back with the correct priority and leaves equal stones cancelled?',
+      before: 'heavier = 9; lighter = 7; heap = [-6]', correct: 'reinsert-negative',
+      choices: [
+        ['positive-difference', '    if heavier != lighter:\n        heapq.heappush(heap, heavier - lighter)', 'Positive 2 violates the negative-key convention. The next pop would decode it as weight -2 rather than 2.', 'wrong: inserts +2 instead of -2'],
+        ['reinsert-negative', '    if heavier != lighter:\n        heapq.heappush(heap, -(heavier - lighter))', 'Yes. Push -2, so the next round pops original 6 and 2 and leaves 4. If the popped weights are equal, no replacement stone is inserted.', 'heap keys [-6,-2]; next pair 6 and 2'],
+        ['discard-difference', '    pass', 'Discarding both stones when they differ loses the leftover. For 9,7,6 it would return 6 rather than the required 4.', 'wrong: retains only weight 6'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the remaining original weight or zero',
+      question: 'After the final smash the heap contains [-4], or it is empty if all weights cancelled. Which return works for both cases?',
+      before: 'heap = [-4] or []', correct: 'return-remainder',
+      choices: [
+        ['return-raw', 'return heap[0] if heap else 0', 'This avoids empty indexing but returns a negative key, -4, not the remaining weight 4.', 'wrong: returns -4'],
+        ['return-remainder', 'return -heap[0] if heap else 0', 'Yes. Decode the last negative key or return 0 if there is no stone left. Heapify is O(n); each smash reduces stone count by at least one, with heap operations O(log n), so O(n log n) time and O(n) extra space for the copied heap.', 'returns 4 or 0'],
+        ['return-count', 'return len(heap)', 'The length indicates how many stones remain, not their weight. A single stone of weight 4 has heap length 1.', 'wrong: returns 1 instead of 4'],
+      ],
+    },
+  ], true);
+
   const middleListBrief = {
     id: 'middle-list', title: 'Middle of the Linked List',
     prompt: 'A city route is a singly linked line of checkpoints. Find its middle checkpoint in one pass without counting the line first. If there are two middle nodes, return the second. How can two references find it?',
@@ -3898,7 +3981,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -4154,5 +4237,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, scratch, dispatchTransfer };
 })();

@@ -192,6 +192,52 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const lastStoneBrief=approach.getForChallenge('last-stone',null);
+assert.ok(lastStoneBrief,'Last Stone Weight needs its own optional Think first');
+assert.equal(lastStoneBrief.correct,'max-heap-smash');
+const lastStoneOps=approach.lastStoneOps;
+assert.deepEqual(Array.from(lastStoneOps.steps,s=>s.correct),['import-heapq','negative-copy','heapify-copy','two-stones','decode-pop','reinsert-negative','return-remainder']);
+const lastStoneParts=lastStoneOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const lastStoneOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools
+parts=json.loads(sys.argv[1]);body='def last_stone_weight(stones):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['last_stone_weight']
+def oracle(values):
+    q=sorted(values)
+    while len(q)>1:
+        a=q.pop();b=q.pop()
+        if a!=b:q=sorted(q+[a-b])
+    return q[0] if q else 0
+checks=0
+for n in range(8):
+    for values in itertools.product(range(1,6),repeat=n):
+        a=list(values);expected=oracle(values)
+        assert solve(a)==expected and a==list(values),values
+        checks+=1
+for values in [[],[0],[0,0],[0,2,0],[1000,1,999],[10,6,4],[4,4],[2,7,4,1,8,1]]:
+    a=list(values);assert solve(a)==oracle(values) and a==values
+def wrong(old,new,values):
+    bad={};exec(body.replace(old,new),bad)
+    try:actual=bad['last_stone_weight'](list(values))
+    except (IndexError,NameError,AttributeError):return
+    assert actual!=oracle(values),(old,new,values,actual)
+wrong('heap = [-weight for weight in stones]','heap = list(stones)',[2,7,4,1,8,1])
+wrong('heapq.heapify(heap)','pass',[1,2,3])
+wrong('while len(heap) > 1:','while heap:',[1])
+wrong('heavier = -heapq.heappop(heap)','heavier = heapq.heappop(heap)',[9,7,6])
+wrong('heapq.heappush(heap, -(heavier - lighter))','heapq.heappush(heap, heavier - lighter)',[9,7,6])
+wrong('return -heap[0] if heap else 0','return heap[0]',[4,4])
+print(f'Last Stone Weight independent repeated-sort oracle: {checks} positive arrays, empty/equal/large and zero extension, input preserved; six wrong operations')
+`,JSON.stringify(lastStoneParts)],{encoding:'utf8'});
+assert.equal(lastStoneOracle.status,0,lastStoneOracle.stderr);console.log(lastStoneOracle.stdout.trim());
+const lastStoneProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(lastStoneProgress,'last-stone'));assert(approach.choose(lastStoneProgress,'last-stone','max-heap-smash'));
+assert.deepEqual(lastStoneProgress.solved,[]);assert.deepEqual(lastStoneProgress.mastery,{});assert.deepEqual(lastStoneProgress.history,[]);assert.equal(lastStoneProgress.money,100);
+const lastStoneBefore=lastStoneOps.record([],0,'import-heapq');
+assert.deepEqual(Array.from(lastStoneOps.retry(lastStoneOps.record(lastStoneBefore,1,'positive-copy'),1)),Array.from(lastStoneBefore));
+assert.equal(lastStoneOps.retry(lastStoneOps.record(lastStoneBefore,1,'negative-copy'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='last-stone'),'same-job practice must not change mixed review');
+
 const middleListBrief=approach.getForChallenge('middle-list',null);
 assert.ok(middleListBrief,'Middle of the Linked List needs its own optional Think first');
 assert.equal(middleListBrief.correct,'fast-slow');
