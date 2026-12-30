@@ -2180,6 +2180,113 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_middle_list_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'middle-list', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def middle_node(head):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Middle of the Linked List',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'middle-list')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Middle of the Linked List',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="fast-slow"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('index floor(length/2)')
+            launch=panel.get_by_role('button',name='Practice fast and slow pointer operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','middleList')
+            launch.tap()
+            expect(panel.get_by_text('Start both references at the same head',exact=True)).to_be_visible()
+            choices=panel.locator('[data-middle-list-choice]')
+            trace=panel.locator('[data-middle-list-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-middle-list-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__middleListChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-middle-list-choice]');
+                    window.__middleListChoiceTouch={trusted:e.isTrusted,key:b?.dataset.middleListChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__middleListChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('both-next')
+            expect(trace).to_contain_text('wrong: starts at B instead of A')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('both-head');expect(trace).to_contain_text('slow → A; fast → A')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('unsafe-order')
+            expect(trace).to_contain_text('wrong: reads None.next')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('wrong: reads None.next')
+            expect(panel.get_by_role('status')).to_contain_text('raises AttributeError')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('safe-two-step');expect(trace).to_contain_text('empty or one node: loop skipped')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('mutate-slow')
+            expect(trace).to_contain_text('wrong: A.next bypasses B')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('slow-one');expect(trace).to_contain_text('slow → B; original links unchanged')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('fast-from-slow')
+            expect(trace).to_contain_text('wrong: fast → D, slow → B')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('fast-two');expect(trace).to_contain_text('next step slow → C, fast = None')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-value')
+            expect(trace).to_contain_text('wrong: returns integer 0')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('return-node');expect(trace).to_contain_text('empty returns None')
+            expect(panel.get_by_role('status')).to_contain_text('O(n) time and O(1) extra space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'middle-list-{width}-trace.png'))
+            assert progress(page)==before,'Middle of the Linked List operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Middle of the Linked List operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Middle of the Linked List five optional fast/slow pointer operations, trusted unsafe guard, mutation and second-middle correction and reload, both draft modes and no rewards: OK',flush=True)
+
+
+
 def verify_reverse_list_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -5304,6 +5411,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-middle-list', action='store_true')
     cli.add_argument('--only-reverse-list', action='store_true')
     cli.add_argument('--only-merge-lists', action='store_true')
     cli.add_argument('--only-redundant', action='store_true')
@@ -5338,7 +5446,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_reverse_list:
+        if args.only_middle_list:
+            verify_middle_list_operations(browser,args)
+        elif args.only_reverse_list:
             verify_reverse_list_operations(browser,args)
         elif args.only_merge_lists:
             verify_merge_lists_operations(browser,args)
@@ -5496,3 +5606,4 @@ if __name__ == '__main__':
                 verify_redundant_operations(browser, args)
                 verify_merge_lists_operations(browser, args)
                 verify_reverse_list_operations(browser, args)
+                verify_middle_list_operations(browser, args)

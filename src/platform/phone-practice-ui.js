@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    middleList: { id: 'middle-list', label: 'Fast and slow pointer operations', practiceLabel: 'Practice fast and slow pointer operations', choices: 'middleListChoice', trace: 'middleListTrace', model: A?.middleListOps, codingNav: true, leadRetry: true, revealFirst: true },
     reverseList: { id: 'reverse-list', label: 'Linked list reversal operations', practiceLabel: 'Practice linked list reversal operations', choices: 'reverseListChoice', trace: 'reverseListTrace', model: A?.reverseListOps, codingNav: true, leadRetry: true, revealFirst: true },
     mergeLists: { id: 'merge-two-lists', label: 'Linked list merge operations', practiceLabel: 'Practice linked list merge operations', choices: 'mergeListsChoice', trace: 'mergeListsTrace', model: A?.mergeListsOps, codingNav: true, leadRetry: true, revealFirst: true },
     redundant: { id: 'redundant-connection', label: 'Union Find operations', practiceLabel: 'Practice Union Find operations', choices: 'redundantChoice', trace: 'redundantTrace', model: A?.redundantOps, codingNav: true, leadRetry: true, revealFirst: true },
