@@ -989,10 +989,62 @@ def check_recurrent_supply(page, editor, out):
     for width,height in [(390,500),(320,390)]:
         page.set_viewport_size({'width':width,'height':height})
         page.evaluate('''p=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),v=s.toWorld(p.x,p.y);
-          s.cameras.main.centerOn(v.x,v.y-40);s.persistCamera();s.refresh()}''',target)
+          s.cameras.main.centerOn(v.x,v.y-40);s.persistCamera()}''',target)
         expect(map_cue).to_be_visible(timeout=10000)
         expect(map_cue).to_have_attribute('data-plot',market_key)
         expect(map_cue).to_have_text('Needs 2 Materials')
+        # The viewport/camera change now has to reach the standing control
+        # without a forced scene.refresh(). A real pinch and pan exercise the
+        # gesture ownership path before reviewing the same exact market.
+        if width==390:
+            original=map_state()
+            device=page.context.new_cdp_session(page)
+            try:
+                fingers=page.evaluate("""()=>{
+                  const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect(),cam=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+                  for(let y=Math.max(0,r.top)+10;y<Math.min(innerHeight,r.bottom)-10;y+=8)
+                    for(let x=Math.max(0,r.left)+36;x<Math.min(innerWidth,r.right)-36;x+=8)
+                      if([-34,-20,20,34].every(dx=>document.elementFromPoint(x+dx,y)===c)){
+                        const a=cam.zoom>2.1?34:20,b=a===34?20:34;
+                        return {start:[{x:x-a,y,id:0},{x:x+a,y,id:1}],end:[{x:x-b,y,id:0},{x:x+b,y,id:1}]};
+                      }return null;}
+                """)
+                assert fingers,'No actual two-finger canvas space for shortage map'
+                page.evaluate("""()=>{window.__shortageGestures=[];const c=Codeopolis.phaserCity.game.canvas;
+                  for(const type of ['pointerdown','pointermove','pointerup'])c.addEventListener(type,e=>window.__shortageGestures.push({type,trusted:e.isTrusted}),{passive:true})}""")
+                device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':fingers['start']})
+                expect(map_cue).not_to_be_visible()
+                device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':fingers['end']})
+                device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                page.wait_for_function('z=>Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main.zoom!==z',arg=original['camera'][2])
+                zoomed=map_state()['camera']
+                moved=False
+                for dx,dy in [(48,0),(-48,0),(0,48),(0,-48)]:
+                    points=page.evaluate("""([dx,dy])=>{const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect();
+                      for(let y=Math.max(0,r.top)+12;y<Math.min(innerHeight,r.bottom)-12;y+=8)
+                        for(let x=Math.max(0,r.left)+12;x<Math.min(innerWidth,r.right)-12;x+=8)
+                          if([0,.25,.5,.75,1].every(t=>document.elementFromPoint(x+dx*t,y+dy*t)===c))return [{x,y},{x:x+dx,y:y+dy}];
+                      return null;}""",[dx,dy])
+                    if not points:continue
+                    device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[points[0]]})
+                    expect(map_cue).not_to_be_visible()
+                    device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[points[1]]})
+                    device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                    if map_state()['camera']!=zoomed:moved=True;break
+                assert moved,'Native canvas pan must change camera after pinch'
+                assert {'pointerdown','pointermove','pointerup'}.issubset({e['type'] for e in page.evaluate('()=>window.__shortageGestures') if e['trusted']})
+                assert {k:v for k,v in map_state().items() if k!='camera'}=={k:v for k,v in original.items() if k!='camera'}
+            finally:
+                device.detach()
+            # Restore only the explicit fixture camera, not the map, UI or
+            # economy. The live invalidation must recompute the target.
+            page.evaluate('''camera=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),c=s.cameras.main;
+              c.setZoom(camera[2]);c.scrollX=camera[0];c.scrollY=camera[1];s.persistCamera()}''',original['camera'])
+            expect(map_cue).to_be_visible(timeout=10000)
+            expect(map_cue).to_have_attribute('data-plot',market_key)
+            expect(map_cue).to_have_text('Needs 2 Materials')
+            print('Actual trusted map shortage pinch and pan invalidates target, no world/ledger mutation; exact cue reappears',flush=True)
         geometry=map_cue.evaluate('''b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
           clear:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}''')
         assert geometry['clear'] and min(geometry['w'],geometry['h'])>=44,geometry
@@ -1038,6 +1090,10 @@ def check_recurrent_supply(page, editor, out):
     assert page.evaluate("()=>Codeopolis.game.world.roadTiles().map(t=>[t.x,t.y])")==road_before
     assert solves()==baseline
     page.set_viewport_size({'width':390,'height':500})
+    page.evaluate('''p=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),v=s.toWorld(p.x,p.y);
+      s.cameras.main.centerOn(v.x,v.y-40);s.persistCamera()}''',target)
+    expect(map_cue).to_be_visible(timeout=10000)
+    expect(map_cue).to_have_attribute('data-plot',market_key)
     economy_fab=page.locator('.r9ef')
     expect(economy_fab).to_be_attached()
     if not economy_fab.is_visible():
@@ -1144,6 +1200,16 @@ def check_recurrent_supply(page, editor, out):
     expect(map_cue).not_to_be_visible()
     close=page.locator('#p1BuildingManager').get_by_role('button',name='Close',exact=True)
     if close.is_visible(): close.tap()
+    # A real accepted mission persists the supplied market; the old shortage
+    # control and its observer state must not survive the cold renderer reload.
+    page.reload(wait_until='domcontentloaded')
+    expect(shell).to_be_visible(timeout=25000)
+    if shell.get_attribute('data-view')!='city':
+        shell.locator('ion-tab-button[data-tab="city"]').tap(timeout=15000)
+    page.wait_for_function("""p=>{const C=Codeopolis,w=C.game?.world,s=C.phaserCity?.game?.scene?.getScene('CodeopolisCity');
+      const supply=w?.buildingSupplyStatus?.(p.x,p.y);return s?.sys?.isActive?.()&&w?.tile(p.x,p.y)?.placedAt===p.placedAt&&supply?.state==='running'&&C.ConceptResources.balances(state).materials>=2}""",arg=origin_before,timeout=25000)
+    assert solves()==baseline+1
+    expect(map_cue).to_have_count(0)
     open_jobs()
     live_receipt=panel.locator('[data-campaign-receipt]')
     expect(live_receipt).to_have_attribute('data-supply-outcome','ready')

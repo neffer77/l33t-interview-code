@@ -194,3 +194,68 @@ assert.equal(JSON.stringify(scene.cameras.main),cameraBefore,'production never p
 const edgeTimer=edgeCue.timer;edgeCue.label.active=false;V.drawProduction(scene);assert.equal(edgeCue.timer,edgeTimer);
 assert.ok(scene.productionCueDecision.projection.points.every(p=>p.owned));
 console.log('R9 bounded actual map production cues: ok');
+
+// Count actual expensive calls on a large occupied fixture while the camera
+// and HUD are stationary. This is deterministic work-count evidence, not FPS.
+{
+  const measured={sprite:0,rect:0,hit:0,status:0};
+  const reset=()=>Object.keys(measured).forEach(k=>measured[k]=0);
+  const counts=()=>({...measured});
+  const callbacks={},listeners={},shutdown=[];
+  const label={active:true,visible:true,setVisible(v){this.visible=v},getBounds(){return{x:140,y:95,width:80,height:16}}};
+  const canvas={getBoundingClientRect(){measured.rect++;return {left:0,top:0,right:390,bottom:500,width:390,height:500}}};
+  const node={hidden:true,dataset:{},style:{},textContent:'',setAttribute(){},contains(el){return el===this},
+    getBoundingClientRect(){measured.rect++;return{left:parseFloat(this.style.left)||0,top:parseFloat(this.style.top)||0,width:130,height:44}},
+    addEventListener(e,fn){listeners[e]=fn},remove(){this.removed=true}};
+  const host={children:[canvas],classList:{contains:()=>false},querySelector:()=>null,
+    contains(el){return el===node||el===canvas},appendChild(el){this.children.push(el)},
+    getBoundingClientRect(){measured.rect++;return{left:0,top:0,right:390,bottom:500,width:390,height:500}}};
+  const doc={visibilityState:'visible',body:{contains:()=>true},createElement:()=>node,
+    elementsFromPoint(){measured.hit++;return[node,canvas]},elementFromPoint(){measured.hit++;return canvas},addEventListener(){},removeEventListener(){}};
+  class MO{constructor(f){callbacks.mutation=f}observe(){}disconnect(){callbacks.moClosed=true}}
+  class RO{constructor(f){callbacks.resize=f}observe(){}disconnect(){callbacks.roClosed=true}}
+  class Scene{update(){}}
+  const state={money:5,citySupplyChain:{overlay:true}},origin={id:'market',x:1,y:1,placedAt:20};
+  let actual={state:'shortage',missing:{materials:2}},reviewed=0;
+  C.phaserCity={host,economy:{open:false,currentShortage(){measured.status++;return actual},reviewShortage(){reviewed++;return true}}};
+  C.PhaserCityScene=Scene;Scene.prototype.renderWorld=function(){};
+  C.CityPayoff={cityVisible:()=>true};
+  ctx.document=doc;ctx.window.document=doc;ctx.MutationObserver=MO;ctx.ResizeObserver=RO;
+  ctx.innerWidth=390;ctx.innerHeight=500;ctx.window.addEventListener=(e,f)=>listeners['window:'+e]=f;ctx.window.removeEventListener=()=>{};
+  V.install();
+  const s=new Scene();Object.assign(s,{adapter:{state},world:{world:{tool:{mode:'inspect'}}},snapshot:{roads:[]},
+    game:{canvas},cameras:{main:{width:390,height:500,scrollX:0,scrollY:0,zoom:1}},events:{once:(e,fn)=>shutdown.push(fn)},
+    toWorld:()=>({x:180,y:200}),shortageLabels:[{origin,label,name:'Hash Market'}],buildingRefs:new Map()});
+  for(let i=0;i<200;i++)s.buildingRefs.set('other'+i,{image:{active:true,getBounds(){measured.sprite++;return{x:-500-i*30,y:-500,width:22,height:35}}}});
+  s.buildingRefs.set('1,1',{image:{active:true,getBounds(){measured.sprite++;return{x:150,y:130,width:60,height:70}}}});
+  s.update(130);assert.equal(node.hidden,false,'initial fitting shortage');
+  const initial=counts();assert.ok(initial.sprite>=201&&initial.hit>=9&&initial.rect>=3,initial);
+  reset();for(let t=260;t<=2600;t+=130)s.update(t);
+  const idle=counts();console.log('R9 large-city stationary 19 frames of 130ms:',JSON.stringify(idle));
+  assert.deepEqual(idle,{sprite:0,rect:0,hit:0,status:0},'unchanged map must perform no repeated layout/lookup pass');
+  // Resize and HUD mutation must invalidate; observer notifications from
+  // the shortage control itself must not trigger a self-sustaining loop.
+  callbacks.mutation([{target:node,type:'attributes',attributeName:'style',oldValue:''}]);s.update(2730);assert.deepEqual(counts(),idle);
+  callbacks.resize();s.update(2860);assert.ok(measured.sprite>=201&&measured.hit>=9,counts());reset();
+  callbacks.mutation([{target:host,type:'attributes',attributeName:'class',oldValue:'before'}]);s.update(2990);assert.ok(measured.sprite>=201);reset();
+  s.cameras.main.scrollX=10;s.update(3120);assert.ok(measured.sprite>=201||node.hidden,'camera movement invalidates old map placement');
+  s.update(3250);assert.equal(node.hidden,false,'stationary camera refits');reset();
+  s.drag={};s.update(3251);assert.equal(node.hidden,true,'drag hides before the next expensive periodic check');
+  delete s.drag;s.update(3380);assert.equal(node.hidden,false,'gesture ends and refits');
+  s.world.world.tool.mode='road';s.update(3381);assert.equal(node.hidden,true,'road tool hides immediately');
+  s.world.world.tool.mode='inspect';s.update(3510);assert.equal(node.hidden,false);
+  state.interviewCityCampaign={active:{challengeId:'other'}};s.update(3511);assert.equal(node.hidden,true,'another live job hides immediately');
+  delete state.interviewCityCampaign;s.update(3640);assert.equal(node.hidden,false);
+  listeners.pointerdown({target:node});s.cameras.main.scrollX=80;listeners.click({detail:1,pointerType:'touch'});assert.equal(reviewed,0,'changed camera cannot activate old placement');
+  s.update(3770);s.update(3900);assert.equal(node.hidden,false);
+  listeners.pointerdown({target:node});actual=null;listeners.click({detail:1,pointerType:'touch'});assert.equal(reviewed,0,'resolved shortage cannot launch');
+  callbacks.resize();s.update(4030);assert.equal(node.hidden,true,'resolved cannot render');
+  actual={state:'shortage',missing:{materials:2}};V.invalidateShortageLayout(s);s.update(4160);assert.equal(node.hidden,false);
+  reset();state.money=6;s.update(4290);assert.deepEqual(counts(),idle,'passive coins above every recipe threshold cannot change layout');
+  state.money=0;s.update(4420);assert.ok(measured.sprite>=201,'crossing an actual recipe budget threshold refits');
+  state.citySupplyChain.enabled=false;s.update(4421);assert.equal(node.hidden,true,'pause clears live cue immediately');
+  state.citySupplyChain.enabled=true;s.update(4550);assert.equal(node.hidden,false);
+  reset();V.invalidateShortageLayout(s);s.update(4680);assert.ok(measured.sprite>=201,'actual tier art application invalidates cached occupied sprite bounds');
+  shutdown.forEach(fn=>fn());assert.ok(callbacks.moClosed&&callbacks.roClosed&&node.removed,'scene shutdown detaches diagnostics and observers');
+  console.log('R9 shortage layout: idle zero projection, resize/HUD/camera/gesture/road/job invalidation, exact stale tap rejection and shutdown');
+}
