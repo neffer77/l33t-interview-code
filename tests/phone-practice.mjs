@@ -192,6 +192,61 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const kthBstBrief=approach.getForChallenge('kth-smallest-bst',null);
+assert.ok(kthBstBrief,'Kth Smallest BST needs its own optional Think first');
+assert.equal(kthBstBrief.correct,'inorder-stack');
+const kthBstOps=approach.kthBstOps;
+assert.deepEqual(Array.from(kthBstOps.steps,s=>s.correct),['empty-stack','walk-valid-rank','push-left','pop-last','decrement-visit','return-value','right-next']);
+const kthBstPieces=kthBstOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const kthBstOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import permutations
+parts=json.loads(sys.argv[1]);body='def kth_smallest(root,k):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['kth_smallest']
+class Node:
+    def __init__(self,val):self.val,self.left,self.right=val,None,None
+def build(values):
+    root=Node(values[0]);nodes=[root]
+    for val in values[1:]:
+        cur=root;node=Node(val);nodes.append(node)
+        while True:
+            side='left' if val<cur.val else 'right'
+            if getattr(cur,side) is None:setattr(cur,side,node);break
+            cur=getattr(cur,side)
+    return root,nodes
+checks=0
+for n in range(1,8):
+    for seq in permutations((-8,-3,0,2,5,9,17)[:n]):
+        root,nodes=build(seq);before=[(x.val,x.left,x.right) for x in nodes]
+        for k,want in enumerate(sorted(seq),1):
+            assert solve(root,k)==want;checks+=1
+        assert before==[(x.val,x.left,x.right) for x in nodes]
+class StopAtFirst:
+    val=-4
+    left=None
+    @property
+    def right(self):raise AssertionError('must return before reading right at k=0')
+assert solve(StopAtFirst(),1)==-4
+def wrong(old,new,values,k):
+    bad={};exec(body.replace(old,new),bad);root,_=build(values)
+    try: actual=bad['kth_smallest'](root,k)
+    except (IndexError,AttributeError):return
+    assert actual!=sorted(values)[k-1],(old,new,actual)
+wrong('stack.pop()','stack.pop(0)',[5,1,7],1)
+wrong('if k == 0:','if k == 1:',[5,1,7],2)
+wrong('return root.val','return root',[5,1,7],1)
+wrong('root = root.right','root = root.left',[5,1,7],3)
+print(f'Kth Smallest BST independent sorted input oracle: {checks} legal ranks across insertion permutations size 1–7 with negative/zero/skew, unchanged node pointers; early stop and wrong FIFO/off-by-one/node/right counterexamples')
+`,JSON.stringify(kthBstPieces)],{encoding:'utf8'});
+assert.equal(kthBstOracle.status,0,kthBstOracle.stderr);console.log(kthBstOracle.stdout.trim());
+const kthBstProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(kthBstProgress,'kth-smallest-bst'));assert(approach.choose(kthBstProgress,'kth-smallest-bst','inorder-stack'));
+assert.deepEqual(kthBstProgress.solved,[]);assert.deepEqual(kthBstProgress.mastery,{});assert.deepEqual(kthBstProgress.history,[]);assert.equal(kthBstProgress.money,100);
+let kthBstBefore=[];for(const [index,key] of [[0,'empty-stack'],[1,'walk-valid-rank'],[2,'push-left']])kthBstBefore=kthBstOps.record(kthBstBefore,index,key);
+assert.deepEqual(Array.from(kthBstOps.retry(kthBstOps.record(kthBstBefore,3,'pop-first'),3)),Array.from(kthBstBefore));
+assert.equal(kthBstOps.retry(kthBstOps.record(kthBstBefore,3,'pop-last'),3),null);
+assert.ok(!approach.variants.some(p=>p.id==='kth-smallest-bst'),'same-job practice must not change mixed review');
+
 const lcaBrief=approach.getForChallenge('lca-bst',null);
 assert.ok(lcaBrief,'Lowest Common Ancestor needs its own optional Think first');
 assert.equal(lcaBrief.correct,'directed-walk');

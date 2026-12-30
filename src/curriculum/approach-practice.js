@@ -3054,6 +3054,89 @@
     },
   ], true);
 
+  const kthBstBrief = {
+    id: 'kth-smallest-bst', title: 'Kth Smallest Element in a BST',
+    prompt: 'The city wants the third-smallest address in its ordered directory tree. Each branch on the left contains smaller keys; each branch on the right contains larger keys. Rank k starts at 1 and is valid. How can you visit only as many keys as necessary?',
+    correct: 'inorder-stack',
+    choices: [
+      ['level-order', 'Visit every level from the root downward and count nodes', 'Level order can see a large root before a smaller leaf. It does not preserve sorted key order.'],
+      ['inorder-stack', 'Visit left subtree, then node, then right subtree, stopping at rank k', 'Right. Inorder traversal of a BST visits keys in increasing order. Use a list as a stack to remember pending ancestors and stop at the kth pop.'],
+      ['right-first', 'Visit right subtree, node, then left subtree and count up from 1', 'Reverse inorder gives the largest keys first. The kth smallest is counted from the other end.'],
+    ],
+  };
+  const kthBstOps = operations([
+    {
+      id: 'seed', title: 'Start a Python stack of pending nodes',
+      question: 'The directory root has key 8, but it may not be smallest. Which empty data structure supports append() and pop() so you can remember an ancestor and retrieve the most recent one?',
+      before: 'root.val = 8; k = 3; no pending nodes yet', correct: 'empty-stack',
+      choices: [
+        ['none-stack', 'stack = None', 'None represents the absence of an object, not an empty stack. The first append(root) would raise AttributeError.', 'no stack object to append to'],
+        ['empty-stack', 'stack = []', 'Yes. A Python list is a convenient LIFO stack. Each saved item will be a TreeNode reference, not its integer key.', 'stack = []'],
+        ['set-stack', 'stack = set()', 'A set has no append() method; even using add(), its pop() does not promise the most-recent node. Inorder needs last-in, first-out.', 'no guaranteed ancestor order'],
+      ],
+    },
+    {
+      id: 'outer', title: 'Continue until the valid rank is reached',
+      question: 'A left descent can temporarily leave root as None while the stack still holds unvisited ancestors. The problem guarantees a valid rank. Which outer loop continues until the kth visit returns?',
+      before: 'stack initially []; later root can be None with stack nonempty', correct: 'walk-valid-rank',
+      choices: [
+        ['while-stack', 'while stack:', 'The stack starts empty, so this would skip the whole search. A node must first be saved from root.', 'zero iterations at initialization'],
+        ['walk-valid-rank', 'while True:', 'Yes. For a valid 1-indexed k, a visit eventually returns when k reaches 0. If invalid ranks were allowed, a guarded loop and explicit failure handling would be needed.', 'keeps walking until kth visit'],
+        ['while-root', 'while root is not None:', 'After visiting a leaf, its right child can be None even when ancestors remain in the stack. The outer loop would stop too soon.', 'stops despite pending ancestors'],
+      ],
+    },
+    {
+      id: 'left', title: 'Save each ancestor and descend all the way left',
+      question: 'Starting at node 8, then 3, then leaf 1, which code saves the actual nodes while walking down to the smallest unvisited node?',
+      before: 'root.val = 8; root.left.val = 3; next left = 1; stack = []', correct: 'push-left',
+      choices: [
+        ['push-value', '    while root is not None:\n        stack.append(root.val)\n        root = root.left', 'This stores integers, not nodes. After popping, an integer has no .val or .right child to continue the traversal.', 'stack holds keys [8,3,1], not node references'],
+        ['push-left', '    while root is not None:\n        stack.append(root)\n        root = root.left', 'Yes. Save each node before following its left link. When root is None, the last saved node is the smallest unvisited one.', 'stack nodes [8,3,1]; root = None'],
+        ['push-right', '    while root is not None:\n        stack.append(root)\n        root = root.right', 'That walks toward larger keys first. The kth smallest starts on the left, not the right.', 'walks to the largest side first'],
+      ],
+    },
+    {
+      id: 'visit', title: 'Pop the most recently saved node',
+      question: 'The stack holds node references [8,3,1], where 1 was saved last. Which Python operation retrieves the next smallest node and removes it from the pending stack?',
+      before: 'stack nodes [8,3,1]; root = None; k = 3', correct: 'pop-last',
+      choices: [
+        ['pop-first', '    root = stack.pop(0)', 'pop(0) removes the oldest saved ancestor, node 8, before its smaller descendants. This is FIFO; the inorder stack needs LIFO.', 'wrong first visit: node 8'],
+        ['pop-last', '    root = stack.pop()', 'Yes. pop() without an index removes the last saved node, 1. The other ancestors stay pending.', 'visit node 1; stack nodes [8,3]'],
+        ['peek-last', '    root = stack[-1]', 'Peeking finds node 1 but does not remove it. A later iteration can count the same node again.', 'node 1 still pending'],
+      ],
+    },
+    {
+      id: 'rank', title: 'Count exactly one visited node',
+      question: 'k was 3. You just popped and visited node 1, while 8 and 3 are still pending. Which line reduces the remaining rank by exactly one?',
+      before: 'k = 3; visited 1; pending nodes [8,3]', correct: 'decrement-visit',
+      choices: [
+        ['count-pending', '    k -= len(stack)', 'Those two pending ancestors have not been visited. Counting them now skips a rank.', 'wrong k = 1'],
+        ['decrement-visit', '    k -= 1', 'Yes. Each pop visits precisely one node in sorted order. Saving ancestors on the way down is not a visit.', 'k = 2 after visiting 1'],
+        ['increase-rank', '    k += 1', 'The remaining rank should shrink as nodes are visited. Increasing it moves away from the stopping condition.', 'wrong k = 4'],
+      ],
+    },
+    {
+      id: 'stop', title: 'Return the value as soon as the kth node is visited',
+      question: 'The traversal later pops node 4 as the third visit (1, 3, 4), so the remaining k is now 0. Which branch returns the requested integer without examining another subtree?',
+      before: 'visited 1,3,4; root.val = 4; k = 0', correct: 'return-value',
+      choices: [
+        ['return-one', '    if k == 1:\n        return root.val', 'Since k was reduced after each visit, checking 1 returns one visit too early (node 3 for initial k=3).', 'wrong: returned node 3 value too early'],
+        ['return-value', '    if k == 0:\n        return root.val', 'Yes. This problem asks for the integer key, unlike Lowest Common Ancestor which returns a node. Stop before reading the right child. O(h+k) time and O(h) auxiliary stack space: k visits plus at most h saved-but-unvisited nodes; h is tree height and can be n on a skewed tree.', 'returns integer 4 at rank 3'],
+        ['return-node', '    if k == 0:\n        return root', 'This returns the TreeNode object instead of the required key. Return .val for this mission.', 'TreeNode object, not integer 4'],
+      ],
+    },
+    {
+      id: 'right', title: 'If not done, explore the right subtree before another pop',
+      question: 'Revisit the earlier state: after popping node 3, k is 1. Its right child is 6, with left child 4. Which move prepares the next iteration to find node 4 instead of immediately counting node 6 or ignoring its subtree?',
+      before: 'root.val = 3; k = 1; right = 6, whose left = 4', correct: 'right-next',
+      choices: [
+        ['left-again', '    root = root.left', 'The left subtree of node 3 has already been visited. Walking left again can count node 1 twice.', 'wrong: returns to visited node 1'],
+        ['right-next', '    root = root.right', 'Yes. The next outer iteration again descends as far left as possible, now from 6 to 4. If the right subtree is empty, the next pending ancestor is popped instead.', 'root references 6; next left descent reaches 4'],
+        ['return-right', '    return root.right.val', 'The right child is 6, but node 4 below it is smaller. Returning the child immediately skips the next proper inorder visit.', 'wrong: returns 6 instead of 4'],
+      ],
+    },
+  ], true);
+
   const lcaBrief = {
     id: 'lca-bst', title: 'Lowest Common Ancestor of a BST',
     prompt: 'Two requested address nodes are in the city’s ordered directory tree. At each junction, smaller keys are on the left and greater keys on the right. Find their deepest shared ancestor, which may be one of the requested nodes. What makes the search fast?',
@@ -3191,7 +3274,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3447,5 +3530,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, scratch, dispatchTransfer };
 })();
