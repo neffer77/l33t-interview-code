@@ -2180,6 +2180,122 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_components_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'connected-components', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def count_components(n, edges):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Number of Connected Components',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'connected-components')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Number of Connected Components',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="all-unseen-components"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('Isolated intersections each count once')
+            launch=panel.get_by_role('button',name='Practice connected component DFS operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','components')
+            launch.tap()
+            expect(panel.get_by_text('Create an independent neighbor list for every vertex',exact=True)).to_be_visible()
+            choices=panel.locator('[data-components-choice]')
+            trace=panel.locator('[data-components-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-components-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__componentsChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-components-choice]');
+                    window.__componentsChoiceTouch={trusted:e.isTrusted,key:b?.dataset.componentsChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__componentsChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('aliased-lists')
+            expect(trace).to_contain_text('wrong: all four rows share one list')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('separate-lists');expect(trace).to_contain_text('independent lists')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('one-direction')
+            expect(trace).to_contain_text('wrong graph = [[], [0]]')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('undirected-edges');expect(trace).to_contain_text('graph = [[1], [0]]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('dict-seen')
+            expect(trace).to_contain_text('wrong: empty dictionary')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('seen-count');expect(trace).to_contain_text('count = 0')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('scan-edges')
+            expect(trace).to_contain_text('wrong: scans 0 and 1 only')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('all-starts');expect(trace).to_contain_text('scans 0 through 4')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('new-component')
+            expect(trace).to_contain_text('count = 2; seen = {0,1,2}; stack = [2]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('stack-pop')
+            expect(trace).to_contain_text('node = 2; stack = [1]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('push-without-seen')
+            expect(trace).to_contain_text('wrong: pushes 2 but seen remains {0,1}')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('wrong: pushes 2 but seen remains {0,1}')
+            expect(panel.get_by_role('status')).to_contain_text('a cycle can make the work repeat indefinitely')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('mark-before-push');expect(trace).to_contain_text('seen = {0,1,2}; stack = [1,2]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-seen-size')
+            expect(trace).to_contain_text('wrong: returns 5')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('return-count');expect(trace).to_contain_text('returns 3 components')
+            expect(panel.get_by_role('status')).to_contain_text('O(V+E) time and O(V+E) auxiliary space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'connected-components-{width}-trace.png'))
+            assert progress(page)==before,'Number of Connected Components operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Number of Connected Components operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Number of Connected Components eight optional adjacency/DFS operations, trusted list/direction/isolate/seen correction and reload, both draft modes and no rewards: OK',flush=True)
+
 def verify_same_tree_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -4837,6 +4953,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-components', action='store_true')
     cli.add_argument('--only-same-tree', action='store_true')
     cli.add_argument('--only-invert-tree', action='store_true')
     cli.add_argument('--only-validate-bst', action='store_true')
@@ -4867,7 +4984,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_same_tree:
+        if args.only_components:
+            verify_components_operations(browser,args)
+        elif args.only_same_tree:
             verify_same_tree_operations(browser,args)
         elif args.only_invert_tree:
             verify_invert_tree_operations(browser,args)
@@ -5013,3 +5132,4 @@ if __name__ == '__main__':
                 verify_validate_bst_operations(browser, args)
                 verify_invert_tree_operations(browser, args)
                 verify_same_tree_operations(browser, args)
+                verify_components_operations(browser, args)
