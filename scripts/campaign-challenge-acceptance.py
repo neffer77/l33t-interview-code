@@ -756,7 +756,87 @@ def check_wind_training(page, _card, editor, out, ready=False):
     assert_meter(reward['granted'])
     print(f"Wind Farm resource job {viewport} ({'ready' if ready else 'Research locked'}): wallet gap, no example/wrong payout, explicit same blueprint return and no auto-spend: OK",flush=True)
     print(f"Wind Farm goal receipt {viewport} ({'ready' if ready else 'Research locked'}): genuine Stock judge, correct reward and Build button, no auto-spending, reload retained receipt: OK",flush=True)
-    if ready: return
+    if ready:
+        # The actual learned-and-funded blueprint must not bypass the new
+        # placement decision. Buy the exact priced card, cancel twice and
+        # cold reopen the owned item before placing on a player-selected lot.
+        def touch_control(button):
+            button.scroll_into_view_if_needed()
+            hit=button.evaluate("""b=>{const r=b.getBoundingClientRect();return {
+              x:r.x+r.width/2,y:r.y+r.height/2,ok:Math.min(r.width,r.height)>=44&&
+              [.1,.5,.9].every(a=>[.1,.5,.9].every(c=>b.contains(document.elementFromPoint(r.left+r.width*a,r.top+r.height*c))))}}""")
+            assert hit['ok'],hit
+            page.touchscreen.tap(hit['x'],hit['y'])
+        def goal_state():
+            return page.evaluate("()=>state.learningCity.buildReady")
+        def paid_boundary():
+            return page.evaluate("""()=>({owned:[...state.buildings],resources:Codeopolis.ConceptResources.balances(state),
+              solved:[...state.solved],xp:state.xp,solves:state.codingRewards.solves,history:state.codingRewards.history,
+              tech:[...state.tech],drafts:{...state.attempts},placed:Codeopolis.game.world.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}))})""")
+        def trace():
+            page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,e=window.__learnedPlacement={spends:[],placed:[],goals:[],dom:[],purchase:[]};
+              const econ=C.MultiResourceEconomy,original=econ.purchaseBuilding;
+              econ.purchaseBuilding=function(world,state,id){
+                const before={money:state.money,resources:C.ConceptResources.balances(state)};
+                try{return original.apply(this,arguments)}
+                finally{e.purchase.push({id,before,after:{money:state.money,resources:C.ConceptResources.balances(state)}})}
+              };
+              C.events.on('economy:spent',r=>{if(r.source==='building:solar')e.spends.push(r)});
+              C.events.on('placement:confirmed',r=>e.placed.push(r));
+              C.events.on('learning-city:goal-built',r=>e.goals.push(r));
+              document.addEventListener('pointerdown',r=>{if(r.target===C.phaserCity.game.canvas||r.target.closest?.('[data-build-id="solar"],[data-placement-cancel]'))
+                e.dom.push({trusted:r.isTrusted,type:r.pointerType,canvas:r.target===C.phaserCity.game.canvas,button:r.target.closest?.('button')?.textContent});},true);
+            }""")
+        def events():return page.evaluate('()=>window.__learnedPlacement')
+        hud=page.locator('.p1-placement-hud')
+        page.set_viewport_size({'width':390,'height':500});CITY.R14.wait_city(page)
+        expect(wind.get_by_text('Goal ready',exact=True)).to_be_visible()
+        goal=goal_state();assert goal['buildingId']=='solar' and goal['site'] is None,goal
+        cost=page.evaluate("()=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'solar').economyCost")
+        before_purchase=paid_boundary();trace()
+        touch_control(actual_build)
+        expect(hud).to_contain_text('Place Wind Farm')
+        assert goal_state()==goal and structures()==earned_structures,'Blueprint purchase must not auto-place or retire the goal'
+        paid=paid_boundary()
+        assert paid['owned'].count('solar')==before_purchase['owned'].count('solar')+1 and paid['placed']==before_purchase['placed']
+        assert all(paid['resources'][k]==before_purchase['resources'][k]-v for k,v in cost['resources'].items()),(paid,before_purchase,cost)
+        assert len(events()['spends'])==len(events()['purchase'])==1 and events()['spends'][0]['cost']==cost,events()
+        purchase=events()['purchase'][0]
+        assert purchase['after']['money']==purchase['before']['money']-cost['money'],purchase
+        assert events()['placed']==events()['goals']==[]
+        touch_control(hud.get_by_role('button',name='Cancel',exact=True));expect(hud).to_be_hidden()
+        assert paid_boundary()==paid and goal_state()==goal
+        # A real short-phone cold reopen preserves the goal and paid item.
+        page.set_viewport_size({'width':320,'height':390})
+        page.reload(wait_until='domcontentloaded');CITY.R14.wait_city(page)
+        assert paid_boundary()==paid and goal_state()==goal
+        trace();view_farm(locked=False)
+        expect(wind.get_by_text('Paid goal · Place',exact=True)).to_be_visible()
+        expect(wind.locator('[data-catalog-cost]')).to_have_text('Already paid · No second payment')
+        touch_control(actual_build);expect(hud).to_contain_text('Place Wind Farm')
+        assert paid_boundary()==paid and goal_state()==goal
+        touch_control(hud.get_by_role('button',name='Cancel',exact=True));expect(hud).to_be_hidden()
+        assert paid_boundary()==paid and goal_state()==goal and events()['spends']==[]
+        view_farm(locked=False);touch_control(actual_build)
+        expect(hud).to_contain_text('Place Wind Farm')
+        CITY.R14.wait_city(page)
+        aims=CITY.R14.aimed_map_points(page);assert aims
+        site=aims[0];page.touchscreen.tap(site['px'],site['py'])
+        expect(hud).to_be_hidden()
+        actual=paid_boundary()
+        assert len(actual['placed'])==len(paid['placed'])+1 and all(p in actual['placed'] for p in paid['placed']),(actual,paid)
+        for key in ('owned','resources','solved','xp','solves','history','tech','drafts'):assert actual[key]==paid[key],(key,actual,paid)
+        assert goal_state() is None and len(events()['goals'])==len(events()['placed'])==1,events()
+        placed=events()['placed'][0];goal_receipt=events()['goals'][0]
+        assert placed['fromInventory'] and [placed['x'],placed['y']]==[site['x'],site['y']] and placed['id']=='solar',placed
+        assert goal_receipt['buildingId']=='solar' and goal_receipt['site']=={'x':site['x'],'y':site['y']} and goal_receipt['placedAt']==placed['placedAt'],goal_receipt
+        assert events()['spends']==events()['purchase']==[] and any(d['trusted'] and d['type']=='touch' and d['canvas'] for d in events()['dom']),events()
+        page.reload(wait_until='domcontentloaded');CITY.R14.wait_city(page)
+        assert paid_boundary()==actual and goal_state() is None
+        expect(hud).to_be_hidden()
+        expect(page.locator('.city-placement-cue')).to_have_count(0)
+        print('Learned Wind Farm actual ready goal: 390x500 exact price once and cancel, 320x390 cold owned resume/cancel/selected trusted plot, one identical goal receipt, no extra debit/reward and durable clear',goal_receipt,flush=True)
+        return
     catalog.get_by_role('button',name='Close building catalog').tap()
     tab('challenge')
     expect(editor).to_have_value(correct)
