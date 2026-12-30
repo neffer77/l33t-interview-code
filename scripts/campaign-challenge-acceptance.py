@@ -283,6 +283,9 @@ def check(page, _placed, editor, out, bonus_route=False):
     house_key=':'.join(str(actual_house['origin'][k]) for k in ('id','x','y','placedAt'))
     house_action=economy.locator(f'[data-r9-earn="{house_key}"]')
     candidate=(actual_house.get('offer') or {}).get('challenge')
+    if actual_house['status']['state']=='shortage':
+        label=page.evaluate('''p=>Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').shortageLabels?.find(r=>r.origin.x===p.x&&r.origin.y===p.y)?.label?.text||null''',house)
+        assert label and all(str(n) in label for n in actual_house['status']['missing'].values()),(actual_house,label)
     if candidate:
         expect(house_action).to_have_attribute('data-r9-challenge',candidate['id'])
     else:expect(house_action).to_have_count(0)
@@ -974,6 +977,67 @@ def check_recurrent_supply(page, editor, out):
     def solves():
         return page.evaluate('()=>state.codingRewards.solves')
     baseline=solves()
+    economy=page.get_by_role('region',name='City economy & supply chains')
+    map_cue=page.locator('.r9-map-shortage:not([hidden])')
+    market_key=page.evaluate('p=>["market",p.x,p.y,Codeopolis.game.world.tile(p.x,p.y).placedAt].join(":")',target)
+    def map_state():
+        return page.evaluate('''()=>{const C=Codeopolis,w=C.game.world,cam=C.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+          return {camera:[cam.scrollX,cam.scrollY,cam.zoom],selected:w.world.selected,solved:[...state.solved],resources:C.ConceptResources.balances(state),
+            owned:[...state.buildings],active:state.interviewCityCampaign.active||null,history:state.interviewCityCampaign.history.length}}''')
+    # Explicitly frame this isolated seeded market for geometry only, before
+    # the trusted physical action. The action itself must not pan or select.
+    for width,height in [(390,500),(320,390)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.evaluate('''p=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),v=s.toWorld(p.x,p.y);
+          s.cameras.main.centerOn(v.x,v.y-40);s.persistCamera();s.refresh()}''',target)
+        expect(map_cue).to_be_visible(timeout=10000)
+        expect(map_cue).to_have_attribute('data-plot',market_key)
+        expect(map_cue).to_have_text('Needs 2 Materials')
+        geometry=map_cue.evaluate('''b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+          clear:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}''')
+        assert geometry['clear'] and min(geometry['w'],geometry['h'])>=44,geometry
+        # DOM ownership alone misses occupied Phaser targets. Independently
+        # project actual building sprite bounds and road/curb envelopes.
+        covered=map_cue.evaluate("""b=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main,
+          c=s.game.canvas.getBoundingClientRect(),r=b.getBoundingClientRect(),wx=cam.scrollX+cam.width/2,wy=cam.scrollY+cam.height/2;
+          const px=x=>c.left+((x-wx)*cam.zoom+cam.width/2)*c.width/cam.width,
+            py=y=>c.top+((y-wy)*cam.zoom+cam.height/2)*c.height/cam.height;
+          const overlap=(x,y,w,h)=>r.right>px(x)&&r.left<px(x+w)&&r.bottom>py(y)&&r.top<py(y+h);
+          const covered=[];
+          for(const [key,ref] of s.buildingRefs){const a=ref.image.getBounds();if(overlap(a.x,a.y,a.width,a.height))covered.push('building:'+key)}
+          for(const road of s.snapshot.roads){const p=s.toWorld(road.x,road.y);if(overlap(p.x-32,p.y-30,72,46))covered.push('road:'+road.x+','+road.y)}
+          return covered}""")
+        assert not covered,('Map shortage covers occupied art',covered,geometry)
+        before=map_state()
+        page.evaluate("""()=>{window.__shortageTap=null;document.addEventListener('click',e=>{const b=e.target.closest?.('.r9-map-shortage');
+          window.__shortageTap={trusted:e.isTrusted,key:b?.dataset.plot||null}},{once:true,capture:true})}""")
+        if out:page.screenshot(path=str(out/f'map-shortage-{width}-{height}.png'))
+        page.touchscreen.tap(geometry['x'],geometry['y'])
+        expect(economy).to_be_visible()
+        expect(map_cue).to_have_count(0)
+        assert page.evaluate('()=>window.__shortageTap')=={'trusted':True,'key':market_key}
+        assert map_state()==before and solves()==baseline,(before,map_state())
+        row=economy.locator(f'[data-r9-review][data-r9-plot="{market_key}"]')
+        expect(row.locator('strong')).to_be_focused()
+        expect(row).to_contain_text('Needs 2 Materials')
+        action=row.locator('[data-r9-earn]')
+        expect(action).to_have_attribute('data-r9-challenge',fixture['preview'])
+        action.scroll_into_view_if_needed()
+        assert action.evaluate('b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        economy.get_by_role('button',name='Done',exact=True).tap()
+        expect(economy).not_to_be_visible()
+        assert map_state()==before
+        print('Map shortage cue isolated exact market: trusted review, no camera/selection/job/credit',width,height,geometry,flush=True)
+    # Enter and leave the actual road tool without painting; the map cue must
+    # not take ownership of a road gesture or launch an operating job.
+    road_before=page.evaluate("()=>Codeopolis.game.world.roadTiles().map(t=>[t.x,t.y])")
+    page.locator('#p1RoadFab').tap()
+    expect(page.locator('.p1-road-hud.show')).to_be_visible()
+    expect(map_cue).not_to_be_visible()
+    page.locator('.p1-road-hud.show').get_by_role('button',name='Done',exact=True).tap()
+    assert page.evaluate("()=>Codeopolis.game.world.roadTiles().map(t=>[t.x,t.y])")==road_before
+    assert solves()==baseline
+    page.set_viewport_size({'width':390,'height':500})
     economy_fab=page.locator('.r9ef')
     expect(economy_fab).to_be_attached()
     if not economy_fab.is_visible():
@@ -1046,6 +1110,7 @@ def check_recurrent_supply(page, editor, out):
         shell.locator('ion-tab-button[data-tab="city"]').tap()
         expect(shell).to_have_attribute('data-view','city')
         if close_inspector.is_visible():close_inspector.tap()
+        expect(map_cue).to_have_count(0)
         print('Economy direct exact matching supply launch/resume, isolated fixture',width,height,active['origin'],geometry,flush=True)
     page.set_viewport_size({'width':390,'height':500})
     if not economy_fab.is_visible():page.locator('.hud-dock-more').filter(visible=True).tap()
@@ -1076,6 +1141,7 @@ def check_recurrent_supply(page, editor, out):
     original.tap()
     expect(shell).to_have_attribute('data-view','city')
     assert page.evaluate('()=>Codeopolis.game.world.world.selected')==target and solves()==baseline+1
+    expect(map_cue).not_to_be_visible()
     close=page.locator('#p1BuildingManager').get_by_role('button',name='Close',exact=True)
     if close.is_visible(): close.tap()
     open_jobs()
