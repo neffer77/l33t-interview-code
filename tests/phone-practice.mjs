@@ -192,6 +192,73 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const sameTreeBrief=approach.getForChallenge('same-tree',null);
+assert.ok(sameTreeBrief,'Same Tree needs its own optional Think first');
+assert.equal(sameTreeBrief.correct,'matching-positions');
+const sameTreeOps=approach.sameTreeOps;
+assert.deepEqual(Array.from(sameTreeOps.steps,s=>s.correct),['none-or-identity','compare-values','left-pair','right-pair','both-match']);
+const sameTreeParts=sameTreeOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const sameTreeOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+from functools import lru_cache
+parts=json.loads(sys.argv[1]);body='def is_same_tree(p,q):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['is_same_tree']
+class Node:
+    def __init__(self,val,left=None,right=None):self.val,self.left,self.right=val,left,right
+@lru_cache(None)
+def shapes(n):
+    if n==0:return (None,)
+    return tuple((l,r) for i in range(n) for l in shapes(i) for r in shapes(n-1-i))
+def build(shape,vals):
+    if shape is None:return None
+    return Node(next(vals),build(shape[0],vals),build(shape[1],vals))
+def positions(root):
+    if root is None:return {}
+    out={};queue=[('',root)]
+    for path,node in queue:
+        out[path]=node.val
+        if node.left is not None:queue.append((path+'L',node.left))
+        if node.right is not None:queue.append((path+'R',node.right))
+    return out
+def snap(root):
+    return (id(root),root.val,snap(root.left),snap(root.right)) if root is not None else None
+trees=[(build(sh,iter(vals)),sh,vals) for n in range(5) for sh in shapes(n) for vals in product((-1,0,2),repeat=n)]
+entries=[(r,positions(r),snap(r)) for r,_,_ in trees]
+checks=0
+for p,pm,ps in entries:
+    for q,qm,qs in entries:
+        assert solve(p,q) is (pm==qm)
+        checks+=1
+for root,_,before in entries:assert snap(root)==before
+# Independently allocated but equal trees, including deliberate deeper mismatches.
+for n in range(5,8):
+    for sh in shapes(n):
+        for v in (-1,0,5):
+            p=build(sh,iter([v]*n));q=build(sh,iter([v]*n));r=build(sh,iter([v]*(n-1)+[v+1]))
+            assert p is not q and solve(p,q) is True and solve(p,r) is False;checks+=2
+def wrong(old,new,p,q):
+    bad={};exec(body.replace(old,new),bad)
+    try:actual=bad['is_same_tree'](p,q)
+    except (AttributeError,RecursionError):return
+    assert actual is not (positions(p)==positions(q)),(old,new,actual)
+wrong('p is None or q is None','p is None and q is None',Node(0),None)
+wrong('return p is q','return True',None,Node(0))
+wrong('if p.val != q.val:','if p is not q:',Node(0),Node(0))
+wrong('is_same_tree(p.left, q.left)','is_same_tree(p.left, q.right)',Node(0,Node(2)),Node(0,Node(2)))
+wrong('is_same_tree(p.right, q.right)','is_same_tree(p.left, q.left)',Node(0,None,Node(2)),Node(0,None,Node(-1)))
+wrong('return left_matches and right_matches','return left_matches or right_matches',Node(0,Node(2)),Node(0,Node(-1)))
+print(f'Same Tree independent position-map oracle: {checks} ordered tree pairs, arbitrary shapes/negative/zero/duplicates, independently allocated equal and deep mismatch, nonmutation and wrong-pair counterexamples')
+`,JSON.stringify(sameTreeParts)],{encoding:'utf8'});
+assert.equal(sameTreeOracle.status,0,sameTreeOracle.stderr);console.log(sameTreeOracle.stdout.trim());
+const sameTreeProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(sameTreeProgress,'same-tree'));assert(approach.choose(sameTreeProgress,'same-tree','matching-positions'));
+assert.deepEqual(sameTreeProgress.solved,[]);assert.deepEqual(sameTreeProgress.mastery,{});assert.deepEqual(sameTreeProgress.history,[]);assert.equal(sameTreeProgress.money,100);
+let sameTreeBefore=[];for(const [index,key] of [[0,'none-or-identity'],[1,'compare-values'],[2,'left-pair'],[3,'right-pair']])sameTreeBefore=sameTreeOps.record(sameTreeBefore,index,key);
+assert.deepEqual(Array.from(sameTreeOps.retry(sameTreeOps.record(sameTreeBefore,4,'either-matches'),4)),Array.from(sameTreeBefore));
+assert.equal(sameTreeOps.retry(sameTreeOps.record(sameTreeBefore,4,'both-match'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='same-tree'),'same-job practice must not change mixed review');
+
 const invertTreeBrief=approach.getForChallenge('invert-tree',null);
 assert.ok(invertTreeBrief,'Invert Binary Tree needs its own optional Think first');
 assert.equal(invertTreeBrief.correct,'mirror-recursively');

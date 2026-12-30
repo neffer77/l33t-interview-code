@@ -141,3 +141,41 @@ const crisisQuote=C.MultiResourceEconomy.previewHousing(crisisWorld);
 if(JSON.stringify(crisisState)!==crisisBefore||!crisisQuote.build||crisisQuote.build.before.capacity>=normalHousing)throw new Error('Crisis housing projection must use the live crisis model without mutation');
 if(!C.MultiResourceEconomy.purchaseBuilding(crisisWorld,crisisState,'house').ok||!crisisWorld.placeBuilding('house',crisisQuote.build.x,crisisQuote.build.y,{construction:false}).ok||crisisWorld.cityServiceSummary().housingCapacity!==crisisQuote.build.after.capacity)throw new Error('Actual fully built house during crisis must match its same-condition preview');
 console.log('Active severity-3 crisis forecast: affected house capacity and real new purchase agree, quote read-only: OK');
+
+// Actual Services render uses the same layout key across numeric updates.
+// Model DOM attachment explicitly: writing the section's innerHTML
+// disconnects its heading, whereas writing a dedicated body cannot.
+run('src/civilization/city-services-ui.js');
+{
+  const ui=Object.create(C.CityServicesUI.prototype);
+  const state={money:1000,population:18,energy:5,buildings:['house','grid'],world:{width:7,height:5,migrated:true}};
+  const world=new (C.get('WorldSystem'))(state);
+  world.placeBuilding('house',1,1,{construction:false});world.placeBuilding('grid',5,1,{construction:false});
+  ui.world=world;
+  let card=null,key=null,grid={innerHTML:''},close={onclick:null,focus(){}};
+  const section=markup=>{
+    const h={isConnected:true},body={innerHTML:markup};
+    return {heading:h,body,querySelector:s=>s==='[data-service-migration-body]'?body:null,
+      set innerHTML(v){h.isConnected=false;body.innerHTML=v}};
+  };
+  ui.panel={
+    classList:{contains:()=>false},scrollTop:0,
+    querySelector(s){return s==='.p1-services-grid'?grid:s==='[data-service-migration]'?card:s==='[data-service-migration-body]'?card?.body:s==='.p1-services-close'?close:null},
+    querySelectorAll:()=>[],get children(){return card?[card]:[]},
+    insertBefore(fragment,before){if(before!==card)throw Error('Migration section must remain attached across layout changes')},
+    set innerHTML(v){if(card)card.heading.isConnected=false;card=section(v)}
+  };
+  context.document={activeElement:null,createElement(tag){
+    if(tag!=='template')throw Error('unexpected DOM type '+tag);
+    return {content:{querySelector:()=>({remove(){}})},innerHTML:''};
+  }};
+  ui.render();key=ui.layoutKey;const old=card.heading,oldBody=card.body.innerHTML;
+  state.population=17;ui.render();
+  if(key!==ui.layoutKey)throw Error('Fixture must exercise the exact same-layout numeric migration update');
+  if(!old.isConnected||card.heading!==old)throw Error('Same-layout numeric migration update detached the actual heading');
+  if(card.body.innerHTML===oldBody||!card.body.innerHTML.includes('Residents 17'))throw Error('Live migration text must update while its heading stays attached');
+  world.setRoad(1,2,true);ui.render();
+  if(key===ui.layoutKey)throw Error('Expected genuine road topology layout change');
+  if(!old.isConnected||card.heading!==old)throw Error('Real road layout change detached existing migration heading');
+  console.log('Services migration heading survives same-layout resident and real road layout changes; live body still updates: OK');
+}

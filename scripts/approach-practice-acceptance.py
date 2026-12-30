@@ -2180,6 +2180,111 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_same_tree_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'same-tree', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def is_same_tree(p, q):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Same Tree',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'same-tree')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Same Tree',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="matching-positions"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('entire shape and every value must match')
+            launch=panel.get_by_role('button',name='Practice tree equality operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','sameTree')
+            launch.tap()
+            expect(panel.get_by_text('Handle either absent node before reading values',exact=True)).to_be_visible()
+            choices=panel.locator('[data-same-tree-choice]')
+            trace=panel.locator('[data-same-tree-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-same-tree-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__sameTreeChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-same-tree-choice]');
+                    window.__sameTreeChoiceTouch={trusted:e.isTrusted,key:b?.dataset.sameTreeChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__sameTreeChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('none-and')
+            expect(trace).to_contain_text('wrong: case B reaches p.val on None')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('none-or-identity');expect(trace).to_contain_text('case A True; case B False')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('object-identity')
+            expect(trace).to_contain_text('wrong: separate equal nodes rejected')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('compare-values');expect(trace).to_contain_text('0 == 0: continue comparing children')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('left-cross')
+            expect(trace).to_contain_text('wrong: compares two key-2 nodes')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('wrong: compares two key-2 nodes')
+            expect(panel.get_by_role('status')).to_contain_text('matching positions, not reversed shape')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('left-pair');expect(trace).to_contain_text('left_matches = False')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('right-root-only')
+            expect(trace).to_contain_text('wrong: returns True for both key 3')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('right-pair');expect(trace).to_contain_text('right_matches = False')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('either-matches')
+            expect(trace).to_contain_text('wrong: True or False gives True')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('both-match');expect(trace).to_contain_text('True and False gives False')
+            expect(panel.get_by_role('status')).to_contain_text('O(n) time for n nodes in the smaller tree')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'same-tree-{width}-trace.png'))
+            assert progress(page)==before,'Same Tree operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Same Tree operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Same Tree five optional recursive equality operations, trusted None/value/shape/AND correction and reload, both draft modes and no rewards: OK',flush=True)
+
 def verify_invert_tree_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -4732,6 +4837,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-same-tree', action='store_true')
     cli.add_argument('--only-invert-tree', action='store_true')
     cli.add_argument('--only-validate-bst', action='store_true')
     cli.add_argument('--only-kth-bst', action='store_true')
@@ -4761,7 +4867,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_invert_tree:
+        if args.only_same_tree:
+            verify_same_tree_operations(browser,args)
+        elif args.only_invert_tree:
             verify_invert_tree_operations(browser,args)
         elif args.only_validate_bst:
             verify_validate_bst_operations(browser,args)
@@ -4904,3 +5012,4 @@ if __name__ == '__main__':
                 verify_kth_bst_operations(browser, args)
                 verify_validate_bst_operations(browser, args)
                 verify_invert_tree_operations(browser, args)
+                verify_same_tree_operations(browser, args)
