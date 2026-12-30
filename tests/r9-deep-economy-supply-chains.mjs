@@ -61,6 +61,27 @@ assert.equal(sheet.startSupplyIssue(issue,candidate.id),false);
 C.InterviewCityCampaign=originalCampaign;
 console.log('Economy direct supply launch: actual exact placed identity, current shortage, current named job and no charge/credit');
 
+// A map shortage cue is a review action, not a new mission or a
+// camera/selection command. Verify exact live shortage identity on every tap.
+assert.equal(typeof sheet.reviewShortage,'function','visible shortage badge must route to exact Economy row');
+sheet.open=false;sheet.world.world.selected=null;
+C.ConceptResources.spend(s2,{materials:C.ConceptResources.balances(s2).materials},'fixture:empty-again');
+let reviewOpened=null;
+sheet.openPanel=options=>{reviewOpened=options;sheet.open=true};
+const reviewState=JSON.stringify(s2);
+assert.equal(sheet.reviewShortage({...issue,placedAt:51}),false,'replacement cannot inherit map cue');
+assert.equal(sheet.reviewShortage(issue),true);
+assert.equal(reviewOpened.reviewKey,sheet.issueKey(issue));
+assert.equal(sheet.world.world.selected,null);
+assert.equal(JSON.stringify(s2),reviewState);
+sheet.open=false;reviewOpened=null;sheet.world.world.tool={mode:'road'};
+assert.equal(sheet.reviewShortage(issue),false,'road paint must retain map ownership');
+sheet.world.world.tool={mode:'inspect'};
+C.ConceptResources.award(s2,{challenge:{pattern:'array',district:'arrays',difficulty:'Easy'}});
+assert.equal(sheet.reviewShortage(issue),false,'resolved shortage cue is no longer actionable');
+assert.equal(reviewOpened,null);
+console.log('Map shortage review: exact live placed issue, no selection, debit, or auto-job.');
+
 // Actual stored output, not the recipe maximum, is the last producer receipt.
 const productionState={money:20,population:0};C.ConceptResources.ensure(productionState);
 const productionWorld=new W(productionState,['market']);const plot=productionWorld.items[0];plot.tile.placedAt=123;
@@ -101,6 +122,21 @@ const scene={adapter:{state:cueState},world:cueWorld,snapshot:{buildings:cueWorl
   game:{canvas},cameras:{main:{width:390,height:500,scrollX:0,scrollY:0,zoom:1}},time:{delayedCall:(ms,fn)=>({ms,fn,remove(){}})},
   tweens:{add(){tweens++},killTweensOf(){}},add:{text(x,y,text){return {x,y,text,active:true,setOrigin(){return this},setDepth(){return this},setName(){return this},setScale(){return this},setAlpha(){return this},setPosition(a,b){this.x=a;this.y=b;return this},getBounds(){return{x:this.x-35,y:this.y-22,width:70,height:22}},destroy(){this.active=false}}}}};
 const V=C.SupplyChainVisuals;
+assert.equal(V.shortageText({missing:{materials:2,trade:1}}),'2 Materials · 1 Trade');
+let badgeReviews=0;
+const originalPhaser=C.phaserCity;
+C.phaserCity={host:{classList:{contains:()=>false},querySelector:()=>null},
+ economy:{open:false,currentShortage:origin=>origin.placedAt===500?{state:'shortage'}:null,reviewShortage:()=>{badgeReviews++;return true}}};
+const badgeOrigin={id:'market',x:0,y:1,placedAt:500};
+assert.equal(V.reviewBadge(scene,badgeOrigin),true);
+cueState.interviewCityCampaign={active:{challengeId:'other'}};
+assert.equal(V.reviewBadge(scene,badgeOrigin),false,'another active job owns attention');
+delete cueState.interviewCityCampaign;
+cueWorld.world.tool={mode:'road'};assert.equal(V.reviewBadge(scene,badgeOrigin),false,'road editing owns map');
+cueWorld.world.tool={mode:'inspect'};assert.equal(V.reviewBadge(scene,{...badgeOrigin,placedAt:900}),false,'stale plot cannot review');
+C.phaserCity.economy.open=true;assert.equal(V.reviewBadge(scene,badgeOrigin),false,'existing panel owns review');
+assert.equal(badgeReviews,1);
+C.phaserCity=originalPhaser;
 assert.equal(V.burst(scene,outputs[0]),true,'actual committed producer output creates a readable cue');
 const k='0,1',firstCue=scene.productionCues.get(k),firstLabel=firstCue.label,timer=firstCue.timer;
 assert.equal(firstLabel.text,'+3 Trade');assert.equal(tweens,0,'saved Comfort is static');

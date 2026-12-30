@@ -3,17 +3,116 @@
   const MAX_CUES=3,LIFETIME=2200;
   const keyFor=(x,y)=>`${x},${y}`;
   function center(scene,b){return scene.iso?.footprintCenter?.({footprint:b.footprint||{w:1,h:1}},b.x,b.y,scene.layout)||scene.toWorld?.(b.x,b.y)}
+  function shortageText(row){
+    const defs=C.ConceptResources?.RESOURCE_DEFS||{};
+    return Object.entries(row?.missing||{}).filter(([,n])=>n>0)
+      .map(([id,n])=>n+' '+(defs[id]?.name||id)).join(' · ');
+  }
   function draw(scene){
     const state=C.game?.state||window.state,model=C.CitySupplyModel;
-    if(!state||!model?.ensure(state).overlay)return;
+    scene.shortageLabels=[];
+    if(!state||!model?.ensure(state).overlay){clearShortageAction(scene);return}
     for(const b of scene.snapshot?.buildings||[]){
       const s=scene.world?.buildingSupplyStatus?.(b.x,b.y)||b.supply;if(!s?.hasRecipe)continue;
       if(['shortage','disconnected','budget'].includes(s.state)){
-        const p=center(scene,b),text=s.state==='shortage'?'SUPPLY':s.state==='disconnected'?'LOGISTICS':'BUDGET';
-        // Reserve the shared badge column; never pulse a whole street of warnings.
-        scene.add.text(p.x,scene.badgeY?.(b)??p.y-58,`⚠ ${text}`,{fontFamily:'monospace',fontSize:'8px',fontStyle:'bold',color:'#fff2df',backgroundColor:'#8e4338',padding:{x:4,y:2}}).setOrigin(.5,1).setDepth(10025);
+        const p=center(scene,b),text=s.state==='shortage'?(shortageText(s)||'SUPPLY'):s.state==='disconnected'?'LOGISTICS':'BUDGET';
+        // Reserve the existing shared badge column; replace at most one
+        // readable shortage label with an accessible map action when it fits.
+        const label=scene.add.text(p.x,scene.badgeY?.(b)??p.y-58,`⚠ ${text}`,{fontFamily:'monospace',fontSize:'8px',fontStyle:'bold',color:'#fff2df',backgroundColor:'#8e4338',padding:{x:4,y:2}}).setOrigin(.5,1).setDepth(10025);
+        if(s.state==='shortage'&&Number.isFinite(b.placedAt))
+          scene.shortageLabels.push({origin:{id:b.id,x:b.x,y:b.y,placedAt:b.placedAt},label,name:b.name||b.id});
       }
     }
+    updateShortageAction(scene);
+  }
+  function clearShortageAction(scene){
+    const cue=scene.shortageAction;if(!cue)return;
+    if(cue.row?.label?.active)cue.row.label.setVisible?.(true);
+    cue.row=null;cue.press=null;cue.node.hidden=true;
+  }
+  function shortageAllowed(scene){
+    const p=C.phaserCity,state=scene.adapter?.state;
+    return !!p?.economy&&allowed(scene)&&!p.host?.classList?.contains('hud-map-clear')
+      &&!state?.interviewCityCampaign?.active&&!state?.r4Construction?.neighborhoodJob
+      &&!state?.townCenterAdvancement?.practiceId&&!state?.worldOriginMissions?.active
+      &&!state?.learningCity?.active&&!state?.cityCrises?.active
+      &&!scene.drag&&!scene.pinch&&!scene.productionCues?.size
+      &&!p.host?.querySelector?.('.city-completion-cue,.p1-road-hud.show,.p2-supplies-panel:not([hidden]),.r11-crisis-panel.show');
+  }
+  function reviewBadge(scene,origin){
+    if(!shortageAllowed(scene))return false;
+    const economy=C.phaserCity?.economy;
+    if(!economy?.currentShortage?.(origin))return false;
+    clearShortageAction(scene);
+    return economy.reviewShortage(origin);
+  }
+  function ensureShortageAction(scene){
+    if(scene.shortageAction)return scene.shortageAction;
+    const host=C.phaserCity?.host;if(!host||typeof document==='undefined')return null;
+    const node=document.createElement('button');node.type='button';node.className='r9-map-shortage';
+    node.hidden=true;node.setAttribute('aria-controls','r9Economy');host.appendChild(node);
+    const cue=scene.shortageAction={node,row:null,press:null};
+    const bounds=()=>{const r=node.getBoundingClientRect();return [r.left,r.top,r.width,r.height]};
+    const key=r=>r&&[r.origin.id,r.origin.x,r.origin.y,r.origin.placedAt].join(':');
+    node.addEventListener('pointerdown',e=>{
+      cue.press=cue.row&&node.contains(e.target)?{key:key(cue.row),bounds:bounds()}:null
+    });
+    node.addEventListener('pointercancel',()=>{cue.press=null});
+    node.addEventListener('click',e=>{
+      const press=cue.press;cue.press=null;const row=cue.row;
+      if(!row||node.hidden)return;
+      // A moving camera, changed lot or stale target must not turn this tap
+      // into another building's review. Keyboard activation remains genuine.
+      if(!(e.detail===0&&!e.pointerType)&&(!press||press.key!==key(row)||bounds().some((n,i)=>Math.abs(n-press.bounds[i])>2)))return;
+      reviewBadge(scene,row.origin);
+    });
+    scene.events?.once?.('shutdown',()=>{node.remove();scene.shortageAction=null});
+    return cue;
+  }
+  function updateShortageAction(scene){
+    if(!scene.shortageLabels?.length||!shortageAllowed(scene)){clearShortageAction(scene);return false}
+    const host=C.phaserCity.host,canvas=scene.game?.canvas,cam=scene.cameras?.main,bounds=canvas?.getBoundingClientRect?.(),hr=host?.getBoundingClientRect?.();
+    if(!bounds?.width||!bounds.height||!cam?.width||!cam.height||!hr){clearShortageAction(scene);return false}
+    const cue=ensureShortageAction(scene);if(!cue)return false;
+    const z=cam.zoom||1,cx=cam.scrollX+cam.width/2,cy=cam.scrollY+cam.height/2;
+    const project=(x,y)=>({x:bounds.left+((x-cx)*z+cam.width/2)*bounds.width/cam.width,
+      y:bounds.top+((y-cy)*z+cam.height/2)*bounds.height/cam.height});
+    const area={left:Math.max(0,bounds.left,hr.left)+3,top:Math.max(0,bounds.top,hr.top)+3,
+      right:Math.min(innerWidth,bounds.right,hr.right)-3,bottom:Math.min(innerHeight,bounds.bottom,hr.bottom)-3};
+    const node=cue.node;
+    for(const row of scene.shortageLabels){
+      const actual=C.phaserCity.economy.currentShortage(row.origin),label=row.label;
+      if(!actual||!label?.active||!isVisiblePlot(scene,center(scene,row.origin)))continue;
+      const text='Needs '+shortageText(actual);
+      if(!text.trim())continue;
+      if(node.textContent!==text)node.textContent=text;
+      node.setAttribute('aria-label',row.name+' · '+text+' · Review operating supplies');
+      // Measure without creating a new visible control while computing fit.
+      if(node.hidden){node.style.visibility='hidden';node.hidden=false}
+      const size=node.getBoundingClientRect(),w=size.width,h=size.height;
+      if(w<44||h<44)continue;
+      const b=label.getBounds?.(),sprite=scene.buildingRefs?.get(keyFor(row.origin.x,row.origin.y))?.image?.getBounds?.();
+      if(!b||!sprite)continue;
+      const a=project(sprite.x,sprite.y),c=project(sprite.x+sprite.width,sprite.y+sprite.height),
+        q=project(b.x+b.width/2,b.y+b.height),gap=5;
+      // Same badge slot first, then only adjacent free canvas outside the
+      // actual sprite; never put a floating action over another HUD control.
+      const candidates=[[q.x-w/2,q.y-h],[q.x-w/2,c.y+gap],[c.x+gap,(a.y+c.y-h)/2],[a.x-w-gap,(a.y+c.y-h)/2]];
+      for(const [x,y] of candidates){
+        if(x<area.left||y<area.top||x+w>area.right||y+h>area.bottom)continue;
+        const below=(px,py)=>document.elementsFromPoint?.(px,py)?.find(el=>el!==node&&!node.contains(el))||document.elementFromPoint(px,py);
+        const owned=[.08,.5,.92].every(i=>[.08,.5,.92].every(j=>below(x+w*i,y+h*j)===canvas));
+        if(!owned)continue;
+        if(cue.row?.label!==label&&cue.row?.label?.active)cue.row.label.setVisible?.(true);
+        const same=cue.row&&[cue.row.origin.id,cue.row.origin.x,cue.row.origin.y,cue.row.origin.placedAt].join(':')===[row.origin.id,row.origin.x,row.origin.y,row.origin.placedAt].join(':');
+        if(!same)cue.press=null;
+        cue.row=row;label.setVisible?.(false);
+        node.dataset.plot=[row.origin.id,row.origin.x,row.origin.y,row.origin.placedAt].join(':');
+        node.style.left=(x-hr.left)+'px';node.style.top=(y-hr.top)+'px';
+        node.style.visibility='visible';return true;
+      }
+    }
+    clearShortageAction(scene);return false;
   }
   function gateState(scene){
     const ui=C.phaserCity,panelOpen=p=>!!p&&!p.classList?.contains('hidden');
@@ -111,6 +210,8 @@
     const defs=C.ConceptResources?.RESOURCE_DEFS||{},text=Object.entries(row.outputs||{}).filter(([,n])=>n>0)
       .map(([id,n])=>`+${n} ${defs[id]?.name||id}`).join(' · ');
     if(!text)return decision(scene,'zero-output',row);
+    // Committed output briefly owns the cue surface, not the standing alert.
+    clearShortageAction(scene);
     const key=keyFor(row.x,row.y),identity=[row.id,row.placedAt,row.cycle,row.at].join(':');
     const seen=scene.productionSeen||(scene.productionSeen=new Map());if(seen.get(key)===identity)return decision(scene,'duplicate',row);
     seen.set(key,identity);if(seen.size>64)seen.delete(seen.keys().next().value);
@@ -125,9 +226,9 @@
     const Scene=C.PhaserCityScene;if(!Scene||Scene.prototype.__r9SupplyVisuals)return false;
     Scene.prototype.__r9SupplyVisuals=true;
     const old=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){old.apply(this,arguments);draw(this);drawProduction(this)};
-    const update=Scene.prototype.update;Scene.prototype.update=function(time){update?.apply(this,arguments);if(this.productionCues?.size&&time-(this.lastProductionCueCheck||0)>120){this.lastProductionCueCheck=time;drawProduction(this)}};
+    const update=Scene.prototype.update;Scene.prototype.update=function(time){update?.apply(this,arguments);if(time-(this.lastProductionCueCheck||0)>120){this.lastProductionCueCheck=time;if(this.productionCues?.size)drawProduction(this);updateShortageAction(this)}};
     if(!install._events){install._events=true;C.events?.on?.('economy:building-produced',e=>burst(C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),e));C.events?.on?.('economy:updated',()=>C.CityVisualRefresh?C.CityVisualRefresh.request({map:true}):C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.());C.events?.on?.('economy:overlay',()=>C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.())}
     return true;
   }
-  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState};
+  C.SupplyChainVisuals={install,draw,burst,drawProduction,gateState,shortageText,reviewBadge,updateShortageAction};
 })(window.Codeopolis);

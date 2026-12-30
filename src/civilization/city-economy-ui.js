@@ -11,6 +11,22 @@
       st.textContent=`
         .r9ef{position:absolute;right:10px;bottom:216px;z-index:75;border:0;border-radius:999px;padding:11px 15px;background:#8b6a3f;color:#fff;font-weight:900;min-height:44px}
         .r9ef.alert{background:#a04b3f}
+        /* This replaces one painted shortage label only when it fits on
+           free map canvas. No permanent new dock slot or modal. */
+        .r9-map-shortage{position:absolute;z-index:68;min-width:44px;min-height:44px;width:max-content;max-width:170px;
+          box-sizing:border-box;padding:5px 8px;background:#743b2c;color:#fff4df;
+          border:1px solid #ffd4a1;border-radius:9px;font:800 13px/1.2 system-ui;
+          text-align:center;white-space:normal;touch-action:manipulation;cursor:pointer}
+        .r9-map-shortage[hidden],
+        .phaser-city-host.hud-map-clear>.r9-map-shortage,
+        .phaser-city-host:has(>.p1-road-hud.show)>.r9-map-shortage,
+        .phaser-city-host:has(>#p1BuildingManager:not(.hidden))>.r9-map-shortage,
+        .phaser-city-host:has(>#p1BuildingCatalog:not(.hidden))>.r9-map-shortage,
+        .phaser-city-host:has(>.r9ep.show)>.r9-map-shortage,
+        .phaser-city-host:has(>.r13-campaign-panel.show)>.r9-map-shortage{display:none!important}
+        .r9-map-shortage:focus-visible{outline:2px solid #fff2b6;outline-offset:2px}
+        .r9row[data-r9-review]{border-color:#ffd4a1}
+        .r9row[data-r9-review] strong:focus-visible{outline:2px solid #ffe49c;outline-offset:2px}
         .r9ep{position:absolute;left:8px;right:8px;bottom:8px;z-index:99;display:none;max-height:76%;
           overflow:hidden;background:#101d24f7;border:1px solid #6f806f;border-radius:14px;padding:10px;
           color:#eef6ed;font:13px/1.35 system-ui;box-sizing:border-box;box-shadow:0 9px 30px #000a}
@@ -54,14 +70,18 @@
       this.panel.addEventListener('keydown',event=>{if(event.key==='Escape'&&this.open){event.preventDefault();event.stopPropagation();this.closePanel()}});
       this.host.appendChild(this.panel);
     }
-    openPanel(){
-      if(this.open)return;
+    openPanel({reviewKey=null}={}){
+      if(this.open)return;this.reviewKey=reviewKey;
       C.phaserCity?.manager?.close?.();this.open=true;this.message='';this.render();
       this.panel.querySelector('.r9body').scrollTop=0;
-      this.panel.querySelector('[data-x]').focus({preventScroll:true});
+      const body=this.panel.querySelector('.r9body'),row=reviewKey&&[...body.querySelectorAll('[data-r9-plot]')].find(r=>r.dataset.r9Plot===reviewKey);
+      if(row){
+        body.scrollTop+=row.getBoundingClientRect().top-body.getBoundingClientRect().top;
+        row.querySelector('strong')?.focus({preventScroll:true});
+      }else this.panel.querySelector('[data-x]').focus({preventScroll:true});
     }
     closePanel(restoreFocus=true){
-      this.open=false;this.render();
+      this.open=false;this.reviewKey=null;this.render();
       if(restoreFocus){
         const target=this.fab?.getClientRects?.().length?this.fab:this.host?.querySelector('.hud-dock-more');
         target?.focus?.({preventScroll:true});
@@ -76,6 +96,20 @@
       return Object.entries(items||{}).filter(([,n])=>n>0).map(([id,n])=>n+' '+(d[id]?.name||id)).join(' · ')||'None';
     }
     issueKey(issue){return [issue.id,issue.x,issue.y,issue.placedAt].join(':')}
+    currentShortage(issue){
+      const w=this.world;
+      if((w.world?.tool?.mode||'inspect')!=='inspect'||!Number.isFinite(issue?.placedAt))return null;
+      const building=w.placedBuildings?.().find(b=>b.id===issue.id&&b.x===issue.x&&b.y===issue.y&&b.tile?.placedAt===issue.placedAt);
+      if(!building||(typeof w.constructionProgress==='function'&&w.constructionProgress(building.tile)<1))return null;
+      const row=w.buildingSupplyStatus?.(issue.x,issue.y)||C.CitySupplyModel?.status?.(this.state,w,issue.x,issue.y);
+      if(row?.state!=='shortage'||!Object.values(row.missing||{}).some(n=>n>0))return null;
+      return {...row,placedAt:issue.placedAt};
+    }
+    reviewShortage(issue){
+      if(this.open||!this.currentShortage(issue))return false;
+      this.openPanel({reviewKey:this.issueKey(issue)});
+      return true;
+    }
     supplyOffer(issue){
       const w=this.world;
       if(!this.open||(w.world?.tool?.mode||'inspect')!=='inspect'||!Number.isFinite(issue?.placedAt))return null;
@@ -120,7 +154,10 @@
         bad=(Number(s.shortage)||0)+(Number(s.disconnected)||0)+budgetBlocked;
       this.panel.classList.toggle('show',this.open);this.fab.classList.toggle('alert',bad>0);
       this.fab.setAttribute('aria-expanded',String(this.open));
-      this.fab.textContent=bad?'⚠️ Economy '+bad:'📦 Economy';
+      const firstShort=rows.find(r=>r.state==='shortage'&&Object.values(r.missing||{}).some(n=>n>0));
+      const named=firstShort&&Object.fromEntries(Object.entries(firstShort.missing).filter(([,n])=>n>0).slice(0,1));
+      const fabText=bad?'⚠️ Economy '+bad+(named?' · '+this.fmt(named):''):'📦 Economy';
+      if(this.fab.textContent!==fabText)this.fab.textContent=fabText;
       this.panel.querySelector('[data-b]').textContent='Coins '+Math.round(Number(this.state.money)||0)
         +' · taxes +'+s.taxForecast+' · net '+(s.budget.net>=0?'+':'')+s.budget.net;
       const stock=this.panel.querySelector('.r9stock');
@@ -134,8 +171,8 @@
       const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
         placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
       const offers=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.supplyOffer(r)]));
-      const key=JSON.stringify(model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.recipe,r.missing,r.budgetShort,
-        offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]}));
+      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.recipe,r.missing,r.budgetShort,
+        offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]})]);
       const chain=this.panel.querySelector('.r9chain');
       if(key!==this._rowKey){
         const active=chain.contains(document.activeElement)?document.activeElement:null;
@@ -145,6 +182,8 @@
           const row=document.createElement('div'),title=document.createElement('strong'),recipe=document.createElement('div'),status=document.createElement('div');
           const alert=ALERTS.has(r.state);
           row.className='r9row'+(alert?' bad':'');title.textContent=r.name;
+          row.dataset.r9Plot=this.issueKey(r);
+          if(this.reviewKey===row.dataset.r9Plot){row.dataset.r9Review='';title.tabIndex=-1}
           recipe.className='r9recipe';recipe.textContent='Inputs: '+this.fmt(r.recipe.inputs)+' → Produces: '+this.fmt(r.recipe.outputs);
           status.className='r9status';status.textContent=r.state==='shortage'?'Needs '+this.fmt(r.missing)
             :r.state==='disconnected'?'No road connection':r.state==='budget'?'Needs '+r.budgetShort+' Coins'
