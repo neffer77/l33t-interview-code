@@ -2180,6 +2180,101 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_top_k_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'top-k-frequent', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def top_k_frequent(nums, k):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Top K Frequent Elements',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'top-k-frequent')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Top K Frequent Elements',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="count-then-retain"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('retain the k most frequent distinct values')
+            panel.get_by_role('button',name='Practice top k frequent heap operations',exact=True).tap()
+            choices=panel.locator('[data-top-k-choice]')
+            trace=panel.locator('[data-top-k-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-top-k-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__topKChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-top-k-choice]');
+                    window.__topKChoiceTouch={trusted:e.isTrusted,key:b?.dataset.topKChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__topKChoiceTouch')=={'trusted':True,'key':key}
+            for key,result in [('imports','Counter and heapq available'),('count-all','counts = {9:1, 1:3, 2:2}'),('empty-heap','heap = []'),('items-value-count','v = 1; n = 3')]:
+                expect(choices).to_have_count(0); reveal.tap(); choose(key)
+                expect(trace).to_contain_text(result)
+                panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('value-first')
+            expect(trace).to_contain_text('priority = ID (wrong)')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('priority = ID (wrong)')
+            expect(panel.get_by_role('status')).to_contain_text('Putting the ID first ranks numeric IDs')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('count-first');expect(trace).to_contain_text('root stays (1,9)')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('at-cap')
+            expect(trace).to_contain_text('pops even at size 2')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('strict-cap');expect(trace).to_contain_text('3 > 2; trim one pair')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('pop-min')
+            expect(trace).to_contain_text('removed (1,9); retain (2,2), (3,1)')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-values')
+            expect(trace).to_contain_text('returns [2,1]')
+            expect(panel.get_by_role('status')).to_contain_text('Frequency buckets indexed 0 through n offer O(n)')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'top-k-frequent-{width}-trace.png'))
+            assert progress(page)==before,'Top K operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Top K operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Top K Frequent eight optional Counter/min-heap operations, trusted priority correction/reload and strict cap, both draft modes and no rewards: OK',flush=True)
+
 def verify_combo_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -4014,6 +4109,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-top-k-frequent', action='store_true')
     cli.add_argument('--only-combination-sum', action='store_true')
     cli.add_argument('--only-kth-largest', action='store_true')
     cli.add_argument('--only-meeting-rooms', action='store_true')
@@ -4036,7 +4132,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_combination_sum:
+        if args.only_top_k_frequent:
+            verify_top_k_operations(browser,args)
+        elif args.only_combination_sum:
             verify_combo_operations(browser,args)
         elif args.only_kth_largest:
             verify_kth_operations(browser,args)
@@ -4158,3 +4256,4 @@ if __name__ == '__main__':
                 verify_meeting_operations(browser, args)
                 verify_kth_operations(browser, args)
                 verify_combo_operations(browser, args)
+                verify_top_k_operations(browser, args)

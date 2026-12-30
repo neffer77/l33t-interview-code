@@ -2878,8 +2878,101 @@
     },
   ], true);
 
+  const topKBrief = {
+    id: 'top-k-frequent', title: 'Top K Frequent Elements',
+    prompt: 'The city wants to stock the k most frequently requested supplies. A supply ID may appear many times; the output contains distinct IDs, not request counts. Which approach lets us retain the k most common IDs without sorting all requests?',
+    correct: 'count-then-retain',
+    choices: [
+      ['largest-id', 'Keep the k largest supply IDs', 'A large ID may be rare. Frequency is the number of requests, not the numeric ID.'],
+      ['count-then-retain', 'Count every ID, then keep a size-k min-heap ordered by count', 'Right. Count all requests first; then retain the k most frequent distinct values. A frequency bucket approach can also meet the linear-time target.'],
+      ['first-k', 'Return the first k distinct IDs', 'An ID appearing near the end may be the most common. Read the whole list before selecting.'],
+    ],
+  };
+  const topKOps = operations([
+    {
+      id: 'imports', title: 'Choose tools for counting and priority',
+      question: 'Which Python imports give a frequency dictionary and a min-heap?',
+      before: 'Need counts by ID; heap must expose its smallest frequency', correct: 'imports',
+      choices: [
+        ['deque', 'from collections import deque\nimport heapq', 'A deque stores a sequence, not automatic frequency counts.', 'No Counter available'],
+        ['imports', 'from collections import Counter\nimport heapq', 'Yes. Counter is a dictionary-like collection of counts; heapq maintains the smallest tuple at the root.', 'Counter and heapq available'],
+        ['set-import', 'import heapq', 'heapq supports priority, but the following Counter call also needs its import.', 'Counter not imported'],
+      ],
+    },
+    {
+      id: 'count', title: 'Count all requests before choosing winners',
+      question: 'nums = [9,1,1,1,2,2]. Which Python line builds counts for every distinct ID?',
+      before: 'nums = [9,1,1,1,2,2]', correct: 'count-all',
+      choices: [
+        ['set-ids', 'counts = set(nums)', 'A set removes duplicates and loses how often each ID appeared.', 'set loses repeat counts'],
+        ['count-all', 'counts = Counter(nums)', 'Yes. Counter counts every input, preserving one key per ID, including negative IDs and those with late repeat requests.', 'counts = {9:1, 1:3, 2:2}'],
+        ['first-k-count', 'counts = Counter(nums[:k])', 'Counting only the first k requests can miss the actual frequent IDs. Read the entire list.', 'counts only an input prefix'],
+      ],
+    },
+    {
+      id: 'heap', title: 'Create an empty candidate heap',
+      question: 'Which Python initialization lets us push one (frequency, ID) pair per distinct value?',
+      before: 'No IDs retained yet; k = 2', correct: 'empty-heap',
+      choices: [
+        ['seed-zero', 'heap = [0]', 'Zero is an extra fake candidate, and mixing integers with tuples can cause a comparison error.', 'heap = [0] (not empty)'],
+        ['empty-heap', 'heap = []', 'Yes. Start with an empty list; heapq functions keep its heap invariant as real tuples arrive.', 'heap = []'],
+        ['heap-dict', 'heap = {}', 'heapq works on a list, not on a dict.', 'heap is a dict'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Scan each distinct ID and its real count',
+      question: 'counts = {9:1, 1:3, 2:2}. Which loop binds v to the ID and n to its count?',
+      before: 'Current dictionary entry: ID 1 occurs 3 times', correct: 'items-value-count',
+      choices: [
+        ['keys-only', 'for v in counts:', 'Iterating dictionary keys yields v only; the following push also needs n.', 'v = 1; n missing'],
+        ['items-value-count', 'for v, n in counts.items():', 'Yes. items() gives key-value pairs, one per distinct ID. v is the ID and n is its frequency.', 'v = 1; n = 3'],
+        ['reverse-binding', 'for n, v in counts.items():', 'This reverses the meaning: n becomes the ID and v becomes the count, which breaks priority.', 'n = 1; v = 3 (wrong meaning)'],
+      ],
+    },
+    {
+      id: 'priority', title: 'Put frequency first in the heap tuple',
+      question: 'A rare ID 9 has frequency 1; ID 1 has frequency 3. Which push makes the rare ID have lower priority?',
+      before: 'v = 1; n = 3; heap already holds (1,9)', correct: 'count-first',
+      choices: [
+        ['value-first', '    heapq.heappush(heap, (v, n))', 'Python compares tuples from left to right. Putting the ID first ranks numeric IDs, not their frequencies.', 'priority = ID (wrong)'],
+        ['count-first', '    heapq.heappush(heap, (n, v))', 'Yes. Smaller frequency comes first; a tie compares numeric ID as a secondary key. The heap holds one pair per distinct ID.', 'push (3,1); root stays (1,9)'],
+        ['negative-count', '    heapq.heappush(heap, (-n, v))', 'With negative counts the smallest heap key is the largest real frequency, so popping would discard the most popular item.', 'push (-3,1); frequent ID becomes root'],
+      ],
+    },
+    {
+      id: 'limit', title: 'Trim only when more than k pairs are retained',
+      question: 'k = 2, and two frequency pairs are already retained. After pushing the third, which condition keeps exactly the best two?',
+      before: 'len(heap) = 3; k = 2', correct: 'strict-cap',
+      choices: [
+        ['at-cap', '    if len(heap) >= k:', 'This also pops when exactly k are present, so the heap retains at most k-1.', 'pops even at size 2'],
+        ['strict-cap', '    if len(heap) > k:', 'Yes. At exactly k, retain every pair. Only after an extra pair arrives should the smallest be removed.', '3 > 2; trim one pair'],
+        ['under-cap', '    if len(heap) < k:', 'That trims while still building the heap and fails to remove extras once it grows.', '3 < 2 is False (too many)'],
+      ],
+    },
+    {
+      id: 'evict', title: 'Remove the least frequent retained candidate',
+      question: 'The min-heap contains (1,9), (3,1), (2,2) and k = 2. Which line removes the lowest frequency, leaving IDs 1 and 2?',
+      before: 'root = (1,9); size = 3', correct: 'pop-min',
+      choices: [
+        ['pop-last', '        heap.pop()', 'The last list entry is not guaranteed to have the smallest frequency; a heap is not a fully sorted list.', 'last item not necessarily minimum'],
+        ['pop-min', '        heapq.heappop(heap)', 'Yes. Remove the smallest pair and restore the heap invariant. After each iteration the retained pairs are the best k seen so far.', 'removed (1,9); retain (2,2), (3,1)'],
+        ['clear-heap', '        heap.clear()', 'Clearing throws away all the earlier winners. Remove just one minimum.', 'heap = []'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return IDs, not counts or sorted requests',
+      question: 'The heap retains tuples (2,2), (3,1). Return k distinct values, in any order. Which expression extracts the IDs?',
+      before: 'heap = [(2,2), (3,1)]; k = 2', correct: 'return-values',
+      choices: [
+        ['return-counts', 'return [n for n, _ in heap]', 'The first element is the frequency. These are counts, not supply IDs.', 'returns [2,3] (wrong)'],
+        ['return-values', 'return [v for _, v in heap]', 'Yes. The judge ignores output order; examples have a unique top-k set. With tied boundary counts the tuple chooses a numeric-ID tie break. For n requests, u distinct IDs and 1 ≤ k ≤ u, this heap solution costs O(n + u log(k+1)) time and O(u+k) space. Frequency buckets indexed 0 through n offer O(n) time and space for the stated linear-time target.', 'returns [2,1]'],
+        ['return-pairs', 'return heap', 'That returns both frequencies and IDs in tuples. The required output is a list of values only.', 'returns [(2,2),(3,1)]'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3135,5 +3228,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, scratch, dispatchTransfer };
 })();

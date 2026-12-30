@@ -192,6 +192,47 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const topKBrief=approach.getForChallenge('top-k-frequent',null);
+assert.ok(topKBrief,'Top K Frequent needs its own optional Think first');
+assert.equal(topKBrief.correct,'count-then-retain');
+const topKOps=approach.topKOps;
+assert.deepEqual(Array.from(topKOps.steps,s=>s.correct),['imports','count-all','empty-heap','items-value-count','count-first','strict-cap','pop-min','return-values']);
+const topKPieces=topKOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const topKOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+parts=json.loads(sys.argv[1])
+body='def top_k_frequent(nums,k):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def oracle(nums,k,result):
+    distinct=set(nums)
+    frequencies=sorted((nums.count(v) for v in distinct), reverse=True)
+    return len(result)==k and len(set(result))==k and set(result)<=distinct and sorted((nums.count(v) for v in result),reverse=True)==frequencies[:k]
+checks=0
+for length in range(1,8):
+    for seq in product((-3,-1,0,2),repeat=length):
+        original=list(seq)
+        for k in range(1,len(set(seq))+1):
+            nums=original[:];result=ns['top_k_frequent'](nums,k);checks+=1
+            assert oracle(original,k,result) and nums==original,(original,k,result)
+for nums,k,expected in [([1,1,1,2,2,3],2,{1,2}),([1],1,{1}),([4,4,4,5,5,6,6,6,6],2,{4,6}),([9,1,1,1],1,{1})]:
+    assert set(ns['top_k_frequent'](nums,k))==expected
+def wrong(old,new,nums,k):
+    bad={};exec(body.replace(old,new),bad);assert not oracle(nums,k,bad['top_k_frequent'](nums,k)),(old,new,nums,k)
+wrong('heapq.heappush(heap, (n, v))','heapq.heappush(heap, (v, n))',[9,4,4,4],1)
+wrong('if len(heap) > k:','if len(heap) >= k:',[1],1)
+wrong('return [v for _, v in heap]','return [n for n, _ in heap]',[9,1,1,1],1)
+print(f'Top K Frequent independent list-count rank oracle: {checks} cases including ties, duplicates, negatives, k endpoints, no input mutation, and wrong priority/cap/return counterexamples')
+`,JSON.stringify(topKPieces)],{encoding:'utf8'});
+assert.equal(topKOracle.status,0,topKOracle.stderr);console.log(topKOracle.stdout.trim());
+const topKProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(topKProgress,'top-k-frequent'));assert(approach.choose(topKProgress,'top-k-frequent','count-then-retain'));
+assert.deepEqual(topKProgress.solved,[]);assert.deepEqual(topKProgress.mastery,{});assert.deepEqual(topKProgress.history,[]);assert.equal(topKProgress.money,100);
+let topKBefore=[];for(const [index,key] of [[0,'imports'],[1,'count-all'],[2,'empty-heap'],[3,'items-value-count']])topKBefore=topKOps.record(topKBefore,index,key);
+assert.deepEqual(Array.from(topKOps.retry(topKOps.record(topKBefore,4,'value-first'),4)),Array.from(topKBefore));
+assert.equal(topKOps.retry(topKOps.record(topKBefore,4,'count-first'),4),null);
+assert.ok(!approach.variants.some(p=>p.id==='top-k-frequent'),'same-job practice must not change mixed review');
+
 const comboBrief=approach.getForChallenge('combination-sum',null);
 assert.ok(comboBrief,'Combination Sum needs its own optional Think first');
 assert.equal(comboBrief.correct,'take-or-skip');
