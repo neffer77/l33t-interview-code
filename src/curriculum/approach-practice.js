@@ -3054,6 +3054,89 @@
     },
   ], true);
 
+  const validateBstBrief = {
+    id: 'validate-bst', title: 'Validate Binary Search Tree',
+    prompt: 'Check the city address directory for ordering errors. A node 6 can be the left child of 15, yet still be invalid when both are on the right of 10. Which check catches these deeper violations?',
+    correct: 'ancestor-bounds',
+    choices: [
+      ['parent-only', 'Compare each node only with its immediate children', '6 is smaller than 15, but it violates the original root 10’s lower limit. Parent-only checks miss deeper violations.'],
+      ['ancestor-bounds', 'Carry strict lower and upper limits inherited from every ancestor', 'Right. Each branch narrows one bound and preserves the other. Every node must lie strictly inside its inherited interval.'],
+      ['sort-first', 'Collect all keys and sort them before testing the order', 'Sorting conceals the location of keys in the original tree. An inorder traversal without sorting is another valid approach; inherited bounds can reject early.'],
+    ],
+  };
+  const validateBstOps = operations([
+    {
+      id: 'helper', title: 'Carry both inherited limits in the recursive helper',
+      question: 'A right branch from 10 followed by a left branch from 15 requires a key strictly between 10 and 15. What arguments allow a recursive call to keep both constraints?',
+      before: 'node.val = 6; inherited lower = 10, upper = 15', correct: 'carry-bounds',
+      choices: [
+        ['node-only', 'def valid(node):', 'The node alone does not encode the interval created by distant ancestors. This helper needs both bounds.', 'lost inherited limits'],
+        ['carry-bounds', 'def valid(node, lo, hi):', 'Yes. Each recursive frame gets a node and the strict limits that apply to its entire subtree.', 'node=6; lo=10; hi=15'],
+        ['one-bound', 'def valid(node, parent):', 'A parent key alone cannot distinguish which earlier ancestor created the opposite limit.', 'parent=15; lost lower 10'],
+      ],
+    },
+    {
+      id: 'empty', title: 'An absent subtree satisfies the ordering rule',
+      question: 'The next child reference is None. No key exists to violate either bound. Which base case returns before reading node.val?',
+      before: 'node = None; lo = 10; hi = 15', correct: 'empty-valid',
+      choices: [
+        ['empty-invalid', '    if node is None:\n        return False', 'A leaf has two absent children. Rejecting either would invalidate all finite nonempty trees.', 'wrong: every leaf fails'],
+        ['empty-valid', '    if node is None:\n        return True', 'Yes. Empty subtrees satisfy both ordering constraints, including an empty root.', 'empty subtree is valid'],
+        ['zero-is-empty', '    if not node.val:\n        return True', 'This reads .val before checking existence, and 0 is a valid key that still needs validation.', 'None has no .val; 0 is not absent'],
+      ],
+    },
+    {
+      id: 'lower', title: 'Reject a key at or below the inherited lower bound',
+      question: 'The node has key 10 and inherited lower limit 10. Duplicates are invalid; None means no lower limit. Which guard catches equality and avoids comparing a key with None?',
+      before: 'node.val = 10; lo = 10; hi = 15', correct: 'strict-lower',
+      choices: [
+        ['lower-equality', '    if lo is not None and node.val < lo:\n        return False', 'Using < to reject would allow key 10 when lo is 10. Valid BSTs require strictly greater keys, not equal keys.', 'wrong: duplicate lower key accepted'],
+        ['strict-lower', '    if lo is not None and node.val <= lo:\n        return False', 'Yes. The invalid region includes the lower endpoint. Python short-circuits the comparison when lo is None.', '10 <= 10: reject'],
+        ['lower-truth', '    if lo and node.val <= lo:\n        return False', 'The number 0 is a valid real bound but is false in a truth test. Check explicitly for None.', 'wrong: zero lower bound skipped'],
+      ],
+    },
+    {
+      id: 'upper', title: 'Reject a key at or above the inherited upper bound',
+      question: 'Now consider key 15, upper limit 15, lower limit 10. Which complementary Python guard enforces strict upper ordering even when the bound is zero?',
+      before: 'node.val = 15; lo = 10; hi = 15', correct: 'strict-upper',
+      choices: [
+        ['upper-equality', '    if hi is not None and node.val > hi:\n        return False', 'The key equals the upper bound; > alone would overlook this duplicate.', 'wrong: duplicate upper key accepted'],
+        ['strict-upper', '    if hi is not None and node.val >= hi:\n        return False', 'Yes. An upper limit of 15 permits keys strictly below 15. None, not zero, denotes no upper limit.', '15 >= 15: reject'],
+        ['upper-reverse', '    if hi is not None and node.val <= hi:\n        return False', 'This rejects allowed smaller keys, such as 12 within (10,15). The upper test must reject keys that are too large.', 'wrong: valid smaller key rejected'],
+      ],
+    },
+    {
+      id: 'left', title: 'Preserve the lower limit while tightening the upper one',
+      question: 'At node 15 in the right subtree of 10, its left child has key 6. Which call preserves the inherited lower limit and ensures the left subtree is checked before continuing?',
+      before: 'node.val = 15; lo = 10; hi = None; left = 6', correct: 'left-tighten',
+      choices: [
+        ['drop-lower', '    if not valid(node.left, None, node.val):\n        return False', 'This accepts the illegal key 6 because it forgets the root 10. Both ancestor constraints must survive recursion.', 'wrong interval (None,15)'],
+        ['left-tighten', '    if not valid(node.left, lo, node.val):\n        return False', 'Yes. Keep lo=10 and replace hi with 15. Key 6 fails the inherited lower bound, and the left failure propagates.', 'left interval (10,15); 6 rejected'],
+        ['swap-left', '    if not valid(node.left, node.val, hi):\n        return False', 'That is the right-child interval. Even a legal left key between 10 and 15 would now fail.', 'wrong interval (15,None)'],
+      ],
+    },
+    {
+      id: 'right', title: 'Preserve the upper limit while tightening the lower one',
+      question: 'At node 5 in the left subtree of 10, its right child has key 12. Assuming the left subtree already passed, which line returns whether the right subtree is also valid?',
+      before: 'node.val = 5; lo = None; hi = 10; right = 12', correct: 'right-tighten',
+      choices: [
+        ['drop-upper', '    return valid(node.right, node.val, None)', 'This loses the root’s upper limit of 10 and would accept 12. Keep hi unchanged when moving right.', 'wrong interval (5,None)'],
+        ['right-tighten', '    return valid(node.right, node.val, hi)', 'Yes. Lower limit becomes 5 and upper stays 10. A right subtree failure becomes the result for this entire subtree.', 'right interval (5,10); 12 rejected'],
+        ['skip-right', '    return True', 'The current node and left subtree passing does not establish that the right subtree is ordered. This skips the violation at 12.', 'wrong: unchecked right subtree'],
+      ],
+    },
+    {
+      id: 'root', title: 'Start with no ancestor limits',
+      question: 'Back in is_valid_bst, the root has no ancestors. Keys may be negative, zero or positive. Which invocation makes no unjustified numeric assumptions?',
+      before: 'root exists or is None; no inherited limits', correct: 'root-unbounded',
+      choices: [
+        ['root-zero', 'return valid(root, 0, None)', 'This incorrectly rejects a negative or zero root. The root has no lower limit.', 'wrong: negative or zero root rejected'],
+        ['root-unbounded', 'return valid(root, None, None)', 'Yes. Start with two absent limits and return the helper result. Worst-case O(n) time (each node once) and O(h) auxiliary recursive stack space; h is logarithmic if balanced and can be n if skewed.', 'root interval (None,None)'],
+        ['root-key', 'return valid(root, root.val, root.val)', 'The root would equal both strict limits and fail immediately. An empty root would also raise AttributeError.', 'wrong: root excludes itself'],
+      ],
+    },
+  ], true);
+
   const kthBstBrief = {
     id: 'kth-smallest-bst', title: 'Kth Smallest Element in a BST',
     prompt: 'The city wants the third-smallest address in its ordered directory tree. Each branch on the left contains smaller keys; each branch on the right contains larger keys. Rank k starts at 1 and is valid. How can you visit only as many keys as necessary?',
@@ -3274,7 +3357,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3530,5 +3613,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, scratch, dispatchTransfer };
 })();
