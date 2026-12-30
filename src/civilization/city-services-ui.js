@@ -59,14 +59,13 @@
       const m=state&&C.PopulationSimulation?.summary?.(state,this.world);
       const floor=Math.round(s.workforceFloor),extra=Math.round(s.workforceFloorContribution);
       const workforce=`<small>Minimum workforce ${floor}: ${Math.round(s.workers)} workers available${extra>0?`, including ${extra} from the minimum`:''}. Workers are not a resident count.</small>`;
-      if(!m?.migration)return `<h3>Population &amp; migration</h3><p>Residents ${Math.round(s.population)} · Migration projection loading.</p>${workforce}`;
+      if(!m?.migration)return `<p>Residents ${Math.round(s.population)} · Migration projection loading.</p>${workforce}`;
       const f=m.migration,gap=m.netMigration,direction=gap>0?'Moving in':gap<0?'Moving out':'At target';
       const targetBase=Math.round(f.baseCapacity*10)/10;
       const limit=f.housing<=f.jobSupport?'Building housing limits the starting population.':f.noJobsFallback?'No non-housing jobs yet: migration starts from 25% of building housing.':'Non-housing jobs limit the starting population.';
       const basePlaces=Math.max(0,Math.round(s.housingCapacity-m.housingCapacity));
       const crisis=f.crisisAffected?`<small>${f.crisisAffected} crisis-affected building${f.crisisAffected===1?'':'s'}. Effective building capacities already include crisis effects.</small>`:'';
-      return `<h3>Population &amp; migration</h3>
-        <p class="migration-counts"><strong>Residents ${m.population}</strong><strong>Target ${m.targetPopulation}</strong></p>
+      return `<p class="migration-counts"><strong>Residents ${m.population}</strong><strong>Target ${m.targetPopulation}</strong></p>
         <p><b>${direction}</b>${gap?` · ${Math.abs(gap)} ${gap>0?'below':'above'} target`:''}. This is the current pressure, not an instant move.</p>
         <p>Building housing ${m.housingCapacity} · Jobs ${m.jobs} · Roads ${Math.round(m.roadCoverage*100)}% · Power ${Math.round(m.powerCoverage*100)}% · Modeled happiness ${m.happiness}%</p>
         <small>${limit} Base ${targetBase} × desirability ${(f.desirability*100).toFixed(1)}% gives target ${m.targetPopulation}. Desirability reflects happiness, roads and power; crowding and employment affect happiness.</small>
@@ -146,7 +145,8 @@
       // unless the actual actionable lot identities/capabilities change.
       if(this.layoutKey===layoutKey&&this.panel.querySelector('.p1-services-grid')){
         if(this.cardMarkup!==cards){this.panel.querySelector('.p1-services-grid').innerHTML=cards;this.cardMarkup=cards}
-        const migrationEl=this.panel.querySelector('[data-service-migration]');if(migrationEl&&this.migrationMarkup!==migration){migrationEl.innerHTML=migration;this.migrationMarkup=migration}
+        const migrationBody=this.panel.querySelector('[data-service-migration-body]');
+        if(migrationBody&&this.migrationMarkup!==migration){migrationBody.innerHTML=migration;this.migrationMarkup=migration}
         const powered=this.panel.querySelector('[data-service-power]');
         if(powered&&this.powerMarkup!==power.html){
           const template=document.createElement('template');template.innerHTML=power.html;
@@ -173,11 +173,24 @@
         <div class="p1-services-grid">${cards}</div><section class="p1-service-migration" data-service-power>${power.html}</section>
         <div class="p1-services-issues">
         ${housing?`<div class="p1-service-housing-action"><span data-service-housing-gap>${gap}</span><span data-service-housing-preview>${esc(buildText)}</span><small>Buying alone adds no residents or housing. Finish construction; service, supply, crises and migration can change the estimate.</small>${build?.reduction>0?`<button type="button" data-service-housing ${inspect?'':'disabled'}>Review Housing Block</button>`:'<small>Do not buy a home just to fix this shortage until a useful plot is available.</small>'}${upgrade?.reduction>0?`<span data-service-housing-upgrade-preview>${esc(upgradeText)}</span><button type="button" data-service-housing-upgrade ${inspect?'':'disabled'}>Review house upgrade</button>`:''}</div>`:''}
-        ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div><section class="p1-service-migration" data-service-migration>${migration}</section>`;
+        ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div><section class="p1-service-migration" data-service-migration><h3>Population &amp; migration</h3><div data-service-migration-body>${migration}</div></section>`;
       const active=document.activeElement,row=active?.closest?.('[data-service-lot]'),lotKey=row?.dataset.serviceLot;
       const focusPower=active?.hasAttribute?.('data-service-power-action'),focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing'),focusUpgrade=active?.hasAttribute?.('data-service-housing-upgrade');
       const scroll=this.panel.scrollTop;
-      this.panel.innerHTML=html;this.panel.scrollTop=scroll;
+      // The migration heading is also the player's scroll destination.
+      // Keep that section physically attached when a real road/housing
+      // action changes the other sections. Only its live numeric body is
+      // replaced. The sticky header and other controls remain direct
+      // children of the same scroll surface.
+      const stableMigration=this.panel.querySelector('[data-service-migration]');
+      if(stableMigration){
+        const template=document.createElement('template');template.innerHTML=html;
+        template.content.querySelector('[data-service-migration]')?.remove();
+        for(const child of [...this.panel.children])if(child!==stableMigration)child.remove();
+        this.panel.insertBefore(template.content,stableMigration);
+        const body=stableMigration.querySelector('[data-service-migration-body]');if(body)body.innerHTML=migration;
+      }else this.panel.innerHTML=html;
+      this.panel.scrollTop=scroll;
       this.panel.querySelector('.p1-services-close').onclick=()=>this.close(true);
       this.panel.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();this.close(true)}};
       for(const row of this.panel.querySelectorAll('[data-service-lot]')){

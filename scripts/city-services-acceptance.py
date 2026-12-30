@@ -51,13 +51,24 @@ def semantics(panel,s):
 def migration_visible(panel,out,label):
     card=panel.locator('[data-service-migration]')
     heading=card.get_by_role('heading',name='Population & migration')
+    # The live population update must not detach the player's scroll
+    # destination. Hold its real DOM identity over a natural simulation tick;
+    # if residents are still moving, require actual changed displayed copy.
+    live=heading.element_handle()
+    before=panel.page.evaluate("""()=>{const g=Codeopolis.game,m=Codeopolis.PopulationSimulation.summary(g.state,g.world);
+      return {tick:g.state.populationSimulation.lastAt,pressure:m.netMigration,
+        text:document.querySelector('[data-service-migration]').textContent};}""")
+    panel.page.wait_for_function("""v=>{const g=Codeopolis.game,el=document.querySelector('[data-service-migration]');
+      return g.state.populationSimulation.lastAt>v.tick&&el&&(!v.pressure||el.textContent!==v.text)}""",arg=before,timeout=12000)
+    assert live.evaluate("h=>h.isConnected&&h===document.querySelector('[data-service-migration] h3')"),'Natural population update detached the migration scroll destination'
+    semantics(panel,model(panel.page)['summary'])
     heading.scroll_into_view_if_needed()
     expect(heading).to_be_in_viewport()
     expect(panel.get_by_role('button',name='Close services')).to_be_in_viewport(ratio=1)
     assert card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),'Migration card must not require horizontal scrolling'
     capture(panel.page,out,label)
     panel.evaluate('e=>e.scrollTop=0')
-    print(label,'actual migration text',card.inner_text(),flush=True)
+    print(label,'stable migration heading through natural tick; actual migration text',card.inner_text(),flush=True)
 
 def route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
