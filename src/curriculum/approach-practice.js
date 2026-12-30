@@ -3054,6 +3054,69 @@
     },
   ], true);
 
+  const sameTreeBrief = {
+    id: 'same-tree', title: 'Same Tree',
+    prompt: 'Compare two city directory trees. The same keys can occupy different left/right positions: one tree has key 2 as the left child of 1, the other has 2 as the right child. What comparison preserves both shape and value?',
+    correct: 'matching-positions',
+    choices: [
+      ['sorted-keys', 'Sort and compare the keys from both trees', 'Sorting loses the original shape. Both examples have keys 1 and 2, yet they are different trees.'],
+      ['matching-positions', 'Compare the two roots, then recursively compare corresponding left and right children', 'Right. Compare missing nodes, values at each matching position, and both child pairs. The entire shape and every value must match.'],
+      ['root-and-count', 'Compare the root keys and the total node count', 'Matching counts and roots do not catch a different branch structure or a different value deeper in the tree.'],
+    ],
+  };
+  const sameTreeOps = operations([
+    {
+      id: 'missing', title: 'Handle either absent node before reading values',
+      question: 'At a matching position, both nodes might be None, or only one might be None. Which guard returns True for two missing nodes and False when exactly one is missing?',
+      before: 'case A: p=None, q=None; case B: p=None, q=node(0)', correct: 'none-or-identity',
+      choices: [
+        ['none-and', 'if p is None and q is None:\n    return True', 'This handles both absent, but a one-absent pair falls through to .val, which raises AttributeError. Both cases need a return.', 'wrong: case B reaches p.val on None'],
+        ['none-or-identity', 'if p is None or q is None:\n    return p is q', 'Yes. With at least one missing, identity is True only if both are None. It does not require separately allocated real nodes to be the same object.', 'case A True; case B False'],
+        ['any-absent-true', 'if p is None or q is None:\n    return True', 'This accepts one absent node and one present node as equal. Their shapes are different even when their values would otherwise match.', 'wrong: case B True'],
+      ],
+    },
+    {
+      id: 'value', title: 'Compare the values of two present nodes',
+      question: 'At this position both nodes exist. Each has key 0, but they are separate TreeNode objects. Which guard rejects different values without rejecting separately allocated equal nodes or using zero as a missing marker?',
+      before: 'p.val=0; q.val=0; p and q are different objects', correct: 'compare-values',
+      choices: [
+        ['object-identity', 'if p is not q:\n    return False', 'Different node objects may have equal values and identical descendants. Identity comparison here would reject even a true match.', 'wrong: separate equal nodes rejected'],
+        ['compare-values', 'if p.val != q.val:\n    return False', 'Yes. If values differ, the entire pair fails immediately. Equal values allow recursion to continue but do not prove the subtrees match yet.', '0 == 0: continue comparing children'],
+        ['values-equal-stop', 'if p.val == q.val:\n    return True', 'This returns early when roots match and never checks differences buried below them. A matching value is only one part of the condition.', 'wrong: deeper mismatches skipped'],
+      ],
+    },
+    {
+      id: 'left', title: 'Compare left with left, including missing children',
+      question: 'Both roots have key 1. Tree p has key 2 on its left; q has nothing on its left but key 2 on its right. Which recursive call detects this shape difference?',
+      before: 'p.left=node(2), q.left=None; q.right=node(2)', correct: 'left-pair',
+      choices: [
+        ['left-cross', 'left_matches = is_same_tree(p.left, q.right)', 'This compares opposite branches and can accept mirrored arrangements. The same tree requires matching positions, not reversed shape.', 'wrong: compares two key-2 nodes'],
+        ['left-pair', 'left_matches = is_same_tree(p.left, q.left)', 'Yes. The recursive call sees one present node and one missing node, so the base case returns False. No value access is attempted on None.', 'left_matches = False'],
+        ['left-self', 'left_matches = is_same_tree(p.left, p.left)', 'This compares a branch with itself and says nothing about q’s left subtree.', 'wrong: ignores q.left'],
+      ],
+    },
+    {
+      id: 'right', title: 'Compare right with right, even when the left pair matches',
+      question: 'A different pair of roots both have key 1 and their left children match. Their right children have key 3, but one deeper right descendant is 4 while the other is 9. Which call examines the corresponding right subtrees?',
+      before: 'left_matches=True; p.right.val=3; q.right.val=3; deeper keys 4 and 9', correct: 'right-pair',
+      choices: [
+        ['right-root-only', 'right_matches = p.right.val == q.right.val', 'This only compares the immediate child keys, misses the deep 4-versus-9 mismatch, and raises if either right child is absent.', 'wrong: returns True for both key 3'],
+        ['right-pair', 'right_matches = is_same_tree(p.right, q.right)', 'Yes. Recurse on the corresponding right positions. Every call checks presence and value before descending, so it finds the deeper mismatch.', 'right_matches = False'],
+        ['right-repeat-left', 'right_matches = is_same_tree(p.left, q.left)', 'This repeats the left check and ignores the right subtree entirely.', 'wrong: repeats True from left'],
+      ],
+    },
+    {
+      id: 'combine', title: 'Require both child pairs to match',
+      question: 'The matching roots passed the value check, left_matches=True, and right_matches=False. Which Boolean expression correctly rejects the whole tree pair?',
+      before: 'left_matches = True; right_matches = False', correct: 'both-match',
+      choices: [
+        ['either-matches', 'return left_matches or right_matches', 'OR accepts a single matching side even if the other differs. Identical structure and values require both sides.', 'wrong: True or False gives True'],
+        ['both-match', 'return left_matches and right_matches', 'Yes. Both must match. These separate calls compute both child results; a direct recursive and chain could short-circuit the second after the first fails. Worst-case O(n) time for n nodes in the smaller tree (plus constant for empty), O(h) auxiliary recursive stack for h the common recursion depth, up to linear in a skewed tree.', 'True and False gives False'],
+        ['matches-equal', 'return left_matches == right_matches', 'Equality would also accept two False results, even though both sides differ. It is not the same as requiring both True.', 'wrong: False == False gives True'],
+      ],
+    },
+  ], true);
+
   const invertTreeBrief = {
     id: 'invert-tree', title: 'Invert Binary Tree',
     prompt: 'Mirror a branching city directory. A left child must move right, a right child must move left, and their own descendants must mirror too. Which operation builds the full mirror, not just a new ordering at the root?',
@@ -3420,7 +3483,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3676,5 +3739,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, scratch, dispatchTransfer };
 })();
