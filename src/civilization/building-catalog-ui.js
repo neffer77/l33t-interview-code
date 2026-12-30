@@ -144,10 +144,15 @@
       });this.filters.querySelector('[data-catalog-jobs]').onclick=()=>this.openSupplyJobs();this.tileLabel=panel.querySelector('#p1CatalogTile');this.heading=panel.querySelector('#p1CatalogHeading');this.feedback=panel.querySelector('#p3LearningFeedback');
     }
     bind(){
-      C.events.on('world:selected',s=>{this.selected=s;const t=s?this.world.selectedTile():null;if(s&&t&&!t.buildingId&&!t.occupiedBy&&!t.road&&this.world.world.tool?.mode==='inspect')this.open(s);else this.render()});
-      C.events.on('world:tool',()=>this.render());C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('learning-city:installed',()=>this.render());
+      C.events.on('world:selected',s=>{this.placementReturn=null;this.selected=s;const t=s?this.world.selectedTile():null;if(s&&t&&!t.buildingId&&!t.occupiedBy&&!t.road&&this.world.world.tool?.mode==='inspect')this.open(s);else this.render()});
+      C.events.on('world:tool',()=>{
+        const mark=this.placementReturn,tool=this.world.world.tool;
+        if(mark&&tool?.mode!=='inspect'&&(mark.phase!=='placing'||tool?.mode!=='building'||tool.buildingId!==mark.id))
+          this.placementReturn=null;
+        this.render();
+      });C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('learning-city:installed',()=>this.render());
       C.events.on('learning-city:visible-consequence',r=>this.showLearningFeedback(r));
-      C.events.on('world:building-placed',e=>{this.close();this.notify(`🏗️ ${e.def?.name||e.id} construction started`,e)});
+      C.events.on('world:building-placed',e=>{this.placementReturn=null;this.close();this.notify(`🏗️ ${e.def?.name||e.id} construction started`,e)});
       C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};if(C.CityPayoff?.completionHandled){if(!C.CityPayoff.completionHandled(e))return}else this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
@@ -166,6 +171,35 @@
       campaign.openPanel({returnFocus:this.fab});
       return true;
     }
+    // A bookmark is only a navigation detail for this page lifetime. It
+    // never becomes a saved entitlement, selection, or automatic placement.
+    rememberPlacementOrigin(id){
+      this.placementReturn=null;
+      if(!this.isOrdinaryOpen()||!this.grid||!this.world.inventory?.().some(r=>r.id===id&&r.count>0))return;
+      const action=this.grid.querySelector(`[data-build-id="${id}"]`);
+      if(!action||action.disabled)return;
+      this.placementReturn={id,phase:'placing',filter:this.catalogFilter,reviewId:this.reviewId,
+        scrollTop:this.grid.scrollTop,offset:action.getBoundingClientRect().top-this.grid.getBoundingClientRect().top};
+    }
+    markPlacementCancelled(id){
+      const mark=this.placementReturn;
+      if(!mark||mark.phase!=='placing'||mark.id!==id||!this.world.inventory?.().some(r=>r.id===id&&r.count>0)){
+        this.placementReturn=null;return false;
+      }
+      mark.phase='cancelled';return true;
+    }
+    restorePlacementOrigin(mark){
+      const action=this.grid.querySelector(`[data-build-id="${mark.id}"]`);
+      if(!action||action.disabled||!action.getClientRects().length)return false;
+      // Restore the card at its previous visible offset; clamp for a quote
+      // whose height changed when the paid inventory replaced its price.
+      this.grid.scrollTop=mark.scrollTop;
+      const box=this.grid.getBoundingClientRect(),r=action.getBoundingClientRect(),
+        offset=Math.max(0,Math.min(mark.offset,this.grid.clientHeight-r.height));
+      this.grid.scrollTop+=r.top-box.top-offset;
+      action.focus({preventScroll:true});
+      return true;
+    }
     focusReview(){
       const title=this.grid?.querySelector('[data-review-card] .p1-building-title');
       if(!title?.getClientRects().length)return false;
@@ -182,16 +216,23 @@
       const manager=C.phaserCity?.manager;
       if(manager?.isOpen?.())manager.close();
       const pending=this.state?.learningCity?.pending;
+      const mark=this.placementReturn;
+      // Only the explicit normal Build opener can consume a cancelled
+      // origin. Explicit selected tile/research destinations take priority.
+      const returning=!tile&&!reviewId&&focusClose&&opener===this.fab&&mark?.phase==='cancelled'
+        &&this.world.world.tool?.mode==='inspect'&&this.world.inventory?.().some(r=>r.id===mark.id&&r.count>0)?mark:null;
+      this.placementReturn=null;
+      if(returning)reviewId=returning.reviewId;
       // Restore one saved return on the first ordinary Build open after reload.
       // Explicit destinations and empty-tile placement still take priority.
-      if(!tile&&!reviewId&&focusClose&&!this.windReviewSeen
+      if(!returning&&!tile&&!reviewId&&focusClose&&!this.windReviewSeen
         &&pending?.buildingId==='solar'&&pending.windMaterials)reviewId='solar';
-      if(!tile&&!reviewId&&focusClose&&pending?.catalogReturn&&pending.returnPending)reviewId=pending.buildingId;
+      if(!returning&&!tile&&!reviewId&&focusClose&&pending?.catalogReturn&&pending.returnPending)reviewId=pending.buildingId;
       if(reviewId==='solar'&&pending?.windMaterials)this.windReviewSeen=true;
-      if(tile||reviewId)this.selected=tile;
+      if(!returning&&(tile||reviewId))this.selected=tile;
       this.reviewId=reviewId;
       const opening=this.panel.classList.contains('hidden');
-      if(opening||reviewId||tile)this.catalogFilter='all';
+      if(opening||reviewId||tile)this.catalogFilter=returning?.filter||'all';
       if(opening||opener)this.opener=opener;
       this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');
       this.render();
@@ -201,8 +242,14 @@
         if(focusClose)this.closeButton.focus({preventScroll:true});
         return;
       }
-      if(opening)this.panel.classList.add('p1-catalog--enter');
-      if(reviewId){
+      if(opening&&!C.CityPayoff?.reducedMotion?.())this.panel.classList.add('p1-catalog--enter');
+      if(returning){
+        const toast=typeof document!=='undefined'&&document.getElementById('p1ConstructionToast');
+        if(toast?.textContent==='Paid building saved. Open Build to return to its card.'){
+          clearTimeout(this.toastTimer);toast.classList.remove('show');toast.hidden=true;
+        }
+        if(!this.restorePlacementOrigin(returning))this.closeButton.focus({preventScroll:true});
+      }else if(reviewId){
         this.grid.scrollTop=0;
         if(!this.focusReview())requestAnimationFrame(()=>{
           if(this.reviewId===reviewId&&this.isOrdinaryOpen()&&!this.focusReview())
@@ -255,6 +302,8 @@
       return this.beginPlacement(id,{directStarter:true,focusPlacement});
     }
     beginPlacement(id,{directStarter=false,focusPlacement=false}={}){
+      if(!directStarter)this.rememberPlacementOrigin(id);
+      else this.placementReturn=null;
       this.world.setTool('building',id);
       if(directStarter){if(C.ManualConstructionLoop.currentView()!=='city')C.ManualConstructionLoop.go('city')}
       else try{if(typeof switchTab==='function')switchTab('city')}catch{}
@@ -295,6 +344,13 @@
     }
     render(){
       if(!this.grid)return;
+      const activeAction=this.isOrdinaryOpen()&&this.grid.contains?.(document.activeElement)
+        ?document.activeElement:null;
+      const activeBox=activeAction?.dataset?.buildId?activeAction.getBoundingClientRect():null;
+      const gridBox=activeBox?this.grid.getBoundingClientRect():null;
+      const focusedAction=activeBox?{
+        id:activeAction.dataset.buildId,scrollTop:this.grid.scrollTop,offset:activeBox.top-gridBox.top,
+        visible:activeBox.top>=gridBox.top-1&&activeBox.bottom<=gridBox.bottom+1}:null;
       const keepReviewFocus=this.reviewId&&this.grid.querySelector('[data-review-card] .p1-building-title')===document.activeElement;
       const tile=this.selected,pending=this.state?.learningCity?.pending;this.tileLabel.textContent=tile?`Selected tile ${tile.x}, ${tile.y} · choose what to place`:'Choose a structure to build or place';
       const list=C.BuildingRegistry.catalog(this.world,this.state);
@@ -369,7 +425,18 @@
         (this.catalogFilter==='ready'?'<p class="p1-catalog-empty" role="status">No buildings ready yet. Choose All buildings to see what supplies or research you need.</p>':'<div>No buildings available yet.</div>');
       if(comparing)this.drawStarterPreviews();
       else if(!this.panel.classList.contains('hidden'))this.drawCatalogPreviews();
-      if(keepReviewFocus)this.focusReview();
+      if(focusedAction){
+        if(focusedAction.visible){
+          if(!this.restorePlacementOrigin(focusedAction))this.closeButton?.focus({preventScroll:true});
+        }else{
+          // A player can scroll away from a previously focused control.
+          // Refreshes must not pull them back to the old card.
+          const next=this.grid.querySelector(`[data-build-id="${focusedAction.id}"]`);
+          this.grid.scrollTop=focusedAction.scrollTop;
+          if(next&&!next.disabled)next.focus({preventScroll:true});
+          else this.closeButton?.focus({preventScroll:true});
+        }
+      }else if(keepReviewFocus)this.focusReview();
       const marketButton=this.grid.querySelector('.p1-market-tech');
       if(marketButton)marketButton.onclick=()=>{
         if(!C.phaserCity?.technologies?.show?.({market:true,tile:this.selected,opener:this.opener}))

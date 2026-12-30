@@ -27,14 +27,15 @@
       const bottom=Math.min(viewBottom,tab?.height&&tab.top>0?tab.top:viewBottom);
       style.setProperty('--city-move-clipped-bottom',Math.max(0,Math.ceil(box.bottom-bottom))+'px');
     }
-    cancel(keyboard=false){const focusStarter=this.focusStarterOnCancel,paid=this.hud?.classList.contains('p1-placement-hud--paid');const moved=this.world.ensureEditState?.()?.relocation;if(moved)this.world.cancelRelocation?.();else this.world.setTool('inspect');this.clearPreview();this.haptic();if(focusStarter){
+    cancel(keyboard=false){const id=this.tool().buildingId,focusStarter=this.focusStarterOnCancel,paid=this.hud?.classList.contains('p1-placement-hud--paid');const moved=this.world.ensureEditState?.()?.relocation;if(moved)this.world.cancelRelocation?.();else this.world.setTool('inspect');this.clearPreview();this.haptic();if(focusStarter){
       this.focusStarterOnCancel=false;
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(this.tool().mode==='inspect'&&C.ManualConstructionLoop?.currentView?.()==='city')
           C.phaserCity?.host?.querySelector('.r4-start-panel [data-r4-earn]')?.focus({preventScroll:true});
       }));
     }try{typeof persist==='function'&&persist(false)}catch{}if(moved){this.scene.refresh?.();C.phaserCity?.catalog?.notify?.('↩️ Move cancelled · building restored')}
-      else if(paid){C.phaserCity?.catalog?.notify?.('Paid building saved for later.');if(keyboard)requestAnimationFrame(()=>{if(this.tool().mode==='inspect')C.phaserCity?.catalog?.fab?.focus?.({preventScroll:true})})}}
+      else if(paid){const catalog=C.phaserCity?.catalog,returning=catalog?.markPlacementCancelled?.(id);
+        catalog?.notify?.(returning?'Paid building saved. Open Build to return to its card.':'Paid building saved for later.');if(keyboard)requestAnimationFrame(()=>{if(this.tool().mode==='inspect')C.phaserCity?.catalog?.fab?.focus?.({preventScroll:true})})}}
     focusPaidStarterPrompt(){
       this.focusStarterOnCancel=true;
       const id=this.tool().buildingId;

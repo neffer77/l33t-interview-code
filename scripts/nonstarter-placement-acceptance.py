@@ -84,8 +84,12 @@ def buy_ready_farm(page):
     name_cost=page.evaluate("""cost=>[cost.money+' Coins',...Object.entries(cost.resources).map(([k,v])=>v+' '+Codeopolis.ConceptResources.RESOURCE_DEFS[k].name)].join(' · ')""",cost)
     expect(wind.locator('[data-catalog-cost]')).to_have_text(name_cost)
     expect(wind.locator('[data-catalog-missing]')).to_have_count(0)
+    # Browse the ordinary Ready filter, not the research-return shortcut.
+    catalog.locator('[data-catalog-filter="ready"]').tap()
     action=wind.locator('[data-build-id="solar"]')
     action.scroll_into_view_if_needed()
+    original=return_origin(page,action)
+    assert original['filter']=='ready' and original['scroll']>0,original
     assert action.evaluate("""b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
     before=snapshot(page);action.tap()
     hud=page.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Wind Farm')
@@ -117,6 +121,59 @@ def cancel_touch(page,hud,out,name,mouse=False):
     expect(hud).to_be_hidden(timeout=5000)
     expect(page.locator('.city-placement-cue')).to_have_count(0)
     assert hit['clear'] and hit['inside'] and min(hit['w'],hit['h'])>=44,hit
+
+def return_origin(page,action):
+    return action.evaluate("""b=>{const r=b.getBoundingClientRect(),g=b.closest('.p1-catalog-grid'),gr=g.getBoundingClientRect();
+      return {filter:document.querySelector('[data-catalog-filter][aria-pressed="true"]')?.dataset.catalogFilter,
+        scroll:g.scrollTop,offset:r.top-gr.top,height:r.height,visible:r.top>=gr.top-1&&r.bottom<=gr.bottom+1};
+    }""")
+
+def check_return(page,paid,*,after_cold=False):
+    build=page.get_by_role('button',name=re.compile('^🏗️ Build$'));expect(build).to_be_visible()
+    if not after_cold:
+        # No automatic catalog open or stale placement target on Cancel.
+        expect(page.locator('#p1BuildingCatalog')).to_be_hidden()
+        assert snapshot(page)['tool']['mode']=='inspect'
+        expect(page.locator('#p1ConstructionToast')).to_contain_text('Open Build to return to its card')
+    def view():
+        return page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;
+          return {selection:C.game.world.world.selected,tool:C.game.world.world.tool,camera:[cam.scrollX,cam.scrollY,cam.zoom],
+            current:state.current,xp:state.xp,solves:state.codingRewards?.solves||0,history:state.codingRewards?.history||[]};}""")
+    before=view()
+    build.tap()
+    catalog=page.locator('#p1BuildingCatalog:not(.hidden)')
+    action=catalog.locator('[data-build-id="solar"]')
+    expect(action).to_contain_text('Place owned')
+    if after_cold:
+        # Navigation-only bookmark is intentionally not saved; entitlement is.
+        expect(catalog.locator('[data-catalog-filter="all"]')).to_have_attribute('aria-pressed','true')
+        expect(catalog.get_by_role('button',name='Close building catalog')).to_be_focused()
+    else:
+        expect(catalog.locator('[data-catalog-filter="ready"]')).to_have_attribute('aria-pressed','true')
+        expect(action).to_be_focused()
+        proof=action.evaluate("""b=>{const r=b.getBoundingClientRect(),g=b.closest('.p1-catalog-grid'),gr=g.getBoundingClientRect();
+          const points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)));
+          return {w:r.width,h:r.height,scroll:g.scrollTop,visible:r.top>=gr.top-1&&r.bottom<=gr.bottom+1,
+            owned:points.every(v=>b.contains(v)),focused:document.activeElement===b,
+            animation:getComputedStyle(b.closest('.p1-catalog')).animationName,
+            reduced:Codeopolis.CityPayoff.reducedMotion()};}""")
+        assert proof['visible'] and proof['owned'] and proof['focused'] and min(proof['w'],proof['h'])>=44 and proof['scroll']>0,proof
+        if proof['reduced']:assert proof['animation']=='none',proof
+        expect(page.locator('#p1ConstructionToast')).not_to_be_visible()
+        print('Exact paid card return with live filter, visible focused action and all nine owned hit points',page.viewport_size,proof,flush=True)
+    assert view()==before,'Opening a returned paid card must not change camera, selection, job or reward state'
+    no_charge(page,paid)
+    return catalog,action
+
+def choose_ready_and_place(page,paid):
+    catalog=page.locator('#p1BuildingCatalog:not(.hidden)')
+    if not catalog.is_visible():page.get_by_role('button',name=re.compile('^🏗️ Build$')).tap()
+    catalog.locator('[data-catalog-filter="ready"]').tap()
+    action=catalog.locator('[data-build-id="solar"]');expect(action).to_be_enabled()
+    action.scroll_into_view_if_needed();origin=return_origin(page,action)
+    assert origin['filter']=='ready' and origin['scroll']>0,origin
+    action.tap();expect(page.locator('.p1-placement-hud')).to_contain_text('Place Wind Farm')
+    no_charge(page,paid)
 
 def resume(page):
     build=page.get_by_role('button',name=re.compile('^🏗️ Build$'))
@@ -314,10 +371,18 @@ def main(browser,args):
         page=ctx.new_page();move.build_actual_park(page,args.url)
         paid=buy_ready_farm(page);hud=page.locator('.p1-placement-hud')
         cancel_touch(page,hud,args.out,'390-paid.png')
-        no_charge(page,paid);cold(page);no_charge(page,paid)
+        no_charge(page,paid)
+        catalog,action=check_return(page,paid);action.tap();expect(hud).to_be_visible();no_charge(page,paid)
+        cancel_touch(page,hud,args.out,'390-return-cancel.png');no_charge(page,paid)
+        cold(page);no_charge(page,paid)
+        catalog,action=check_return(page,paid,after_cold=True)
+        catalog.get_by_role('button',name='Close building catalog').tap()
         resume(page);no_charge(page,paid);page.set_viewport_size({'width':320,'height':390})
         cancel_touch(page,hud,args.out,'320-paid.png');no_charge(page,paid)
-        cold(page);no_charge(page,paid);resume(page);no_charge(page,paid)
+        cold(page);no_charge(page,paid)
+        choose_ready_and_place(page,paid)
+        cancel_touch(page,hud,args.out,'320-return-cancel.png')
+        catalog,action=check_return(page,paid);action.tap();expect(hud).to_be_visible();no_charge(page,paid)
         cancel=hud.get_by_role('button',name='Cancel',exact=True);cancel.focus();expect(cancel).to_be_focused()
         page.keyboard.press('Enter');expect(hud).to_be_hidden();no_charge(page,paid)
         expect(page.get_by_role('button',name=re.compile('^🏗️ Build$'))).to_be_focused()
