@@ -217,11 +217,27 @@ def header_shortcut(page, shell, dest):
 def assert_world_label_layer(page, shell, tap_venue=False):
     page.wait_for_function("""() => {
       const s=Codeopolis.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),layer=s?.systemVenueLayer;
-      if(!layer?.active||!layer.visible||!s.p6CityMarker?.active)return false;
+      if(!layer?.active||!layer.visible||!s.children.exists(layer)||!s.p6CityMarker?.active||s.systemVenueAnchors?.size!==5)return false;
       const terrainMax=s.iso.depth(s.snapshot.width-1,s.snapshot.height-1,99);
       return layer.depth>terrainMax&&s.p6CityMarker.depth>terrainMax&&
         !s.p6CityAura&&layer.list.filter(o=>o.type==='Text'&&o.visible&&!o.input?.enabled).length===5;
     }""",timeout=15000)
+    geometry=page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),w=C.game.world,cam=s.cameras.main,canvas=s.game.canvas,r=canvas.getBoundingClientRect();
+      const labels=[...s.systemVenueAnchors.values()].map(a=>{const p=s.toWorld(a.x,a.y),b=a.label.getBounds(),t=w.tile(a.x,a.y);
+        return {id:a.id,x:a.x,y:a.y,inside:w.inside(a.x,a.y),outside:a.outside,clear:!t?.road&&!t?.buildingId&&!t?.occupiedBy,
+          exact:a.label.x===p.x&&a.label.y===p.y,box:{x:b.x,y:b.y,width:b.width,height:b.height},alpha:a.label.alpha,tween:s.tweens.isTweening(a.label),
+          font:parseFloat(a.label.style.fontSize)*a.label.scaleX*cam.zoom*r.width/cam.width};});
+      return {labels,layerSize:s.systemVenueLayer.list.length,sceneOwned:s.children.exists(s.systemVenueLayer)};}""")
+    assert len(geometry['labels'])==geometry['layerSize']==5 and geometry['sceneOwned'],geometry
+    for label in geometry['labels']:
+        assert label['exact'] and label['inside']!=label['outside'] and label['clear'] and label['alpha']==1 and not label['tween'],geometry
+        assert 11<=label['font']<=15,geometry
+    for i,label in enumerate(geometry['labels']):
+        a=label['box']
+        for other in geometry['labels'][i+1:]:
+            b=other['box']
+            assert a['x']+a['width']<=b['x'] or b['x']+b['width']<=a['x'] or a['y']+a['height']<=b['y'] or b['y']+b['height']<=a['y'],geometry
+    print(f"Actual {page.viewport_size} five foreground wayfinding signs: exact ISO empty-tile anchors, 11–15px text, nonoverlap, static/no input",geometry,flush=True)
     if not tap_venue:return
     # Invert the real DOM-to-camera input mapping and select a visible
     # visible venue label, not an overlapping HUD. A normal map tap must remain a map tap.
