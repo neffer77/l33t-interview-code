@@ -27,6 +27,40 @@ assert.equal(sheet.open,true);
 const named=sheet.fmt({materials:2,trade:3});
 assert.match(named,/2 Materials/);assert.match(named,/3 Trade/);
 
+// The Economy sheet can launch the same verified supply job directly
+// without a redundant forced inspection or changing plot on stale offers.
+assert.equal(typeof sheet.startSupplyIssue,'function','Economy needs its own explicit matching supply job action');
+const originalCampaign=C.InterviewCityCampaign,launches=[];
+C.ConceptResources.spend(s2,{materials:C.ConceptResources.balances(s2).materials},'fixture:empty');
+const candidate={id:'array-fresh',title:'One Pass',diff:'Easy'};
+const need={kind:'supply',supplyState:'shortage',resource:'materials',origin:issue};
+let suggested=candidate,jobBlocked=false;
+C.InterviewCityCampaign={
+ plotSupplyOffer(s,w,origin){return C.CitySupplyModel.status(s,w,origin.x,origin.y)?.state==='shortage'&&origin.placedAt===w.tile(origin.x,origin.y)?.placedAt
+   ?{origin,resource:'materials',missing:{materials:2},need,challenge:jobBlocked?null:suggested,blockedByActive:jobBlocked}:null},
+ start(s,w,n,options){launches.push({need:n,options});return{ok:true}}
+};
+w2.world.selected=null;sheet.open=true;
+assert.equal(sheet.supplyOffer(issue).challenge.id,candidate.id);
+assert.equal(sheet.startSupplyIssue({...issue,placedAt:51},candidate.id),false,'stale replacement must not launch');
+assert.equal(sheet.startSupplyIssue(issue,'different-problem'),false,'changed displayed recommendation cannot silently start another');
+w2.world.tool={mode:'road'};
+assert.equal(sheet.startSupplyIssue(issue,candidate.id),false,'road editor owns current interaction');
+w2.world.tool={mode:'inspect'};jobBlocked=true;
+assert.equal(sheet.startSupplyIssue(issue,candidate.id),false,'an active unrelated job must not be overridden');
+jobBlocked=false;
+assert.equal(launches.length,0);assert.equal(w2.world.selected,null);assert.equal(sheet.open,true);
+const beforeDirect=JSON.stringify(s2);
+assert.equal(sheet.startSupplyIssue(issue,candidate.id),true);
+assert.equal(launches.length,1);assert.equal(launches[0].need,need);assert.equal(launches[0].options.expectedChallengeId,candidate.id);
+assert.equal(sheet.open,false);assert.equal(w2.world.selected,null,'no forced map selection before validated campaign launch');
+assert.equal(JSON.stringify(s2),beforeDirect,'no quote debit or reward at launch');
+sheet.open=true;C.ConceptResources.award(s2,{challenge:{pattern:'array',district:'arrays',difficulty:'Easy'}});
+assert.equal(sheet.supplyOffer(issue),null,'resolved shortage needs no new task');
+assert.equal(sheet.startSupplyIssue(issue,candidate.id),false);
+C.InterviewCityCampaign=originalCampaign;
+console.log('Economy direct supply launch: actual exact placed identity, current shortage, current named job and no charge/credit');
+
 // Actual stored output, not the recipe maximum, is the last producer receipt.
 const productionState={money:20,population:0};C.ConceptResources.ensure(productionState);
 const productionWorld=new W(productionState,['market']);const plot=productionWorld.items[0];plot.tile.placedAt=123;
