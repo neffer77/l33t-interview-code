@@ -192,6 +192,69 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const componentsBrief=approach.getForChallenge('connected-components',null);
+assert.ok(componentsBrief,'Connected Components needs its own optional Think first');
+assert.equal(componentsBrief.correct,'all-unseen-components');
+const componentsOps=approach.componentsOps;
+assert.deepEqual(Array.from(componentsOps.steps,s=>s.correct),['separate-lists','undirected-edges','seen-count','all-starts','new-component','stack-pop','mark-before-push','return-count']);
+const componentsParts=componentsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const componentsOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import combinations
+parts=json.loads(sys.argv[1]);body='def count_components(n,edges):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['count_components']
+def oracle(n,edges):
+    reach=[[i==j for j in range(n)] for i in range(n)]
+    for a,b in edges:reach[a][b]=reach[b][a]=True
+    for k in range(n):
+        for i in range(n):
+            if reach[i][k]:
+                for j in range(n):reach[i][j]|=reach[k][j]
+    return sum(not any(reach[i][:i]) for i in range(n))
+checks=0
+for n in range(7):
+    pairs=list(combinations(range(n),2))
+    for mask in range(1<<len(pairs)):
+        edges=[list(v) for i,v in enumerate(pairs) if mask>>i&1];before=[r[:] for r in edges]
+        assert solve(n,edges)==oracle(n,edges),(n,edges)
+        assert edges==before
+        checks+=1
+        # Reverse both insertion order and endpoints: undirected connectivity
+        # cannot depend on how the caller oriented the edge pair.
+        reverse=[e[::-1] for e in reversed(edges)]
+        assert solve(n,reverse)==oracle(n,edges);checks+=1
+for n,edges in [(5,[[0,1],[1,2],[2,0],[0,1],[3,3]]),(3,[[2,1],[1,2],[0,0]]),(1,[]),(0,[])]:
+    before=[e[:] for e in edges];assert solve(n,edges)==oracle(n,edges) and edges==before;checks+=1
+def wrong(old,new,n,edges):
+    bad={};exec(body.replace(old,new),bad)
+    try:actual=bad['count_components'](n,edges)
+    except (IndexError,AttributeError):return
+    assert actual!=oracle(n,edges),(old,new,actual)
+wrong('graph = [[] for _ in range(n)]','graph = [[]] * n',4,[[0,1],[2,3]])
+wrong('        graph[b].append(a)','        pass',2,[[1,0]])
+wrong('for start in range(n):','for start in range(len(edges)):',4,[])
+wrong('        count += 1','        count += 0',1,[])
+wrong('return count','return len(seen)',3,[[0,1],[1,2]])
+# Instrument the actual visited stack: every node is pushed once, even
+# with repeated edges, a self-loop, triangle and an isolated vertex.
+pushes=[]
+class Stack(list):
+    def __init__(self,source):super().__init__(source);pushes.extend(source)
+    def append(self,x):pushes.append(x);super().append(x)
+ins={ 'Stack':Stack };exec(body.replace('stack = [start]','stack = Stack([start])'),ins)
+assert ins['count_components'](5,[[0,1],[0,2],[1,2],[2,0],[2,2],[3,3]])==3
+assert sorted(pushes)==list(range(5)),pushes
+print(f'Connected Components independent transitive-closure oracle: {checks} graph/order cases, all simple undirected graphs through V=6; isolates, cycles, duplicate/self-loop, nonmutation and wrong operations; each vertex pushed once')
+`,JSON.stringify(componentsParts)],{encoding:'utf8'});
+assert.equal(componentsOracle.status,0,componentsOracle.stderr);console.log(componentsOracle.stdout.trim());
+const componentsProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(componentsProgress,'connected-components'));assert(approach.choose(componentsProgress,'connected-components','all-unseen-components'));
+assert.deepEqual(componentsProgress.solved,[]);assert.deepEqual(componentsProgress.mastery,{});assert.deepEqual(componentsProgress.history,[]);assert.equal(componentsProgress.money,100);
+let componentsBefore=[];for(const [index,key] of [[0,'separate-lists'],[1,'undirected-edges'],[2,'seen-count'],[3,'all-starts'],[4,'new-component'],[5,'stack-pop']])componentsBefore=componentsOps.record(componentsBefore,index,key);
+assert.deepEqual(Array.from(componentsOps.retry(componentsOps.record(componentsBefore,6,'push-without-seen'),6)),Array.from(componentsBefore));
+assert.equal(componentsOps.retry(componentsOps.record(componentsBefore,6,'mark-before-push'),6),null);
+assert.ok(!approach.variants.some(p=>p.id==='connected-components'),'same-job practice must not change mixed review');
+
 const sameTreeBrief=approach.getForChallenge('same-tree',null);
 assert.ok(sameTreeBrief,'Same Tree needs its own optional Think first');
 assert.equal(sameTreeBrief.correct,'matching-positions');
