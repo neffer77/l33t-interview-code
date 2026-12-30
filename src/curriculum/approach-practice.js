@@ -3054,8 +3054,71 @@
     },
   ], true);
 
+  const subsetsBrief = {
+    id: 'subsets', title: 'Subsets',
+    prompt: 'The city can choose any combination of its distinct upgrades, including choosing none. For each new upgrade, every existing selection has two possibilities: leave it out or include it. How can you enumerate all selections?',
+    correct: 'include-exclude',
+    choices: [
+      ['take-all', 'Keep only the current selection including every upgrade', 'That gives only the full set. The empty selection and every smaller subset are also required.'],
+      ['include-exclude', 'Keep existing subsets, and make new copies that include each next value', 'Right. Each old subset represents excluding the next value; its new copy includes that value. With unique inputs, these two disjoint groups double the number of subsets each step.'],
+      ['adjacent-only', 'Return only consecutive slices of the input', 'Subsets do not have to be consecutive. For [1,2,3], [1,3] is also a valid subset.'],
+    ],
+  };
+  const subsetsOps = operations([
+    {
+      id: 'seed', title: 'Seed the answer with the empty subset',
+      question: 'The empty input has exactly one subset, the empty selection. Which Python initialization also gives the first new value a subset to extend?',
+      before: 'nums = []; no values considered yet', correct: 'empty-subset',
+      choices: [
+        ['empty-output', 'out = []', 'An empty result list means zero subsets. It also gives the first iteration nothing to extend, so every later result stays empty.', 'out = [] (no subsets)'],
+        ['empty-subset', 'out = [[]]', 'Yes. The outer list stores results; its one inner empty list represents choosing none. When processing the first value, this produces its one-element subset.', 'out = [[]] (one subset)'],
+        ['one-index', 'out = [[0]]', 'Zero is a real possible input value, not a marker for the empty selection. Never invent an element.', 'out = [[0]] (invented value)'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Use the actual next input value',
+      question: 'nums = [4,-2,0]. Which loop reads each unique value in its original order, including negative values and zero, rather than using positions?',
+      before: 'First element = 4; second = -2; last = 0', correct: 'loop-values',
+      choices: [
+        ['loop-index', 'for value in range(len(nums)):', 'This binds value to indices 0,1,2 rather than 4,-2,0. The answer must contain input values, not positions.', 'value = 0,1,2 (wrong values)'],
+        ['loop-values', 'for value in nums:', 'Yes. For each distinct input value, make both the exclude and include possibilities. No sorting, mutation or filtering is needed.', 'value = 4,-2,0'],
+        ['positive-only', 'for value in (x for x in nums if x > 0):', 'Negative integers and zero are valid elements, not conditions for skipping. This misses many required subsets.', 'value = 4 only'],
+      ],
+    },
+    {
+      id: 'copies', title: 'Make new independent subsets from the old snapshot',
+      question: 'Before processing -2, out = [[],[4]]. Which Python line creates the two include copies without mutating either old subset or aliasing it?',
+      before: 'out = [[],[4]]; value = -2', correct: 'independent-copies',
+      choices: [
+        ['alias-old', '    with_value = [part for part in out]', 'This creates a new outer list of references to the same old inner lists. It neither includes -2 nor creates independent subsets; subsequent changes to an aliased list would affect both results.', 'with_value = [[],[4]] (old aliases)'],
+        ['independent-copies', '    with_value = [part + [value] for part in out]', 'Yes. Each concatenation creates a new inner list containing the old subset plus -2. The comprehension finishes before out is extended, so this value is included only once in each new subset.', 'with_value = [[-2],[4,-2]]; out unchanged'],
+        ['mutate-old', '    with_value = [part.append(value) for part in out]', 'append() changes the old lists themselves and returns None. This destroys the exclude choices and builds a list of None instead of subsets.', 'out changes; with_value = [None,None]'],
+      ],
+    },
+    {
+      id: 'extend', title: 'Preserve excludes and add all includes',
+      question: 'out = [[],[4]] and with_value = [[-2],[4,-2]]. Which operation keeps the existing subsets while adding each new include subset separately?',
+      before: 'Two old excludes; two new includes; -2 processed', correct: 'extend-old',
+      choices: [
+        ['overwrite-old', '    out = with_value', 'This discards the exclude choices [] and [4]. Both groups must remain in the final output.', 'out = [[-2],[4,-2]] (only includes)'],
+        ['extend-old', '    out.extend(with_value)', 'Yes. Extend adds each new subset as a separate element. Because the input values are unique, every include subset is new and the count doubles.', 'out = [[],[4],[-2],[4,-2]]'],
+        ['nest-output', '    out.append(with_value)', 'append() would add the whole collection as one nested element, not the two new subsets individually.', 'out = [[],[4],[[-2],[4,-2]]]'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the complete power set after all values',
+      question: 'For nums = [4,-2,0], each of the three distinct values independently has include/exclude choices, so there must be eight subsets. Which line returns the entire result, including the empty subset?',
+      before: 'After 4: 2 subsets; after -2: 4; after 0: 8', correct: 'return-all',
+      choices: [
+        ['last-includes', 'return with_value', 'This returns only the subsets including the final value. For empty input with_value is not even defined.', 'loses all last-value excludes'],
+        ['return-all', 'return out', 'Yes. All 2^n distinct subsets are in out. Copying and storing their elements takes O(n·2^n) time and output space (plus list overhead). Recursive include/exclude is another approach: copy at each leaf, pop on backtracking, and use O(n) auxiliary stack/path beyond output.', 'returns all 8 subsets, including []'],
+        ['return-size', 'return len(out)', 'The problem asks for the actual list of subsets, not just the number of them.', 'returns 8 (not the subsets)'],
+      ],
+    },
+  ], true);
+
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3311,5 +3374,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, scratch, dispatchTransfer };
 })();

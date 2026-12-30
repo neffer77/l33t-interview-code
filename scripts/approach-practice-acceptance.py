@@ -2180,6 +2180,102 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_subsets_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'subsets', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def subsets(nums):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Subsets',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'subsets')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Subsets',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="include-exclude"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('two disjoint groups double the number of subsets')
+            panel.get_by_role('button',name='Practice subsets include/exclude operations',exact=True).tap()
+            choices=panel.locator('[data-subsets-choice]')
+            trace=panel.locator('[data-subsets-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-subsets-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__subsetsChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-subsets-choice]');
+                    window.__subsetsChoiceTouch={trusted:e.isTrusted,key:b?.dataset.subsetsChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__subsetsChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('empty-output')
+            expect(trace).to_contain_text('out = [] (no subsets)')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('empty-subset');expect(trace).to_contain_text('out = [[]] (one subset)')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('loop-values')
+            expect(trace).to_contain_text('value = 4,-2,0')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('alias-old')
+            expect(trace).to_contain_text('old aliases')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('old aliases')
+            expect(panel.get_by_role('status')).to_contain_text('references to the same old inner lists')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('independent-copies');expect(trace).to_contain_text('with_value = [[-2],[4,-2]]; out unchanged')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('overwrite-old')
+            expect(trace).to_contain_text('only includes')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('extend-old');expect(trace).to_contain_text('out = [[],[4],[-2],[4,-2]]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-all')
+            expect(trace).to_contain_text('returns all 8 subsets, including []')
+            expect(panel.get_by_role('status')).to_contain_text('O(n·2^n) time and output space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'subsets-{width}-trace.png'))
+            assert progress(page)==before,'Subsets operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Subsets operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Subsets five optional include/exclude operations, trusted seed/alias/overwrite correction and reload, both draft modes and no rewards: OK',flush=True)
+
 def verify_palindrome_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -4209,6 +4305,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-subsets', action='store_true')
     cli.add_argument('--only-valid-palindrome', action='store_true')
     cli.add_argument('--only-top-k-frequent', action='store_true')
     cli.add_argument('--only-combination-sum', action='store_true')
@@ -4233,7 +4330,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_valid_palindrome:
+        if args.only_subsets:
+            verify_subsets_operations(browser,args)
+        elif args.only_valid_palindrome:
             verify_palindrome_operations(browser,args)
         elif args.only_top_k_frequent:
             verify_top_k_operations(browser,args)
@@ -4361,3 +4460,4 @@ if __name__ == '__main__':
                 verify_combo_operations(browser, args)
                 verify_top_k_operations(browser, args)
                 verify_palindrome_operations(browser, args)
+                verify_subsets_operations(browser, args)
