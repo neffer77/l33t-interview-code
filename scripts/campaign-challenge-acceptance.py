@@ -269,6 +269,29 @@ def check(page, _placed, editor, out, bonus_route=False):
     hud.get_by_role('button',name='Done',exact=True).tap()
     assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
     assert score()['grants']==final['grants'] and score()['history']==final['history']
+    # Genuine earned House, actual paid placement and trusted road. An
+    # Economy row must match its real current shortage/job eligibility.
+    economy_fab=page.locator('.r9ef')
+    if not economy_fab.is_visible():page.locator('.hud-dock-more').filter(visible=True).tap()
+    expect(economy_fab).to_be_visible();economy_fab.tap()
+    economy=page.get_by_role('region',name='City economy & supply chains')
+    expect(economy).to_be_visible()
+    actual_house=page.evaluate('''p=>{
+      const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),origin={id:t.buildingId,x:p.x,y:p.y,placedAt:t.placedAt};
+      return {origin,status:w.buildingSupplyStatus(p.x,p.y),offer:C.InterviewCityCampaign.plotSupplyOffer(state,w,origin)};
+    }''',house)
+    house_key=':'.join(str(actual_house['origin'][k]) for k in ('id','x','y','placedAt'))
+    house_action=economy.locator(f'[data-r9-earn="{house_key}"]')
+    candidate=(actual_house.get('offer') or {}).get('challenge')
+    if candidate:
+        expect(house_action).to_have_attribute('data-r9-challenge',candidate['id'])
+    else:expect(house_action).to_have_count(0)
+    expect(economy.get_by_role('button',name='Done',exact=True)).to_be_visible()
+    economy.get_by_role('button',name='Done',exact=True).tap()
+    expect(economy).not_to_be_visible()
+    assert score()['grants']==final['grants'] and score()['history']==final['history'] and not score()['active']
+    assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
+    print('Genuinely earned connected House Economy availability:',actual_house,flush=True)
     open_campaign()
     expect(utility_receipt).to_contain_text('No powered road connection yet.')
     expect(utility_receipt).not_to_contain_text('Connected to powered roads.')
@@ -981,6 +1004,54 @@ def check_recurrent_supply(page, editor, out):
     assert supply_button.evaluate("""b=>{const r=b.getBoundingClientRect();return Math.min(r.width,r.height)>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
     first=supply_button.get_attribute('data-supply-job')
     assert first in solutions and solves()==baseline
+    # Keep the original actual Inspector proof, then test direct Economy
+    # launch/resume at both compact phone sizes with this isolated market.
+    original_draft=page.evaluate('id=>state.attempts[id]||null',first)
+    origin_before=page.evaluate('p=>({id:"market",x:p.x,y:p.y,placedAt:Codeopolis.game.world.tile(p.x,p.y).placedAt})',target)
+    close_inspector=inspector.get_by_role('button',name='Close',exact=True)
+    close_inspector.tap()
+    opened=None
+    for width,height in [(390,500),(320,390)]:
+        page.set_viewport_size({'width':width,'height':height})
+        if not economy_fab.is_visible():page.locator('.hud-dock-more').filter(visible=True).tap()
+        expect(economy_fab).to_be_visible();economy_fab.tap()
+        expect(economy).to_be_visible()
+        direct=market_row.locator('[data-r9-earn]')
+        expect(direct).to_have_attribute('data-r9-challenge',first)
+        expect(market_row.locator('.r9job')).to_contain_text('earns Materials')
+        expect(direct).to_have_text('Earn Materials' if opened is None else 'Resume Materials job')
+        direct.scroll_into_view_if_needed()
+        geometry=direct.evaluate('''b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+          clear:[.1,.5,.9].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}''')
+        assert geometry['clear'] and min(geometry['w'],geometry['h'])>=44,geometry
+        assert done.evaluate('b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        before_direct=page.evaluate('''()=>({history:state.interviewCityCampaign?.history?.length||0,solved:[...state.solved],
+          resources:Codeopolis.ConceptResources.balances(state),owned:[...state.buildings]})''')
+        page.evaluate("""()=>{window.__economyEarnTouch=null;document.addEventListener('click',e=>{const b=e.target.closest?.('[data-r9-earn]');
+          window.__economyEarnTouch={trusted:e.isTrusted,key:b?.dataset.r9Challenge||null}},{once:true,capture:true})}""")
+        if out:page.screenshot(path=str(out/f'economy-direct-supply-{width}-{height}.png'))
+        page.touchscreen.tap(geometry['x'],geometry['y'])
+        expect(shell).to_have_attribute('data-view','challenge')
+        expect(economy).not_to_be_visible()
+        assert page.evaluate('()=>window.__economyEarnTouch')=={'trusted':True,'key':first}
+        active=page.evaluate('()=>state.interviewCityCampaign.active')
+        assert active['challengeId']==first and all(active['origin'][k]==origin_before[k] for k in origin_before),active
+        if opened is None:opened=active
+        else:assert active['startedAt']==opened['startedAt'],(active,opened)
+        assert solves()==baseline
+        after_direct=page.evaluate('''()=>({history:state.interviewCityCampaign?.history?.length||0,solved:[...state.solved],
+          resources:Codeopolis.ConceptResources.balances(state),owned:[...state.buildings]})''')
+        assert after_direct==before_direct,(before_direct,after_direct)
+        assert page.evaluate('id=>state.attempts[id]||null',first)==original_draft
+        shell.locator('ion-tab-button[data-tab="city"]').tap()
+        expect(shell).to_have_attribute('data-view','city')
+        if close_inspector.is_visible():close_inspector.tap()
+        print('Economy direct exact matching supply launch/resume, isolated fixture',width,height,active['origin'],geometry,flush=True)
+    page.set_viewport_size({'width':390,'height':500})
+    if not economy_fab.is_visible():page.locator('.hud-dock-more').filter(visible=True).tap()
+    economy_fab.tap();expect(economy).to_be_visible()
+    inspect.tap();expect(inspector).to_be_visible()
+    expect(supply_button).to_have_attribute('data-supply-job',first)
     supply_button.tap()
     expect(shell).to_have_attribute('data-view','challenge')
     assert page.evaluate('()=>state.current')==first and solves()==baseline

@@ -29,11 +29,17 @@
         .r9stock div{display:grid;gap:2px}.r9stock b{font-size:16px;color:#e7f7ea}
         .r9row{display:grid;gap:4px;margin-top:6px}.r9row.bad{border-color:#c78955}
         .r9status{font-weight:750;color:#c0e8cc}.r9row.bad .r9status{color:#ffd4a1}
-        .r9row button{justify-self:start;background:#f2d292;color:#2b2418}
+        .r9row button{justify-self:start;background:#f2d292;color:#2b2418;min-width:44px}
+        .r9row [data-r9-earn]{background:#f0c95a;color:#17222a}
+        .r9row [data-r9-inspect]{background:#30433c;color:#eef6ed}
+        .r9job{font-size:13px;line-height:1.35;color:#d6e9df}
+        .r9actions{display:flex;gap:6px;flex-wrap:wrap}
+        .r9message{margin:6px 0;color:#ffd4a1;font-size:13px}
+        .r9message[hidden]{display:none}
         .r9recipe{color:#c4dcd4;font-size:12px}
         .r9ctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
         .r9note{color:#abc6b8;margin:8px 0 2px}
-        @media(max-width:600px){.r9stock{grid-template-columns:repeat(2,minmax(0,1fr))}.r9row button{width:100%}}
+        @media(max-width:600px){.r9stock{grid-template-columns:repeat(2,minmax(0,1fr))}.r9actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.r9actions button{width:100%;white-space:normal;overflow-wrap:anywhere}.r9actions button:only-child{grid-column:1/-1}}
       `;
       document.head.appendChild(st);
       this.fab=document.createElement('button');this.fab.type='button';this.fab.className='r9ef';
@@ -41,7 +47,7 @@
       this.host.appendChild(this.fab);
       this.panel=document.createElement('section');this.panel.id='r9Economy';this.panel.className='r9ep';
       this.panel.setAttribute('aria-labelledby','r9EconomyTitle');
-      this.panel.innerHTML='<header class="r9eh"><div><h2 id="r9EconomyTitle">📦 City economy &amp; supply chains</h2><div data-b></div></div><button type="button" data-x>Done</button></header><div class="r9body"><div class="r9stock"></div><div class="r9chain"></div><div class="r9ctl"><button type="button" data-run></button><button type="button" data-flow></button></div><p class="r9note">Coding imports: Arrays/Strings → Materials · Hash/Structures → Trade · Trees/Graphs/Search → Research · DP/Optimization → Compute · Systems → Infrastructure · Reliability/Security → Stability.</p></div>';
+      this.panel.innerHTML='<header class="r9eh"><div><h2 id="r9EconomyTitle">📦 City economy &amp; supply chains</h2><div data-b></div></div><button type="button" data-x>Done</button></header><div class="r9body"><p class="r9message" role="status" data-r9-message hidden></p><div class="r9stock"></div><div class="r9chain"></div><div class="r9ctl"><button type="button" data-run></button><button type="button" data-flow></button></div><p class="r9note">Coding imports: Arrays/Strings → Materials · Hash/Structures → Trade · Trees/Graphs/Search → Research · DP/Optimization → Compute · Systems → Infrastructure · Reliability/Security → Stability.</p></div>';
       this.panel.querySelector('[data-x]').onclick=()=>this.closePanel();
       this.panel.querySelector('[data-run]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setEnabled(this.state,!d.enabled);this.render()};
       this.panel.querySelector('[data-flow]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setOverlay(this.state,!d.overlay);C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();this.render()};
@@ -50,7 +56,7 @@
     }
     openPanel(){
       if(this.open)return;
-      C.phaserCity?.manager?.close?.();this.open=true;this.render();
+      C.phaserCity?.manager?.close?.();this.open=true;this.message='';this.render();
       this.panel.querySelector('.r9body').scrollTop=0;
       this.panel.querySelector('[data-x]').focus({preventScroll:true});
     }
@@ -62,7 +68,7 @@
       }
     }
     bind(){
-      for(const e of ['economy:updated','economy:cycle','economy:building-produced','economy:enabled','economy:overlay','learning:resource-earned','learning:resources-spent','world:building-placed','world:building-unplaced','world:road-changed'])
+      for(const e of ['economy:updated','economy:cycle','economy:building-produced','economy:enabled','economy:overlay','learning:resource-earned','learning:resources-spent','world:building-placed','world:building-unplaced','world:building-demolished','world:relocation-finished','world:city-restored','world:road-changed','world:tool','campaign:mission-started','campaign:mission-complete','campaign:ready','challenge:solved'])
         C.events?.on?.(e,()=>this.render());
     }
     fmt(items){
@@ -70,6 +76,27 @@
       return Object.entries(items||{}).filter(([,n])=>n>0).map(([id,n])=>n+' '+(d[id]?.name||id)).join(' · ')||'None';
     }
     issueKey(issue){return [issue.id,issue.x,issue.y,issue.placedAt].join(':')}
+    supplyOffer(issue){
+      const w=this.world;
+      if(!this.open||(w.world?.tool?.mode||'inspect')!=='inspect'||!Number.isFinite(issue?.placedAt))return null;
+      // The shared exact-plot offer checks real operating shortage, placed
+      // identity, fresh editor-eligible problem, reward type and active job.
+      return C.InterviewCityCampaign?.plotSupplyOffer?.(this.state,w,issue)||null;
+    }
+    startSupplyIssue(issue,expectedChallengeId){
+      const campaign=C.InterviewCityCampaign,offer=this.supplyOffer(issue);
+      if(!expectedChallengeId||offer?.challenge?.id!==expectedChallengeId||!offer.need||typeof campaign?.start!=='function'){
+        this.message='Supply needs or the suggested job changed. Review this row again.';this.render();return false;
+      }
+      // The generic campaign launch owns origin selection, editor transfer,
+      // saved draft and exact receipt. No camera movement or selection before
+      // validation, no debit or reward just for starting from this row.
+      const result=campaign.start(this.state,this.world,offer.need,{expectedChallengeId});
+      if(!result?.ok){this.message=result?.reason||'That supply job is unavailable.';this.render();return false}
+      this.message='';this.closePanel(false);
+      this.host?.querySelector('.hud-dock-open > .hud-dock-more')?.click();
+      return true;
+    }
     inspectIssue(issue){
       const w=this.world;
       if(!this.open||(w.world?.tool?.mode||'inspect')!=='inspect'||!Number.isFinite(issue?.placedAt)||typeof w.select!=='function')return false;
@@ -106,10 +133,14 @@
       }
       const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
         placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
-      const key=JSON.stringify(model.map(r=>[r.id,r.x,r.y,r.placedAt,r.name,r.state,r.recipe,r.missing,r.budgetShort]));
+      const offers=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.supplyOffer(r)]));
+      const key=JSON.stringify(model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.recipe,r.missing,r.budgetShort,
+        offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]}));
       const chain=this.panel.querySelector('.r9chain');
       if(key!==this._rowKey){
-        const focused=chain.contains(document.activeElement)?document.activeElement?.dataset?.r9Inspect:null;
+        const active=chain.contains(document.activeElement)?document.activeElement:null;
+        const focused=active?.dataset?.r9Inspect||active?.dataset?.r9Earn||null,
+          focusKind=active?.dataset?.r9Earn?'r9Earn':'r9Inspect';
         this._rowKey=key;const children=model.map(r=>{
           const row=document.createElement('div'),title=document.createElement('strong'),recipe=document.createElement('div'),status=document.createElement('div');
           const alert=ALERTS.has(r.state);
@@ -119,19 +150,36 @@
             :r.state==='disconnected'?'No road connection':r.state==='budget'?'Needs '+r.budgetShort+' Coins'
             :r.state==='paused'?'Paused':r.state==='waiting'?'Waiting for next cycle':'Flowing';
           row.append(title,recipe,status);
+          const actions=document.createElement('div');actions.className='r9actions';
+          const offer=offers.get(this.issueKey(r));
+          if(offer){
+            const info=document.createElement('div');info.className='r9job';
+            if(offer.challenge){
+              const resource=defs[offer.resource]?.name||offer.resource,job=offer.challenge;
+              info.textContent='Suggested: '+(job.title||job.id)+' · earns '+resource;
+              const earn=document.createElement('button');earn.type='button';
+              earn.dataset.r9Earn=this.issueKey(r);earn.dataset.r9Challenge=job.id;
+              earn.textContent=this.state.interviewCityCampaign?.active?'Resume '+resource+' job':'Earn '+resource;
+              earn.onclick=()=>this.startSupplyIssue(r,job.id);actions.append(earn);
+            }else info.textContent=offer.blockedByActive?'Finish your active city job first.':'No fresh matching coding job available right now.';
+            row.append(info);
+          }
           if(alert&&Number.isFinite(r.placedAt)){
             const button=document.createElement('button');button.type='button';button.textContent='Inspect '+r.name;
-            button.dataset.r9Inspect=this.issueKey(r);button.onclick=()=>this.inspectIssue(r);row.append(button);
+            button.dataset.r9Inspect=this.issueKey(r);button.onclick=()=>this.inspectIssue(r);actions.append(button);
           }
+          if(actions.childElementCount)row.append(actions);
           return row;
         });
         if(!children.length){const row=document.createElement('div');row.className='r9row';row.textContent='Build production facilities to create a supply network.';children.push(row)}
         chain.replaceChildren(...children);
         if(focused&&document.activeElement===document.body){
-          const button=[...chain.querySelectorAll('[data-r9-inspect]')].find(b=>b.dataset.r9Inspect===focused);
+          const button=[...chain.querySelectorAll('[data-r9-inspect],[data-r9-earn]')].find(b=>b.dataset[focusKind]===focused);
           (button||this.panel.querySelector('[data-x]'))?.focus({preventScroll:true});
         }
       }
+      const message=this.panel.querySelector('[data-r9-message]');
+      if(message){message.textContent=this.message||'';message.hidden=!this.message}
       this.panel.querySelector('[data-run]').textContent=s.enabled?'⏸ Pause production':'▶ Resume production';
       this.panel.querySelector('[data-flow]').textContent=s.overlay?'👁 Flow overlay':'◌ Flow overlay';
     }
