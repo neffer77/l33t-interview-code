@@ -2748,6 +2748,11 @@ def check_road_planner(page, plot, out, reduced):
             selected:w.world.selected,tx:e.tx,undo:e.undo.length,roadsBuilt:w.world.stats.roadsBuilt,
             solves:s.codingRewards.solves,resources:C.ConceptResources.balances(s)};}"""
         preview_copy=hud.locator('.p1-road-preview-copy')
+        outcome_node=hud.locator('.p1-road-edge[role="status"]')
+        expect(outcome_node).to_have_count(1)
+        expect(status).to_have_count(1)
+        retained_status=outcome_node.element_handle()
+        preview_pan=hud.get_by_role('button',name='Pan map',exact=True)
         def stroke(points, *, cancel=False, blocked=False):
             dry=page.evaluate(preview_boundary)
             for i,point in enumerate(points):
@@ -2755,9 +2760,21 @@ def check_road_planner(page, plot, out, reduced):
                     'touchPoints':[{'x':point['px'],'y':point['py']}]})
                 page.evaluate(frame)
                 assert page.evaluate(preview_boundary)==dry,'Pressed native road preview must not write roads, save, selection, Undo, transaction or reward'
-            expect(status).to_have_text('')
+            # The old committed outcome node is deliberately hidden from
+            # the accessibility tree during the visible dry preview; prove
+            # it is still the SAME attached, blank node, not a torn-down HUD.
+            expect(hud).to_be_visible()
+            expect(outcome_node).to_have_count(1)
+            assert retained_status.evaluate("e=>e.isConnected&&e===document.querySelector('.p1-road-edge[role=status]')")
+            expect(outcome_node).to_have_text('')
+            expect(outcome_node).to_be_hidden()
+            assert outcome_node.evaluate("e=>e.parentElement.classList.contains('has-preview')&&getComputedStyle(e).visibility==='hidden'")
+            expect(status).to_have_count(0)
+            assert page.evaluate("()=>Codeopolis.phaserCity.roads.painting()"),'Held preview must retain active road planner'
             assert cue_snapshot()=={'outcome':None,'cue':None},'preview stroke must not announce'
+            expect(preview_copy).to_have_count(1)
             expect(preview_copy).to_be_visible()
+            expect(preview_copy).to_have_attribute('aria-hidden','false')
             current=page.evaluate("""()=>{const r=Codeopolis.phaserCity.roads,g=r.roadPreview;
               return {cells:[...r.stroke.cells.values()],active:g.active&&r.scene.children.exists(g),
                 alpha:g.alpha,tween:r.scene.tweens.isTweening(g),interactive:!!g.input,commands:g.commandBuffer.length};}""")
@@ -2771,12 +2788,26 @@ def check_road_planner(page, plot, out, reduced):
             else:
                 assert all(c['kind'] in ('add','erase') for c in current['cells']),current
                 expect(preview_copy).to_have_text(('Add ' if current['cells'][0]['kind']=='add' else 'Erase ')+str(len(points)))
-            for b in (done,undo):
+            for b in (done,undo,preview_pan):
+                expect(b).to_have_count(1)
                 hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
             device.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
             page.evaluate(frame)
+            expect(hud).to_be_visible()
             expect(preview_copy).to_have_text('')
-            assert page.evaluate('()=>!Codeopolis.phaserCity.roads.roadPreview'), 'Preview graphics must retire on release or cancel'
+            expect(preview_copy).to_have_attribute('aria-hidden','true')
+            expect(preview_copy).to_be_hidden()
+            expect(outcome_node).to_have_count(1)
+            expect(status).to_have_count(1)
+            assert outcome_node.evaluate("e=>!e.parentElement.classList.contains('has-preview')&&getComputedStyle(e).visibility==='visible'")
+            assert retained_status.evaluate("e=>e.isConnected&&e===document.querySelector('.p1-road-edge[role=status]')")
+            assert page.evaluate("()=>{const r=Codeopolis.phaserCity.roads;return r.painting()&&!r.roadPreview&&!r.stroke&&!r.down}"), 'Planner must remain active but retire preview graphics and pointer state'
+            for b in (done,undo,preview_pan):
+                expect(b).to_have_count(1)
+                hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
+            if cancel:
+                expect(status).to_have_text('')
+                assert page.evaluate(preview_boundary)==dry,'Cancelled held preview must not change model, save, Undo, selection, transaction or reward'
         # The existing paid placement is the prior committed edit.
         undo_rect=assert_contextual_undo(page,'Place Recovery Park','Place Park')
         # Actual occupied footprint blocks the proposed cell before any write.
