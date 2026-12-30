@@ -3054,6 +3054,89 @@
     },
   ], true);
 
+  const reverseListBrief = {
+    id: 'reverse-list', title: 'Reverse Linked List',
+    prompt: 'A city delivery route is a singly linked chain: each shipment points only to the next. Reverse its direction and return its new head. How can you keep every original node without copying or sorting values?',
+    correct: 'reverse-links',
+    choices: [
+      ['sort-values', 'Sort the values in descending order and make a new list', 'Reversal preserves order in reverse, not sorted order. A(2) → B(1) → C(3) must become C(3) → B(1) → A(2).'],
+      ['reverse-links', 'Save the next node, reverse the current link, then advance both references', 'Right. Keep the reversed prefix and the unprocessed suffix. Save the original next node before changing the link so neither part is lost.'],
+      ['swap-head-tail', 'Exchange only the first and last node values', 'That changes values rather than the chain direction, and does not reverse intermediate nodes in longer lists.'],
+    ],
+  };
+  const reverseListOps = operations([
+    {
+      id: 'seed', title: 'Start with an empty reversed prefix',
+      question: 'Before processing A(0) → B(2) → C(0), the reversed prefix contains no nodes. Which declaration will also make the original first node terminate at None?',
+      before: 'head → A(0) → B(2) → C(0) → None; reversed prefix empty', correct: 'empty-prefix',
+      choices: [
+        ['prefix-head', 'previous = head', 'That starts with A already in the reversed chain. Reversing its first link would make A point to itself.', 'wrong: A.next would point to A'],
+        ['empty-prefix', 'previous = None', 'Yes. The first reversed link points to None, making A the eventual tail. An empty input already has the correct reversed prefix.', 'previous = None; head → A'],
+        ['prefix-zero', 'previous = 0', 'A next reference should be a ListNode or None, not a numeric value. A zero-valued node and the end of a chain are different things.', 'wrong: previous is integer 0'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Process each actual node, including zero-valued nodes',
+      question: 'The current A node contains 0. Which guard still processes it, yet stops safely before reading a missing node?',
+      before: 'head → A(0) → B(2); previous = None', correct: 'node-guard',
+      choices: [
+        ['value-guard', 'while head and head.val:', 'A is a real node even though its value is zero. This condition skips the entire remaining chain here.', 'wrong: stops at A(0)'],
+        ['node-guard', 'while head is not None:', 'Yes. Test the reference, not its value. The loop processes all nodes including the last, and skips an empty input.', 'loop enters for A(0)'],
+        ['next-guard', 'while head.next is not None:', 'This skips the last node, and raises AttributeError on an empty list because None has no next attribute.', 'wrong: last node skipped; empty input crashes'],
+      ],
+    },
+    {
+      id: 'save', title: 'Save the original next reference before editing',
+      question: 'We are about to redirect A.next to previous. Which line preserves access to unprocessed B and C before that original link disappears?',
+      before: 'previous = None; head → A(0) → B(2) → C(0)', correct: 'save-next',
+      choices: [
+        ['save-value', '    next_node = head.next.val', 'This saves an integer value, not a node. It also raises AttributeError when the next reference is None.', 'wrong: saves integer 2'],
+        ['save-next', '    next_node = head.next', 'Yes. Save the actual next object before rewiring. That one reference still leads to the untouched B → C suffix.', 'next_node → B → C'],
+        ['save-current', '    next_node = head', 'This aliases A, not B. Once A.next is overwritten you have lost your route to B, and moving head to A again does not progress.', 'wrong: next_node → A'],
+      ],
+    },
+    {
+      id: 'reverse', title: 'Redirect the current node to the reversed prefix',
+      question: 'A is already processed. B is current and C is saved. Which assignment makes the exact B node point back to A?',
+      before: 'previous → A(0) → None; head → B(2) → C(0); next_node → C', correct: 'reverse-link',
+      choices: [
+        ['forward-link', '    head.next = next_node', 'That leaves the original forward link unchanged. B never joins the reversed prefix.', 'wrong: B.next still C'],
+        ['reverse-link', '    head.next = previous', 'Yes. B now points to A. The saved next_node still points to C, so no original node has been lost.', 'B → A → None; next_node → C'],
+        ['reverse-value', '    head.next = previous.val', 'A link needs the previous node itself, not its integer value. This would sever the reversed chain; it also fails when previous is None.', 'wrong: B.next is integer 0'],
+      ],
+    },
+    {
+      id: 'previous', title: 'Advance the reversed prefix to the node just linked',
+      question: 'B now points back to A. Which statement makes the reversed-prefix reference lead to both processed nodes?',
+      before: 'previous → A; head → B → A → None; next_node → C', correct: 'advance-prefix',
+      choices: [
+        ['prefix-suffix', '    previous = next_node', 'C is not processed yet. This loses the head of the reversed prefix and can create a self-loop in the next iteration.', 'wrong: previous → unprocessed C'],
+        ['advance-prefix', '    previous = head', 'Yes. The reversed prefix now begins at the actual B node, followed by A. The two equal-valued A and C nodes are distinct objects.', 'previous → B → A → None'],
+        ['prefix-value', '    previous = head.val', 'Assigning the integer 2 loses the reference to B. A later next assignment needs a node, not a value.', 'wrong: previous = 2'],
+      ],
+    },
+    {
+      id: 'advance', title: 'Move to the saved unprocessed suffix',
+      question: 'The current B.next now points backwards to A. Which statement moves head forward to original C, rather than revisiting an already reversed node?',
+      before: 'previous → B → A → None; head → B; next_node → C', correct: 'advance-suffix',
+      choices: [
+        ['follow-edited-link', '    head = head.next', 'B.next was just reversed, so this goes back to A instead of forward to C. The original suffix would be skipped or processed incorrectly.', 'wrong: head → A'],
+        ['advance-suffix', '    head = next_node', 'Yes. Follow the saved original link to C. When the saved reference is None, the next loop test will stop.', 'head → C; previous → B → A → None'],
+        ['head-prefix', '    head = previous', 'That keeps head at the beginning of the reversed prefix, not the next unprocessed node. The loop would not make proper progress.', 'wrong: head stays B'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the reversed head after the suffix is exhausted',
+      question: 'All nodes are processed. A and C both contain 0, but C is now the first actual node. Which return preserves its original identity and works for an empty input?',
+      before: 'head = None; previous → C(0) → B(2) → A(0) → None', correct: 'return-prefix',
+      choices: [
+        ['return-head', 'return head', 'head is None when processing finishes, so a nonempty list would incorrectly return an empty chain.', 'wrong: returns None'],
+        ['return-prefix', 'return previous', 'Yes. Return the actual C node, not a value or a copied chain. For empty input previous is None. Each node is processed once: O(n) time and O(1) extra space, rewiring existing next references without allocating nodes.', 'returns C → B → A → None; empty input returns None'],
+        ['return-value', 'return previous.val', 'This returns only the first integer, not the ListNode and its remaining chain. It also fails on empty input.', 'wrong: returns just 0'],
+      ],
+    },
+  ], true);
+
   const mergeListsBrief = {
     id: 'merge-two-lists', title: 'Merge Two Sorted Lists',
     prompt: 'Two sorted chains of shipment nodes arrive at the city depot. Each node has a value and a next reference. The merged result must keep every shipment, including duplicates, in sorted order. Which approach combines them in one pass without allocating a new chain of nodes?',
@@ -3752,7 +3835,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -4008,5 +4091,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, scratch, dispatchTransfer };
 })();
