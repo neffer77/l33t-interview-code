@@ -192,6 +192,49 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const subsetsBrief=approach.getForChallenge('subsets',null);
+assert.ok(subsetsBrief,'Subsets needs its own optional Think first');
+assert.equal(subsetsBrief.correct,'include-exclude');
+const subsetsOps=approach.subsetsOps;
+assert.deepEqual(Array.from(subsetsOps.steps,s=>s.correct),['empty-subset','loop-values','independent-copies','extend-old','return-all']);
+const subsetsPieces=subsetsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const subsetsOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import combinations,permutations
+parts=json.loads(sys.argv[1])
+body='def subsets(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns)
+def canon(groups):
+    return sorted(tuple(sorted(group)) for group in groups)
+def oracle(nums):
+    return canon(combo for size in range(len(nums)+1) for combo in combinations(nums,size))
+checks=0
+for length in range(8):
+    for seq in permutations((-7,-2,0,3,6,9,11),length):
+        original=list(seq);nums=original[:];result=ns['subsets'](nums);checks+=1
+        assert canon(result)==oracle(original) and nums==original and len(result)==2**length
+        assert len({id(part) for part in result})==len(result),'every subset owns its own list'
+        assert all(isinstance(part,list) for part in result)
+for nums in [[],[1,2,3],[4,-2,0],[0],[-5]]:
+    assert canon(ns['subsets'](nums))==oracle(nums)
+def wrong(old,new,nums):
+    bad={};exec(body.replace(old,new),bad);result=bad['subsets'](nums)
+    assert canon(result)!=oracle(nums) or len({id(part) for part in result})!=len(result),(old,new,nums,result)
+wrong('out = [[]]','out = []',[1,2])
+wrong('for value in nums:','for value in range(len(nums)):',[4,-2,0])
+wrong('[part + [value] for part in out]','[part for part in out]',[1,2])
+wrong('out.extend(with_value)','out = with_value',[1,2])
+print(f'Subsets independent itertools.combinations oracle: {checks} distinct ordered integer lists, empty and exact 2^n independent groups, no input mutation; wrong seed/index/alias/overwrite counterexamples')
+`,JSON.stringify(subsetsPieces)],{encoding:'utf8'});
+assert.equal(subsetsOracle.status,0,subsetsOracle.stderr);console.log(subsetsOracle.stdout.trim());
+const subsetsProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(subsetsProgress,'subsets'));assert(approach.choose(subsetsProgress,'subsets','include-exclude'));
+assert.deepEqual(subsetsProgress.solved,[]);assert.deepEqual(subsetsProgress.mastery,{});assert.deepEqual(subsetsProgress.history,[]);assert.equal(subsetsProgress.money,100);
+let subsetsBefore=[];for(const [index,key] of [[0,'empty-subset'],[1,'loop-values']])subsetsBefore=subsetsOps.record(subsetsBefore,index,key);
+assert.deepEqual(Array.from(subsetsOps.retry(subsetsOps.record(subsetsBefore,2,'alias-old'),2)),Array.from(subsetsBefore));
+assert.equal(subsetsOps.retry(subsetsOps.record(subsetsBefore,2,'independent-copies'),2),null);
+assert.ok(!approach.variants.some(p=>p.id==='subsets'),'same-job practice must not change mixed review');
+
 const palindromeBrief=approach.getForChallenge('valid-palindrome',null);
 assert.ok(palindromeBrief,'Valid Palindrome needs its own optional Think first');
 assert.equal(palindromeBrief.correct,'skip-compare-inward');
