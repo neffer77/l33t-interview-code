@@ -147,3 +147,25 @@ console.log('Exact ordinary paid placement bookmark: filter/review/scroll/focus,
   assert.equal(c.placementReturn,null,'unrelated editing supersedes the bookmark');
   c.placementReturn={id:'solar',phase:'placing'};handlers['world:building-placed']({id:'solar'});assert.equal(c.placementReturn,null,'real placement clears bookmark');
 }
+
+// Actual empty-tile selection must not replace the only first-run action
+// with a locked Build catalog before supplies have been earned.
+vm.runInNewContext(fs.readFileSync('src/civilization/manual-construction-loop.js','utf8'),{window:{Codeopolis:C}});
+{
+  const c=Object.create(UI),handlers={},opens=[];
+  C.events={on:(event,cb)=>handlers[event]=cb};
+  c.state={r4Construction:{manualStart:true,stage:'earn'},money:100,solved:[]};
+  c.world={world:{tool:{mode:'inspect'}},selectedTile:()=>({}),placedBuildings:()=>[]};
+  c.render=()=>{};c.open=tile=>opens.push(tile);c.close=()=>{};c.notify=()=>{};c.bind();
+  const tile={x:3,y:2},before=JSON.stringify(c.state);
+  handlers['world:selected'](tile);
+  assert.equal(opens.length,0,'fresh empty tile inspect must keep starter supplies action reachable');
+  assert.deepEqual(c.selected,tile,'ordinary selection still applies');assert.equal(JSON.stringify(c.state),before);
+  c.state.r4Construction.stage='solve';handlers['world:selected'](tile);
+  assert.equal(opens.length,0,'returning to unfinished starter coding job retains its action on map touch');
+  c.state.r4Construction.stage='build';c.state.r4Construction.starterSuppliesIssued=true;handlers['world:selected'](tile);
+  assert.deepEqual(opens,[tile],'after real starter supplies, selected empty tile can open Build normally');
+  c.state.r4Construction={manualStart:false,stage:'earn'};handlers['world:selected'](tile);
+  assert.deepEqual(opens,[tile,tile],'ordinary nonstarter selection stays unchanged');
+}
+console.log('Actual selection event: fresh/unfinished supplies stay reachable; earned/ordinary empty tile still opens Build.');

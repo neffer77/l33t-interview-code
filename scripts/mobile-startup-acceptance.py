@@ -254,19 +254,50 @@ def assert_world_label_layer(page, shell, tap_venue=False):
         if(!view)continue;
         const dx=t.x-origin.x,dy=t.y-origin.y,x=Math.round(r.left+(dx*by-dy*bx)/det*r.width),y=Math.round(r.top+(ax*dy-ay*dx)/det*r.height);
         if(x<r.left+8||x>r.right-8||y<r.top+8||y>r.bottom-8||document.elementFromPoint(x,y)!==canvas)continue;
-        return {x,y,view,label:t.text};
+        const q=s.fromWorld(map(x,y).x,map(x,y).y),w=s.world,tile=w.tile(q.x,q.y);
+        if(!w.inside(q.x,q.y)||tile?.buildingId||tile?.occupiedBy||tile?.road)continue;
+        return {x,y,view,label:t.text,tile:{x:q.x,y:q.y}};
       }
       return false;
     }""",timeout=10000).json_value()
+    # The isometric sign now lies on genuine empty ground. A tap selects
+    # it like any map tile but must not prematurely open locked Build and
+    # hide the first supply job. Keep the actual starter/ledger boundary.
+    ledger="""()=>{const C=Codeopolis,s=C.game.state,w=C.game.world,c=C.phaserCity.roads.scene.cameras.main;
+      return {stage:s.r4Construction.stage,pending:!!s.r4Construction.pendingMission,supplies:!!s.r4Construction.starterSuppliesIssued,
+        current:s.current,attempts:structuredClone(s.attempts||{}),solved:[...s.solved],history:s.history.length,xp:s.xp,solves:s.codingRewards?.solves||0,
+        resources:C.ConceptResources.balances(s),buildings:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),
+        roads:w.roadTiles(),camera:[c.scrollX,c.scrollY,c.zoom]};}"""
+    before=page.evaluate(ledger)
+    assert before['stage']=='earn' and not before['pending'] and not before['supplies'] and not before['buildings'],before
+    page.evaluate("""()=>{window.__wayfindingSpend=[];const C=Codeopolis;
+      for(const kind of ['learning:resources-spent','economy:spent','coding:rewarded'])C.events.on(kind,e=>window.__wayfindingSpend.push(kind));}""")
+    def starter_action():
+        expect(page.locator('#p1BuildingCatalog')).to_be_hidden()
+        expect(page.locator('#p1BuildingManager')).to_be_hidden()
+        earn=page.get_by_role('button',name='Earn supplies for your first building',exact=True)
+        expect(earn).to_have_count(1)
+        expect(earn).to_be_visible(timeout=10000)
+        result=earn.evaluate("""b=>{const r=b.getBoundingClientRect();return {height:r.height,
+          owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)))),
+          inside:r.top>=0&&r.bottom<=innerHeight};}""")
+        assert result['height']>=44 and result['owned'] and result['inside'],result
+        observed=page.evaluate(ledger)
+        assert observed==before,('Map sign or explicit tab navigation changed first-run resources, camera or progress',before,observed)
+        assert page.evaluate('()=>window.__wayfindingSpend')==[]
+        assert_city_footer(page)
     page.touchscreen.tap(point['x'],point['y'])
     expect(shell).to_have_attribute('data-view','city')
     expect(page.locator('#codeopolisIonicMore')).not_to_be_visible()
+    page.wait_for_function("p=>{const w=Codeopolis.game.world;return w.world.selected?.x===p.x&&w.world.selected?.y===p.y}",arg=point['tile'])
+    starter_action()
     # The dedicated navigation tab remains the explicit way to leave City.
     tap_tab(shell,'Interview' if point['view']=='mock' else 'Progress',point['view'])
     expect(shell).to_have_attribute('data-view',point['view'],timeout=15000)
     tap_tab(shell,'City','city')
     expect(shell).to_have_attribute('data-view','city')
-    print(f"Readable venue foreground: actual {point['label']} map touch stays in City; explicit tab and City return: OK",flush=True)
+    starter_action()
+    print(f"Readable venue foreground: actual {point['label']} selected exact empty tile {point['tile']}; no locked Build/ledger edit, starter CTA stays reachable after actual explicit tab and City return: OK",flush=True)
 
 
 def assert_supplies_guide(page, earned=False, keyboard=False):
