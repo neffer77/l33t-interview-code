@@ -192,6 +192,59 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const reverseListBrief=approach.getForChallenge('reverse-list',null);
+assert.ok(reverseListBrief,'Reverse Linked List needs its own optional Think first');
+assert.equal(reverseListBrief.correct,'reverse-links');
+const reverseListOps=approach.reverseListOps;
+assert.deepEqual(Array.from(reverseListOps.steps,s=>s.correct),['empty-prefix','node-guard','save-next','reverse-link','advance-prefix','advance-suffix','return-prefix']);
+const reverseListParts=reverseListOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const reverseListOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools
+parts=json.loads(sys.argv[1]);body='def reverse_list(head):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+class ListNode:
+    constructed=0
+    def __init__(self,val=0,next=None):self.val=val;self.next=next;ListNode.constructed+=1
+def nodes(values):
+    out=[ListNode(v) for v in values]
+    for a,b in zip(out,out[1:]):a.next=b
+    return out
+def walk(head,limit):
+    result=[];seen=set()
+    while head is not None:
+        assert isinstance(head,ListNode) and head not in seen and len(result)<limit
+        result.append(head);seen.add(head);head=head.next
+    return result
+ns={'ListNode':ListNode};exec(body,ns);solve=ns['reverse_list']
+checks=0
+for n in range(8):
+    for values in itertools.product(range(-2,3),repeat=n):
+        a=nodes(values);before=ListNode.constructed
+        actual=walk(solve(a[0] if a else None),len(a))
+        assert actual==a[::-1] and [node.val for node in actual]==list(values[::-1])
+        assert ListNode.constructed==before
+        checks+=1
+def wrong(old,new,values):
+    bad={'ListNode':ListNode};exec(body.replace(old,new),bad)
+    a=nodes(values)
+    try:actual=walk(bad['reverse_list'](a[0] if a else None),len(a))
+    except (AttributeError,AssertionError):return
+    assert actual!=a[::-1],(old,new,values)
+wrong('while head is not None:','while head and head.val:',[0,1])
+wrong('next_node = head.next','next_node = None',[1,2])
+wrong('head.next = previous','head.next = None',[1,2])
+wrong('previous = head','previous = next_node',[1,2])
+wrong('return previous','return head',[1])
+print(f'Reverse Linked List independent original-identity oracle: {checks} arrays, zero/negative/duplicate/empty, exact links and no allocation/cycles; five wrong-operation counterexamples')
+`,JSON.stringify(reverseListParts)],{encoding:'utf8'});
+assert.equal(reverseListOracle.status,0,reverseListOracle.stderr);console.log(reverseListOracle.stdout.trim());
+const reverseListProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(reverseListProgress,'reverse-list'));assert(approach.choose(reverseListProgress,'reverse-list','reverse-links'));
+assert.deepEqual(reverseListProgress.solved,[]);assert.deepEqual(reverseListProgress.mastery,{});assert.deepEqual(reverseListProgress.history,[]);assert.equal(reverseListProgress.money,100);
+let reverseListBefore=reverseListOps.record([],0,'empty-prefix');
+assert.deepEqual(Array.from(reverseListOps.retry(reverseListOps.record(reverseListBefore,1,'value-guard'),1)),Array.from(reverseListBefore));
+assert.equal(reverseListOps.retry(reverseListOps.record(reverseListBefore,1,'node-guard'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='reverse-list'),'same-job practice must not change mixed review');
+
 const mergeListsBrief=approach.getForChallenge('merge-two-lists',null);
 assert.ok(mergeListsBrief,'Merge Two Sorted Lists needs its own optional Think first');
 assert.equal(mergeListsBrief.correct,'compare-current');
