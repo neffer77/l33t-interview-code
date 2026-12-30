@@ -192,6 +192,49 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const histogramBrief=approach.getForChallenge('largest-rectangle',null);
+assert.ok(histogramBrief,'Largest Rectangle in Histogram needs its own optional Think first');
+assert.equal(histogramBrief.correct,'monotonic-start-stack');
+const histogramOps=approach.histogramOps;
+assert.deepEqual(Array.from(histogramOps.steps,s=>s.correct),['empty-stack-best','sentinel-copy','start-right','pop-taller','inherit-start','exclusive-width','push-pair','return-best']);
+const histogramParts=histogramOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const histogramOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools
+parts=json.loads(sys.argv[1]);body='def largest_rectangle_area(heights):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['largest_rectangle_area']
+def oracle(a):
+    return max([0]+[min(a[i:j])*(j-i) for i in range(len(a)) for j in range(i+1,len(a)+1)])
+checks=0
+for n in range(8):
+    for values in itertools.product(range(5),repeat=n):
+        a=list(values);assert solve(a)==oracle(values) and a==list(values),values
+        checks+=1
+for values in [[2,1,5,6,2,3],[2,4,4],[2,1,2],[0,0,2,0],[10**6,10**6]]:
+    a=list(values);assert solve(a)==oracle(values) and a==values
+def wrong(old,new,values):
+    bad={};exec(body.replace(old,new),bad)
+    a=list(values)
+    try:actual=bad['largest_rectangle_area'](a)
+    except (IndexError,TypeError,ValueError):return
+    assert actual!=oracle(values) or a!=values,(old,new,values,actual)
+wrong('enumerate(heights + [0])','enumerate(heights)',[2,4,4])
+wrong('while stack and stack[-1][1] > height:','while stack[-1][1] > height:',[2])
+wrong('while stack and stack[-1][1] > height:','if stack and stack[-1][1] > height:',[2,4,4])
+wrong('start, top = stack.pop()','old_start, top = stack.pop()',[2,1,2])
+wrong('top * (right - start)','top * (right - start + 1)',[2])
+wrong('stack.append((start, height))','stack.append((right, height))',[2,1,2])
+wrong('return best','return top',[2,4])
+print(f'Largest Rectangle independent all-contiguous-spans oracle: {checks} nonnegative arrays, empty/zeros/equal/increasing/decreasing, input preserved; seven wrong variants')
+`,JSON.stringify(histogramParts)],{encoding:'utf8'});
+assert.equal(histogramOracle.status,0,histogramOracle.stderr);console.log(histogramOracle.stdout.trim());
+const histogramProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(histogramProgress,'largest-rectangle'));assert(approach.choose(histogramProgress,'largest-rectangle','monotonic-start-stack'));
+assert.deepEqual(histogramProgress.solved,[]);assert.deepEqual(histogramProgress.mastery,{});assert.deepEqual(histogramProgress.history,[]);assert.equal(histogramProgress.money,100);
+const histogramBefore=histogramOps.record([],0,'empty-stack-best');
+assert.deepEqual(Array.from(histogramOps.retry(histogramOps.record(histogramBefore,1,'no-sentinel'),1)),Array.from(histogramBefore));
+assert.equal(histogramOps.retry(histogramOps.record(histogramBefore,1,'sentinel-copy'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='largest-rectangle'),'same-job practice must not change mixed review');
+
 const lastStoneBrief=approach.getForChallenge('last-stone',null);
 assert.ok(lastStoneBrief,'Last Stone Weight needs its own optional Think first');
 assert.equal(lastStoneBrief.correct,'max-heap-smash');
