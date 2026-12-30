@@ -96,3 +96,10 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 .city-upgrade-highlight[data-motion="subtle"]{animation:paid-upgrade-glow .55s ease-out both}
 @keyframes paid-upgrade-glow{from{opacity:.55}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.city-upgrade-highlight{animation:none!important}}
+
+/* New inventory placement is a construction start, not its completion or a
+   second charge. Match the exact plot without changing its input ownership. */
+.city-placement-cue{border-color:#f4d37a;background:#3c301cf5;color:#fff2bf}
+.city-placement-highlight{position:absolute;z-index:29;box-sizing:border-box;border:2px solid #f4d37a;border-radius:8px;box-shadow:0 0 9px #ffd16677;pointer-events:none}
+.city-placement-highlight[data-motion="subtle"]{animation:paid-upgrade-glow .45s ease-out both}
+@media(prefers-reduced-motion:reduce){.city-placement-highlight{animation:none!important}}

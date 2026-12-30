@@ -115,6 +115,7 @@ def cancel_touch(page,hud,out,name,mouse=False):
     if mouse:page.mouse.click(hit['x'],hit['y'])
     else:page.touchscreen.tap(hit['x'],hit['y'])
     expect(hud).to_be_hidden(timeout=5000)
+    expect(page.locator('.city-placement-cue')).to_have_count(0)
     assert hit['clear'] and hit['inside'] and min(hit['w'],hit['h'])>=44,hit
 
 def resume(page):
@@ -137,6 +138,75 @@ def cold(page):
         shell=page.locator('#codeopolisIonicShell')
         if shell.get_attribute('data-view')!='city':tab(page,'city')
     close_manager(page)
+
+def observe_inventory_payoff(page):
+    # Observe actual canvas press, committed receipt, and City presentation.
+    # Do not modify camera, inventory, construction, or the selected target.
+    page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,p=C.phaserCity,s=p.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main;
+      const snap=()=>({camera:[cam.scrollX,cam.scrollY,cam.zoom],selected:w.world.selected,view:C.ManualConstructionLoop.currentView(),
+        manager:p.manager.isOpen(),solves:state.codingRewards?.solves||0,xp:state.xp,solved:[...state.solved],owned:[...state.buildings],resources:C.ConceptResources.balances(state)});
+      const trace=window.__inventoryPayoff={pressed:null,receipts:[],played:[],debits:[],close:[]};
+      document.addEventListener('pointerdown',e=>{
+        if(e.target===p.game.canvas)trace.pressed={...snap(),trusted:e.isTrusted,type:e.pointerType};
+        if(e.target.closest?.('.p1-manager-close'))trace.close.push({trusted:e.isTrusted,type:e.pointerType,active:!!document.querySelector('.city-placement-cue')});
+      },true);
+      C.events.on('placement:confirmed',e=>trace.receipts.push({...e,snap:snap()}));
+      C.events.on('city-payoff:played',e=>{if(e.presentation==='inventory-placement')trace.played.push({...e,snap:snap()})});
+      C.events.on('economy:spent',e=>trace.debits.push({...e}));
+    }""")
+
+
+def check_inventory_payoff(page,site,out,mode):
+    cue=page.locator('.city-placement-cue')
+    expect(cue).to_be_visible(timeout=8000)
+    # The cue must be the committed plot, not the preview or a background
+    # growth event; it may use the existing title lane on a short phone.
+    proof=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),s=C.phaserCity.game.scene.getScene('CodeopolisCity'),cam=s.cameras.main,
+      node=document.querySelector('.city-placement-cue'),r=node.getBoundingClientRect(),cs=getComputedStyle(node),
+      points=[.08,.5,.92].flatMap(a=>[.08,.5,.92].map(b=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b))),
+      header=node.closest('ion-header'),home=header?.querySelector('[data-codeopolis-home]'),more=header?.querySelector('#codeopolisMoreButton'),
+      a=home?.getBoundingClientRect(),b=more?.getBoundingClientRect(),hr=header?.getBoundingClientRect(),
+      own=(el,box)=>!!el&&!!box&&el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)),
+      interactive='button,ion-button,ion-buttons,a,input,select,textarea,[role="button"],[data-codeopolis-home]';
+      return {id:t.buildingId,placedAt:t.placedAt,status:t.constructionStatus,job:w.constructionJobAt(p.x,p.y),
+        dataset:[node.dataset.buildingId,Number(node.dataset.x),Number(node.dataset.y),Number(node.dataset.placedAt),node.dataset.constructionStatus],
+        text:node.textContent,aria:node.getAttribute('aria-label'),role:node.getAttribute('role'),pointer:cs.pointerEvents,
+        readable:r.width>0&&r.height>0&&cs.visibility==='visible'&&cs.clipPath==='none'&&Number(cs.opacity)>0&&node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1,
+        inside:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,placement:node.dataset.placement,motion:node.dataset.motion,
+        allMap:points.every(v=>v===C.phaserCity.game.canvas),headerProof:header?{allHeader:points.every(v=>!!v&&header.contains(v)&&!v.closest(interactive)),inLane:r.left>=a.right+5&&r.right<=b.left-5&&r.top>=hr.top&&r.bottom<=hr.bottom,homeOwn:own(home,a),moreOwn:own(more,b),title:header.querySelector('#codeopolisIonicTitle')?.textContent?.trim()}:null,
+        camera:[cam.scrollX,cam.scrollY,cam.zoom],pan:cam.panEffect.isRunning,manager:C.phaserCity.manager.isOpen(),selected:w.world.selected,
+        duplicateToast:document.querySelector('#p1ConstructionToast.show')?.textContent||null,trace:window.__inventoryPayoff};
+    }""",site)
+    trace=proof['trace'];target=[proof['id'],site['x'],site['y'],proof['placedAt']]
+    assert proof['id']=='solar' and proof['status'] in ('active','queued') and proof['job']['enqueuedAt']==proof['placedAt'],proof
+    assert proof['dataset']==target+[proof['status']],proof
+    assert proof['text']==('✓ Wind Farm queued' if proof['status']=='queued' else '✓ Wind Farm placed'),proof
+    assert ('Queued for a builder.' if proof['status']=='queued' else 'Construction started.') in proof['aria'],proof
+    assert proof['role']=='status' and proof['pointer']=='none' and proof['readable'] and proof['inside'],proof
+    if proof['placement'] in ('plot','status'):assert proof['allMap'],proof
+    else:
+        assert proof['placement']=='status-header' and proof['headerProof']=={'allHeader':True,'inLane':True,'homeOwn':True,'moreOwn':True,'title':'City'},proof
+    assert proof['motion']==('static' if mode=='reduce' else 'subtle'),proof
+    assert trace['pressed']['trusted'] and trace['pressed']['type']=='touch'
+    assert len(trace['receipts'])==1 and trace['receipts'][0]['fromInventory'] is True and not trace['receipts'][0]['moved'],trace
+    assert [trace['receipts'][0][k] for k in ('id','x','y','placedAt')]==target,trace
+    assert len(trace['played'])==1 and [trace['played'][0][k] for k in ('id','x','y','placedAt')]==target,trace
+    assert proof['camera']==trace['pressed']['camera']==trace['receipts'][0]['snap']['camera']==trace['played'][0]['snap']['camera'] and not proof['pan'],proof
+    assert proof['selected']=={'x':site['x'],'y':site['y']} and proof['manager'] and trace['played'][0]['snap']['view']=='city',proof
+    assert not trace['debits'] and not proof['duplicateToast'],proof
+    for k in ('solves','xp','solved','owned','resources'):assert trace['pressed'][k]==trace['played'][0]['snap'][k],(k,proof)
+    # A real next action remains available immediately, during the cue.
+    close=page.locator('#p1BuildingManager').get_by_role('button',name='Close',exact=True)
+    hit=close.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+      owned:[.08,.5,.92].every(a=>[.08,.5,.92].every(c=>b.contains(document.elementFromPoint(r.left+r.width*a,r.top+r.height*c))))}}""")
+    assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+    page.touchscreen.tap(hit['x'],hit['y'])
+    expect(page.locator('#p1BuildingManager')).not_to_be_visible()
+    touches=page.evaluate('()=>window.__inventoryPayoff.close')
+    assert touches and touches[-1]=={'trusted':True,'type':'touch','active':True},touches
+    snap(page,out,f'placed-receipt-{page.viewport_size["width"]}-{mode}.png')
+    print('Exact inventory placement: no second debit or camera move, readable safe cue and trusted Close during it',page.viewport_size,mode,proof,flush=True)
+
 
 def complete_paid_farm(page,paid,site,out,mode):
     # The actual paid Wind Farm was just placed with a trusted map tap. Keep
@@ -259,6 +329,7 @@ def main(browser,args):
         new=snapshot(page);assert new['resources']==paid['resources'] and new['owned']==paid['owned'] and len(new['placed'])==len(paid['placed'])+1
         assert any(p['id']=='solar' and p['x']==site['x'] and p['y']==site['y'] for p in new['placed'])
         cold(page);assert snapshot(page)['placed']==new['placed']
+        expect(page.locator('.city-placement-cue')).to_have_count(0)
         snap(page,args.out,'320-placed-cold.png')
         print('320×390 actual paid inventory resumes, valid map touch places once, reload retains same wind farm/wallet: OK',flush=True)
     # Keep the original immediate paid-plot cold-reopen route above. Repeat
@@ -276,7 +347,7 @@ def main(browser,args):
                 page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
                 assert page.evaluate("()=>!matchMedia('(prefers-reduced-motion: reduce)').matches&&!Codeopolis.CityPayoff.reducedMotion()")
             no_charge(page,paid);resume(page);R14.wait_city(page)
-            R14.observe_placement(page)
+            R14.observe_placement(page);observe_inventory_payoff(page)
             points=R14.aimed_map_points(page);assert points
             site=points[0];page.touchscreen.tap(site['px'],site['py']);expect(page.locator('.p1-placement-hud')).to_be_hidden()
             trace=page.evaluate('()=>window.__r14Placement')
@@ -284,6 +355,7 @@ def main(browser,args):
             assert [(e['id'],e['x'],e['y']) for e in trace['receipts'] if e['kind']=='placement:confirmed']==[('solar',site['x'],site['y'])],trace
             new=snapshot(page);assert new['resources']==paid['resources'] and new['owned']==paid['owned'] and len(new['placed'])==len(paid['placed'])+1
             assert any(p['id']=='solar' and p['x']==site['x'] and p['y']==site['y'] for p in new['placed'])
+            check_inventory_payoff(page,site,args.out,mode)
             complete_paid_farm(page,paid,site,args.out,mode)
             assert snapshot(page)['placed']==new['placed']
     with browser.new_context(viewport={'width':1280,'height':800},storage_state=saved,reduced_motion='reduce',service_workers='block') as desk:

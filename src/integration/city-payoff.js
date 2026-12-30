@@ -10,7 +10,7 @@
   const COLORS=Object.freeze({materials:0xc8925a,trade:0xffd166,research:0x8ecae6,compute:0xb39ddb,infrastructure:0xf9c74f,stability:0x8ee3c1});
   const DEPTH=1e6;
   let current=null,queue=[],timer=null,playing=false,arrival=null,firstPlacement=null,activeCompletion=null;
-  const COMPLETION_MS=2200,COMPLETION_SEEN_LIMIT=64,completionSeen=new Map(),upgradeSeen=new Map();
+  const COMPLETION_MS=2200,COMPLETION_SEEN_LIMIT=64,completionSeen=new Map(),upgradeSeen=new Map(),placementSeen=new Map();
   const RETURN_FOCUS_MS=220, RETURN_CUE_MS=320, RETURN_QUIET_MS=1300;
 
   function now(){return Date.now()}
@@ -42,7 +42,24 @@
   function onPlacement(e){
     const game=C.game;
     const receipt=C.ManualConstructionLoop?.firstPaidPlacement?.(game?.state,game?.world,e);
-    if(receipt&&!firstPlacement)firstPlacement={...receipt,complete:false};
+    if(receipt){if(!firstPlacement)firstPlacement={...receipt,complete:false};return}
+    // New manual placement consumes an existing inventory entitlement, not
+    // another payment. The controller reports the real before/after count;
+    // verify the exact current construction instance before any presentation.
+    if(e?.moved!==false||e.fromInventory!==true||!Number.isInteger(e.x)||!Number.isInteger(e.y)
+      ||!Number.isFinite(e.placedAt)||!placementTile(e))return;
+    const identity=[e.id,e.x,e.y,e.placedAt].join(':');
+    if(placementSeen.has(identity))return;
+    placementSeen.set(identity,now());
+    if(placementSeen.size>COMPLETION_SEEN_LIMIT)placementSeen.delete(placementSeen.keys().next().value);
+    if(!completionCityVisible())return;
+    const m={...e,type:'placement',name:buildingName(e),at:now()};
+    raf(()=>{
+      if(!placementTile(m)||!completionCityVisible())return;
+      if(activeCompletion)clearCompletion();
+      C.phaserCity?.catalog?.dismissPlacementToast?.(m);
+      playComplete(scene(),m);
+    });
   }
   function isFirstPaidCompletion(e){
     const f=firstPlacement;
@@ -77,7 +94,19 @@
     return !!tile&&tile.buildingId===m?.id&&tile.placedAt===m.placedAt&&tile.upgradedAt===m.upgradedAt
       &&tile.level===m.level?tile:null;
   }
-  const cueTile=m=>m.type==='upgrade'?upgradeTile(m):completeTile(m);
+  function placementTile(m){
+    const w=C.game?.world,tile=w?.tile?.(m?.x,m?.y),job=w?.constructionJobAt?.(m?.x,m?.y);
+    return m?.fromInventory===true&&m.moved===false&&tile?.buildingId===m.id&&tile.placedAt===m.placedAt
+      &&['active','queued'].includes(tile.constructionStatus)&&job?.id===m.id&&job.enqueuedAt===m.placedAt&&job.status===tile.constructionStatus?tile:null;
+  }
+  const cueTile=m=>m.type==='placement'?placementTile(m):m.type==='upgrade'?upgradeTile(m):completeTile(m);
+  function placementCopy(node,m,tile){
+    const status=tile.constructionStatus;
+    if(node.dataset.constructionStatus===status)return;
+    node.dataset.constructionStatus=status;
+    node.textContent='✓ '+m.name+(status==='queued'?' queued':' placed');
+    node.setAttribute('aria-label',m.name+' placed. '+(status==='queued'?'Queued for a builder.':'Construction started.')+' Select the building anytime for details.');
+  }
   function onPaidUpgrade(e={}){
     if(!e.economyCost||!(Number(e.economyCost.money)>0)||!Number.isInteger(e.x)||!Number.isInteger(e.y)
       ||!Number.isFinite(e.placedAt)||!Number.isFinite(e.upgradedAt)||![2,3].includes(e.level)
@@ -433,8 +462,10 @@
   }
   function updateCompletion(p){
     if(activeCompletion!==p)return false;
-    if(!cueTile(p.m)||scene()!==p.scene||!completionCityVisible()){clearCompletion(p);return false}
+    const tile=cueTile(p.m);
+    if(!tile||scene()!==p.scene||!completionCityVisible()){clearCompletion(p);return false}
     const node=p.node;
+    if(p.m.type==='placement')placementCopy(node,p.m,tile);
     node.dataset.motion=reducedMotion()?'static':'subtle';
     if(p.halo)p.halo.style.visibility='hidden';
     // Once the title fallback is visible, keep it in that stable lane until
@@ -455,8 +486,9 @@
     const area={left:Math.max(bounds.left,host.left,0)+4,top:Math.max(bounds.top,host.top,0)+4,
       right:Math.min(bounds.right,host.right??host.left+host.width,innerWidth)-4,
       bottom:Math.min(bounds.bottom,host.bottom,innerHeight)-4};
-    const clear=(x,y)=>x>=area.left&&y>=area.top&&x+w<=area.right&&y+h<=area.bottom
-      &&[.08,.5,.92].every(a=>[.08,.5,.92].every(b=>document.elementFromPoint(x+w*a,y+h*b)===canvas));
+    const clearRect=(x,y,width,height)=>width>0&&height>0&&x>=area.left&&y>=area.top&&x+width<=area.right&&y+height<=area.bottom
+      &&[.08,.5,.92].every(a=>[.08,.5,.92].every(b=>document.elementFromPoint(x+width*a,y+height*b)===canvas));
+    const clear=(x,y)=>clearRect(x,y,w,h);
     const show=(x,y,placement)=>{
       node.style.left=(x-host.left)+'px';node.style.top=(y-host.top)+'px';
       node.style.visibility='visible';node.style.clipPath='none';node.dataset.placement=placement;return true
@@ -469,9 +501,10 @@
       const ref=s.buildingRefs?.get?.(p.m.x+','+p.m.y);
       // Only emphasize the exact newly rendered tier. A covered sprite gets
       // the status alone, not a ring projected across controls.
-      if(p.m.type==='upgrade'&&ref?.level===p.m.level&&sprite&&clear(a.x,a.y,b.x-a.x,b.y-a.y)){
+      const exactArt=p.m.type==='placement'||(p.m.type==='upgrade'&&ref?.level===p.m.level);
+      if(exactArt&&sprite&&clearRect(a.x,a.y,b.x-a.x,b.y-a.y)){
         if(!p.halo){
-          p.halo=document.createElement('div');p.halo.className='city-upgrade-highlight';
+          p.halo=document.createElement('div');p.halo.className=p.m.type==='placement'?'city-placement-highlight':'city-upgrade-highlight';
           p.halo.setAttribute('aria-hidden','true');C.phaserCity.host.appendChild(p.halo);
         }
         Object.assign(p.halo.style,{left:(a.x-host.left)+'px',top:(a.y-host.top)+'px',width:(b.x-a.x)+'px',height:(b.y-a.y)+'px',visibility:'visible'});
@@ -505,6 +538,9 @@
       node.dataset.upgradedAt=String(m.upgradedAt);
       node.textContent='✓ Level '+m.fromLevel+' → '+m.level;
       node.setAttribute('aria-label',m.name+' upgraded from Level '+m.fromLevel+' to Level '+m.level);
+    }else if(m.type==='placement'){
+      node.classList.add('city-placement-cue');
+      placementCopy(node,m,placementTile(m));
     }else node.textContent='✓ '+m.name+' complete';
     host.appendChild(node);
     m.presented=true;
@@ -514,7 +550,8 @@
     p.timer=setTimeout(()=>clearCompletion(p),COMPLETION_MS);
     C.events?.emit?.('city-payoff:played',{type:m.type,id:m.id,x:m.x,y:m.y,placedAt:m.placedAt,
       ...(m.type==='upgrade'?{fromLevel:m.fromLevel,level:m.level,upgradedAt:m.upgradedAt}:{}),
-      presentation:m.type==='upgrade'?'paid-upgrade':'ordinary-completion',placement:node.dataset.placement,reducedMotion:reducedMotion()});
+      ...(m.type==='placement'?{constructionStatus:node.dataset.constructionStatus,fromInventory:true}:{}),
+      presentation:m.type==='placement'?'inventory-placement':m.type==='upgrade'?'paid-upgrade':'ordinary-completion',placement:node.dataset.placement,reducedMotion:reducedMotion()});
     return true
   }
   function cheer(s,p,delay){

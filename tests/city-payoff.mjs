@@ -231,7 +231,7 @@ function ordinaryCompletionFixture({reduce=false,offscreen=false,blocked=false,t
   const scene={sys:{isActive:()=>true},game:{canvas},cameras:{main:cam},toWorld:(x,y)=>({x:x*32,y:y*32}),
     buildingRefs:new Map([['6,3',{image:sprite}]]),add:{},tweens:{add:()=>calls.push('tween')}};
   const w={world:{selected:{x:1,y:1},tool:{mode:'inspect'}},tile:(x,y)=>x===6&&y===3?tile:null};
-  const createElement=()=>({style:{},dataset:{},attrs:{},textContent:'',className:'',classList:{add(){},remove(){}},
+  const createElement=()=>({style:{},dataset:{},attrs:{},textContent:'',className:'',get classList(){return {add:c=>{if(!this.className.split(' ').includes(c))this.className+=' '+c},remove:c=>{this.className=this.className.split(' ').filter(x=>x!==c).join(' ')}}},
     setAttribute(k,v){this.attrs[k]=v},getBoundingClientRect(){return {width:132,height:28}},
     remove(){const i=nodes.indexOf(this);if(i>=0)nodes.splice(i,1)}});
   const ctx={window:{matchMedia:()=>({matches:reduce})},document:{visibilityState:'visible',createElement,querySelector:()=>shell,elementFromPoint:(x,y)=>y<48?title:blocked?blocker:canvas},
@@ -342,3 +342,46 @@ for(const [reduce,blocked] of [[false,false],[true,true]]){
   assert.equal(nodes.length,0,'replacement cannot inherit purchase effect');
 }
 console.log('Paid upgrade transition, exact identity and expiry: ok');
+
+// Exact manual inventory placement is an immediate start receipt, not a
+// construction-complete event, a free automatic bonus or a relocation.
+for(const [reduce,blocked,jobStatus] of [[false,false,'active'],[true,true,'queued']]){
+  const f=ordinaryCompletionFixture({reduce,blocked}),{C,at,w,tile,nodes,heard,calls}=f;
+  tile.constructionStatus=jobStatus;w.buildingDef=()=>({name:'Wind Farm'});
+  w.constructionJobAt=(x,y)=>x===at.x&&y===at.y?{id:at.id,x,y,enqueuedAt:at.placedAt,status:tile.constructionStatus}:null;
+  C.phaserCity.catalog={dismissPlacementToast:e=>calls.push(['dismiss',e.id,e.x,e.y])};
+  const e={...at,moved:false,fromInventory:true,constructionStatus:jobStatus};
+  C.events.emit('world:building-placed',e);
+  C.events.emit('placement:confirmed',{...e,moved:true});
+  C.events.emit('placement:confirmed',{...e,fromInventory:false});
+  C.events.emit('placement:confirmed',{...e,placedAt:at.placedAt-1});
+  assert.equal(nodes.length,0,'preview, automatic build, relocation, wrong receipt are not a new inventory placement');
+  C.events.emit('placement:confirmed',e);
+  const cue=nodes.find(n=>n.className.includes('city-placement-cue'));
+  assert.ok(cue,'confirmed exact live inventory placement must show its own status before construction completion');
+  assert.equal(cue.textContent,jobStatus==='queued'?'✓ Wind Farm queued':'✓ Wind Farm placed');
+  assert.equal(cue.dataset.constructionStatus,jobStatus);
+  assert.match(cue.attrs['aria-label'],jobStatus==='active'?/Construction started/:/Queued for a builder/);
+  assert.equal(cue.attrs.role,'status');
+  assert.equal(cue.dataset.placement,blocked?'status-header':'plot');
+  assert.equal(cue.dataset.motion,reduce?'static':'subtle');
+  assert.equal(heard[0].presentation,'inventory-placement');
+  assert.deepEqual([heard[0].id,heard[0].x,heard[0].y,heard[0].placedAt],[at.id,at.x,at.y,at.placedAt]);
+  assert.deepEqual(calls,[['dismiss','solar',6,3]],'only matching toast dismissed; no camera, sprite or inspector changes');
+  const halo=nodes.find(n=>n.className==='city-placement-highlight');
+  assert.equal(!!halo,!blocked,'highlight only unobstructed actual sprite');
+  if(halo)assert.equal(halo.dataset.motion,reduce?'static':'subtle');
+  if(jobStatus==='queued'){tile.constructionStatus='active';f.advance(120);assert.equal(cue.dataset.constructionStatus,'active');assert.equal(cue.textContent,'✓ Wind Farm placed');assert.match(cue.attrs['aria-label'],/Construction started/)}
+  C.events.emit('placement:confirmed',e);assert.equal(heard.length,1,'duplicate confirmation does not replay');
+  f.advance(2500);assert.equal(nodes.length,0);
+  C.events.emit('placement:confirmed',e);assert.equal(nodes.length,0,'expired confirmation cannot replay');
+  tile.constructionStatus='complete';C.events.emit('world:construction-complete',at);f.advance(500);
+  assert.equal(heard.filter(v=>v.presentation==='ordinary-completion').length,1,'actual completion remains a distinct event');
+}
+{
+  const f=ordinaryCompletionFixture(),{C,at,w,tile,nodes}=f;tile.constructionStatus='active';
+  w.constructionJobAt=()=>({id:at.id,enqueuedAt:at.placedAt,status:'active'});
+  C.events.emit('placement:confirmed',{...at,moved:false,fromInventory:true});
+  assert.ok(nodes.length);tile.placedAt++;C.events.emit('world:building-placed',at);assert.equal(nodes.length,0,'same-ID replacement retires placement immediately');
+}
+console.log('New inventory placement: exact live construction start, separate completion, no duplicate/move/reward/camera takeover, short-phone fallback and Comfort: ok');

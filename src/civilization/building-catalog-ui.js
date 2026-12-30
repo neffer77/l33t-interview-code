@@ -147,7 +147,7 @@
       C.events.on('world:selected',s=>{this.selected=s;const t=s?this.world.selectedTile():null;if(s&&t&&!t.buildingId&&!t.occupiedBy&&!t.road&&this.world.world.tool?.mode==='inspect')this.open(s);else this.render()});
       C.events.on('world:tool',()=>this.render());C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('learning-city:installed',()=>this.render());
       C.events.on('learning-city:visible-consequence',r=>this.showLearningFeedback(r));
-      C.events.on('world:building-placed',e=>{this.close();this.notify(`🏗️ ${e.def?.name||e.id} construction started`)});
+      C.events.on('world:building-placed',e=>{this.close();this.notify(`🏗️ ${e.def?.name||e.id} construction started`,e)});
       C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};if(C.CityPayoff?.completionHandled){if(!C.CityPayoff.completionHandled(e))return}else this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
       C.events.on('placement:rejected',e=>this.notify(`⚠️ ${e.reason}`));
     }
@@ -231,7 +231,8 @@
         }
       }
     }
-    notify(text){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.remove('show'),2100)}
+    notify(text,placement=null){const el=document.getElementById('p1ConstructionToast');if(!el)return;el.hidden=false;this.placementToast=placement?[placement.id,placement.x,placement.y].join(':'):null;el.textContent=text;el.classList.add('show');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>{el.classList.remove('show');this.placementToast=null},2100)}
+    dismissPlacementToast(placement){if(this.placementToast!==[placement.id,placement.x,placement.y].join(':'))return false;clearTimeout(this.toastTimer);this.placementToast=null;const el=document.getElementById('p1ConstructionToast');if(el){el.classList.remove('show');el.hidden=true}return true}
     showLearningFeedback(result){if(!this.feedback||!result)return;if(result.buildingId==='solar'&&result.windMaterials){this.feedback.replaceChildren();this.feedback.classList.remove('show');this.render();return}const f=result.feedback||C.LearningCityLoop?.feedbackModel?.(result);if(!f)return;this.lastFeedback=result;this.feedback.innerHTML=`<div class="p3-feedback-title">${f.icon} ${f.title}</div><div class="p3-feedback-detail">${f.detail}${result.granted?` · +${result.granted} learning resource`:''}</div><div class="p3-feedback-track"><div class="p3-feedback-fill" style="width:${f.percent}%"></div></div>${f.buildReady?`<button class="p3-feedback-action" data-feedback-build="${result.buildingId}">🏗️ Build it now</button>`:''}`;this.feedback.classList.add('show');this.feedback.querySelector('[data-feedback-build]')?.addEventListener('click',()=>this.acquire(result.buildingId));this.render()}
     acquire(id){
       const s=C.BuildingRegistry.status(this.world,this.state,id);

@@ -545,15 +545,16 @@ console.log('Original starter plot shows real capacity or happiness and only an 
 vm.runInContext(fs.readFileSync('src/civilization/phaser/placement-controller.js','utf8'), context);
 function confirmStarter({id='house', accept=true, moving=false, first=true, funded=true, removed=false, savedReduced=false, osReduced=false}={}){
   const player={r4Construction:{manualStart:true,stage:'build',starterSuppliesIssued:funded},solved:['two-sum']};
-  let placed=first?[]:[{id:'park',x:0,y:0}], saved, previewed=false, pans=0;
+  let placed=first?[]:[{id:'park',x:0,y:0}], saved, previewed=false, pans=0,receipt;
   player.quality={reducedMotion:savedReduced};C.game={state:player};context.window.matchMedia=()=>({matches:osReduced});
   C.BuildingRegistry={definition:(_w,id)=>({id,population:25,happiness:8})};
   const world={state:player,world:{stats:{buildingsPlaced:removed?1:placed.length}},
-    inventory:()=>[{id,count:1}],placedBuildings:()=>placed,
+    inventory:()=>placed.some(b=>b.id===id&&b.x===2&&b.y===3)?[]:[{id,count:1}],placedBuildings:()=>placed,
+    tile:(x,y)=>placed.find(b=>b.x===x&&b.y===y)?.tile,
     ensureEditState:()=>({relocation:moving}),finishRelocation(){},setTool(){},select(){},
     placeBuilding(id,x,y){
       if(!accept)return{ok:false,reason:'Outside city limits'};
-      placed.push({id,x,y,tile:{placedAt:1234}});
+      placed.push({id,x,y,tile:{buildingId:id,placedAt:1234,constructionStatus:'active'}});
       this.world.stats.buildingsPlaced++;
       return{ok:true,footprint:{w:1,h:1}};
     }};
@@ -562,8 +563,10 @@ function confirmStarter({id='house', accept=true, moving=false, first=true, fund
     drawPreview:()=>{previewed=true},haptic(){},clearPreview(){},
     iso:{footprintCenter:()=>({x:2,y:3})},scene:{cameras:{main:{pan(){pans++}}}}});
   context.persist=()=>{saved={tab:player.r4Construction.resumeTab,placed:placed.length}};
-  ops.confirm({});
-  return {saved,previewed,pans};
+  const beforeEvents=events.length;ops.confirm({});
+  const confirmed=events.slice(beforeEvents).find(([name])=>name==='placement:confirmed');
+  if(confirmed)receipt=JSON.parse(JSON.stringify(confirmed[1]));
+  return {saved,previewed,pans,...(receipt?{receipt}:{})};
 }
 for(const id of ['house','park'])
   assert.deepEqual(confirmStarter({id}).saved,{tab:'city',placed:1},'genuine first starter confirmation saves City and the lot together');
@@ -578,4 +581,12 @@ vm.runInContext(fs.readFileSync('src/integration/city-payoff.js','utf8'), contex
 assert.equal(confirmStarter({id:'park',savedReduced:true,osReduced:false}).pans,0,'saved Comfort first paid Park must not pan');
 assert.equal(confirmStarter({id:'house',savedReduced:false,osReduced:true}).pans,0);
 assert.equal(confirmStarter({id:'house'}).pans,1);
-assert.equal(confirmStarter({id:'market',savedReduced:true}).pans,1,'nonstarter movement stays outside this slice');
+// Ordinary paid placement now retains the player's already visible frame
+// in both motion modes; relocation still uses its existing camera aim.
+for(const savedReduced of [false,true]){
+  const result=confirmStarter({id:'market',savedReduced});
+  assert.equal(result.pans,0,'confirmed nonstarter inventory placement does not force pan');
+  assert.deepEqual(result.receipt,{x:2,y:3,id:'market',footprint:{w:1,h:1},moved:false,placedAt:1234,constructionStatus:'active',fromInventory:true});
+}
+const move=confirmStarter({id:'market',moving:true});assert.equal(move.pans,1);assert.equal(move.receipt.fromInventory,false);
+console.log('Ordinary exact placement receipt consumes one inventory unit, no forced pan in either motion mode; starter and Move camera behavior preserved: OK');
