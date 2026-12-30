@@ -192,6 +192,55 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const middleListBrief=approach.getForChallenge('middle-list',null);
+assert.ok(middleListBrief,'Middle of the Linked List needs its own optional Think first');
+assert.equal(middleListBrief.correct,'fast-slow');
+const middleListOps=approach.middleListOps;
+assert.deepEqual(Array.from(middleListOps.steps,s=>s.correct),['both-head','safe-two-step','slow-one','fast-two','return-node']);
+const middleListParts=middleListOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const middleListOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools
+parts=json.loads(sys.argv[1]);body='def middle_node(head):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+class ListNode:
+    constructed=0
+    def __init__(self,val=0,next=None):self.val=val;self.next=next;ListNode.constructed+=1
+def nodes(values):
+    out=[ListNode(v) for v in values]
+    for a,b in zip(out,out[1:]):a.next=b
+    return out
+ns={'ListNode':ListNode};exec(body,ns);solve=ns['middle_node']
+checks=0
+for n in range(8):
+    for values in itertools.product(range(-2,3),repeat=n):
+        a=nodes(values);before=ListNode.constructed;links=[node.next for node in a]
+        expected=a[n//2] if n else None
+        result=solve(a[0] if a else None)
+        assert result is expected,(values,result,expected)
+        assert [node.next for node in a]==links and [node.val for node in a]==list(values)
+        assert ListNode.constructed==before
+        checks+=1
+def wrong(old,new,values):
+    bad={'ListNode':ListNode};exec(body.replace(old,new),bad)
+    a=nodes(values);expected=a[len(a)//2] if a else None
+    try:actual=bad['middle_node'](a[0] if a else None)
+    except AttributeError:return
+    assert actual is not expected,(old,new,values)
+wrong('slow = fast = head','slow = fast = head.next',[1])
+wrong('fast is not None and fast.next is not None','fast.next is not None and fast is not None',[])
+wrong('slow = slow.next','slow = slow.next.next',[1,2])
+wrong('fast = fast.next.next','fast = fast.next',[1,2,3,4])
+wrong('return slow','return slow.val',[1])
+print(f'Middle of Linked List independent index identity oracle: {checks} arrays; empty, even second middle, duplicates/zero/negative, immutable links/values and no allocation; five wrong operations')
+`,JSON.stringify(middleListParts)],{encoding:'utf8'});
+assert.equal(middleListOracle.status,0,middleListOracle.stderr);console.log(middleListOracle.stdout.trim());
+const middleListProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(middleListProgress,'middle-list'));assert(approach.choose(middleListProgress,'middle-list','fast-slow'));
+assert.deepEqual(middleListProgress.solved,[]);assert.deepEqual(middleListProgress.mastery,{});assert.deepEqual(middleListProgress.history,[]);assert.equal(middleListProgress.money,100);
+const middleListBefore=middleListOps.record([],0,'both-head');
+assert.deepEqual(Array.from(middleListOps.retry(middleListOps.record(middleListBefore,1,'unsafe-order'),1)),Array.from(middleListBefore));
+assert.equal(middleListOps.retry(middleListOps.record(middleListBefore,1,'safe-two-step'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='middle-list'),'same-job practice must not change mixed review');
+
 const reverseListBrief=approach.getForChallenge('reverse-list',null);
 assert.ok(reverseListBrief,'Reverse Linked List needs its own optional Think first');
 assert.equal(reverseListBrief.correct,'reverse-links');
