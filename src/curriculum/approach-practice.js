@@ -3054,6 +3054,89 @@
     },
   ], true);
 
+  const mergeListsBrief = {
+    id: 'merge-two-lists', title: 'Merge Two Sorted Lists',
+    prompt: 'Two sorted chains of shipment nodes arrive at the city depot. Each node has a value and a next reference. The merged result must keep every shipment, including duplicates, in sorted order. Which approach combines them in one pass without allocating a new chain of nodes?',
+    correct: 'compare-current',
+    choices: [
+      ['alternating-heads', 'Alternate one node from each list until both are empty', 'Alternating is not necessarily sorted. For 1→2 and 5→6, it makes 1→5→2→6. Compare the current heads instead.'],
+      ['compare-current', 'Compare the two current head values, attach the smaller node and advance that list only', 'Right. A dummy head and tail let us append the smallest current node. Advance only the list you took from; keep equal-valued nodes and attach the remaining sorted chain when either list ends.'],
+      ['drop-equals', 'Keep one node for each distinct value, then sort the unique values', 'Equal shipment values are still distinct nodes. Deduplication loses required nodes, and sorting copied values is not the constant-extra-space pointer approach.'],
+    ],
+  };
+  const mergeListsOps = operations([
+    {
+      id: 'dummy', title: 'Create one dummy node and share it with the tail',
+      question: 'The output chain is initially empty. Which declaration creates a single sentinel so tail can append the first genuine node without a special head case?',
+      before: 'list1: A(1) → C(4) → None\nlist2: B(2) → D(3) → None', correct: 'shared-sentinel',
+      choices: [
+        ['alias-input', 'dummy = tail = list1', 'This aliases an actual input node as the sentinel. Returning dummy.next would skip that real first node, and rewriting its next may lose part of the input.', 'wrong: dummy and tail point to A'],
+        ['shared-sentinel', 'dummy = tail = ListNode()', 'Yes. Both variables refer to the same new dummy node. Its next is initially None; the dummy itself is not a shipment and will not be returned.', 'dummy = tail → sentinel → None'],
+        ['two-sentinels', 'dummy = ListNode()\ntail = ListNode()', 'That makes two unrelated nodes. Appending through tail would not connect the result to dummy.next.', 'wrong: two disconnected sentinel nodes'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Compare values only while both current nodes exist',
+      question: 'The left list is exhausted but the right still has B(2) → D(3). The comparison body reads both .val attributes. Which loop guard safely stops comparing when either reference is None?',
+      before: 'list1 = None; list2 → B(2) → D(3) → None', correct: 'both-heads',
+      choices: [
+        ['either-head', 'while list1 or list2:', 'This remains true when the left is None, so a comparison of list1.val raises AttributeError. The leftover chain will be handled after the loop.', 'wrong: tries to read None.val'],
+        ['both-heads', 'while list1 and list2:', 'Yes. In this node model, objects are truthy and None is false. Compare only when both current node references exist. A node with value 0 is still a node.', 'loop stops; right chain remains intact'],
+        ['value-guard', 'while list1.val and list2.val:', 'The condition reads .val before checking None, and it stops incorrectly at a genuine zero-valued node.', 'wrong: None access or zero treated as missing'],
+      ],
+    },
+    {
+      id: 'left', title: 'Attach the actual left node and advance its pointer',
+      question: 'The current heads both have value 1, but are different node objects A and B. For the exact Assemble approach, ties choose the left list first. Which block uses the actual A node and preserves its next reference for the next comparison?',
+      before: 'tail → dummy; list1 → A(1) → C(4); list2 → B(1) → D(3)', correct: 'take-left',
+      choices: [
+        ['attach-value', '    if list1.val <= list2.val:\n        tail.next = list1.val\n        list1 = list1.next', 'tail.next must reference a ListNode, not the integer stored in it. Copying only a value breaks the chain.', 'wrong: dummy.next is integer 1'],
+        ['take-left', '    if list1.val <= list2.val:\n        tail.next = list1\n        list1 = list1.next', 'Yes. Link tail.next to actual A, then move list1 to C. Do not advance list2; B is still pending. Equal values represent distinct nodes.', 'dummy.next → A; list1 → C; list2 → B'],
+        ['advance-before-link', '    if list1.val <= list2.val:\n        list1 = list1.next\n        tail.next = list1', 'This advances before saving or attaching A, losing the chosen node. It would incorrectly append C with value 4 before B with value 1.', 'wrong: attaches C(4); loses A(1)'],
+      ],
+    },
+    {
+      id: 'right', title: 'Otherwise attach the right node and advance only the right',
+      question: 'The output tail is A(1). Current left C has value 4 and current right B has value 1. Which else block attaches B without skipping C or losing D behind B?',
+      before: 'tail → A; list1 → C(4); list2 → B(1) → D(3)', correct: 'take-right',
+      choices: [
+        ['advance-both', '    else:\n        tail.next = list2\n        list1 = list1.next\n        list2 = list2.next', 'Only B was consumed. Moving list1 as well skips C, which still needs to appear in the result.', 'wrong: C is skipped'],
+        ['take-right', '    else:\n        tail.next = list2\n        list2 = list2.next', 'Yes. Link A.next to actual B and advance list2 to D. C remains the current left candidate.', 'A.next → B; list1 → C; list2 → D'],
+        ['wrong-side', '    else:\n        tail.next = list1\n        list1 = list1.next', 'The else branch means the right value is smaller. Attaching C before B would break sorted order.', 'wrong: attaches 4 before 1'],
+      ],
+    },
+    {
+      id: 'tail', title: 'Move the output tail to the node just attached',
+      question: 'We just set dummy.next to A and advanced the left input to C. The output tail variable still points to the dummy. Which line prepares it to append the next smallest node after A?',
+      before: 'dummy.next → A; tail → dummy; list1 → C; list2 → B', correct: 'advance-tail',
+      choices: [
+        ['tail-stays', '    tail = dummy', 'Resetting tail to dummy means every later append overwrites dummy.next. Earlier merged nodes disappear from the output.', 'wrong: tail stays at dummy'],
+        ['advance-tail', '    tail = tail.next', 'Yes. After either comparison branch, follow the newly written next reference. The tail now points to A, ready for the next append.', 'tail → A'],
+        ['advance-input-again', '    tail = list1', 'list1 now points to the next unconsumed left node, not necessarily the last merged node. Linking through it could skip or corrupt nodes.', 'wrong: tail → unconsumed C'],
+      ],
+    },
+    {
+      id: 'remaining', title: 'Attach the entire remaining sorted chain',
+      question: 'The merged prefix ends at B(2). The left input is None, and the right input points to D(3) → E(5) → None. Which line attaches the rest in constant extra space, including both nodes?',
+      before: 'tail → B(2); list1 = None; list2 → D(3) → E(5) → None', correct: 'attach-chain',
+      choices: [
+        ['remaining-and', 'tail.next = list1 and list2', 'Python and returns the first false operand here, None. D and E would be lost.', 'wrong: tail.next = None'],
+        ['attach-chain', 'tail.next = list1 or list2', 'Yes. Python or returns the first truthy operand, not merely a boolean. At least one list is exhausted, so it picks the remaining head (or None if both ended). Its next links already form the sorted suffix.', 'B.next → D → E → None'],
+        ['skip-leftover-head', 'tail.next = (list1 or list2).next', 'That skips D and attaches E. It also crashes if both lists are empty. Attach the remaining head itself.', 'wrong: B.next → E; D lost'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the actual merged head, not the sentinel or tail',
+      question: 'The dummy now points to the beginning of the merged chain. If both inputs were empty, dummy.next would still be None. Which return works for both cases?',
+      before: 'dummy → A(1) → B(1) → D(3) → C(4) → None', correct: 'return-head',
+      choices: [
+        ['return-dummy', 'return dummy', 'The dummy is a temporary extra node and is not part of either input. Returning it inserts a bogus value and returns an extra node for two empty lists.', 'wrong: returns sentinel then real nodes'],
+        ['return-head', 'return dummy.next', 'Yes. Return the first original node or None for two empty inputs. Each input node is consumed at most once, and the already sorted tail chain is attached directly. O(n+m) time, O(1) extra space: this approach rewires original next links and allocates only the sentinel.', 'returns A → B → D → C → None; empty inputs return None'],
+        ['return-tail', 'return tail', 'tail refers to the last node appended in the comparison loop, not the first merged node. It can return only a suffix or even the dummy for an empty input.', 'wrong: returns only a suffix'],
+      ],
+    },
+  ], true);
+
   const redundantBrief = {
     id: 'redundant-connection', title: 'Redundant Connection',
     prompt: 'The city started as a tree of n intersections numbered 1 through n, then gained one extra two-way road. Read the n roads in their given order. How can you tell when adding a road would close a cycle, rather than join two separate districts?',
@@ -3669,7 +3752,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -3925,5 +4008,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, scratch, dispatchTransfer };
 })();

@@ -192,6 +192,66 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const mergeListsBrief=approach.getForChallenge('merge-two-lists',null);
+assert.ok(mergeListsBrief,'Merge Two Sorted Lists needs its own optional Think first');
+assert.equal(mergeListsBrief.correct,'compare-current');
+const mergeListsOps=approach.mergeListsOps;
+assert.deepEqual(Array.from(mergeListsOps.steps,s=>s.correct),['shared-sentinel','both-heads','take-left','take-right','advance-tail','attach-chain','return-head']);
+const mergeListsParts=mergeListsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const mergeListsOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import combinations_with_replacement
+parts=json.loads(sys.argv[1]);body='def merge_two_lists(list1,list2):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+class ListNode:
+    constructed=0
+    def __init__(self,val=0,next=None):self.val=val;self.next=next;ListNode.constructed+=1
+def nodes(values):
+    out=[ListNode(v) for v in values]
+    for a,b in zip(out,out[1:]):a.next=b
+    return out
+def walk(head,limit):
+    result=[];seen=set()
+    while head is not None:
+        assert isinstance(head,ListNode) and head not in seen and len(result)<limit,('non-node, cycle or overlong result',head)
+        result.append(head);seen.add(head);head=head.next
+    return result
+ns={'ListNode':ListNode};exec(body,ns);solve=ns['merge_two_lists']
+seq=[s for n in range(6) for s in combinations_with_replacement(range(-2,3),n)]
+checks=0
+for x in seq:
+    for y in seq:
+        a,b=nodes(x),nodes(y)
+        # Stable sort of original node identities is independent of the
+        # pointer algorithm and protects both multiplicity and equal ties.
+        expected=sorted(a+b,key=lambda node:node.val)
+        before=ListNode.constructed
+        result=solve(a[0] if a else None,b[0] if b else None)
+        actual=walk(result,len(expected))
+        assert actual==expected,(x,y,[n.val for n in actual])
+        assert ListNode.constructed==before+1,'only the sentinel may be allocated by this version'
+        assert [n.val for n in actual]==sorted(x+y);checks+=1
+def wrong(old,new,x,y):
+    bad={'ListNode':ListNode};exec(body.replace(old,new),bad)
+    a,b=nodes(x),nodes(y);expected=sorted(a+b,key=lambda n:n.val)
+    try:actual=walk(bad['merge_two_lists'](a[0] if a else None,b[0] if b else None),len(expected))
+    except (AttributeError,AssertionError):return
+    assert actual!=expected,(old,new,x,y)
+wrong('while list1 and list2:','while list1 or list2:',[1],[2,3])
+wrong('tail.next = list1','tail.next = list1.val',[1],[2])
+wrong('        tail = tail.next','        pass',[1,3],[2,4])
+wrong('tail.next = list1 or list2','tail.next = None',[1],[2,3])
+wrong('return dummy.next','return dummy',[],[])
+print(f'Merge Two Sorted Lists stable original-node identity oracle: {checks} sorted input pairs, duplicate/negative/empty/uneven, exact one sentinel, no lost/copied/cyclic nodes, wrong guards/links/tail/remainder/return')
+`,JSON.stringify(mergeListsParts)],{encoding:'utf8'});
+assert.equal(mergeListsOracle.status,0,mergeListsOracle.stderr);console.log(mergeListsOracle.stdout.trim());
+const mergeListsProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(mergeListsProgress,'merge-two-lists'));assert(approach.choose(mergeListsProgress,'merge-two-lists','compare-current'));
+assert.deepEqual(mergeListsProgress.solved,[]);assert.deepEqual(mergeListsProgress.mastery,{});assert.deepEqual(mergeListsProgress.history,[]);assert.equal(mergeListsProgress.money,100);
+let mergeListsBefore=[];mergeListsBefore=mergeListsOps.record(mergeListsBefore,0,'shared-sentinel');
+assert.deepEqual(Array.from(mergeListsOps.retry(mergeListsOps.record(mergeListsBefore,1,'either-head'),1)),Array.from(mergeListsBefore));
+assert.equal(mergeListsOps.retry(mergeListsOps.record(mergeListsBefore,1,'both-heads'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='merge-two-lists'),'same-job practice must not change mixed review');
+
 const redundantBrief=approach.getForChallenge('redundant-connection',null);
 assert.ok(redundantBrief,'Redundant Connection needs its own optional Think first');
 assert.equal(redundantBrief.correct,'compare-representatives');
