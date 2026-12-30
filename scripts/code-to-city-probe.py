@@ -3404,19 +3404,44 @@ def check_road_planner(page, plot, out, reduced):
     expect(cue).not_to_be_visible()
     assert page.evaluate(road_state)==before_stroke
     print(f"Road edge {page.viewport_size}: outside start cannot paint, inline status stays clear of Done, valid stroke past grid keeps exact tiles and one Undo: OK",flush=True)
+    # The old tests treated actual model writes during a held finger as
+    # evidence of painting. The dry brush instead must show the exact staged
+    # path while the model, persisted roads and edit ownership remain unchanged.
+    saved_roads = "() => Object.entries(JSON.parse(localStorage.getItem('codeopolis-save')).world.tiles).filter(([,t])=>t.road).map(([k])=>k)"
+    dry_boundary="""()=>{const w=Codeopolis.game.world,e=w.ensureEditState();
+      return {selected:w.world.selected,tx:e.tx,roadsBuilt:w.world.stats.roadsBuilt,undo:e.undo.length};}"""
+    preview=page.locator('.p1-road-preview-copy')
+    def expect_held_roads(expected,boundary):
+        proof=page.evaluate("""()=>{const r=Codeopolis.phaserCity.roads,g=r.roadPreview;
+          return {cells:[...(r.stroke?.cells?.values()||[])].map(c=>[c.x,c.y,c.kind]),
+            graphic:!!g?.active&&r.scene.children.exists(g),alpha:g?.alpha??null,
+            tween:!!g&&r.scene.tweens.isTweening(g),interactive:!!g?.input,commands:g?.commandBuffer?.length||0};}""")
+        assert proof['cells']==[[p['x'],p['y'],'add'] for p in expected],proof
+        assert proof['graphic'] and proof['alpha']==1 and not proof['interactive'] and not proof['tween'] and proof['commands']>0,proof
+        expect(preview).to_be_visible()
+        expect(preview).to_have_text('Add '+str(len(expected)))
+        assert page.evaluate(road_state)==before_stroke,'Held finger must not commit roads or an Undo entry'
+        assert page.evaluate(dry_boundary)==boundary,'Held finger must not start a model edit, change selection or road stats'
+        assert not page.evaluate(saved_roads),'Held preview must not persist uncommitted roads'
+    def expect_preview_retired():
+        expect(preview).to_have_text('')
+        assert page.evaluate("()=>{const r=Codeopolis.phaserCity.roads;return !r.roadPreview&&!r.stroke&&!r.down}"),'Released or cancelled gesture must retire its renderer and pointer state'
     points = page.wait_for_function(map_points).json_value()
     first=points[0]
     anchor = page.evaluate(camera)
     cash_before = page.evaluate('() => Codeopolis.game.state.money')
     samples = []
+    held_boundary=page.evaluate(dry_boundary)
     device.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':first['px'],'y':first['py']}]})
+    page.evaluate(frame);expect_held_roads([first],held_boundary)
     # Deliberately skip the middle tile in a single fast input sample.
     for pt in points[2:]:
         device.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':pt['px'],'y':pt['py']}]})
         page.evaluate(frame)
         samples.append(page.evaluate(camera))
+    expect_held_roads(points,held_boundary)
     device.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
-    page.evaluate(frame)
+    page.evaluate(frame);expect_preview_retired()
     samples.append(page.evaluate(camera))
     assert all(sample==anchor for sample in samples), ('Road paint must not move the camera',anchor,samples)
     expect(undo).to_have_attribute('title','Undo Paint road stroke')
@@ -3427,7 +3452,6 @@ def check_road_planner(page, plot, out, reduced):
     assert road_set==expected, ('A steady stroke must paint the exact endpoints and middle',road_set,expected)
     assert all(painted[k]==before_stroke[k] for k in ('resources','structures','solved'))
     assert page.evaluate('() => Codeopolis.game.state.money') >= cash_before, 'Road paint unexpectedly debited cash'
-    saved_roads = "() => Object.entries(JSON.parse(localStorage.getItem('codeopolis-save')).world.tiles).filter(([,t])=>t.road).map(([k])=>k)"
     assert set(page.evaluate(saved_roads))=={f'{x},{y}' for x,y in expected}
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-road-stroke.png')))
@@ -3450,12 +3474,15 @@ def check_road_planner(page, plot, out, reduced):
         points=page.wait_for_function(map_points).json_value()
         a,b,c=points
         anchor=page.evaluate(camera)
+        held_boundary=page.evaluate(dry_boundary)
         page.mouse.move(a['px'],a['py'])
         page.mouse.down()
         page.mouse.move(c['px'],c['py'])
         page.evaluate(frame)
+        expect_held_roads(points,held_boundary)
         assert page.evaluate(camera)==anchor, 'Mouse paint moved the camera'
         page.mouse.up()
+        page.evaluate(frame);expect_preview_retired()
         assert {tuple(x) for x in page.evaluate(road_state)['roads']}=={(pt['x'],pt['y']) for pt in points}
         done.tap()
         undo.tap()
@@ -3470,16 +3497,23 @@ def check_road_planner(page, plot, out, reduced):
         def touch(kind, *fingers):
             device.send('Input.dispatchTouchEvent', {'type':kind,'touchPoints':list(fingers)})
             page.evaluate(frame)
+        held_boundary=page.evaluate(dry_boundary)
         touch('touchStart',finger(a,0))
+        expect_held_roads([a],held_boundary)
         touch('touchMove',finger(b,0))
-        assert page.evaluate(road_state)['roads'], 'First finger did not begin painting'
+        expect_held_roads([a,b],held_boundary)
         zoom=page.evaluate(camera)[2]
         touch('touchStart',finger(b,0),finger(c,1))
+        expect_preview_retired()
+        assert page.evaluate(road_state)==before_stroke
+        assert page.evaluate(dry_boundary)==held_boundary and not page.evaluate(saved_roads)
         dx=1 if c['px']>b['px'] else -1
         touch('touchMove',finger(b,0,-10*dx),finger(c,1,10*dx))
         touch('touchEnd')
+        expect_preview_retired()
         assert page.evaluate(camera)[2]>zoom, 'Pinch must still zoom in Road mode'
         assert page.evaluate(road_state)==before_stroke, 'A pinch must not leave paint or an Undo entry'
+        assert page.evaluate(dry_boundary)==held_boundary and not page.evaluate(saved_roads)
         done.tap()
         page.evaluate(frame)
         points=page.wait_for_function(map_points).json_value()
@@ -3493,7 +3527,7 @@ def check_road_planner(page, plot, out, reduced):
                 break
         assert page.evaluate(camera)[:2]!=anchor[:2], 'Done must restore ordinary one-finger pan'
         assert page.evaluate(road_state)==before_stroke
-        print('390x500 touch and mouse: steady Road paint, pinch rolls back partial stroke, Done restores pan: OK',flush=True)
+        print('390x500 touch and mouse: steady dry Road preview and exact commit, pinch discards pre-release plan, Done restores pan: OK',flush=True)
     # On exit Done is absent from hit-testing and the ordinary Build control
     # remains usable; returning to Roads must not reopen More.
     assert hud.evaluate("""h=>h.getClientRects().length===0""")
