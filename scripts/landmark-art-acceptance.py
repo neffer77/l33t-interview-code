@@ -267,6 +267,21 @@ def run(browser, args):
     # Wait for its actual completion receipt, then independently require the renderer to catch up.
     job = page.evaluate("p => Codeopolis.game.world.constructionJobAt(p.x,p.y)", event)
     assert job and job["id"] == landmark_id and job["status"] == "active", (target, job)
+    # This existing renderer fixture uses seeded inventory, not an earned
+    # coding reward. The actual 2×2 place tap still exercises real construction.
+    page.wait_for_function("""p=>{const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity'),r=s.buildingRefs.get(p.x+','+p.y);
+      return r?.constructionMark?.kind==='active'&&r.constructionMarker?.active}""",arg=event,timeout=5000)
+    building_art=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),
+      r=s.buildingRefs.get(p.x+','+p.y),m=r.constructionMark,g=r.constructionMarker,corner=(x,y,i)=>s.tilePolygon(x,y)[i];
+      return {points:m.points,expected:[corner(p.x,p.y,0),corner(p.x+1,p.y,1),corner(p.x+1,p.y+1,2),corner(p.x,p.y+1,3)],
+        frame:r.image.frame.name,w:r.image.frame.width,alpha:r.image.alpha,marker:!!g&&s.children.exists(g)&&g.visible&&g.commandBuffer.length>0,
+        tween:s.tweens.isTweening(g),dust:!!r.dust,
+        propOverlap:[[0,0],[1,0],[0,1],[1,1]].some(([dx,dy])=>s.propTiles.has((p.x+dx)+','+(p.y+dy))),
+        at:w.tile(p.x,p.y).placedAt};}""",event)
+    assert building_art['points']==building_art['expected'] and building_art['frame'].startswith('build2-') and building_art['w']>=128,building_art
+    assert building_art['marker'] and not building_art['tween'] and not building_art['dust'] and not building_art['propOverlap'] and building_art['alpha']==1,building_art
+    assert building_art['at']==job['enqueuedAt'],building_art
+    print('Actual 2×2 active atlas footprint geometry and no covered-cell scenery',building_art,flush=True)
     print(f"Real landmark construction at {job['key']}: {job['durationMs']} ms", flush=True)
     try:
         complete = page.wait_for_function("""p => window.__landmarkConstruction.find(
@@ -275,7 +290,7 @@ def run(browser, args):
         assert complete["durationMs"] == job["durationMs"], (complete, job)
         page.wait_for_function("""p => {
           const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
-          return s.buildingRefs.get(p.x+','+p.y)?.stage === 'complete';
+          const r=s.buildingRefs.get(p.x+','+p.y);return r?.stage === 'complete'&&!r.constructionMarker;
         }""", arg=event, timeout=8000)
     except PlaywrightTimeoutError:
         print(f"Landmark receipts {page.evaluate('() => window.__landmarkConstruction')}; "

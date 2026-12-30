@@ -1,4 +1,4 @@
-(function(C){'use strict';const VERSION=5,ATLAS='city';function position(scene,b){return scene.iso.footprintCenter({footprint:b.footprint||{w:1,h:1}},b.x,b.y,scene.layout)}
+(function(C){'use strict';const VERSION=6,ATLAS='city';function position(scene,b){return scene.iso.footprintCenter({footprint:b.footprint||{w:1,h:1}},b.x,b.y,scene.layout)}
   /* The hand-drawn sheet holds one finished structure per district and nothing
      for a half-built one or a footprint bigger than a single cell, so it is used
      where it applies and the generated asset still covers the rest. Naming
@@ -10,6 +10,7 @@
   const BASE_PAD=4;
   function cells(b){const f=b.footprint||{w:1,h:1};return Math.max(f.w||1,f.h||1)}
   function ownFrame(scene,b,stage){
+    if(stage==='queued')return null;
     if(stage==='complete'){const k=`bld-${b.id}-${Math.max(1,Math.min(3,Number(b.level)||1))}`;return scene.hasArt?.(k)?k:null}
     if(cells(b)<2)return null;
     /* Four drawn stages for a big site: the frame stage shows bare timber, then
@@ -73,16 +74,68 @@
     ref.site=scene.sprite(p.x,p.y+9,'build-crane').setOrigin(.5,.86)
       .setDepth(scene.iso.depth(b.x,b.y,29));
     return ref.site}
+  function stageFor(b){
+    if(b.construction?.status==='queued'&&b.progress<1)return 'queued';
+    return C.BuildingAssetSystem.stageFor?.(b.progress)||'complete';
+  }
+  // The footprint perimeter comes from the same projection as placement;
+  // the four extremal cell corners form the exact 1×1 or 2×2 outer diamond.
+  function markModel(scene,b,stage){
+    if(stage==='complete')return null;
+    const w=b.footprint?.w||1,h=b.footprint?.h||1,x=b.x,y=b.y,
+      corners=(a,c)=>scene.iso.corners(a,c,scene.layout),
+      points=[corners(x,y)[0],corners(x+w-1,y)[1],corners(x+w-1,y+h-1)[2],corners(x,y+h-1)[3]],
+      kind=stage==='queued'?'queued':'active',bucket=kind==='queued'?0:Math.max(0,Math.min(11,Math.floor((Number(b.progress)||0)*12)));
+    return {kind,bucket,points,key:`${kind}:${bucket}:${x},${y}:${w}x${h}`,depth:scene.iso.depth(x+w-1,y+h-1,34)};
+  }
+  function clearConstructionMark(ref){
+    ref.constructionMarker?.destroy?.();ref.constructionMarker=null;ref.constructionMark=null;
+  }
+  function syncConstructionMark(scene,b,ref,stage=stageFor(b)){
+    const m=markModel(scene,b,stage);
+    if(!m){if(ref.constructionMarker)clearConstructionMark(ref);return}
+    if(ref.constructionMarker&&ref.constructionMark?.key===m.key)return;
+    const g=ref.constructionMarker||(ref.constructionMarker=scene.add.graphics());
+    g.clear().setDepth(m.depth);const front=m.points[2],cx=front.x,cy=front.y-8;
+    if(m.kind==='queued'){
+      // A dashed ground boundary + pause sign is legible without relying
+      // on color and never implies a foundation or an active builder.
+      for(let side=0;side<4;side++){
+        const a=m.points[side],b=m.points[(side+1)%4];
+        for(let n=0;n<8;n+=2){
+          const f=n/8,t=(n+1)/8;
+          g.lineStyle(2,0x27332c,.95);g.beginPath();g.moveTo(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);g.lineTo(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t);g.strokePath();
+          g.lineStyle(1,0xf5d78e,1);g.beginPath();g.moveTo(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);g.lineTo(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t);g.strokePath();
+        }
+      }
+      g.fillStyle(0x25342e,1);g.fillRect(cx-7,cy-4,14,8);
+      g.fillStyle(0xf5d78e,1);g.fillRect(cx-3,cy-2,2,4);g.fillRect(cx+1,cy-2,2,4);
+    }else{
+      // Real quantized progress, not a looping animation. This is static
+      // in Comfort and changes only when the actual construction advances.
+      g.fillStyle(0x25342e,1);g.fillRect(cx-8,cy-3,16,6);
+      g.fillStyle(0x6d5f48,1);g.fillRect(cx-6,cy-1,12,2);
+      if(m.bucket){g.fillStyle(0xffd166,1);g.fillRect(cx-6,cy-1,m.bucket,2)}
+    }
+    ref.constructionMark=m;
+  }
   function apply(scene,b,ref){if(!ref?.image||!C.BuildingAssetSystem)return null;const ageLevel=b.ageLevel||scene.snapshot?.age?.level||C.BuildingAssetSystem.currentAge?.(),
-    stage=C.BuildingAssetSystem.stageFor?.(b.progress)||'complete',own=ownFrame(scene,b,stage),frame=own||sheetFrame(scene,b,stage),
+    stage=stageFor(b),own=ownFrame(scene,b,stage),frame=stage==='queued'?(scene.hasArt?.('prop-timber')?'prop-timber':null):own||sheetFrame(scene,b,stage),
     /* Only generate when the drawing is what gets shown; otherwise this made a
        texture per district that nothing ever drew. */
-    asset=frame?null:C.BuildingAssetSystem.generate(scene,{...b,ageLevel}),p=position(scene,b);
+    asset=frame||stage==='queued'?null:C.BuildingAssetSystem.generate(scene,{...b,ageLevel}),p=position(scene,b);
     /* An outbuilding and a rank marker both describe a finished site, so a plot
        still under construction gets neither. */
     /* A building's own drawing already shows its level and its whole plot, so it
        needs no pips, no outbuilding and no separate crane. */
-    if(own){const k=cells(b),fr=scene.textures?.getFrame?.(ATLAS,own),h=fr?.height||ref.image.height||1;
+    ref.image.setVisible?.(stage!=='queued'||!!frame);
+    if(stage==='queued'){
+      if(frame)ref.image.setTexture(ATLAS,frame).setPosition(p.x,p.y+5).setOrigin(.5,.92);
+      if(ref.annex){ref.annex.destroy?.();ref.annex=null}
+      if(ref.pips){for(const g of ref.pips)g.destroy?.();ref.pips=null}
+      if(ref.site){ref.site.destroy?.();ref.site=null}
+    }
+    else if(own){const k=cells(b),fr=scene.textures?.getFrame?.(ATLAS,own),h=fr?.height||ref.image.height||1;
       ref.image.setTexture(ATLAS,own);ref.image.setOrigin(.5,(h-BASE_PAD*k)/h);ref.image.setPosition(p.x,p.y+16*k);
       if(ref.annex){ref.annex.destroy?.();ref.annex=null}if(ref.pips){for(const g of ref.pips)g.destroy?.();ref.pips=null}if(ref.site){ref.site.destroy?.();ref.site=null}}
     else if(frame){ref.image.setTexture(ATLAS,frame);ref.image.setPosition(p.x,p.y+9);ref.image.setOrigin(.5,.86);
@@ -97,7 +150,8 @@
       if(ref.pips){for(const g of ref.pips)g.destroy?.();ref.pips=null}
       if(ref.site){ref.site.destroy?.();ref.site=null}}
     ref.image.clearTint?.();ref.image.setScale?.(1);ref.image.setAlpha(1);ref.image.setDepth(scene.iso.depth(b.x+(b.footprint?.w||1)-1,b.y+(b.footprint?.h||1)-1,30));
-    ref.assetKey=frame||asset.key;ref.stage=stage;ref.level=b.level||1;ref.age=asset?asset.recipe.age:(C.BuildingAssetSystem.currentAge?.(ageLevel)||ageLevel||1);ref.footprint=b.footprint||{w:1,h:1};
-    if(ref.dust){ref.dust.setPosition(p.x,p.y-6);ref.dust.setDepth(scene.iso.depth(b.x,b.y,42))}
+    ref.assetKey=frame||asset?.key||'reserved-site';ref.stage=stage;ref.level=b.level||1;ref.age=asset?asset.recipe.age:(C.BuildingAssetSystem.currentAge?.(ageLevel)||ageLevel||1);ref.footprint=b.footprint||{w:1,h:1};
+    if(ref.dust){scene.tweens?.killTweensOf?.(ref.dust);ref.dust.destroy?.();ref.dust=null}
+    syncConstructionMark(scene,b,ref,stage);
     C.SupplyChainVisuals?.invalidateShortageLayout?.(scene);
-    return asset||{key:frame,stage,recipe:{age:ref.age},sheet:true}}function render(scene){for(const b of scene.snapshot?.buildings||[]){const ref=scene.buildingRefs?.get?.(`${b.x},${b.y}`);apply(scene,b,ref)}return scene.buildingRefs}function install(){const Scene=C.PhaserCityScene;if(!Scene?.prototype)return false;if(Scene.prototype.__p1cTierVisuals)return true;Scene.prototype.__p1cTierVisuals=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);render(this);return out};const originalUpdate=Scene.prototype.update;Scene.prototype.update=function(time,delta){const out=originalUpdate?.call(this,time,delta);if(time-(this.__r3AssetTick||0)<150)return out;this.__r3AssetTick=time;const snap=this.adapter?.snapshot?.()||this.snapshot,age=snap?.age?.level||C.BuildingAssetSystem?.currentAge?.();for(const b of snap?.buildings||[]){const ref=this.buildingRefs?.get?.(`${b.x},${b.y}`);if(!ref)continue;const stage=C.BuildingAssetSystem?.stageFor?.(b.progress);const own=ownFrame(this,b,stage);if(stage!==ref.stage||Number(b.level||1)!==Number(ref.level||1)||Number(age||1)!==Number(ref.age||1)||(own&&own!==ref.assetKey))apply(this,{...b,ageLevel:age},ref)}return out};const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)render(scene);C.events?.emit?.('r3:building-assets-ready',{version:VERSION,...(C.BuildingAssetSystem?.audit?.()||{})});return true}C.BuildingTierVisuals={VERSION,BASE_PAD,position,ownFrame,atlasPreview,apply,render,install};})(window.Codeopolis);
+    return asset||{key:ref.assetKey,stage,recipe:{age:ref.age},sheet:true}}function render(scene){for(const b of scene.snapshot?.buildings||[]){const ref=scene.buildingRefs?.get?.(`${b.x},${b.y}`);apply(scene,b,ref)}return scene.buildingRefs}function install(){const Scene=C.PhaserCityScene;if(!Scene?.prototype)return false;if(Scene.prototype.__p1cTierVisuals)return true;Scene.prototype.__p1cTierVisuals=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);render(this);return out};const originalUpdate=Scene.prototype.update;Scene.prototype.update=function(time,delta){const out=originalUpdate?.call(this,time,delta);if(time-(this.__r3AssetTick||0)<150)return out;this.__r3AssetTick=time;const snap=this.adapter?.snapshot?.()||this.snapshot,age=snap?.age?.level||C.BuildingAssetSystem?.currentAge?.();for(const b of snap?.buildings||[]){const ref=this.buildingRefs?.get?.(`${b.x},${b.y}`);if(!ref)continue;const stage=stageFor(b);const own=ownFrame(this,b,stage);if(stage!==ref.stage||Number(b.level||1)!==Number(ref.level||1)||Number(age||1)!==Number(ref.age||1)||(own&&own!==ref.assetKey))apply(this,{...b,ageLevel:age},ref);else if(stage!=='complete')syncConstructionMark(this,b,ref,stage)}return out};const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)render(scene);C.events?.emit?.('r3:building-assets-ready',{version:VERSION,...(C.BuildingAssetSystem?.audit?.()||{})});return true}C.BuildingTierVisuals={VERSION,BASE_PAD,position,ownFrame,atlasPreview,stageFor,markModel,syncConstructionMark,clearConstructionMark,apply,render,install};})(window.Codeopolis);

@@ -380,6 +380,27 @@ def open_crew(page):
     assert hit['owned'] and hit['inside'] and min(hit['w'],hit['h'])>=44,hit
     return panel
 
+def construction_art(page,site,kind,placed_at=None):
+    page.wait_for_function("""v=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),r=s.buildingRefs.get(v.site.x+','+v.site.y);
+      return r&&(v.kind==='complete'?r.stage==='complete'&&!r.constructionMarker:r.constructionMark?.kind===v.kind&&r.constructionMarker?.active);}""",
+      arg={'site':site,'kind':kind},timeout=5000)
+    proof=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),t=w.tile(p.x,p.y),
+      r=s.buildingRefs.get(p.x+','+p.y),m=r.constructionMark,g=r.constructionMarker,j=w.constructionJobAt(p.x,p.y);
+      return {id:t.buildingId,at:t.placedAt,status:t.constructionStatus,job:j?.status||null,stage:r.stage,frame:r.image.frame.name,
+        texture:r.image.texture.key,alpha:r.image.alpha,visible:r.image.visible,mark:m?{kind:m.kind,bucket:m.bucket,points:m.points}:null,
+        actual:s.tilePolygon(p.x,p.y),markerActive:!!g?.active,markerPainted:!!g&&s.children.exists(g)&&g.visible&&g.commandBuffer.length>0,
+        tween:!!g&&s.tweens.isTweening(g),dust:!!r.dust,footprint:r.footprint};}""",site)
+    assert proof['id']=='solar' and proof['status']==kind and proof['texture']=='city' and proof['visible'] and proof['alpha']==1 and not proof['dust'],proof
+    if placed_at is not None:assert proof['at']==placed_at,proof
+    if kind=='complete':
+        assert proof['stage']=='complete' and proof['frame']=='bld-solar-1' and not proof['mark'] and not proof['markerActive'],proof
+    else:
+        assert proof['job']==kind and proof['mark']['kind']==kind and proof['markerActive'] and proof['markerPainted'] and not proof['tween'],proof
+        assert proof['mark']['points']==proof['actual'] and proof['footprint']=={'w':1,'h':1},proof
+        if kind=='queued':assert proof['stage']=='queued' and proof['frame']=='prop-timber' and proof['mark']['bucket']==0,proof
+        else:assert proof['stage'] in ('foundation','frame','shell') and proof['frame']=='build-'+proof['stage'] and 0<=proof['mark']['bucket']<=11,proof
+    return proof
+
 def check_crew_queue(page,paid,out,mode):
     # Both sites come from actual earned money/materials and genuine catalog
     # purchases in the cloned earned save; no fabricated queue/timing.
@@ -401,7 +422,11 @@ def check_crew_queue(page,paid,out,mode):
     points=R14.aimed_map_points(page);assert points
     second=points[0];page.touchscreen.tap(second['px'],second['py']);expect(hud).to_be_hidden()
     assert (first['x'],first['y'])!=(second['x'],second['y'])
-    close_manager(page);panel=open_crew(page)
+    close_manager(page)
+    active_art=construction_art(page,first,'active');queued_art=construction_art(page,second,'queued')
+    print('Distinct actually drawn construction states',page.viewport_size,mode,active_art,queued_art,flush=True)
+    snap(page,out,f'crew-map-{page.viewport_size["width"]}-{mode}.png')
+    panel=open_crew(page)
     def row(site):
         return panel.locator(f'[data-building-id="solar"][data-x="{site["x"]}"][data-y="{site["y"]}"]')
     a,b=row(first),row(second)
@@ -414,6 +439,7 @@ def check_crew_queue(page,paid,out,mode):
     first_at=int(a.get_attribute('data-placed-at'));second_at=int(b.get_attribute('data-placed-at'))
     identities=page.evaluate("""p=>{const w=Codeopolis.game.world;return p.map(v=>[w.tile(v.x,v.y).placedAt,w.constructionJobAt(v.x,v.y).enqueuedAt])}""",[first,second])
     assert identities==[[first_at,first_at],[second_at,second_at]],identities
+    assert [active_art['at'],queued_art['at']]==[first_at,second_at]
     # Capture stable actual node identities through a measurable countdown
     # update, not a synthetic click or model advancement.
     page.evaluate("""()=>{window.__crewNodes=[document.querySelector('.p1-construction-head button'),
@@ -460,6 +486,9 @@ def check_crew_queue(page,paid,out,mode):
     expect(b).to_have_attribute('data-construction-status','active',timeout=25000)
     expect(b).to_have_attribute('data-placed-at',str(second_at))
     expect(b).to_contain_text('remaining');expect(a).to_have_count(0)
+    construction_art(page,first,'complete',first_at)
+    promoted_art=construction_art(page,second,'active',second_at)
+    assert promoted_art['frame']!='prop-timber',promoted_art
     expect(panel.locator('.p1-construction-summary')).to_contain_text('1 of 1 builders busy · 0 waiting')
     assert page.evaluate("""()=>window.__crewNodes[2].isConnected"""),'queued plot review survived transition'
     snap(page,out,f'crew-{page.viewport_size["width"]}-{mode}.png')
@@ -471,10 +500,12 @@ def check_crew_queue(page,paid,out,mode):
       return {id:t.buildingId,at:t.placedAt,status:t.constructionStatus,job:j?.enqueuedAt||null}}""",second)
     assert result['id']=='solar' and result['at']==second_at and result['status'] in ('active','complete'),result
     if result['status']=='active':
+        construction_art(page,second,'active',second_at)
         assert result['job']==second_at
         expect(panel.locator(f'[data-building-id="solar"][data-placed-at="{second_at}"]')).to_have_attribute('data-construction-status','active')
     page.wait_for_function("""p=>Codeopolis.game.world.tile(p.x,p.y)?.constructionStatus==='complete'""",arg=second,timeout=25000)
     expect(panel.locator(f'[data-building-id="solar"][data-placed-at="{second_at}"]')).to_have_count(0)
+    construction_art(page,second,'complete',second_at)
     final=snapshot(page)
     assert final['owned']==second_paid['owned'] and final['solved']==second_paid['solved'] and final['tech']==second_paid['tech']
     assert len(final['placed'])==len(paid['placed'])+2
