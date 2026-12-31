@@ -561,6 +561,79 @@ def check_crew_queue(page,paid,out,mode):
     assert completed_supply['at']==second_at and completed_supply['st']['state']!='construction',completed_supply
     assert completed_supply['receipt'] is None,'Completion without an actual eligible cycle must not fabricate production'
     print('Paid same-site commissioned recipe now reports actual operating constraint:',completed_supply,flush=True)
+    # Both actual paid sites are now commissioned. Isolate a deterministic
+    # funded, road-adjacent operating fixture using real road and stock model
+    # operations (not fake learning credit). Pause/resume themselves must be
+    # trusted phone touches; actual R9 recipes prove the resulting boundary.
+    panel.get_by_role('button',name='Close',exact=True).tap()
+    lots=[{'id':'solar','x':first['x'],'y':first['y'],'placedAt':first_at},
+          {'id':'solar','x':second['x'],'y':second['y'],'placedAt':second_at}]
+    setup=page.evaluate("""lots=>{const C=Codeopolis,w=C.game.world,M=C.CitySupplyModel,roads=[];
+      for(const p of lots){if(w.buildingSupplyStatus(p.x,p.y).networkConnected)continue;
+        const n=w.neighbors(p.x,p.y).find(n=>w.canSetRoad(n.x,n.y,true).ok&&!w.decorationAt?.(n.x,n.y));
+        if(!n)return {ok:false,p};roads.push(w.setRoad(n.x,n.y,true));}
+      M.grant(state,{compute:12},'test:producer-operation-stock');persist(false);
+      return {ok:true,roads,states:lots.map(p=>w.buildingSupplyStatus(p.x,p.y)),compute:C.ConceptResources.balances(state).compute,
+        money:state.money};}""",lots)
+    assert setup['ok'] and all(r['ok'] for r in setup['roads']) and all(r['state']=='running' for r in setup['states']) and setup['compute']>=3 and setup['money']>=3,setup
+    def open_economy():
+        if not fab.is_visible():page.locator('.hud-dock-more').tap()
+        expect(fab).to_be_visible();fab.tap();expect(economy).to_be_visible()
+    def economy_row(p):
+        return economy.locator(f'[data-r9-plot="solar:{p["x"]}:{p["y"]}:{p["placedAt"]}"]')
+    def touch(button,selector):
+        button.scroll_into_view_if_needed();expect(button).to_be_visible()
+        hit=button.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+          own:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}""")
+        assert hit['own'] and min(hit['w'],hit['h'])>=44,hit
+        page.evaluate("""selector=>{const C=Codeopolis,w=C.game.world,read=()=>({money:state.money,resources:C.ConceptResources.balances(state),
+          solved:[...state.solved],drafts:{...state.attempts},owned:[...state.buildings],current:state.current,
+          placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])});
+          window.__recipeTouch={};document.addEventListener('click',e=>{if(e.target.closest(selector))window.__recipeTouch={trusted:e.isTrusted,before:read()}},{capture:true,once:true});
+          document.addEventListener('click',e=>{if(e.target.closest(selector))window.__recipeTouch.after=read()},{once:true});}""",selector)
+        page.touchscreen.tap(hit['x'],hit['y'])
+        trace=page.evaluate('()=>window.__recipeTouch')
+        assert trace.get('trusted') and trace.get('before')==trace.get('after'),trace
+    open_economy();a,b=map(economy_row,lots)
+    expect(a).to_have_attribute('data-r9-supply-state','running');expect(b).to_have_attribute('data-r9-supply-state','running')
+    touch(b.locator('[data-r9-pause]'),'[data-r9-pause]')
+    expect(b).to_have_attribute('data-r9-supply-state','plot-paused')
+    expect(b.locator('.r9status')).to_contain_text('Paused at this plot')
+    expect(a).to_have_attribute('data-r9-supply-state','running')
+    # Directly run the real exact recipe at a deterministic cycle boundary;
+    # do not advance unrelated upkeep/tax or manufacture a judge result.
+    proof=page.evaluate("""lots=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
+      read=()=>({money:state.money,resources:C.ConceptResources.balances(state),solved:[...state.solved],drafts:{...state.attempts},owned:[...state.buildings]}),
+      run=p=>R.runBuilding(state,w,w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y),{cycle:M.ensure(state).cycle+1}),
+      before=read(),old=R.latestProduction(state,w,lots[1].x,lots[1].y)||null,paused=run(lots[1]),afterPause=read(),
+      still=R.latestProduction(state,w,lots[1].x,lots[1].y)||null,live=run(lots[0]),after=read();
+      persist(false);return {before,afterPause,after,old,still,paused,live,receipt:R.latestProduction(state,w,lots[0].x,lots[0].y)};}""",lots)
+    assert proof['paused']['ran'] is False and proof['paused']['state']=='plot-paused' and proof['before']==proof['afterPause'] and proof['old']==proof['still'],proof
+    assert proof['live']['ran'] and proof['live']['produced']['infrastructure']==2 and proof['receipt']==proof['live']['row'],proof
+    assert proof['after']['money']==proof['before']['money']-1 and proof['after']['resources']['compute']==proof['before']['resources']['compute']-1,proof
+    for k in ('solved','drafts','owned'):assert proof['after'][k]==proof['before'][k],proof
+    cold(page);open_economy();b=economy_row(lots[1])
+    expect(b).to_have_attribute('data-r9-supply-state','plot-paused')
+    expect(b.locator('[data-r9-pause]')).to_have_attribute('aria-pressed','true')
+    inspect=b.locator('[data-r9-inspect]');inspect.scroll_into_view_if_needed();inspect.tap()
+    expect(economy).not_to_be_visible();expect(manager).to_be_visible()
+    assert page.evaluate('()=>Codeopolis.phaserCity.manager.selected().tile.placedAt')==second_at
+    toggle=manager.locator('[data-plot-production-toggle]')
+    expect(toggle).to_have_text('Resume this recipe')
+    expect(manager.locator('[data-plot-service-supply]')).to_have_text('Production: Paused at this plot')
+    touch(toggle,'[data-plot-production-toggle]')
+    expect(toggle).to_have_text('Pause this recipe')
+    resumed=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
+      b=w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y),before=C.ConceptResources.balances(state),r=R.runBuilding(state,w,b,{cycle:M.ensure(state).cycle+1}),
+      after=C.ConceptResources.balances(state);persist(false);return {before,after,r,at:b.tile.placedAt}}""",lots[1])
+    assert resumed['at']==second_at and resumed['r']['ran'] and resumed['r']['produced']['infrastructure']==2, resumed
+    assert resumed['after']['compute']==resumed['before']['compute']-1,resumed
+    cold(page);open_economy();expect(economy_row(lots[1]).locator('[data-r9-pause]')).to_have_attribute('aria-pressed','false')
+    expect(economy_row(lots[1])).to_have_attribute('data-r9-supply-state','running')
+    snap(page,out,f'producer-pause-{page.viewport_size["width"]}-{mode}.png')
+    economy.get_by_role('button',name='Done',exact=True).tap()
+    print('Actual two paid commissioned Wind Farms, trusted local pause/reload/inspector resume, isolated real funded recipe proof (not learning credit):',page.viewport_size,proof,resumed,flush=True)
+
     print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, no premature upkeep/wear or repair, cold identity and commissioned upkeep: OK',flush=True)
 
 def check_dry_paid_preview(page,paid,mode,out):

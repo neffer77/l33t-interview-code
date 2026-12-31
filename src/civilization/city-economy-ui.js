@@ -44,10 +44,10 @@
         .r9stock div,.r9row{background:#1b2929;border:1px solid #35504b;border-radius:9px;padding:8px}
         .r9stock div{display:grid;gap:2px}.r9stock b{font-size:16px;color:#e7f7ea}
         .r9row{display:grid;gap:4px;margin-top:6px}.r9row.bad{border-color:#c78955}
-        .r9status{font-weight:750;color:#c0e8cc}.r9row.bad .r9status{color:#ffd4a1}
+        .r9status{font-weight:750;color:#c0e8cc}.r9row[data-r9-supply-state=plot-paused] .r9status{color:#d2d5e5}.r9row.bad .r9status{color:#ffd4a1}
         .r9row button{justify-self:start;background:#f2d292;color:#2b2418;min-width:44px}
         .r9row [data-r9-earn]{background:#f0c95a;color:#17222a}
-        .r9row [data-r9-inspect]{background:#30433c;color:#eef6ed}
+        .r9row [data-r9-inspect],.r9row [data-r9-pause]{background:#30433c;color:#eef6ed}
         .r9job{font-size:13px;line-height:1.35;color:#d6e9df}
         .r9actions{display:flex;gap:6px;flex-wrap:wrap}
         .r9message{margin:6px 0;color:#ffd4a1;font-size:13px}
@@ -67,6 +67,10 @@
       this.panel.querySelector('[data-x]').onclick=()=>this.closePanel();
       this.panel.querySelector('[data-run]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setEnabled(this.state,!d.enabled);this.render()};
       this.panel.querySelector('[data-flow]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setOverlay(this.state,!d.overlay);C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();this.render()};
+      this.panel.addEventListener('pointerdown',e=>{if(e.target.closest?.('[data-r9-pause]'))this.pausePress={id:e.pointerId}},true);
+      const release=e=>{const press=this.pausePress;if(press?.id!==e.pointerId)return;setTimeout(()=>{if(this.pausePress!==press)return;this.pausePress=null;if(this.pauseRenderPending){this.pauseRenderPending=false;this.render()}},250)};
+      window.addEventListener('pointerup',release,true);window.addEventListener('pointercancel',release,true);
+      window.addEventListener('blur',()=>{this.pausePress=null;if(this.pauseRenderPending){this.pauseRenderPending=false;this.render()}});
       this.panel.addEventListener('keydown',event=>{if(event.key==='Escape'&&this.open){event.preventDefault();event.stopPropagation();this.closePanel()}});
       this.host.appendChild(this.panel);
     }
@@ -88,7 +92,7 @@
       }
     }
     bind(){
-      for(const e of ['economy:updated','economy:cycle','economy:building-produced','economy:enabled','economy:overlay','learning:resource-earned','learning:resources-spent','world:building-placed','world:building-unplaced','world:building-demolished','world:relocation-finished','world:city-restored','world:road-changed','world:tool','campaign:mission-started','campaign:mission-complete','campaign:ready','challenge:solved'])
+      for(const e of ['economy:updated','economy:cycle','economy:building-produced','economy:enabled','economy:overlay','economy:plot-paused','learning:resource-earned','learning:resources-spent','world:building-placed','world:building-unplaced','world:building-demolished','world:relocation-finished','world:city-restored','world:road-changed','world:tool','campaign:mission-started','campaign:mission-complete','campaign:ready','challenge:solved'])
         C.events?.on?.(e,()=>this.render());
     }
     fmt(items){
@@ -136,7 +140,7 @@
       if(!this.open||(w.world?.tool?.mode||'inspect')!=='inspect'||!Number.isFinite(issue?.placedAt)||typeof w.select!=='function')return false;
       const building=w.placedBuildings?.().find(b=>b.id===issue.id&&b.x===issue.x&&b.y===issue.y&&b.tile?.placedAt===issue.placedAt);
       const row=C.CitySupplyRuntime.summary(this.state,w).rows?.find(r=>r.id===issue.id&&r.x===issue.x&&r.y===issue.y);
-      if(!building||!ALERTS.has(row?.state)){this.render();return false}
+      if(!building||!ALERTS.has(row?.state)&&!row?.plotPaused){this.render();return false}
       this.closePanel(false);
       // The expanded tools tray should not cover the selected inspector.
       // Use its existing toggle so measured dock height and accessibility sync.
@@ -171,13 +175,14 @@
       const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
         placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
       const offers=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.supplyOffer(r)]));
-      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.constructionStatus,r.recipe,r.missing,r.budgetShort,
+      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.constructionStatus,r.canPause,r.plotPaused,r.recipe,r.missing,r.budgetShort,
         offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]})]);
       const chain=this.panel.querySelector('.r9chain');
-      if(key!==this._rowKey){
+      if(key!==this._rowKey&&this.pausePress!=null)this.pauseRenderPending=true;
+      else if(key!==this._rowKey){
         const active=chain.contains(document.activeElement)?document.activeElement:null;
-        const focused=active?.dataset?.r9Inspect||active?.dataset?.r9Earn||null,
-          focusKind=active?.dataset?.r9Earn?'r9Earn':'r9Inspect';
+        const focused=active?.dataset?.r9Inspect||active?.dataset?.r9Earn||active?.dataset?.r9Pause||null,
+          focusKind=active?.dataset?.r9Earn?'r9Earn':active?.dataset?.r9Pause?'r9Pause':'r9Inspect';
         this._rowKey=key;const children=model.map(r=>{
           const row=document.createElement('div'),title=document.createElement('strong'),recipe=document.createElement('div'),status=document.createElement('div');
           const alert=ALERTS.has(r.state);
@@ -188,7 +193,7 @@
           status.className='r9status';status.textContent=r.state==='shortage'?'Needs '+this.fmt(r.missing)
             :r.state==='disconnected'?'No road connection':r.state==='budget'?'Needs '+r.budgetShort+' Coins'
             :r.state==='construction'?(r.constructionStatus==='queued'?'Waiting for builder · Production starts after completion':'Under construction · Production starts after completion')
-            :r.state==='paused'?'Paused':r.state==='waiting'?'Waiting for next cycle':'Flowing';
+            :r.state==='plot-paused'?'Paused at this plot · Recipe uses no supplies':r.state==='paused'?(r.plotPaused?'Economy paused · This plot also paused':'Economy paused'):r.state==='waiting'?'Waiting for next cycle':'Flowing';
           row.append(title,recipe,status);
           const actions=document.createElement('div');actions.className='r9actions';
           const offer=offers.get(this.issueKey(r));
@@ -204,9 +209,19 @@
             }else info.textContent=offer.blockedByActive?'Finish your active city job first.':'No fresh matching coding job available right now.';
             row.append(info);
           }
-          if(alert&&Number.isFinite(r.placedAt)){
+          if((alert||r.plotPaused)&&Number.isFinite(r.placedAt)){
             const button=document.createElement('button');button.type='button';button.textContent='Inspect '+r.name;
             button.dataset.r9Inspect=this.issueKey(r);button.onclick=()=>this.inspectIssue(r);actions.append(button);
+          }
+          if(r.canPause&&Number.isFinite(r.placedAt)){
+            const toggle=document.createElement('button');toggle.type='button';toggle.dataset.r9Pause=this.issueKey(r);
+            toggle.textContent=r.plotPaused?'Resume recipe':'Pause recipe';
+            toggle.setAttribute('aria-label',toggle.textContent+' at '+r.name+' plot '+r.x+', '+r.y);
+            toggle.setAttribute('aria-pressed',String(r.plotPaused));
+            toggle.onclick=()=>{if(!this.open||(this.world.world?.tool?.mode||'inspect')!=='inspect')return;
+              const current=this.world.buildingSupplyStatus?.(r.x,r.y);
+              if(current?.canPause&&current.plotPaused===r.plotPaused)C.CitySupplyModel.setPlotPaused(this.state,this.world,r,!r.plotPaused)};
+            actions.append(toggle);
           }
           if(actions.childElementCount)row.append(actions);
           return row;
@@ -214,7 +229,7 @@
         if(!children.length){const row=document.createElement('div');row.className='r9row';row.textContent='Build production facilities to create a supply network.';children.push(row)}
         chain.replaceChildren(...children);
         if(focused&&document.activeElement===document.body){
-          const button=[...chain.querySelectorAll('[data-r9-inspect],[data-r9-earn]')].find(b=>b.dataset[focusKind]===focused);
+          const button=[...chain.querySelectorAll('[data-r9-inspect],[data-r9-earn],[data-r9-pause]')].find(b=>b.dataset[focusKind]===focused);
           (button||this.panel.querySelector('[data-x]'))?.focus({preventScroll:true});
         }
       }

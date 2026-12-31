@@ -10,6 +10,10 @@ state.buildings.push('lab');ok(world.placeBuilding('lab',1,1,{construction:false
 r=world.beginRelocation(1,1);ok(r.ok,'second relocation should begin');ok(world.placeBuilding('lab',5,1,{relocation:true}).ok,'relocated building should place');world.finishRelocation();ok(world.tile(5,1)?.buildingId==='lab','building should exist at new location');ok(world.undoCityEdit().ok,'relocation should be undoable');ok(world.tile(1,1)?.buildingId==='lab'&&!world.tile(5,1)?.buildingId,'undo relocation should restore original location');
 // A reload during a move must retain the exact original instance and a cancelable intent.
 const instance=world.tile(1,1).placedAt;
+run('src/civilization/city-supply-model.js');
+const supply=Codeopolis.CitySupplyModel;
+ok(supply.setPlotPaused(state,world,{id:'lab',x:1,y:1,placedAt:instance},true),'actual completed producer may be paused');
+ok(supply.status(state,world,1,1).plotPaused,'paused recipe belongs to actual anchor');
 world.tile(1,1).level=3;world.tile(1,1).specialization='throughput';
 state.r4Construction={neighborhoodCompletion:{buildingId:'lab',x:1,y:1,placedAt:instance,depotChecked:true},neighborhoodDraft:{buildingId:'lab',x:1,y:1,placedAt:instance,code:'draft'}};
 state.buildingOperations={buildings:{'1,1':{buildingId:'lab',health:31}},pendingRepair:{key:'1,1',x:1,y:1,buildingId:'lab'}};
@@ -21,6 +25,7 @@ ok(restored.tile(1,1)?.placedAt===instance&&restored.tile(1,1)?.level===3,'cold 
 ok(restored.cancelRelocation(),'cold Cancel works');
 ok(restored.tile(1,1)?.placedAt===instance&&restored.tile(1,1)?.specialization==='throughput','cold Cancel preserves exact instance');
 ok(restoredState.r4Construction.neighborhoodCompletion.x===1&&restoredState.r4Construction.neighborhoodCompletion.depotChecked,'cold Cancel retains receipt');
+ok(supply.status(restoredState,restored,2,2).plotPaused,'cold Cancel retains paused recipe on exact footprint');
 ok(restoredState.money===cash&&JSON.stringify(restoredState.buildings)===own,'cold Cancel never charges or alters ownership');
 ok(restored.beginRelocation(1,1).ok,'move again after cold Cancel');
 ok(!restored.placeBuilding('lab',9,7,{relocation:true}).ok,'invalid footprint remains rejected');
@@ -30,12 +35,16 @@ restored.finishRelocation();
 ok(restored.tile(5,1)?.placedAt===instance&&restored.tile(5,1)?.level===3&&restored.tile(5,1)?.specialization==='throughput','commit preserves timestamp, level and specialization');
 ok(!restored.tile(1,1)?.buildingId&&restored.tile(6,2)?.occupiedBy==='5,1','commit transfers full footprint, not a duplicate');
 ok(!restored.constructionJobAt(5,1),'relocated completed building never queues construction');
+ok(supply.status(restoredState,restored,6,2).plotPaused,'real relocation transfers local production choice to exact new footprint');
 ok(restoredState.r4Construction.neighborhoodCompletion.x===5&&restoredState.r4Construction.neighborhoodDraft.x===5,'move carries exact neighborhood receipt and draft');
 ok(restoredState.buildingOperations.buildings['5,1']?.health===31&&restoredState.buildingOperations.pendingRepair.key==='5,1','move carries condition and pending repair');
 ok(restoredState.money===cash&&JSON.stringify(restoredState.buildings)===own,'move never charges or alters ownership');
 const coldMoved=new World(JSON.parse(JSON.stringify(restoredState)));
 ok(coldMoved.tile(5,1)?.placedAt===instance&&coldMoved.tile(5,1)?.level===3&&!coldMoved.ensureEditState().relocation,'completed move survives reload without stale intent');
+ok(supply.status(coldMoved.state,coldMoved,5,1).plotPaused,'cold moved anchor retains recipe choice');
+ok(supply.setPlotPaused(restoredState,restored,{id:'lab',x:5,y:1,placedAt:instance},false),'change recipe choice after Move');
 ok(restored.undoCityEdit().ok&&restored.tile(1,1)?.placedAt===instance&&!restored.tile(5,1)?.buildingId,'undo restores original instance');
+ok(!supply.status(restoredState,restored,1,1).plotPaused,'Move Undo preserves newer resumed recipe choice, not old snapshot');
 ok(restoredState.r4Construction.neighborhoodCompletion.x===1&&restoredState.buildingOperations.buildings['1,1']?.health===31,'undo returns matching records to original coordinates');
 // A background growth placement must never be mistaken for the player's
 // pending move, even if it has the same building type.
@@ -47,6 +56,7 @@ ok(background.beginRelocation(1,1).ok,'prepare a move before background growth')
 ok(background.placeBuilding('lab',5,1,{construction:false}).ok,'independent growth placement succeeds');
 ok(background.tile(1,1)?.placedAt===original&&background.tile(5,1)?.placedAt!==original,'independent placement cannot silently move the original instance');
 ok(backgroundState.r4Construction.neighborhoodCompletion.x===1,'independent placement cannot relocate the original job receipt');
+ok(!supply.status(backgroundState,background,5,1).plotPaused,'independent new placement does not inherit local pause');
 backgroundState.buildings.push('lab');
 ok(!background.placeBuilding('lab',0,5,{relocation:true}).ok,'stale move confirmation cannot place owned inventory');
 world.cancelRelocation();
