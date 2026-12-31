@@ -2804,6 +2804,54 @@ def check_road_planner(page, plot, out, reduced):
       const c=Codeopolis.phaserCity.roads.scene.cameras.main;
       return [c.scrollX,c.scrollY,c.zoom];
     }"""
+    # Inspect actual preexisting static renderer layer, not just model mask.
+    # The only temporary diagnostic change is visibility of one overlay.
+    phone_art=page.viewport_size in ({'width':320,'height':390},{'width':390,'height':500})
+    surface_at="""p=>{
+      const C=Codeopolis,s=C.phaserCity.roads.scene,w=C.game.world;
+      const g=(s.__r10AgeObjects||[]).find(g=>g.active&&g.name==='age-road-surface'&&g.roadTopology?.x===p.x&&g.roadTopology?.y===p.y);
+      if(!g)return null;
+      const mask=[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]].reduce((m,[bit,dx,dy])=>m|(w.tile(p.x+dx,p.y+dy)?.road?bit:0),0);
+      const z=s.toWorld(p.x,p.y),key='road-'+mask,base=s.terrainSprites.find(t=>t.x===z.x&&t.y===z.y&&(t.frame?.name===key||t.texture?.key===key));
+      return {topology:g.roadTopology,mask,base:!!base,static:!g.input&&!s.tweens.isTweening(g),commands:g.commandBuffer.length,visible:g.visible};
+    }"""
+    def street_surface(p,kind,mask=None):
+        page.wait_for_function('('+surface_at+')',arg=p,timeout=10000)
+        surface=page.evaluate(surface_at,p)
+        assert surface['topology']=={'x':p['x'],'y':p['y'],'mask':surface['mask'],'kind':kind},surface
+        assert surface['base'] and surface['static'] and surface['commands']>0 and surface['visible'],surface
+        if mask is not None:assert surface['mask']==mask,surface
+        return surface
+    def street_pixels(p,kind):
+        surface=street_surface(p,kind)
+        pixels=page.evaluate("""async p=>{
+          const s=Codeopolis.phaserCity.roads.scene,cam=s.cameras.main,canvas=s.game.canvas,context=canvas.getContext('2d');
+          if(!context)throw Error('Expected actual phone Canvas street surface');
+          const frame=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+          const current=()=>s.__r10AgeObjects.find(g=>g.active&&g.name==='age-road-surface'&&g.roadTopology?.x===p.x&&g.roadTopology?.y===p.y);
+          for(let pass=0;pass<4;pass++){
+            await frame();const g=current();if(!g?.visible||!cam.renderList.includes(g))continue;
+            const z=s.toWorld(p.x,p.y),v=cam.worldView,x=Math.max(0,Math.floor((z.x-19-v.x)*canvas.width/v.width)),y=Math.max(0,Math.floor((z.y-12-v.y)*canvas.height/v.height)),
+              right=Math.min(canvas.width,Math.ceil((z.x+19-v.x)*canvas.width/v.width)),bottom=Math.min(canvas.height,Math.ceil((z.y+12-v.y)*canvas.height/v.height)),w=right-x,h=bottom-y;
+            if(w<=0||h<=0)throw Error('No sampleable committed road');
+            const sample=()=>context.getImageData(x,y,w,h).data,shown=sample();let hidden,hiddenSubmitted;
+            try{g.setVisible(false);await frame();hidden=sample();hiddenSubmitted=cam.renderList.includes(g)}
+            finally{if(g.active)g.setVisible(true)}
+            await frame();if(current()!==g||!g.active)continue;
+            const restored=sample();let changed=0;
+            for(let i=0;i<shown.length;i+=4){let diff=0,rest=0;
+              for(let j=0;j<3;j++){diff+=Math.abs(shown[i+j]-hidden[i+j]);rest+=Math.abs(shown[i+j]-restored[i+j])}
+              if(diff>12&&rest<4)changed++;
+            }
+            return {changed,rect:[x,y,w,h],hiddenSubmitted,renderedAgain:cam.renderList.includes(g),visible:g.visible,static:!g.input&&!s.tweens.isTweening(g),same:current()===g};
+          }
+          return {invalidated:true};
+        }""",p)
+        assert pixels.get('changed',0)>=2 and not pixels['hiddenSubmitted'] and pixels['renderedAgain'] and pixels['visible'] and pixels['static'] and pixels['same'],(surface,pixels)
+        print('Actual committed street accent Canvas pixels:',page.viewport_size,surface,pixels,flush=True)
+    def street_gone(p):
+        page.wait_for_function("""p=>{const s=Codeopolis.phaserCity.roads.scene;
+          return !(s.__r10AgeObjects||[]).some(g=>g.active&&g.roadTopology?.x===p.x&&g.roadTopology?.y===p.y)}""",arg=p,timeout=10000)
     if plot['id']=='house':
         expect(connect).to_be_visible(timeout=4000)
         expect(job).to_be_visible()
@@ -3023,6 +3071,13 @@ def check_road_planner(page, plot, out, reduced):
         wanted={(p['x'],p['y']) for p in plan['connect']}
         assert {tuple(p) for p in page.evaluate(road_state)['roads']}==wanted
         assert page.evaluate(get_camera)==camera_before
+        if phone_art:
+            edge,far=plan['connect'][1],plan['connect'][0]
+            expected=1 if edge['x']==far['x'] and edge['y']==far['y']-1 else 2 if edge['x']==far['x']+1 else 4 if edge['y']==far['y']+1 else 8
+            street_surface(far,'endpoint',expected)
+            street_surface(edge,'endpoint',((expected<<2)|(expected>>2))&15)
+            street_pixels(far,'endpoint')
+            assert page.evaluate(get_camera)==camera_before and model()==new
         for b in (done,undo):
             hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
         if out:page.screenshot(path=str(out.with_name(f'{out.stem}-named-road.png')))
@@ -3041,11 +3096,14 @@ def check_road_planner(page, plot, out, reduced):
             page.evaluate(frame)
         undo.tap()
         loss()
+        if phone_art:
+            street_gone(plan['connect'][0]);street_gone(plan['connect'][1])
         assert_contextual_undo(page,'Place Recovery Park','Place Park',previous=undo_rect)
         assert page.evaluate(road_state)==baseline
         if out:page.screenshot(path=str(out.with_name(f'{out.stem}-access-lost.png')))
         stroke(plan['connect'])
         expect(status).to_have_text('Road access: Recovery Park')
+        if phone_art:street_surface(plan['connect'][0],'endpoint',expected)
         # A second actual adjacent route keeps access when the first edge is erased.
         tap_road(plan['alternate']);expect(status).to_have_text('');assert model()==new
         assert_contextual_undo(page,'Build road','Build road',previous=undo_rect)
@@ -3506,7 +3564,9 @@ def check_road_planner(page, plot, out, reduced):
     r=resident_ready()
     assert r['path']==[{'x':hint['x'],'y':hint['y']}],r
     assert page.evaluate(road_state)['resources']==baseline['resources'] and page.evaluate(road_state)['solved']==baseline['solved']
-    if page.viewport_size in ({'width':320,'height':390},{'width':390,'height':500}):
+    if phone_art:
+        street_surface(hint,'isolated',0)
+        street_pixels(hint,'isolated')
         print('Actual resident final canvas pixel contribution',page.viewport_size,proof_actual_pixels(),flush=True)
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-connected-neighbor.png')))
     print('Actual commissioned House street neighbor',page.viewport_size,r,flush=True)
@@ -3519,6 +3579,7 @@ def check_road_planner(page, plot, out, reduced):
     undo.tap()
     expect(connect).to_be_visible()
     no_resident()
+    if phone_art:street_gone(hint)
     connect.tap()
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     page.touchscreen.tap(hint['px'],hint['py'])
@@ -3531,6 +3592,7 @@ def check_road_planner(page, plot, out, reduced):
     undo.tap()
     expect(guide).not_to_be_visible()
     resident_ready(visible=False)
+    if phone_art:street_surface(hint,'isolated',0)
     undo.tap()
     no_resident()
     expect(guide).to_be_visible()
@@ -3565,6 +3627,10 @@ def check_road_planner(page, plot, out, reduced):
             page.wait_for_function('''()=>{const s=Codeopolis.phaserCity.roads.scene;return s.livingCitizens?.some(c=>c.neighborhood&&c.route.length===2)}''',timeout=6000)
             r=resident_ready(length,visible=False)
             assert {tuple(t.values()) for t in r['path']}=={(first['x'],first['y']),(neighbor['x'],neighbor['y'])},r
+            endpoint=street_surface(first,'endpoint')
+            second=street_surface(neighbor,'endpoint')
+            assert (endpoint['mask']<<2|endpoint['mask']>>2)&15==second['mask'],(endpoint,second)
+            street_pixels(neighbor,'endpoint')
             if not reduced:
                 # Observe real nonzero travel on the normal-motion route.
                 page.wait_for_function('''p=>{const c=Codeopolis.phaserCity.roads.scene.livingCitizens.find(c=>c.neighborhood);return c&&Math.hypot(c.sprite.x-p.x,c.sprite.y-p.y)>1}''',arg={'x':r['x'],'y':r['y']},timeout=7000)
@@ -3577,6 +3643,9 @@ def check_road_planner(page, plot, out, reduced):
         after=page.evaluate(road_state)
         assert all(after[k]==before[k] for k in ('roads','structures','solved','resources')),(before,after)
         r=resident_ready(length,visible=False)
+        if phone_art:
+            street_surface(first,'endpoint' if length==2 else 'isolated')
+            if length==2:street_surface(neighbor,'endpoint')
         print('Cold real completed Housing and road resident persisted via model only',page.viewport_size,r,flush=True)
     if explicit_offscreen:
         print(f'First-road locator {page.viewport_size}: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
