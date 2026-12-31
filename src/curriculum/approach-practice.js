@@ -3192,6 +3192,71 @@
     },
   ], true);
 
+  const insertBrief = {
+    id:'search-insert', title:'Search Insert Position',
+    prompt:'A sorted list of distinct supply codes is [1,3,5,6]. Code 2 is absent but belongs at index 1. A larger code 7 belongs at index 4, after the last item. Which search finds the insertion index in logarithmic time?',
+    correct:'lower-bound-index',
+    choices:[
+      ['exact-only','Find an exact match; return -1 if there is no match','That solves ordinary Binary Search, not this contract. An absent code still needs its insertion position.'],
+      ['lower-bound-index','Find the first position whose code is at least the target, or the slot after the entire list','Right. Keep the first possible slot whose value is at least the target. If the target is bigger than all codes, return len(nums). Equality can itself be the boundary, so keep that midpoint.'],
+      ['linear-insert','Scan each element and insert the new code into the list','A scan can find the right slot, but is O(n); actually inserting changes the input and can shift elements. The mission asks only for the index.'],
+    ],
+  };
+  const insertOps = operations([
+    {
+      id:'bounds', title:'Include the insertion slot after the final element',
+      question:'There are four sorted distinct values. Which bounds initially include every possible insertion index, including the slot after the last value?',
+      before:'nums = [1,3,5,6]\ntarget = 7; len(nums) = 4', correct:'include-end-slot',
+      choices:[
+        ['last-index','lo, hi = 0, len(nums) - 1','These are inclusive exact-search boundaries. Here the answer can be 4, even though index 4 is not a readable element. Starting hi at 3 excludes the final slot.','wrong: hi = 3; insertion slot 4 excluded'],
+        ['include-end-slot','lo, hi = 0, len(nums)','Yes. Candidate insertion slots are 0 through n, including n. The readable elements in the unresolved interval are [lo, hi). Empty input starts at lo = hi = 0.','lo = 0, hi = 4'],
+        ['skip-zero','lo, hi = 1, len(nums)','Target 0 belongs before the first value, at index 0. Skipping that slot loses a valid answer.','wrong: index 0 excluded'],
+      ],
+    },
+    {
+      id:'loop', title:'Read only while the unresolved interval is nonempty',
+      question:'The bounds meet at 4, which is the valid insertion slot after the last value. The Assemble board bounds the attempts with bit_length() for safety. Which guard finishes without reading nums[4]?',
+      before:'nums = [1,3,5,6]\nlo = hi = 4', correct:'strict-loop',
+      note:'For a normal interview implementation, while lo < hi is equivalent with this shrinking interval. The bounded board prevents accidental infinite loops from misordered pieces.',
+      choices:[
+        ['inclusive-loop','for _ in range(len(nums).bit_length()):\n    if lo > hi:\n        break','This is an exact-search-style empty guard. When lo equals hi, the insertion boundary is known. Continuing may read past the end.','wrong: still reads nums[4]'],
+        ['strict-loop','for _ in range(len(nums).bit_length()):\n    if lo >= hi:\n        break','Yes. Only read a midpoint while lo < hi. Once the boundaries meet, the insertion position is known, even when it equals n. For an empty list, no comparisons are required.','lo == hi; stop without indexing'],
+        ['skip-last','for _ in range(len(nums).bit_length()):\n    if lo + 1 >= hi:\n        break','One unresolved element can still decide between two insertion positions. For [5] and target 7, this would stop at 0 instead of 1.','wrong: skips one unresolved element'],
+      ],
+    },
+    {
+      id:'mid', title:'Use the lower integer midpoint',
+      question:'For the half-open element range [3,4), which expression computes a valid midpoint so it never equals the excluded right endpoint?',
+      before:'lo = 3, hi = 4\nnums = [1,3,5,6]', correct:'floor-mid',
+      choices:[
+        ['float-mid','    mid = (lo + hi) / 2','Python / produces 3.5 (a float). A list requires an integer index.','wrong: mid = 3.5'],
+        ['floor-mid','    mid = (lo + hi) // 2','Yes. With lo < hi, floor division guarantees lo ≤ mid < hi. Both lo = mid + 1 and hi = mid shrink the interval.','mid = 3; nums[mid] = 6'],
+        ['upper-mid','    mid = (lo + hi + 1) // 2','That rounds upward to hi. Here hi is 4, which is a valid insertion slot but not a valid list index.','wrong: mid = hi = 4'],
+      ],
+    },
+    {
+      id:'narrow', title:'Keep equality as the possible insertion boundary',
+      question:'The midpoint already equals the target at index 2. Which block keeps that index as the first possible value at least target? It must also move past a midpoint when its value is strictly too small.',
+      before:'nums = [1,3,5,6]\ntarget = 5; lo = 0, mid = 2, hi = 4', correct:'retain-first-ge',
+      choices:[
+        ['skip-equal','    if nums[mid] <= target:\n        lo = mid + 1\n    else:\n        hi = mid','<= searches for a value strictly greater than the target. Here it skips the equal value 5 and can return 3, rather than the required index 2.','wrong: lo = 3; equality excluded'],
+        ['retain-first-ge','    if nums[mid] < target:\n        lo = mid + 1\n    else:\n        hi = mid','Yes. Too-small values cannot begin the first-at-least region; discard through mid. For equality or greater, the boundary could be mid. Keep it. For target 7 here, lo moves to 3 instead.','hi = 2; index 2 retained'],
+        ['skip-mid-left','    if nums[mid] < target:\n        lo = mid + 1\n    else:\n        hi = mid - 1','This borrows the inclusive exact-search update. Our answer may be mid, so subtracting 1 can exclude it. In [1,3] for target 3 it returns 0 instead of 1.','wrong: hi = 1; index 2 excluded'],
+      ],
+    },
+    {
+      id:'return', title:'Return the insertion index, not a missing sentinel or value',
+      question:'The bounds meet at 4 for target 7, after every existing code. What should Python return? The same line must also work when the array is empty.',
+      before:'nums = [1,3,5,6]\ntarget = 7; lo = hi = 4', correct:'return-position',
+      note:'Each comparison halves the unresolved interval: O(log n) time and O(1) extra space. The input is unchanged; inserting into a Python list would be a separate O(n) operation.',
+      choices:[
+        ['missing-sentinel','return -1','That signals absence for ordinary Binary Search. This mission asks where to insert, even for an absent target.','wrong: returns -1'],
+        ['return-position','return lo','Yes. The lower boundary is the insertion position; when an exact match exists it is that index. Here return 4, and for an empty list return 0.','returns 4; empty returns 0'],
+        ['return-value','return nums[lo]','The problem asks for the index, not the value. Insertion slot 4 is past the final element and cannot be read.','wrong: IndexError at nums[4]'],
+      ],
+    },
+  ], true);
+
   const minimumBrief = {
     id: 'find-min-rotated', title: 'Find Minimum in Rotated Sorted Array',
     prompt: 'The city records distinct supply prices in sorted order, then starts reading from a shifted position. Find the smallest price in logarithmic time. Which comparison preserves its possible index even if the current midpoint is itself the minimum?',
@@ -4285,7 +4350,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief], [minimumBrief.id, minimumBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief], [minimumBrief.id, minimumBrief], [insertBrief.id, insertBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -4541,5 +4606,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, stockOps, shelfOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, stockOps, shelfOps, scratch, dispatchTransfer };
 })();

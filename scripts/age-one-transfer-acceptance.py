@@ -64,6 +64,93 @@ def town(page):
     expect(panel).to_be_visible(timeout=20000)
     return panel
 
+def insertion_recall(browser,args,width,height,earned_storage):
+    # This cloned, genuinely earned Age-I Park/Binary Search save is
+    # deliberately separate from the independent Town Center test below.
+    # Revealing coaching in this profile must never contaminate that trial.
+    with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce',storage_state=earned_storage) as ctx:
+        page=ctx.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page)
+        shell=page.locator('#codeopolisIonicShell')
+        assert page.evaluate("""()=>state.eraLevel===1&&state.solved.includes('binary-search')&&!state.solved.includes('search-insert')&&unlocked(CHALLENGES.find(c=>c.id==='search-insert'))""")
+        tab(page,'learning')
+        playlist=page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+        playlist.get_by_role('combobox').select_option(label='Foundations Mix')
+        eligible=playlist.get_by_role('button',name='Search Insert Position',exact=True)
+        expect(eligible).to_be_enabled()
+        eligible.scroll_into_view_if_needed()
+        point=eligible.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y))}}""")
+        assert point['owned'],point
+        page.evaluate("""()=>{window.__insertLaunch=null;document.addEventListener('pointerdown',e=>{const b=e.target.closest('#learningPlaylistChoices button');window.__insertLaunch={trusted:e.isTrusted,type:e.pointerType,title:b?.textContent.trim()}},{once:true,capture:true})}""")
+        page.touchscreen.tap(point['x'],point['y']);expect(shell).to_have_attribute('data-view','challenge')
+        assert page.evaluate('()=>window.__insertLaunch')=={'trusted':True,'type':'touch','title':'Search Insert Position'}
+        code=page.locator('#challengeTab');editor=code.locator('#editor');entry=code.get_by_role('button',name='Think first',exact=True)
+        card=page.locator('[data-approach-practice]');board=page.locator('[data-phone-practice]')
+        title='Search Insert Position';draft='def search_insert(nums, target):\n    # Preserve my own draft before learning.\n    pass'
+        expect(code.get_by_role('heading',name=title,exact=True)).to_be_visible();editor.fill(draft);editor.blur()
+        def boundary():
+            # Passive city Coins/time can continue. Assert exact independent
+            # evidence, all coding/resource ledger and drafts, and separately
+            # check Coins at each real operation touch's synchronous boundary.
+            return page.evaluate("""()=>{const C=Codeopolis,s=C.game.state,w=C.game.world;return {current:s.current,age:s.eraLevel,solved:s.solved,xp:s.xp,
+              attempts:s.attempts,history:s.history,mastery:s.mastery,independent:s.skillGraphEvidence,resources:C.ConceptResources.balances(s),
+              resourceHistory:s.learningResources?.history,rewards:s.codingRewards,daily:s.daily,hints:s.hints,research:s.research,owned:s.buildings,
+              plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),origin:s.r4Construction?.neighborhoodJob,worldOrigin:s.worldOriginMissions?.active,
+              town:s.townCenterAdvancement?.practiceId,board:CodeopolisPhonePractice.load(localStorage,CodeopolisPhonePractice.get('search-insert'),'mission'),
+              scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')};}""")
+        before=boundary()
+        entry.tap();expect(card.get_by_role('heading',name=title,exact=True)).to_be_visible()
+        expect(card.locator('[data-approach-choice]')).to_have_count(0)
+        expect(card).to_contain_text('index 4, after the last item')
+        card.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+        assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'search-insert')") and boundary()==before
+        entry.tap();card.get_by_role('button',name='Assemble',exact=True).tap()
+        expect(board.get_by_role('heading',name=title,exact=True)).to_be_visible()
+        board.locator('[data-pp-tile="bounds"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
+        board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+        partial=boundary();assert partial['board']['order']==['bounds']
+        assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
+        entry.tap();card.get_by_role('button',name='Show choices',exact=True).tap()
+        card.locator('[data-approach-choice="lower-bound-index"]').tap()
+        expect(card.get_by_role('status')).to_contain_text('return len(nums)')
+        launch=card.get_by_role('button',name='Practice lower-bound insertion operations',exact=True)
+        expect(launch).to_have_attribute('data-pp-id','insert');launch.tap()
+        choices=card.locator('[data-insert-choice]');trace=card.locator('[data-insert-trace]')
+        def choose(key):
+            b=card.locator(f'[data-insert-choice="{key}"]');b.scroll_into_view_if_needed()
+            hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+            assert hit['owned'] and hit['size']>=44,hit
+            page.evaluate("""()=>{window.__insertTouch=null;document.addEventListener('click',e=>{const b=e.target.closest?.('[data-insert-choice]'),result=window.__insertTouch={trusted:e.isTrusted,key:b?.dataset.insertChoice,before:state.money};},{once:true,capture:true});document.addEventListener('click',()=>{window.__insertTouch.after=state.money},{once:true})}""")
+            page.touchscreen.tap(hit['x'],hit['y'])
+            proof=page.evaluate('()=>window.__insertTouch')
+            assert proof['trusted'] is True and proof['key']==key and proof['before']==proof['after'],proof
+        steps=[
+          ('last-index','wrong: hi = 3','include-end-slot','lo = 0, hi = 4'),
+          ('inclusive-loop','wrong: still reads nums[4]','strict-loop','lo == hi; stop without indexing'),
+          ('upper-mid','wrong: mid = hi = 4','floor-mid','mid = 3; nums[mid] = 6'),
+          ('skip-equal','wrong: lo = 3; equality excluded','retain-first-ge','hi = 2; index 2 retained'),
+          ('missing-sentinel','wrong: returns -1','return-position','returns 4; empty returns 0'),
+        ]
+        for i,(wrong,negative,correct,positive) in enumerate(steps):
+            expect(choices).to_have_count(0);card.get_by_role('button',name='Show choices',exact=True).tap();choose(wrong);expect(trace).to_contain_text(negative)
+            if wrong=='skip-equal':
+                page.reload(wait_until='domcontentloaded');expect(shell).to_be_visible(timeout=30000)
+                expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+                if shell.get_attribute('data-view')!='challenge':tab(page,'challenge')
+                expect(trace).to_contain_text(negative,timeout=15000)
+                expect(card.get_by_role('status')).to_contain_text('strictly greater than the target')
+            card.get_by_role('button',name='Try this step again',exact=True).tap();choose(correct);expect(trace).to_contain_text(positive)
+            if i<len(steps)-1:card.get_by_role('button',name='Next operation',exact=True).tap()
+        expect(card.get_by_role('status')).to_contain_text('O(log n) time and O(1) extra space')
+        assert boundary()==partial,'Optional insertion recall changed coding progress, independent evidence or a real draft/ledger'
+        assert page.evaluate("()=>state.approachPractice['search-insert']")== 'lower-bound-index'
+        shot(page,args,f'age-one-search-insert-operations-{width}.png')
+        card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
+        board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+        assert boundary()==partial
+        print(f'{width}x{height}: genuinely unlocked Age I Search Insert Position, trusted lower-bound corrections/reload, both exact drafts and no independent progress, reward or spend: OK',flush=True)
+
+
 def route(browser,args,width,height):
     with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce') as ctx:
         page=ctx.new_page()
@@ -72,6 +159,9 @@ def route(browser,args,width,height):
         if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap(timeout=10000)
         base=state(page)
         assert base['age']==1 and set(base['solved'])=={'two-sum','valid-parens','max-profit','binary-search'} and base['practicing']==0,base
+        if not (args.only_gate or args.only_ready or args.same_session or args.measure_visual_burst):
+            insertion_recall(browser,args,width,height,ctx.storage_state())
+            assert state(page)==base and not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'search-insert')"),'Separate coaching test must not contaminate the genuine independent Age I route'
         # Main sequential Next Mission should not point to an irrelevant Era Boss.
         tab(page,'learning')
         page.locator('#learningTab select').first.select_option(label='Adaptive Coach')

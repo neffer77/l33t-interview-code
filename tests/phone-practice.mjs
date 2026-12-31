@@ -192,6 +192,48 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const insertBrief=approach.getForChallenge('search-insert',null);
+assert.ok(insertBrief,'Actual Search Insert Position needs its own optional Think first');
+assert.equal(insertBrief.correct,'lower-bound-index');
+const insertOps=approach.insertOps;
+assert.deepEqual(Array.from(insertOps.steps,s=>s.correct),['include-end-slot','strict-loop','floor-mid','retain-first-ge','return-position']);
+const insertParts=insertOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const insertOracle=spawnSync('python3',['-c',String.raw`
+import itertools,json,sys
+parts=json.loads(sys.argv[1]);body='def search_insert(nums, target):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['search_insert'];checks=0
+def oracle(a,t):return next((i for i,v in enumerate(a) if v>=t),len(a))
+for n in range(13):
+    for vals in itertools.combinations(range(-6,6),n):
+        for t in range(-8,9):
+            a=list(vals);assert solve(a,t)==oracle(a,t) and a==list(vals),(a,t);checks+=1
+for a,t in [([10**80],10**80),([-10**80,10**80],0),([0,0,0],0),([1,1,2,2],2),([1,1,2,2],3)]:
+    before=a.copy();assert solve(a,t)==oracle(a,t) and a==before
+def wrong(old,new,a,t):
+    bad={};exec(body.replace(old,new),bad)
+    try:r=bad['search_insert'](a.copy(),t)
+    except (IndexError,TypeError):return
+    assert r!=oracle(a,t),(old,new,a,t,r)
+wrong('lo, hi = 0, len(nums)','lo, hi = 0, len(nums) - 1',[1,3],4)
+wrong('if lo >= hi:','if lo > hi:',[1,3],4)
+wrong('if lo >= hi:','if lo + 1 >= hi:',[1],2)
+wrong('(lo + hi) // 2','(lo + hi) / 2',[1,3],2)
+wrong('(lo + hi) // 2','(lo + hi + 1) // 2',[1],2)
+wrong('nums[mid] < target','nums[mid] <= target',[1,3],3)
+wrong('hi = mid','hi = mid - 1',[1,3],3)
+wrong('lo = mid + 1','lo = mid',[1],2)
+wrong('return lo','return -1',[],1)
+print(f'Search Insert independent linear first-at-least oracle: {checks} distinct sorted arrays/targets, duplicate extension, empty/end slots and large integers; nine faulty operations, unchanged input')
+`,JSON.stringify(insertParts)],{encoding:'utf8'});
+assert.equal(insertOracle.status,0,insertOracle.stderr);console.log(insertOracle.stdout.trim());
+const insertProgress={money:100,solved:[],mastery:{},history:[],attempts:{'search-insert':'draft'}};
+assert(approach.expose(insertProgress,'search-insert'));assert(approach.choose(insertProgress,'search-insert','lower-bound-index'));
+assert.deepEqual(insertProgress.solved,[]);assert.deepEqual(insertProgress.mastery,{});assert.deepEqual(insertProgress.history,[]);assert.equal(insertProgress.money,100);assert.equal(insertProgress.attempts['search-insert'],'draft');
+const insertBefore=insertOps.record([],0,'include-end-slot');
+assert.deepEqual(Array.from(insertOps.retry(insertOps.record(insertBefore,1,'inclusive-loop'),1)),Array.from(insertBefore));
+assert.equal(insertOps.retry(insertOps.record(insertBefore,1,'strict-loop'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='search-insert'),'same-job practice must not change mixed review');
+
 const minimumBrief=approach.getForChallenge('find-min-rotated',null);
 assert.ok(minimumBrief,'Find Minimum in Rotated Sorted Array needs its own optional Think first');
 assert.equal(minimumBrief.correct,'minimum-boundary');
