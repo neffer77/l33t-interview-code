@@ -221,3 +221,77 @@ home.owned=1;assert.equal(L.catalogTraining(funding,world,'house'),null);
 home.owned=0;home.affordable=true;assert.equal(L.catalogTraining(funding,world,'house'),null);
 home.affordable=false;home.locked='Requires research';assert.equal(L.catalogTraining(funding,world,'house'),null);
 console.log('Ordinary purchase funding: real quote, eligible resource, exact cancellation/return, partial and no fake unlock: OK');
+
+// Coins use the actual canonical first/Daily Quest payout, not the
+// concept-resource multiplier or speculative achievement bonuses.
+const coinCard={def:{id:'house',name:'Housing Block'},locked:null,owned:0,affordable:false,
+  economyCost:{money:99,resources:{materials:3,trade:2}},missing:{money:98,resources:{}}};
+const firstCoin={id:'new-coin',title:'New coin job',money:40,district:'arrays'};
+const oldCoin={id:'old-coin',title:'Old coin job',money:120,district:'hash'};
+const blockedCoin={id:'blocked-coin',title:'Blocked job',money:200,district:'arrays'};
+const coinState={current:'valid',money:1,solved:['old-coin'],daily:{date:new Date().toISOString().slice(0,10),progress:0,target:2,completed:false},attempts:{valid:'keep'},learningCity:{goal:{buildingId:'unrelated'},history:[]}};
+C.BuildingRegistry.status=()=>coinCard;
+context.CHALLENGES=[firstCoin,oldCoin,blockedCoin];available=new Set(context.CHALLENGES.map(c=>c.id));
+C.AdaptiveChallengeSelector.ranked=()=>context.CHALLENGES.map(challenge=>({challenge,resourceId:'materials'}));
+C.CodingRewardPipeline.evaluate=({challenge})=>({resourceId:'materials',amount:6,progressionEligible:challenge!==blockedCoin,antiGrind:{progressionBlocked:challenge===blockedCoin}});
+context.selectChallenge=id=>{coinState.current=id};
+let coinOffer=L.catalogTraining(coinState,world,'house');
+assert.equal(coinOffer?.challenge?.id,'new-coin','unfunded ordinary coin quote has a real paying first problem');
+assert.equal(coinOffer.requirement.id,'coins');assert.equal(coinOffer.requirement.need,98);
+assert.equal(coinOffer.alternatives.length,0,'repeat with no direct coins and blocked job are not offered');
+assert.deepEqual(JSON.parse(JSON.stringify(coinOffer.coinPayouts['new-coin'])),{base:40,daily:0,total:40});
+assert.equal(L.trainCatalog(coinState,world,'house','old-coin').ok,false);
+assert.equal(L.trainCatalog(coinState,world,'house','new-coin',{x:3,y:4}).ok,true);
+coinState.money=41;coinCard.missing={money:58,resources:{}};
+const coinResult=L.completeTraining(coinState,world,{...rewarded('new-coin','materials',6),coinPayout:{base:40,daily:0,total:40}});
+assert.equal(coinResult.purchaseFunding.resourceId,'coins');assert.equal(coinResult.purchaseFunding.granted,40);
+assert.equal(coinResult.purchaseFunding.ready,false);assert.equal(coinResult.purchaseFunding.missing.money,58);
+assert.equal(coinResult.unlocked,false);assert.equal(coinState.money,41,'receipt never creates coin credit');
+assert.equal(L.returnCatalog(coinState,world),true);assert.equal(reopened.options.reviewId,'house');
+coinState.solved.push('new-coin');coinOffer=L.catalogTraining(coinState,world,'house');
+assert.match(coinOffer.reason,/No eligible paying Coin job/);
+coinState.daily.progress=1;coinState.assemblyEditorSources={'old-coin':'copied'};
+coinOffer=L.catalogTraining(coinState,world,'house');
+assert.equal(coinOffer.challenge.id,'new-coin','unassisted review completing an unpaid daily quest can pay');
+assert.deepEqual(JSON.parse(JSON.stringify(coinOffer.coinPayouts['new-coin'])),{base:0,daily:150,total:150});
+assert.equal(coinOffer.alternatives.length,0,'copied-source replay is practice only');
+coinState.daily.completed=true;assert.match(L.catalogTraining(coinState,world,'house').reason,/No eligible paying Coin job/);
+console.log('Ordinary Coin funding: exact first payout, eligible once-only Daily Quest review, blocked/copy/no-paying rejection and partial receipt: OK');
+
+const windCoin={def:solar,locked:null,owned:0,affordable:false,economyCost:{money:198,resources:{materials:5}},missing:{money:120,resources:{}},resourceGate:{missing:[]}};
+C.BuildingRegistry.status=()=>windCoin;
+coinState.solved=['old-coin'];coinState.learningResources={balances:{materials:5},capacity:{materials:250}};
+assert.equal(L.catalogTraining(coinState,world,'solar').requirement.id,'coins','fully researched and Materials-funded Wind Farm can earn missing Coins');
+windCoin.locked='Requires Grid Engineering';
+assert.equal(L.catalogTraining(coinState,world,'solar'),null,'research-gated farm must not claim a Coin-only path');
+windCoin.locked=null;coinState.learningResources.balances.materials=2;windCoin.missing.resources={materials:3};
+assert.equal(L.catalogTraining(coinState,world,'solar').requirement.id,'materials','existing Wind Farm Materials path remains first');
+// Passive income can fund a parked quote before its chosen Python job.
+// A successful explicit purchase retires only that exact project; its
+// ordinary draft and genuine prior receipt remain intact.
+const parked={current:'old-coin',attempts:{'old-coin':'keep draft'},learningCity:{
+  active:{catalogReturn:true,buildingId:'house',challengeId:'old-coin',requirement:{purchaseFunding:true}},
+  pending:{buildingId:'house',purchaseFunding:{resourceId:'coins',granted:40},returnPending:true},
+  goal:{buildingId:'unrelated'}}};
+assert.equal(L.cancelPurchaseFunding(parked,'park'),false);
+assert.equal(parked.learningCity.active.buildingId,'house');
+assert.equal(L.cancelPurchaseFunding(parked,'house'),true);
+assert.equal(parked.learningCity.active,null);assert.equal(parked.learningCity.pending.returnPending,false);
+assert.equal(parked.learningCity.pending.purchaseFunding.granted,40);
+assert.deepEqual(parked.attempts,{'old-coin':'keep draft'});assert.equal(parked.learningCity.goal.buildingId,'unrelated');
+assert.equal(L.cancelPurchaseFunding(parked,'house'),false);
+// Exercise the actual catalog acquire method: failed payment or an unrelated
+// successful purchase cannot retire the parked project's exact intent.
+vm.runInContext(fs.readFileSync('src/civilization/building-catalog-ui.js','utf8'),context);
+const acquireState={attempts:{'old-coin':'keep draft'},learningCity:{active:{catalogReturn:true,buildingId:'house',challengeId:'old-coin',requirement:{purchaseFunding:true}},goal:{buildingId:'other'}}};
+const acquireUI=Object.create(C.BuildingCatalogUI.prototype);acquireUI.state=acquireState;acquireUI.world=world;
+const placedIntent=[];acquireUI.beginPlacement=id=>(placedIntent.push(id),true);acquireUI.notify=()=>{};
+let canPay=false;
+C.BuildingRegistry.status=()=>({locked:null,owned:0});
+C.MultiResourceEconomy={purchaseBuilding:()=>({ok:canPay})};
+assert.equal(acquireUI.acquire('house'),false);assert.equal(acquireState.learningCity.active.buildingId,'house');
+assert.deepEqual(placedIntent,[]);
+canPay=true;
+assert.equal(acquireUI.acquire('park'),true);assert.equal(acquireState.learningCity.active.buildingId,'house');
+assert.equal(acquireUI.acquire('house'),true);assert.equal(acquireState.learningCity.active,null);
+assert.deepEqual(placedIntent,['park','house']);assert.deepEqual(acquireState.attempts,{'old-coin':'keep draft'});

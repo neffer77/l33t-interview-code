@@ -297,6 +297,7 @@ async function submitCode(request) {
       return {status:stage,recorded:true,passed:false,first:false,failure:visibleResult.failed?.[0]};
     }
     const first=!state.solved.includes(c.id);
+    const baseCoins=first?c.money:0;let dailyCoins=0;
     if(first){
       state.solved.push(c.id);state.money+=c.money;state.research+=c.rp;state.xp+=100+(c.diff==='Medium'?50:0);
       state.level=1+Math.floor(state.xp/250);state.districtXP[c.district]=(state.districtXP[c.district]||0)+2;
@@ -304,7 +305,7 @@ async function submitCode(request) {
     state.streak++;m.passes++;m.lastSolvedAt=new Date().toISOString();m.bestMs=m.bestMs==null?total:Math.min(m.bestMs,total);
     state.daily.progress=Math.min(state.daily.target,state.daily.progress+1);
     if(state.daily.progress>=state.daily.target&&!state.daily.completed){
-      state.daily.completed=true;state.money+=150;state.research+=25;state.happiness=Math.min(100,state.happiness+3);
+      state.daily.completed=true;dailyCoins=150;state.money+=dailyCoins;state.research+=25;state.happiness=Math.min(100,state.happiness+3);
     }
     state.forcedReview=false;
     recordHistory(c,true,total,'all',approachAssisted,assemblyAssisted,first);
@@ -313,7 +314,7 @@ async function submitCode(request) {
       +(first?'<br>Earned 💰 '+c.money+' and 🔬 '+c.rp+'. District mastery increased.':'')+'<div class="tests">'
       +testRows(c,visible)+testRows(c,hidden,true)+'</div><div class="muted" style="margin-top:8px">'+esc(complexityCoach(c,code))+'</div>');
     render();
-    return {status:'passed',recorded:true,passed:true,first};
+    return {status:'passed',recorded:true,passed:true,first,coinPayout:{base:baseCoins,daily:dailyCoins,total:baseCoins+dailyCoins}};
   } finally {
     if(!assembly)dropTypedCheck(c,run);
     pendingSubmission=false;

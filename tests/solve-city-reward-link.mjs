@@ -85,3 +85,19 @@ stop();
 assert.equal(solve().campaignCompletion,undefined,'the same exact Campaign receipt is not awarded twice');
 }
 console.log('Solve to city reward link: ok');
+
+// Canonical coin receipt transports exact direct base and daily components;
+// wallet drift and incidental event listeners are not that direct grant.
+const coinPlayer={solved:[],history:[],mastery:{},money:0,research:0,level:1};
+const coinChallenge={id:'coin-proof',title:'Coin proof',district:'hash',diff:'Easy',money:80};
+const coinEngine=new(C.get('RewardEngine'))(coinPlayer,world,null),priorCoin=coinEngine.snapshot(coinChallenge);
+coinPlayer.solved.push(coinChallenge.id);coinPlayer.money=83.5;coinPlayer.history.unshift({id:coinChallenge.id,passed:true});
+seen.length=0;ctx.window.state=coinPlayer;
+coinEngine.resolve(priorCoin,coinChallenge,{coinPayout:{base:80,daily:0,total:80}});
+const directEvent=seen.find(e=>e.n==='challenge:solved').p;
+assert.equal(directEvent.coinPayout.total,80);
+assert.equal(seen.find(e=>e.n==='coding:rewarded').p.coinPayout.total,80);
+const previousCoin=coinEngine.snapshot(coinChallenge);coinPlayer.history.unshift({id:coinChallenge.id,passed:true});
+seen.length=0;coinPlayer.money+=150;
+coinEngine.resolve(previousCoin,coinChallenge,{coinPayout:{base:0,daily:150,total:150}});
+assert.equal(seen.find(e=>e.n==='coding:rewarded').p.coinPayout.daily,150);

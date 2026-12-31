@@ -193,6 +193,50 @@ class IonicDeliveryEvidence(unittest.TestCase):
         self.assertNotIn('hidden',json.dumps(proof))
 
 
+class DesktopBootHoldEvidence(unittest.TestCase):
+    def test_independent_real_worker_and_renderer_http_holds(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from urllib.request import urlopen
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from desktop_boot_hold_server import DesktopBootHoldServer, WORKER, RENDERER
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=3) as pool:
+            root=Path(directory)
+            for path,body in ((WORKER,b'worker bytes'),(RENDERER,b'renderer bytes'),('/index.html',b'page bytes')):
+                f=root/path.lstrip('/');f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(body)
+            with DesktopBootHoldServer(root,(WORKER,RENDERER),hold_timeout=3) as gate:
+                def read(path):
+                    with urlopen(gate.url+path.lstrip('/'),timeout=5) as response:
+                        return response.status,response.read()
+                worker=pool.submit(read,WORKER);renderer=pool.submit(read,RENDERER)
+                self.assertTrue(gate.wait_held(WORKER,2),gate.snapshot())
+                self.assertTrue(gate.wait_held(RENDERER,2),gate.snapshot())
+                self.assertEqual(read('/index.html'),(200,b'page bytes'))
+                self.assertFalse(worker.done());self.assertFalse(renderer.done())
+                gate.release(RENDERER)
+                self.assertEqual(renderer.result(2),(200,b'renderer bytes'))
+                self.assertTrue(gate.wait_finished(RENDERER,2),gate.snapshot())
+                self.assertFalse(worker.done(),'renderer must not release Worker')
+                gate.release(WORKER)
+                self.assertEqual(worker.result(2),(200,b'worker bytes'))
+                self.assertTrue(gate.wait_finished(WORKER,2),gate.snapshot())
+                self.assertEqual(read(WORKER),(200,b'worker bytes'))
+                self.assertEqual(gate.snapshot(),{WORKER:{'stage':'finished','heldCount':1},RENDERER:{'stage':'finished','heldCount':1}})
+                with self.assertRaises(RuntimeError):gate.release(WORKER)
+    def test_expiry_is_bounded_and_not_success(self):
+        from urllib.error import HTTPError
+        from urllib.request import urlopen
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from desktop_boot_hold_server import DesktopBootHoldServer, WORKER
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'python-worker.js').write_bytes(b'worker bytes')
+            with DesktopBootHoldServer(root,(WORKER,),hold_timeout=.1) as gate:
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(gate.url+'python-worker.js',timeout=3)
+                self.assertEqual(error.exception.code,503)
+                self.assertFalse(gate.wait_finished(WORKER,.1))
+                self.assertEqual(gate.snapshot()[WORKER],{'stage':'expired','heldCount':1})
+
+
 class MockStartupContract(unittest.TestCase):
     def test_shared_mock_start_accepts_existing_two_argument_call_and_instruments_failure(self):
         import ast

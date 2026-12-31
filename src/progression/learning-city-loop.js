@@ -2,11 +2,11 @@
   'use strict';
   const VERSION=7;
   function ensure(state){const x=state.learningCity||(state.learningCity={version:VERSION,active:null,pending:null,goal:null,history:[]});x.version=VERSION;x.history=Array.isArray(x.history)?x.history.slice(-19):[];if(!('goal' in x))x.goal=null;return x}
-  function label(id){return C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||String(id||'learning').replace(/_/g,' ')}
+  function label(id){if(id==='coins')return 'Coins';return C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||String(id||'learning').replace(/_/g,' ')}
   function slug(v){return String(v||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')}
   function requirementText(m){if(m.text)return m.text;if(m.type==='mastery')return `Reach mastery level ${m.target} in ${label(m.id)}`;if(m.type==='district')return `Raise ${label(m.id)} district to level ${m.target}`;return `Earn ${m.need} more ${label(m.id)} (${m.target} total)`}
   function challengeConcepts(c={}){const ids=C.AdaptiveChallengeSelector?.conceptCandidates?.(c)||[c.pattern,c.family,c.topic,c.category,...(Array.isArray(c.skillIds)?c.skillIds:[])].map(slug).filter(Boolean);const district=slug(c.district);return [...new Set([...ids,district].filter(Boolean))]}
-  function requirementMatches(row,missing){if(!row||!missing)return false;const c=row.challenge||{};if(missing.type==='mastery'||missing.type==='district'){const target=slug(missing.id);return challengeConcepts(c).includes(target)||slug(c.district)===target}return row.resourceId===missing.id}
+  function requirementMatches(row,missing){if(!row||!missing)return false;if(missing.type==='coins')return true;const c=row.challenge||{};if(missing.type==='mastery'||missing.type==='district'){const target=slug(missing.id);return challengeConcepts(c).includes(target)||slug(c.district)===target}return row.resourceId===missing.id}
   function candidatesFor(state,world,missing,opts){const rows=C.AdaptiveChallengeSelector?.ranked?.(state,world,opts)||[];return rows.filter(r=>requirementMatches(r,missing))}
   function recommendationFor(state,world,missing){if(!missing)return null;const rows=candidatesFor(state,world,missing);const top=rows[0]||null;if(!top)return null;const concepts=challengeConcepts(top.challenge);return{challenge:top.challenge,score:top.score,reasons:[requirementText(missing),...(top.reasons||[])].slice(0,4),resourceId:top.resourceId||missing.id,requirementType:missing.type,matchedConcept:concepts.find(x=>x===slug(missing.id))||concepts[0]||null}}
   function contract(state,world,buildingId){const s=C.BuildingRegistry?.status?.(world,state,buildingId);if(!s)return null;const gate=s.resourceGate||C.ResourceGatedBuildings?.status?.(state,world,s.def||{}),resourceMissing=gate?.missing||[],masteryMissing=C.MasteryBuildingGates?.missing?.(state,s.def),missing=[...(masteryMissing?[masteryMissing]:[]),...resourceMissing],requirements=missing.map((m,i)=>({index:i,...m,text:requirementText(m),recommendation:recommendationFor(state,world,m)}));return{version:VERSION,buildingId,building:s.def,locked:!!s.locked,owned:Number(s.owned)||0,canAcquire:!!s.canAcquire,masteryGate:s.masteryGate||C.MasteryBuildingGates?.status?.(state,s.def)||null,requirements,next:requirements[0]||null,complete:!s.locked}}
@@ -39,11 +39,26 @@
   // Ordinary purchase supplies are spendable wallet shortages, not mastery
   // gates. The quote is the same one acquisition will recheck and debit.
   function purchaseRequirements(state,world,card){
-    if(!card||card.def?.id==='solar'||card.locked||card.owned>0||card.affordable!==false
+    if(!card||card.locked||card.owned>0||card.affordable!==false
       ||C.ManualConstructionLoop?.starterOffer?.(state,world))return [];
-    return Object.entries(card.missing?.resources||{}).filter(([id,need])=>C.ConceptResources?.RESOURCE_DEFS?.[id]&&Number.isFinite(need)&&need>0)
+    const resources=card.def?.id==='solar'?[]:Object.entries(card.missing?.resources||{}).filter(([id,need])=>C.ConceptResources?.RESOURCE_DEFS?.[id]&&Number.isFinite(need)&&need>0)
       .map(([id,need])=>({type:'balance',id,need,target:card.economyCost?.resources?.[id],purchaseFunding:true,
         text:'Need '+need+' more spendable '+label(id)}));
+    const money=card.missing?.money;
+    if(Number.isFinite(money)&&money>0)resources.push({type:'coins',id:'coins',need:money,target:card.economyCost?.money,purchaseFunding:true,
+      text:'Need '+Math.ceil(money*100)/100+' more Coins'});
+    return resources;
+  }
+  // The direct ordinary coding transaction has precisely two Coin sources:
+  // first accepted problem and the once-only Daily Quest completion. Other
+  // systems can pay incidental rewards, which cannot qualify or be promised.
+  function directCoinPotential(state,challenge,now=Date.now()){
+    const first=!state.solved?.includes(challenge.id),copied=typeof state.assemblyEditorSources?.[challenge.id]==='string';
+    if(!first&&copied)return null;
+    const base=first?Math.max(0,Number(challenge.money)||0):0;
+    const d=state.daily,day=new Date(now).toISOString().slice(0,10);
+    const daily=d?.date===day&&!d.completed&&Number.isFinite(d.target)&&d.target>0&&Number.isFinite(d.progress)&&d.progress+1>=d.target?150:0;
+    return base+daily>0?{base,daily,total:base+daily}:null;
   }
   function catalogTraining(state,world,buildingId,c=contract(state,world,buildingId),
     card=C.BuildingRegistry?.status?.(world,state,buildingId)){
@@ -51,8 +66,9 @@
     const wind=buildingId==='solar',need=wind?windMaterialsNeed(state,card):null;
     if(wind&&!need)return null;
     const earned=wind?c.requirements?.find(r=>r.type==='earned'&&r.id==='materials'):null;
-    if(wind&&!earned&&!need.remaining)return null;
-    const purchase=wind?[]:purchaseRequirements(state,world,card);
+    const windTraining=wind&&(earned||need.remaining);
+    const purchase=windTraining?[]:purchaseRequirements(state,world,card);
+    if(wind&&!windTraining&&!purchase.length)return null;
     if(!wind&&(!c.locked||!c.next)&&!purchase.length)return null;
     const active=state.learningCity?.active,worldJob=state.worldOriginMissions?.active;
     const resume=active?.catalogReturn&&active.buildingId===buildingId&&!active.paused;
@@ -63,13 +79,15 @@
       ||(active&&!active.paused&&!resume&&!unavailableLegacyTraining(state))||(worldJob&&!crisisJob&&!resume))
       return{reason:'Finish your active city job before starting this one.'};
 
-    const requirements=wind?[earned||{type:'balance',id:'materials',need:need.remaining,target:need.cost,
+    const requirements=windTraining?[earned||{type:'balance',id:'materials',need:need.remaining,target:need.cost,
       text:`Need ${need.remaining} more spendable Materials`}]:purchase.length?purchase:[c.next];
     // Resume the exact paid-resource intention instead of silently changing
     // its resource if another shortage becomes larger.
     const candidates=resume&&active.requirement?.purchaseFunding
       ?requirements.filter(r=>r.purchaseFunding&&r.id===active.requirement.id):requirements;
     function findOffer(req){
+    if(req.type==='coins'&&typeof currentMock==='function'&&currentMock())return{reason:'Finish your timed mock before starting a Coin funding job.'};
+    const coinPayouts={};
     const canonical=row=>typeof CHALLENGES==='undefined'?null:CHALLENGES.find(item=>item.id===row?.challenge?.id);
     const matched=[...new Set(candidatesFor(state,world,req).map(canonical).filter(Boolean))];
     const unlockedJobs=typeof unlocked==='function'?matched.filter(unlocked):[];
@@ -77,13 +95,22 @@
     if(['earned','balance','support'].includes(req.type)&&Number.isFinite(capacity)&&balance>=capacity)
       return{reason:`${label(req.id)} storage is full. Spend some before doing another resource job.`};
     const pays=challenge=>{
+      const first=!state.solved?.includes(challenge.id);
+      if(resume&&challenge.id!==active.challengeId)return false;
+      const potential=req.type==='coins'?directCoinPotential(state,challenge):null;
+      if(req.type==='coins'&&!potential)return false;
       const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',
-        firstSolve:!state.solved?.includes(challenge.id)},state);
+        firstSolve:first,...(req.type==='coins'?{repeat:!first,assisted:typeof state.assemblyEditorSources?.[challenge.id]==='string'}:{})},state);
+      if(req.type==='coins'){
+        if(preview?.progressionEligible===true&&preview.antiGrind?.progressionBlocked!==true){coinPayouts[challenge.id]=potential;return true}
+        return false;
+      }
       return (!resume||challenge.id===active.challengeId)
         &&(!req.purchaseFunding||!!preview)
         &&(!preview||(['earned','balance','support'].includes(req.type)?preview.resourceId===req.id&&preview.amount>0:preview.progressionEligible!==false));
     };
-    const eligible=unlockedJobs.filter(pays).slice(0,2);
+    const eligible=[];
+    for(const challenge of unlockedJobs)if(pays(challenge)){eligible.push(challenge);if(eligible.length===2)break}
     // The adaptive Age pool suggests a learning path; it is not the editor's
     // unlock gate. Prefer its real choices, then score only the actual open
     // jobs for this resource/concept. Never advertise a locked fallback.
@@ -96,15 +123,16 @@
       }
     }
     const [challenge,...alternatives]=eligible;
-    if(challenge)return{contract:c,requirement:req,challenge,alternatives};
+    if(challenge)return{contract:c,requirement:req,challenge,alternatives,...(req.type==='coins'?{coinPayouts}: {})};
     const waiting=!resume&&matched.find(item=>!unlockedJobs.includes(item)),gate=waiting&&
       typeof challengeUnlockRequirements==='function'&&challengeUnlockRequirements(waiting);
     const why=gate?.age>Number(state.eraLevel||1)?'Reach Age '+gate.age
       :gate?.previous&&!state.solved?.includes(gate.previous.id)?'Finish '+gate.previous.title:null;
-    return {reason:waiting&&why?why+' to open '+waiting.title+'.':wind?'No paying Materials coding job is available right now.':'No eligible coding job is available for this requirement right now.'};
+    return {reason:req.type==='coins'?'No eligible paying Coin job right now. First accepted solves or a typed review that completes an unpaid Daily Quest can pay Coins.':waiting&&why?why+' to open '+waiting.title+'.':wind?'No paying Materials coding job is available right now.':'No eligible coding job is available for this requirement right now.'};
     }
-    const offers=candidates.map(findOffer);
-    return offers.find(o=>o.challenge)||offers[0]||null;
+    let unavailable=null;
+    for(const req of candidates){const offer=findOffer(req);if(offer.challenge)return offer;unavailable||=offer}
+    return unavailable;
   }
   function trainCatalog(state,world,buildingId,expectedId,tile=null){
     const target=catalogTraining(state,world,buildingId),challenge=
@@ -177,20 +205,30 @@
   function completeTraining(state,world,payload={}){const x=ensure(state),a=x.active;if(!a||a.paused||challengeId(payload)!==a.challengeId||payload.normalized?.correct===false||(a.catalogReturn&&state.current!==a.challengeId))return null;const after=contract(state,world,a.buildingId);if(!after)return null;const beforeNeed=(a.before?.missing||[]).reduce((n,r)=>n+(Number(r.need)||0),0),afterNeed=(after.requirements||[]).reduce((n,r)=>n+(Number(r.need)||0),0),unlocked=!after.locked&&a.before?.locked!==false,progress=Math.max(0,beforeNeed-afterNeed),result={buildingId:a.buildingId,building:after.building,challengeId:a.challengeId,unlocked,progress,beforeNeed,afterNeed,contract:after,granted:Number(payload.granted)||0,at:Date.now()};const windMaterials=windMaterialsAward(a,payload);if(windMaterials)result.windMaterials=windMaterials;
   if(a.requirement?.purchaseFunding){
     const card=C.BuildingRegistry?.status?.(world,state,a.buildingId),resourceId=a.requirement.id;
-    const granted=payload.entry?.resourceId===resourceId?Math.max(0,Number(payload.entry.granted)||0):0;
+    const granted=resourceId==='coins'?Math.max(0,Number(payload.coinPayout?.total)||0):payload.entry?.resourceId===resourceId?Math.max(0,Number(payload.entry.granted)||0):0;
     const missing=card?.missing||{},ready=!!card&&!card.locked&&(card.owned>0||card.affordable===true);
-    result.purchaseFunding={resourceId,granted,ready,missing};
+    result.purchaseFunding={resourceId,granted,ready,missing,...(resourceId==='coins'?{base:Math.max(0,Number(payload.coinPayout?.base)||0),daily:Math.max(0,Number(payload.coinPayout?.daily)||0)}:{})};
     result.unlocked=false;
     const still=card?.economyCost?C.MultiResourceEconomy?.formatMissing?.(state,card.economyCost):'';
-    const initial=Math.max(1,a.requirement.need),remaining=missing.resources?.[resourceId]||0;
+    const initial=Math.max(1,a.requirement.need),remaining=resourceId==='coins'?(missing.money||0):(missing.resources?.[resourceId]||0);
     result.feedback={kind:'progress',icon:'🎯',title:after.building.name+' supplies',
-      detail:(granted?'+'+granted+' '+label(resourceId):'No new '+label(resourceId))+' · '+(ready?'Review the current build cost. No purchase made.':card?.locked||('Still needed: '+(still||'Review the current quote'))),
+      detail:(granted?'+'+granted+' '+label(resourceId):'No new '+label(resourceId))+(resourceId==='coins'?' (mission '+result.purchaseFunding.base+' · Daily Quest '+result.purchaseFunding.daily+')':'')+' · '+(ready?'Review the current build cost. No purchase made.':card?.locked||('Still needed: '+(still||'Review the current quote'))),
       percent:ready?100:Math.min(99,Math.max(0,Math.round((initial-remaining)/initial*100))),resourceId,buildReady:false};
   }
   if(a.catalogReturn&&a.manualReturn){result.returnPending=true;result.catalogReturn=true;if(a.projectTile)result.projectTile=a.projectTile}
   result.feedback=result.feedback||feedbackModel(result);x.pending=result;x.history.push(result);if(x.history.length>20)x.history.shift();x.active=null;if(result.unlocked&&x.goal?.buildingId===a.buildingId)clearGoal(state,'completed');C.events?.emit?.(result.unlocked?'learning-city:building-unlocked':'learning-city:contract-progress',result);C.events?.emit?.('learning-city:visible-consequence',result);C.phaserCity?.catalog?.render?.();C.phaserCity?.catalog?.showLearningFeedback?.(result);C.phaserCity?.learningNavigator?.render?.();if(result.returnPending)return result;if(a.catalogReturn&&C.ionicShell?.go)C.ionicShell.go('city');else switchView('city');setTimeout(()=>a.catalogReturn?C.phaserCity?.catalog?.open?.(null,{reviewId:a.buildingId}):C.phaserCity?.catalog?.open?.(),0);return result}
+  // Called only after a successful explicit acquisition/resume. A parked
+  // procurement intention is no longer needed once the actual item is paid.
+  function cancelPurchaseFunding(state,buildingId){
+    const x=state?.learningCity,a=x?.active,p=x?.pending;
+    let changed=false;
+    if(a?.catalogReturn&&a.buildingId===buildingId&&a.requirement?.purchaseFunding){x.active=null;changed=true}
+    if(p?.returnPending&&p.buildingId===buildingId&&p.purchaseFunding){p.returnPending=false;changed=true}
+    if(changed)C.WorldOriginMissions?.render?.(state);
+    return changed;
+  }
   function consumePending(state){const x=ensure(state),p=x.pending;x.pending=null;return p}
   function snapshot(state,world){const rows=C.BuildingRegistry?.catalog?.(world,state)||[];const contracts=rows.map(r=>contract(state,world,r.def.id)).filter(Boolean),locked=contracts.filter(x=>x.locked),x=ensure(state),nav=navigator(state,world);return{version:VERSION,total:contracts.length,locked:locked.length,ready:contracts.filter(x=>!x.locked).length,next:nav.target,active:x.active,pending:x.pending,goal:x.goal,pinned:nav.pinned,contracts}}
   function install(state,world){if(!state||!world)return false;ensure(state);if(install._done)return true;install._done=true;for(const evt of['learning:resource-earned','mastery:updated','retention:updated','transfer:updated','interleaving:updated','technology:researched','age:advanced','world:building-placed'])C.events?.on?.(evt,()=>{pinnedContract(state,world);C.phaserCity?.catalog?.render?.();C.phaserCity?.learningNavigator?.render?.()});C.events?.on?.('coding:rewarded',payload=>completeTraining(C.game?.state||window.state||state,C.game?.world||world,payload));C.events?.emit?.('learning-city:installed',snapshot(state,world));C.phaserCity?.catalog?.render?.();C.phaserCity?.learningNavigator?.render?.();return true}
-  C.LearningCityLoop={VERSION,ensure,label,slug,requirementText,challengeConcepts,requirementMatches,candidatesFor,recommendationFor,contract,priorityFor,pinGoal,clearGoal,pinnedContract,navigator,train,catalogTraining,trainCatalog,unavailableLegacyTraining,challengeId,feedbackModel,windMaterialsNeed,windMaterialsProgress,catalogBrief,pauseCatalog,returnCatalog,returnWindFarm,completeTraining,consumePending,snapshot,install};
+  C.LearningCityLoop={VERSION,ensure,label,slug,requirementText,challengeConcepts,requirementMatches,candidatesFor,recommendationFor,contract,priorityFor,pinGoal,clearGoal,pinnedContract,navigator,train,catalogTraining,trainCatalog,unavailableLegacyTraining,challengeId,feedbackModel,windMaterialsNeed,windMaterialsProgress,catalogBrief,pauseCatalog,cancelPurchaseFunding,returnCatalog,returnWindFarm,completeTraining,consumePending,snapshot,install};
 })(window.Codeopolis);

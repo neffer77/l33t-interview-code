@@ -300,8 +300,11 @@
       if(!s.owned){
         const r=C.MultiResourceEconomy?.purchaseBuilding?.(this.world,this.state,id);
         if(!r?.ok){this.notify(`⚠️ ${r?.reason||'Cannot afford this building'}`);return false}
+        C.LearningCityLoop?.cancelPurchaseFunding?.(this.state,id);
         try{typeof persist==='function'&&persist(false)}catch{}
         C.phaserCity?.resources?.render?.();
+      }else if(C.LearningCityLoop?.cancelPurchaseFunding?.(this.state,id)){
+        try{typeof persist==='function'&&persist(false)}catch{}
       }
       return this.beginPlacement(id);
     }
@@ -398,7 +401,7 @@
         trainingOffer=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract,s),
         learning=s.locked&&next?`<div class="p1-building-learning"><b>Learning contract:</b> ${next.text}${!trainingOffer&&mission?`<br>🎯 ${escapeText(mission.title||mission.name||mission.id)} · ${escapeText(mission.diff||mission.difficulty||'')}`:''}</div>`:'',
         training=trainingOffer
-          ? trainingOffer.challenge?`<div class="p1-building-learning">${d.id==='solar'?'Pick a coding job that can earn Materials. No specific problem is required.':trainingOffer.requirement.purchaseFunding?'Earn missing '+escapeText(C.LearningCityLoop.label(trainingOffer.requirement.id))+' for this purchase. Other costs may remain.':'Choose an eligible coding job for this project. Other requirements may remain.'}</div>${[trainingOffer.challenge,...trainingOffer.alternatives].map((job,i)=>`<button type="button" class="p3-learning-action p1-wind-training" data-train-build-id="${d.id}" data-training-challenge="${escapeText(job.id)}">${d.id==='solar'?(i?'Another Materials job':'Practice for Materials'):(i?'Another eligible job':(trainingOffer.requirement.purchaseFunding?'Earn ':'Train for ')+escapeText(C.LearningCityLoop.label(trainingOffer.requirement.id)))}: ${escapeText(job.title)}</button>`).join('')}`
+          ? trainingOffer.challenge?`<div class="p1-building-learning">${trainingOffer.requirement.purchaseFunding?'Earn missing '+escapeText(C.LearningCityLoop.label(trainingOffer.requirement.id))+' for this purchase. Other costs may remain.'+(trainingOffer.requirement.type==='coins'?' First accepted solves and eligible Daily Quest completions can pay Coins.':''):d.id==='solar'?'Pick a coding job that can earn Materials. No specific problem is required.':'Choose an eligible coding job for this project. Other requirements may remain.'}</div>${[trainingOffer.challenge,...trainingOffer.alternatives].map((job,i)=>`<button type="button" class="p3-learning-action p1-wind-training" data-train-build-id="${d.id}" data-training-challenge="${escapeText(job.id)}">${d.id==='solar'&&!trainingOffer.requirement.purchaseFunding?(i?'Another Materials job':'Practice for Materials'):(i?'Another eligible job':(trainingOffer.requirement.purchaseFunding?'Earn ':'Train for ')+escapeText(C.LearningCityLoop.label(trainingOffer.requirement.id)))}: ${escapeText(job.title)}${trainingOffer.coinPayouts?.[job.id]?' · '+trainingOffer.coinPayouts[job.id].total+' Coins on '+(trainingOffer.coinPayouts[job.id].base?'eligible first pass':'typed Daily Quest completion'):''}</button>`).join('')}`
             :`<div class="p1-building-learning">${escapeText(trainingOffer.reason)}</div>`
           :'',goal=!comparing&&C.GoalCompletionBuildFlow?.ready?.(this.state,d.id),highlight=goal&&!disabled?'just-unlocked':'',verb=s.owned?'Place':'Build',
         resume=starter&&s.owned&&!disabled?'Place your paid '+d.name:null,

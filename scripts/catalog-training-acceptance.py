@@ -198,20 +198,25 @@ def early_trade(p,_receipt,_editor,out):
     complete(p,name,id,'Hash Market',before,out,'First paid House 390×500','trade',allow_bonus='park')
 
 
-def purchase_funding(b,args,storage,quote):
+def purchase_funding(b,args,storage,quote,resource="trade"):
     # Clone the actually earned city, then create exactly one spendable
-    # shortfall by LOWERING Trade only. Earned lifetime totals, solved jobs,
-    # city plots and coins are not seeded. The subsequent grant and purchase
+    # shortfall by LOWERING a single wallet value only. Earned lifetime
+    # totals, solved jobs and city plots are not seeded. The subsequent grant and purchase
     # must both be actual UI/judge/economy transactions.
     assert quote['def']['id']=='house' and not quote['locked'] and quote['owned']==0 and quote['affordable'],quote
-    cost=quote['economyCost'];need=cost['resources']['trade']
+    cost=quote['economyCost'];coins=resource=='coins';need=cost['money'] if coins else cost['resources']['trade'];label='Coins' if coins else 'Trade'
     fixture=copy.deepcopy(storage)
     raw=next(item for origin in fixture['origins'] for item in origin['localStorage'] if item['name']=='codeopolis-save')
-    saved=json.loads(raw['value']);old=saved['learningResources']['balances']['trade']
-    assert old>=need>0,(old,need,saved['learningResources'])
-    saved['learningResources']['balances']['trade']=need-1
+    saved=json.loads(raw['value'])
+    if coins:
+        old=saved['money'];assert old>=need>1 and saved['daily']['completed'],(old,need,saved['daily'])
+        saved['money']=1
+    else:
+        old=saved['learningResources']['balances']['trade']
+        assert old>=need>0,(old,need,saved['learningResources'])
+        saved['learningResources']['balances']['trade']=need-1
     raw['value']=json.dumps(saved)
-    print('Labeled downward-only wallet fixture on actual earned save: Trade',old,'→',need-1,'cost',need,flush=True)
+    print('Labeled downward-only wallet fixture on actual earned save:',label,old,'→',1 if coins else need-1,'cost',need,flush=True)
     for width,height in [(320,390),(390,500)]:
         with b.new_context(viewport={'width':width,'height':height},storage_state=fixture,
                            is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
@@ -231,31 +236,38 @@ def purchase_funding(b,args,storage,quote):
                 if attribute:assert p.evaluate('()=>window.__fundTouch')=={'trusted':True,'value':value}
             cat=open_catalog(p);card=card_for(cat,'house')
             initial=q();print(f'{width}x{height} real ordinary Housing Block quote:',initial,flush=True)
-            assert not initial['locked'] and initial['owned']==0 and initial['missing']['resources']=={'trade':1},initial
-            expect(card.locator('[data-catalog-missing]')).to_contain_text('1 Trade')
+            assert not initial['locked'] and initial['owned']==0 and not initial['affordable'],initial
+            def shortfall(row):
+                if coins:return row['missing'].get('money',0)>0 and not row['missing']['resources']
+                return row['missing']['resources']=={'trade':1}
+            assert shortfall(initial),initial
+            expect(card.locator('[data-catalog-missing]')).to_contain_text('Coins' if coins else '1 Trade')
             expect(card.locator('[data-build-id]')).to_be_disabled()
-            expect(card).to_contain_text('Earn missing Trade for this purchase')
+            expect(card).to_contain_text('Earn missing '+label+' for this purchase')
             jobs=card.locator('[data-training-challenge]');expect(jobs.first).to_be_visible()
             action=None
             for i in range(jobs.count()):
                 candidate=jobs.nth(i)
-                if candidate.inner_text().split(': ',1)[1] in crisis.SOLUTIONS:
-                    action=candidate;break
+                candidate_id=candidate.get_attribute('data-training-challenge')
+                canonical=p.evaluate("id=>{const c=CHALLENGES.find(c=>c.id===id);return {title:c.title,money:c.money,first:!state.solved.includes(id)}}",candidate_id)
+                if canonical['title'] in crisis.SOLUTIONS and (not coins or canonical['first'] and canonical['money']>=cost['money']):
+                    action=candidate;job=canonical;break
             assert action is not None,'Named eligible job must have an independent actual test solution'
-            id=action.get_attribute('data-training-challenge');name=action.inner_text().split(': ',1)[1]
+            id=action.get_attribute('data-training-challenge');name=job['title']
+            if coins:expect(action).to_contain_text(str(job['money'])+' Coins on eligible first pass')
             before=snap(p)
             touch(action,'data-training-challenge')
             code=p.locator('#challengeTab');ed=code.locator('#editor')
             expect(code.get_by_role('heading',name=name,exact=True)).to_be_visible(timeout=25000)
             expect(p.locator('#worldMissionContext')).to_contain_text('City project · Housing Block')
-            active=snap(p)['active'];assert active['challengeId']==id and active['requirement']['purchaseFunding'] and active['requirement']['id']=='trade',active
+            active=snap(p)['active'];assert active['challengeId']==id and active['requirement']['purchaseFunding'] and active['requirement']['id']==resource,active
             assert snap(p)['drafts']==before['drafts']
             draft=crisis.SOLUTIONS[name]+'\n# exact purchase-funding draft\n'
             ed.fill(draft);ed.blur()
             # Leave without grading, return the exact unpaid card and resume
             # its genuine draft. No purchase or learning credit from opening.
             tab(p,'city');cat=open_catalog(p);card=card_for(cat,'house')
-            assert q()['missing']['resources']=={'trade':1}
+            assert shortfall(q()),q()
             left=snap(p);assert left['history']==before['history'] and left['owned']==before['owned'] and left['placed']==before['placed']
             touch(card.locator(f'[data-training-challenge="{id}"]'),'data-training-challenge')
             expect(ed).to_have_value(draft)
@@ -263,7 +275,7 @@ def purchase_funding(b,args,storage,quote):
             expect(code.get_by_role('heading',name=name,exact=True)).to_be_visible(timeout=45000)
             expect(ed).to_have_value(draft)
             expect(p.locator('#worldMissionContext')).to_contain_text('City project · Housing Block')
-            p.evaluate("""()=>{window.__projectDebits=[];Codeopolis.events.on('economy:spent',e=>{
+            p.evaluate("""()=>{window.__projectDebits=[];window.__directCoinReceipts=[];Codeopolis.events.on('challenge:solved',e=>window.__directCoinReceipts.push({id:e.challenge.id,coins:e.coinPayout}));Codeopolis.events.on('economy:spent',e=>{
               if(/^(building|upgrade):/.test(e.source||''))window.__projectDebits.push(e)
             })}""")
             prior=snap(p);submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
@@ -273,9 +285,15 @@ def purchase_funding(b,args,storage,quote):
             expect(reward.locator('[data-purchase-funding-receipt]')).to_contain_text('No purchase made')
             funded=snap(p);result=funded['pending']['purchaseFunding']
             assert funded['pending']['buildingId']=='house' and funded['pending']['returnPending'] and not funded['pending']['unlocked'],funded['pending']
-            assert result['resourceId']=='trade' and result['granted']>0 and result['ready'],result
-            assert funded['reward']['resourceId']=='trade' and funded['reward']['granted']==result['granted']
-            assert funded['earnedResources']['trade']==prior['earnedResources']['trade']+result['granted']
+            assert result['resourceId']==resource and result['granted']>0 and result['ready'],result
+            if coins:
+                assert result['granted']==result['base']==job['money'] and result['daily']==0,result
+                assert p.evaluate('()=>window.__directCoinReceipts')==[{'id':id,'coins':{'base':job['money'],'daily':0,'total':job['money']}}]
+                expect(reward.locator('[data-purchase-funding-receipt]')).to_contain_text('+'+str(job['money'])+' Coins')
+                expect(reward.locator('[data-purchase-funding-receipt]')).to_contain_text('Daily Quest 0')
+            else:
+                assert funded['reward']['resourceId']=='trade' and funded['reward']['granted']==result['granted']
+                assert funded['earnedResources']['trade']==prior['earnedResources']['trade']+result['granted']
             assert funded['history']==prior['history']+1 and funded['owned']==prior['owned'] and funded['placed']==prior['placed']
             assert p.evaluate('()=>window.__projectDebits')==[]
             touch(reward.get_by_role('button',name='Review Housing Block',exact=True))
@@ -319,7 +337,7 @@ def purchase_funding(b,args,storage,quote):
             assert final['history']==paid['history'] and final['reward']==paid['reward'] and final['earnedResources']==paid['earnedResources']
             p.reload(wait_until='domcontentloaded');R14.wait_city(p)
             assert snap(p)['owned']==final['owned'] and snap(p)['placed']==final['placed']
-            print(f'{width}x{height} actual eligible Trade job, real judged supplies, exact quote and purchase, cancel/cold/place with no second charge: OK',flush=True)
+            print(f'{width}x{height} actual eligible {label} job, real judged direct grant, exact quote and purchase, cancel/cold/place with no second charge: OK',flush=True)
 
 def main(b,args):
     # The early real editor has Trade jobs even though the adaptive Age pool
@@ -363,6 +381,7 @@ def main(b,args):
         before['goal']='academy';actual_code(p,name,id,check_board=False)
         complete(p,name,id,'Interview Academy',before,args.out,'1280×800')
     purchase_funding(b,args,storage,ordinary_quote)
+    purchase_funding(b,args,storage,ordinary_quote,'coins')
 if __name__=='__main__':
     cli=argparse.ArgumentParser();cli.add_argument('--url',required=True);cli.add_argument('--chromium-path');cli.add_argument('--canvas-runtime',action='store_true');cli.add_argument('--out',type=Path)
     args=cli.parse_args()
