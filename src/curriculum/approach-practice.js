@@ -4520,6 +4520,12 @@
         return [{card,...row,due,status:now<due?'waiting':row.first?'reviewed':'ready'}];
       }).sort((a,b)=>a.due-b.due||a.card.id.localeCompare(b.card.id));
     }
+    function summary(storage,now=Date.now()){
+      const pending=rows(storage,now),ready=pending.filter(row=>row.status==='ready');
+      const first=ready[0]?.card;
+      return {dueCount:ready.length,next:first?{id:first.id,title:first.title}:null,
+        opensAt:pending.find(row=>row.status==='waiting')?.due??null};
+    }
     function choose(storage,id,answer,retry=false,now=Date.now()){
       const card=find(id),row=load(storage,id);
       if(!card||!row||!validAnswer(card,answer)||!validAt(now)||now<row.sourceAt+delay
@@ -4527,7 +4533,7 @@
       const result={at:now,answer};
       return write(storage,id,{...row,first:row.first||result,latest:result});
     }
-    return {cards,keyFor,sourceCard,load,noteMiss,rows,choose};
+    return {cards,keyFor,sourceCard,load,noteMiss,rows,summary,choose};
   })();
 
   // Held-out problems use new scenarios and only a function signature.

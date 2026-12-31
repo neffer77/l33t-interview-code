@@ -566,7 +566,28 @@
     return openHeldOut(active,trackId)&&active.scratchRound?.trackId===trackId&&!active.approach.hidden;
   }
 
-  window.CodeopolisPhonePracticeUI={resumeHeldOutFromProgress};
+  function resumeMissedFromProgress(id){
+    const owner=state,mission=liveChallenge()?.id,store=storage('localStorage');
+    const ready=()=>R?.rows(store).find(row=>row.card.id===id&&row.status==='ready');
+    const busy=()=>heldOutRun||active?.busy||active?.scratchRound?.busy
+      ||(typeof pendingSubmission!=='undefined'&&pendingSubmission)
+      ||(typeof typedCheck!=='undefined'&&typedCheck?.pending);
+    if(!mission||!ready()||timedMockActive()||busy())return false;
+    mount();
+    if(active?.parent.id!==mission||busy())return false;
+    const shell=document.querySelector('#codeopolisIonicShell'),nav=window.Codeopolis?.ionicShell;
+    if(shell&&!shell.hidden&&nav?.go)nav.go('challenge');
+    else if(typeof switchTab==='function')switchTab('challenge');
+    else return false;
+    mount();
+    if(state!==owner||liveChallenge()?.id!==mission||active?.parent.id!==mission||!ready()||busy())return false;
+    if(active.exercise)writePython(active,false,false);
+    if(active.prep)closeApproach(active,false);
+    showMissedCard(active,id);
+    // Opening merely reads the existing delayed record; it never selects a job.
+    return active.prep?.mode==='missed-card'&&active.prep.id===id&&!active.approach.hidden;
+  }
+  window.CodeopolisPhonePracticeUI={resumeHeldOutFromProgress,resumeMissedFromProgress};
 
   function addScratchEntry(view) {
     addHeldOutEntry(view);
@@ -1593,7 +1614,10 @@
     if(prep?.mode==='missed-card'&&!timedMockActive()){
       if(action==='missed-reveal'&&!prep.revealed)return showMissedCard(view,prep.id,true,prep.retry,'choices');
       if(action==='missed-retry'&&!prep.retry&&R.load(storage('localStorage'),prep.id)?.first)return showMissedCard(view,prep.id,false,true);
-      if(action==='missed-answer'&&prep.revealed&&R.choose(storage('localStorage'),prep.id,id,prep.retry))return showMissedCard(view,prep.id,true,false,'feedback');
+      if(action==='missed-answer'&&prep.revealed&&R.choose(storage('localStorage'),prep.id,id,prep.retry)){
+        window.Codeopolis?.events?.emit?.('missed-operation:changed');
+        return showMissedCard(view,prep.id,true,false,'feedback');
+      }
     }
     if (action === 'mixed-open') return showThinkFirst(view, prep?.round);
     if (action === 'mixed-again') return showThinkFirst(view);
@@ -1665,7 +1689,8 @@
         const answers = model.record(prep.answers, prep.index, id);
         if (answers) {
           const missed=A?.missedOperations,step=model.steps[prep.index];
-          if(missed?.sourceCard(prep.mode,step.id)&&!timedMockActive())missed.noteMiss(storage('localStorage'),prep.mode,step.id,id);
+          if(missed?.sourceCard(prep.mode,step.id)&&!timedMockActive()&&missed.noteMiss(storage('localStorage'),prep.mode,step.id,id))
+            window.Codeopolis?.events?.emit?.('missed-operation:changed');
           showOperations(view, prep.mode, answers, prep.index, 'feedback', prep.retryUsed);
         }
         return;

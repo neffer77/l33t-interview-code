@@ -16,6 +16,9 @@ function boot(){
   }
   C.events.on('skill-graph:updated',()=>ui.refresh());
   C.events.on('held-out:changed',()=>ui.refreshTransfer());
+  C.events.on('missed-operation:changed',()=>ui.refreshMissed());
+  document.addEventListener('visibilitychange',()=>ui.refreshMissed());
+  window.addEventListener('pageshow',()=>ui.refreshMissed());
 }
 C.events.on('phase6:ready',boot);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot,1000));else setTimeout(boot,1000);
