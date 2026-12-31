@@ -4484,6 +4484,43 @@
           ['four','4','max gives 4, but the current node contributes one more.'],
           ['seven','7','Adding both depths joins branches instead of measuring one longest path.'],
           ['five','5','Right. The deeper path has 4 nodes, plus one for the current node.']]),
+      // Distinct delayed snippets keyed to actual source operations, never a
+      // new generic pattern score. Keep the original eight ids unchanged.
+      make('minimum','smaller',minimumOps,'Keep a possible minimum midpoint',
+        'nums = [9, 10, 2, 4, 6]\nleft, right = 0, 4\nmid = (left + right) // 2\nif nums[mid] > nums[right]:\n    left = mid + 1\nelse:\n    right = mid\nprint(left, right, nums[right])','zero-two-two',[
+          ['zero-one-ten','0 1 10','That would use right = mid - 1. The inclusive range must keep index 2 when it may itself hold the smallest value.'],
+          ['three-four-six','3 4 6','That would advance left past the midpoint. But nums[mid] is 2, below the right edge 6, so this is the other branch.'],
+          ['zero-two-two','0 2 2','Right. mid is 2 and nums[mid] < nums[right]. right = mid retains the value 2; left stays 0.']]),
+      make('lastStone','negate',lastStoneOps,'Recover original max-heap weights from negative keys',
+        'import heapq\nstones = [3, 11, 8]\nkeys = [-x for x in stones]\nheapq.heapify(keys)\nprint(-heapq.heappop(keys), -heapq.heappop(keys), stones[0])','eleven-eight-three',[
+          ['three-eight-three','3 8 3','That is ascending original weight order. The min-heap actually sees -11 then -8, so decoding gives the largest weights first.'],
+          ['eleven-eight-three','11 8 3','Right. Negating reverses priority, then negating each popped key recovers 11 and 8. The separate input stones list still starts with 3.'],
+          ['negative-eleven-eight-three','-11 -8 3','These are the stored keys, not the printed weights. The extra minus on each pop restores the positive original.']]),
+      make('lastStone','heapify',lastStoneOps,'Heapify mutates but returns None',
+        'import heapq\nkeys = [-3, -11, -8]\nresult = heapq.heapify(keys)\nprint(result, keys[0])','none-negative-eleven',[
+          ['true-negative-eleven','True -11','heapify is an in-place operation, not a success predicate. It returns None rather than True.'],
+          ['none-negative-eleven','None -11','Right. result is None; keys is still the same list but now its smallest key, -11, is the heap root.'],
+          ['none-negative-three','None -3','The return is None, but heapify rearranges keys in place. The smallest key becomes -11 at index zero.']]),
+      make('containerWater','move',containerOps,'Move the shorter wall and recompute width',
+        'height = [2, 9, 7, 6]\nleft, right = 0, 3\nif height[left] < height[right]:\n    left += 1\nelse:\n    right -= 1\nprint(left, right, (right - left) * min(height[left], height[right]))','one-three-twelve',[
+          ['zero-two-four','0 2 4','That moves the taller right wall. The left height 2 is the actual limiting wall, so the condition increments left.'],
+          ['one-two-seven','1 2 7','That moves both pointers. Only the shorter left wall is discarded by this if/else, preserving right at index 3.'],
+          ['one-three-twelve','1 3 12','Right. Height 2 < 6 moves left to 1. The new width is 2 and the shorter new height is 6, giving area 12.']]),
+      make('window','shrink',windowOps,'Remove actual left characters until a duplicate fits',
+        's = "cadba"\nseen = set(s[:4])\nleft = 0\nch = s[4]\nwhile ch in seen:\n    seen.remove(s[left])\n    left += 1\nprint(left, ch in seen, len(seen))','two-false-two',[
+          ['one-true-three','1 True 3','An if would remove only c, leaving the earlier a. while repeats until the incoming a is absent.'],
+          ['one-false-three','1 False 3','That removes a directly while moving the left pointer only once, leaving a set inconsistent with the substring. Remove s[left], not ch.'],
+          ['two-false-two','2 False 2','Right. Remove c then a; left reaches 2. Only d and b remain, so a is absent and the set length is 2.']]),
+      make('uniquePaths','combine',pathsOps,'Rolling row uses the freshly updated left count',
+        'row = [1, 4, 10]\nfor col in range(1, len(row)):\n    row[col] += row[col - 1]\nprint(row)','one-five-fifteen',[
+          ['one-five-fourteen','[1, 5, 14]','That uses old left value 4 at column 2. The prior iteration has already updated row[1] to 5.'],
+          ['one-one-one','[1, 1, 1]','That copies the left neighbor instead of adding it. The old above count is part of the new total.'],
+          ['one-five-fifteen','[1, 5, 15]','Right. First 4+1 makes 5; next 10+5 makes 15. Column zero is unchanged.']]),
+      make('oranges','wave',orangesOps,'Freeze the FIFO wave length before adding new cells',
+        'from collections import deque\nready = deque([2, 5])\nfor _ in range(len(ready)):\n    cell = ready.popleft()\n    ready.append(cell + 10)\nprint(list(ready))','twelve-fifteen',[
+          ['two-twentyfive','[2, 25]','That pops from the right: the newly appended 15 is processed immediately. popleft consumes the original front instead.'],
+          ['two-five-twelve-fifteen','[2, 5, 12, 15]','That peeks or appends without removing old cells. popleft removes each original frontier item.'],
+          ['twelve-fifteen','[12, 15]','Right. range(len(ready)) fixes two iterations. Both original items leave from the front; newly appended 12 and 15 wait for the next wave.']]),
     ];
     const keyFor = id => 'codeopolis.missedOperation.v1.' + id;
     const find = id => cards.find(c=>c.id===id);
