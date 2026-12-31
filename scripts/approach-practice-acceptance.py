@@ -400,6 +400,182 @@ def verify_dispatch(browser, args):
         print('Delayed dispatch 320x390: local due time, exact next-day Think first shortcut, novel uncued prediction, Python after answer, reload and both drafts, no rewards: OK', flush=True)
 
 
+def verify_anytime_python_practice(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            # Skip the preexisting welcome fixture only. No mission, solve,
+            # resources, unlocks or missed evidence seeded.
+            page.add_init_script("""if(!localStorage.getItem('codeopolis-save'))
+               localStorage.setItem('codeopolis-save',JSON.stringify({quality:{onboardingDone:true}}));""")
+            page.goto(args.url,wait_until='domcontentloaded')
+            shell=page.locator('#codeopolisIonicShell')
+            expect(shell).to_be_visible(timeout=20000)
+            expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            expect(shell).to_have_attribute('data-view','city')
+            card=page.locator('#anytimePythonPractice')
+            grid=page.locator('#learningTab > .learning-grid')
+            def tab(view):
+                b=shell.locator(f'ion-tab-button[data-tab="{view}"]')
+                expect(b).to_be_visible()
+                target=b.evaluate("""b=>{const icon=b.querySelector('ion-icon'),r=(icon||b).getBoundingClientRect(),
+                  x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert target['owned'],target
+                page.touchscreen.tap(target['x'],target['y'])
+                expect(shell).to_have_attribute('data-view',view)
+            def touch(b):
+                expect(b).to_be_visible(timeout=10000);expect(b).to_be_enabled()
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect();
+                  return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+                    owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,(width,b.inner_text(),hit)
+                page.touchscreen.tap(hit['x'],hit['y'])
+            def button(label):return card.get_by_role('button',name=label,exact=True)
+            def ordinary():
+                page.wait_for_function('()=>!!Codeopolis.ConceptResources?.balances&&!!Codeopolis.CodingRewardPipeline&&!!Codeopolis.KnowledgeRetention',timeout=30000)
+                return page.evaluate("""()=>({current:state.current,solved:state.solved,xp:state.xp,money:state.money,research:state.research,
+                  attempts:state.attempts,history:state.history,mastery:state.mastery,approach:state.approachPractice,
+                  assembly:state.assemblyEditorSources||null,reward:state.codingRewards||null,retention:state.knowledgeRetention||null,
+                  resources:Codeopolis.ConceptResources.balances(state),city:Codeopolis.game.world.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),
+                  daily:state.daily.progress,recall:[state.learning.recallTotal,state.learning.recallCorrect],
+                  timer:[state.learning.timerActive,state.learning.timerStartedAt,state.learning.timerProblemId],
+                  transfer:['codeopolis.unaidedPython.v1','codeopolis.dispatchTransfer.v1','codeopolis.heldOutPython.v1','codeopolis.heldOutPython.twoSum.v1','codeopolis.heldOutPython.binarySearch.v1'].map(k=>localStorage.getItem(k))})""")
+            def missed_bytes():
+                return page.evaluate("""()=>Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).sort().map(k=>[k,localStorage.getItem(k)])""")
+            tab('learning')
+            expect(card).to_be_visible()
+            expect(card).to_contain_text('Practice any time')
+            expect(card).to_contain_text('Scheduled reviews and their results stay separate')
+            expect(grid).to_be_visible()
+            fresh=ordinary()
+            assert fresh['current']=='two-sum' and fresh['solved']==[] and missed_bytes()==[]
+            page.evaluate("""()=>{window.__freePracticeTouch=null;document.addEventListener('click',e=>{
+              const b=e.target.closest('[data-free-python-action]');if(b)window.__freePracticeTouch={trusted:e.isTrusted,action:b.dataset.freePythonAction};
+            },{once:true,capture:true})}""")
+            touch(button('Mixed practice · 15 cards'))
+            assert page.evaluate('()=>window.__freePracticeTouch')=={'trusted':True,'action':'start'}
+            expect(card).to_have_attribute('data-screen','question')
+            expect(grid).not_to_be_visible()
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','stack-push')
+            expect(card.locator('[data-free-python-source]')).to_contain_text('values = [4]')
+            expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+            touch(button('Show choices'))
+            touch(card.locator('[data-free-python-choice="nine-nine"]'))
+            feedback=card.locator('[data-free-python-feedback]')
+            expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+            expect(feedback).to_contain_text('returns None')
+            # Routine Learn redraw must retain the exact practice feedback,
+            # controls and question (including any concurrent unrelated Recall).
+            next_node=button('Next').element_handle()
+            page.evaluate('()=>{renderLearning();renderLearning()}')
+            assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+            expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','stack-push')
+            touch(button('Retry'))
+            expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+            touch(button('Show choices'))
+            touch(card.locator('[data-free-python-choice="none-nine"]'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','stack-push')
+            touch(button('Next'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','dictionary-lookup')
+            touch(button('Choose a topic'))
+            expect(card).to_have_attribute('data-screen','topics')
+            touch(button('Heaps · 2 cards'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','lastStone-negate')
+            expect(card.locator('[data-free-python-source]')).to_contain_text('weights = [4, 12, 7]')
+            touch(button('Show choices'))
+            touch(card.locator('[data-free-python-choice="twelve-seven-seven"]'))
+            expect(feedback).to_contain_text('next root is -7')
+            touch(button('Next'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','lastStone-heapify')
+            touch(button('Show choices'))
+            touch(card.locator('[data-free-python-choice="none-three"]'))
+            touch(button('Finish round'))
+            expect(card).to_contain_text('Round complete')
+            touch(button('Back to Learn'))
+            expect(grid).to_be_visible()
+            assert ordinary()==fresh and missed_bytes()==[],'Free practice on untouched city created progress or due evidence'
+            # Deliberately create real same-job partial drafts and one genuine
+            # old missed operation. Practice must not disturb either record.
+            tab('challenge')
+            editor=page.locator('#challengeTab #editor')
+            expect(editor).to_be_visible(timeout=20000)
+            editor.fill(DRAFT);editor.blur()
+            board=page.locator('[data-phone-practice]')
+            panel=page.locator('[data-approach-practice]')
+            touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
+            touch(board.locator('[data-pp-tile]').first)
+            touch(board.get_by_role('button',name='Add to end',exact=True))
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            touch(board.get_by_role('button',name='Write Python',exact=True))
+            name=lambda label:panel.get_by_role('button',name=label,exact=True)
+            touch(page.get_by_role('button',name='Think first',exact=True))
+            touch(name('Show choices'))
+            touch(panel.locator('[data-approach-choice="map"]'))
+            touch(name('Practice dictionary operations'))
+            touch(panel.locator('[data-dictionary-choice="dict"]'));touch(name('Next operation'))
+            touch(panel.locator('[data-dictionary-choice="earlier-index"]'));touch(name('Next operation'))
+            touch(panel.locator('[data-dictionary-choice="store-first"]'))
+            saved=missed_bytes()
+            assert len(saved)==1 and saved[0][0]=='codeopolis.missedOperation.v1.dictionary-order',saved
+            due=json.loads(saved[0][1])['sourceAt']+86400000
+            touch(name('Try this step again'));touch(panel.locator('[data-dictionary-choice="check-first"]'))
+            touch(name('Done with practice'))
+            touch(name('Write Python'));expect(editor).to_have_value(DRAFT)
+            baseline=ordinary()
+            tab('learning')
+            def dictionary_practice():
+                touch(button('Choose a topic'));touch(button('Dictionaries and sets · 3 cards'))
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="false-true-false"]'))
+                touch(button('Next'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','dictionary-order')
+                expect(card.locator('[data-free-python-source]')).to_contain_text('prior = {4: 5}')
+                expect(card.locator('[data-free-python-source]')).not_to_contain_text('prior = {7: 0}')
+                touch(button('Show choices'))
+                touch(card.locator('[data-free-python-choice="five-zero"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Back to Learn'))
+            dictionary_practice()
+            assert missed_bytes()==saved and ordinary()==baseline
+            page.clock.set_fixed_time((due-1000)/1000)
+            page.reload(wait_until='domcontentloaded')
+            expect(shell).to_be_visible(timeout=20000);expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            if shell.get_attribute('data-view')!='learning':tab('learning')
+            expect(card).to_have_attribute('data-screen','home')
+            expect(button('Mixed practice · 15 cards')).to_be_visible()
+            assert missed_bytes()==saved
+            tab('stats')
+            due_card=page.locator('#missedOperationProgress')
+            expect(due_card).to_contain_text('No operations due yet')
+            expect(due_card.get_by_role('button',name='Recall next operation',exact=True)).not_to_be_visible()
+            page.clock.set_fixed_time(due/1000)
+            page.reload(wait_until='domcontentloaded')
+            expect(shell).to_be_visible(timeout=20000);expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            if shell.get_attribute('data-view')!='stats':tab('stats')
+            expect(due_card).to_contain_text('1 operation due')
+            expect(due_card.locator('[data-missed-progress-open]')).to_have_attribute('data-operation-id','dictionary-order')
+            assert page.evaluate('()=>Date.now()')==due and missed_bytes()==saved
+            tab('learning')
+            dictionary_practice()
+            assert missed_bytes()==saved and ordinary()==baseline
+            tab('stats')
+            expect(due_card).to_contain_text('1 operation due')
+            expect(due_card.locator('[data-missed-progress-open]')).to_have_attribute('data-operation-id','dictionary-order')
+            tab('challenge')
+            expect(editor).to_have_value(DRAFT)
+            touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            touch(board.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(DRAFT)
+            assert ordinary()==baseline and missed_bytes()==saved
+            if args.out:
+                tab('learning');touch(button('Mixed practice · 15 cards'))
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native practice, wrong/right Retry/Next, same feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+
+
 def verify_dictionary_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         verify_dictionary_layout(browser,args,width,height)
@@ -6145,6 +6321,7 @@ if __name__ == '__main__':
     cli.add_argument('--executable')
     cli.add_argument('--only-dispatch', action='store_true')
     cli.add_argument('--only-think', action='store_true')
+    cli.add_argument('--only-anytime-python', action='store_true')
     cli.add_argument('--only-dictionary', action='store_true')
     cli.add_argument('--only-set', action='store_true')
     cli.add_argument('--only-queue', action='store_true')
@@ -6302,6 +6479,8 @@ if __name__ == '__main__':
             verify_dispatch(browser, args)
         elif args.only_final_stack:
             verify_final_stack(browser, args)
+        elif args.only_anytime_python:
+            verify_anytime_python_practice(browser,args)
         elif args.only_dictionary:
             verify_dictionary_operations(browser, args)
         elif args.only_three_sum:
@@ -6322,6 +6501,7 @@ if __name__ == '__main__':
                 verify_dispatch(browser, args)
                 verify(browser, args, True)
                 verify(browser, args, False)
+                verify_anytime_python_practice(browser, args)
                 verify_dictionary_operations(browser, args)
                 verify_set_operations(browser, args)
                 verify_queue_operations(browser, args)

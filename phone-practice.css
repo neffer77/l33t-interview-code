@@ -279,3 +279,14 @@
 /* One compact optional delayed-recall list, never overlaid on Code or City. */
 .pp-missed-card { border-top: 1px solid #38516b; padding: .55rem 0; }
 .pp-missed-card .pp-button { min-height: 44px; width: 100%; }
+
+/* Optional Learn prediction practice keeps its own stable, in-tab surface. */
+#learningTab > .learning-grid[hidden]{display:none!important}
+#anytimePythonPractice{margin:0 0 .75rem;min-width:0}
+#anytimePythonPractice .free-python-controls,#anytimePythonPractice .free-python-topics{display:grid;gap:.5rem;min-width:0;margin:.6rem 0}
+#anytimePythonPractice .free-python-topics button{text-align:left}
+#anytimePythonPractice .free-python-question{margin:.4rem 0;line-height:1.35;font-size:1rem}
+#anytimePythonPractice .pp-top,#anytimePythonPractice .pp-eyebrow{margin-bottom:.5rem}
+#anytimePythonPractice .pp-button{min-height:44px;min-width:44px}
+#anytimePythonPractice .pp-stack-before{overflow-wrap:anywhere;white-space:pre-wrap;font-size:.82rem}
+#anytimePythonPractice [data-free-python-action="topics"]{margin-top:.4rem}
