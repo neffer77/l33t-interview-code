@@ -192,6 +192,50 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const anagramBrief=approach.getForChallenge('valid-anagram',null);
+assert.ok(anagramBrief,'Canonical Valid Anagram needs its own optional Think first');
+assert.equal(anagramBrief.correct,'signed-frequencies');
+const anagramOps=approach.anagramOps;
+assert.deepEqual(Array.from(anagramOps.steps,s=>s.correct),['unequal-length','empty-dict','increment-s','decrement-t','zero-balances']);
+const anagramParts=anagramOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const anagramOracle=spawnSync('python3',['-c',String.raw`
+import itertools,json,sys
+parts=json.loads(sys.argv[1]);body='def is_anagram(s, t):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['is_anagram'];checks=0
+# Independently sort all characters (including arbitrary Unicode), never
+# another dictionary or Counter, and compare complete sequences.
+def oracle(s,t):return sorted(s)==sorted(t)
+words=[''.join(v) for n in range(6) for v in itertools.product('aåß',repeat=n)]
+for s in words:
+    for t in words:
+        actual=solve(s,t);assert type(actual) is bool and actual==oracle(s,t),(s,t,actual)
+        checks+=1
+for s,t in [('Aa','aA'),('A','a'),('🙂å','å🙂'),('é','e\u0301'),('a a','aa '),('ab!','!ba'),('a!','a?')]:
+    assert solve(s,t)==oracle(s,t),(s,t)
+def wrong(old,new,s,t):
+    bad={};exec(body.replace(old,new),bad)
+    try:r=bad['is_anagram'](s,t)
+    except (KeyError,TypeError,AttributeError):return
+    assert type(r) is not bool or r!=oracle(s,t),(old,new,s,t,r)
+wrong('if len(s) != len(t):','if len(s) == len(t):','a','a')
+wrong('counts = {}','counts = set()','a','a')
+wrong('counts.get(ch, 0) + 1','1','aab','aba')
+wrong('counts.get(ch, 0) - 1','counts[ch] - 1','ab','ac')
+wrong('counts.get(ch, 0) - 1','counts.get(ch, 0) + 1','ab','ba')
+wrong('return not any(counts.values())','return not counts','ab','ba')
+wrong('return not any(counts.values())','return sum(counts.values()) == 0','aab','abb')
+wrong('return not any(counts.values())','return not any(counts)','ab','ba')
+print(f'Valid Anagram independently sorted-character oracle: {checks} exact Unicode string pairs, case/punctuation/combining character/empty/length checks, eight concrete wrong variants')
+`,JSON.stringify(anagramParts)],{encoding:'utf8'});
+assert.equal(anagramOracle.status,0,anagramOracle.stderr);console.log(anagramOracle.stdout.trim());
+const anagramProgress={money:100,solved:[],mastery:{},history:[],attempts:{'valid-anagram':'draft'}};
+assert(approach.expose(anagramProgress,'valid-anagram'));assert(approach.choose(anagramProgress,'valid-anagram','signed-frequencies'));
+assert.deepEqual(anagramProgress.solved,[]);assert.deepEqual(anagramProgress.mastery,{});assert.deepEqual(anagramProgress.history,[]);assert.equal(anagramProgress.money,100);assert.equal(anagramProgress.attempts['valid-anagram'],'draft');
+const anagramBefore=anagramOps.record([],0,'unequal-length');
+assert.deepEqual(Array.from(anagramOps.retry(anagramOps.record(anagramBefore,1,'set-init'),1)),Array.from(anagramBefore));
+assert.equal(anagramOps.retry(anagramOps.record(anagramBefore,1,'empty-dict'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='valid-anagram'),'same-job practice must not change mixed review');
+
 const insertBrief=approach.getForChallenge('search-insert',null);
 assert.ok(insertBrief,'Actual Search Insert Position needs its own optional Think first');
 assert.equal(insertBrief.correct,'lower-bound-index');
