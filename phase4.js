@@ -511,7 +511,9 @@ function renderLearning(){const tab=$('#learningTab');if(!tab)return;const queue
   if(grid&&existing&&existing.dataset.recallCard===next.dataset.recallCard&&grid.children.length===fresh.children.length){
     const previous=[...grid.children],incoming=[...fresh.children];
     for(let i=0;i<previous.length;i++)if(previous[i]!==existing)previous[i].replaceWith(incoming[i]);
-  }else tab.innerHTML=markup;
+  }else if(grid)grid.replaceWith(fresh);
+  else tab.append(fresh);
+  window.CodeopolisAnytimePythonPractice?.mount(tab);
   renderAdaptiveCoachChoice(queue[0]);renderPlaylistChoices();renderRecallPractice();renderTimer()
 }
 

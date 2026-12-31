@@ -3173,3 +3173,30 @@ for(const c of missed.cards){
   assert.equal(new Set(c.choices.map(q=>q[1])).size,c.choices.length);
 }
 console.log('Missed Python operation recall: exact day gate, genuine wrong-only trigger, immutable first/latest, isolated card bytes and executable prediction snippets: OK');
+
+// Anytime practice is separate from the due record and uses one novel trace
+// for each real source-specific operation. No state/storage is supplied.
+const freePractice=window.CodeopolisApproachPractice.anytimeOperations;
+assert.ok(freePractice,'Learn must expose Python practice without an earlier miss');
+assert.equal(freePractice.variants.length,15);
+assert.deepEqual(plain(freePractice.variants.map(v=>v.source).sort()),plain(missed.cards.map(c=>c.id).sort()));
+const grouped=freePractice.topics.flatMap(t=>freePractice.round(t.id).map(v=>v.source));
+assert.deepEqual(plain(grouped.slice().sort()),plain(missed.cards.map(c=>c.id).sort()));
+const mixed=freePractice.round('mixed');
+assert.equal(mixed.length,15);assert.equal(new Set(mixed.map(v=>v.source)).size,15);
+assert.ok(mixed.slice(0,freePractice.topics.length).every((v,i,a)=>a.findIndex(w=>w.topic===v.topic)===i),'interleave distinct topic families before returning to a family');
+assert.deepEqual(plain(freePractice.round('not-a-topic')),[]);
+const practiceBytes=new Map(operationStorage);
+for(const v of mixed){
+  const old=missed.cards.find(c=>c.id===v.source),expected=v.choices.find(c=>c[0]===v.correct);
+  assert.ok(old&&expected&&v.choices.length===3&&v.title&&v.before);
+  assert.notEqual(v.before,old.before,'No exact due prediction exposed in free practice');
+  assert.notEqual(expected[1],old.choices.find(c=>c[0]===old.correct)[1],'distinct actual output');
+  assert.equal(new Set(v.choices.map(c=>c[0])).size,3);
+  assert.equal(new Set(v.choices.map(c=>c[1])).size,3);
+  assert.ok(v.choices.every(c=>c[2].length>=20),'each choice gives actual Python explanation');
+  const result=spawnSync('python',['-c',v.before],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),expected[1],v.source);
+}
+assert.deepEqual(operationStorage,practiceBytes,'Free registry never changes scheduled recall evidence');
+console.log('Anytime Python Practice: 15 distinct source-mapped executable snippets, interleaved mixed + seven complete topic families, exact output and unchanged due bytes: OK');

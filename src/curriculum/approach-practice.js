@@ -4573,6 +4573,107 @@
     return {cards,keyFor,sourceCard,load,noteMiss,rows,summary,choose};
   })();
 
+  // Open practice is deliberately not the delayed-review bank: its Python,
+  // outputs and choices are separate, so rehearsing now cannot reveal the
+  // exact item a learner may have due tomorrow. This registry accepts no
+  // game state/storage and creates no evidence or reward.
+  const anytimeOperations=(()=>{
+    const topics=[
+      {id:'lists',title:'Lists and stacks'},
+      {id:'lookup',title:'Dictionaries and sets'},
+      {id:'queues',title:'Queues and breadth-first waves'},
+      {id:'recursion',title:'Recursion'},
+      {id:'search',title:'Binary search and moving windows'},
+      {id:'heaps',title:'Heaps'},
+      {id:'dp',title:'Dynamic programming'}
+    ];
+    const card=(source,topic,title,before,correct,choices)=>({source,topic,title,before,correct,choices});
+    const variants=[
+      card('stack-push','lists','Append changes a list in place',
+        'values = [4]\nresult = values.append(9)\nprint(result, values[-1])','none-nine',[
+          ['nine-nine','9 9','append does not return the added item. It changes values in place and returns None.'],
+          ['none-nine','None 9','Correct. append returns None, and the new last element is 9.'],
+          ['none-four','None 4','The return value is None, but the list was changed. Its last element is now 9.']]),
+      card('stack-pop','lists','Pop removes and returns the top',
+        'items = [6, 2, 8]\nlast = items.pop()\nprint(len(items), last, items[-1])','two-eight-two',[
+          ['three-eight-eight','3 8 8','pop does not merely peek at the last item. It removes 8, leaving two values.'],
+          ['two-eight-two','2 8 2','Correct. pop removes the last value 8; two items remain and the new top is 2.'],
+          ['two-six-eight','2 6 8','That removes the first item, as pop(0) would. Unindexed pop takes the last item.']]),
+      card('dictionary-lookup','lookup','Key presence is not value truthiness',
+        "flags = {'a': False, 'b': True}\nprint(flags['a'], 'a' in flags, 'z' in flags)",'false-true-false',[
+          ['false-false-false','False False False','The value at a is False, but the key exists. Dictionary membership checks keys, not their truthiness.'],
+          ['false-true-false','False True False','Correct. Access returns the stored False; a is present, whereas z is absent.'],
+          ['true-true-false','True True False','Brackets do not test membership. The bracket lookup returns the actual stored value, False.']]),
+      card('dictionary-order','lookup','Preserve a value before updating its key',
+        'prior = {4: 5}\nold = prior[4]\nprior[4] = 0\nprint(old, prior[4])','five-zero',[
+          ['zero-zero','0 0','The lookup occurs before the assignment; old keeps the earlier integer 5.'],
+          ['five-five','5 5','old retains 5, but the assignment changes the dictionary entry itself to 0.'],
+          ['five-zero','5 0','Correct. Read the old index first, then overwrite the dictionary slot.']]),
+      card('set-remember','lookup','A repeated set insertion is not a second item',
+        'seen = {"a", "b"}\nknown = "a" in seen\nseen.add("a")\nprint(known, len(seen))','true-two',[
+          ['true-three','True 3','Sets store each distinct element once; adding an already present a does not increase length.'],
+          ['false-two','False 2','a was already present before add, so the membership check is True.'],
+          ['true-two','True 2','Correct. The membership check is True and adding the repeated item leaves two elements.']]),
+      card('queue-dequeue','queues','FIFO removes the oldest item',
+        'from collections import deque\nq = deque([9, 2])\nfirst = q.popleft()\nq.append(6)\nprint(first, list(q))','nine-two-six',[
+          ['two-nine-six','2 [9, 6]','pop at the right would remove 2. popleft removes the first item, 9.'],
+          ['nine-two-six','9 [2, 6]','Correct. Remove 9 from the front; append 6 behind the remaining 2.'],
+          ['nine-nine-two-six','9 [9, 2, 6]','popleft is not a peek. The returned item 9 is removed from the queue.']]),
+      card('recursion-base','recursion','None is not the same as a false value',
+        'def depth(node):\n    if node is None:\n        return 0\n    return 1 + depth(None)\nprint(depth(False), depth(None))','one-zero',[
+          ['zero-zero','0 0','A truthiness check would stop for False too. The actual guard checks None identity only.'],
+          ['one-zero','1 0','Correct. False is not None; its call counts one level. None stops with zero.'],
+          ['one-one','1 1','The None base case explicitly returns zero, not one. Only a non-None node adds a level.']]),
+      card('recursion-combine','recursion','Combine the deepest branch only',
+        'def height(left, right):\n    return 1 + max(left, right)\nprint(height(3, 6), height(0, 0))','seven-one',[
+          ['ten-one','10 1','Adding both branch depths gives ten, but a longest downward path follows only one branch.'],
+          ['six-zero','6 0','max alone omits the current node, which contributes one level even when both branches are empty.'],
+          ['seven-one','7 1','Correct. The larger branch has six levels; the current node adds one. A leaf has height one.']]),
+      card('minimum-smaller','search','Retain a midpoint that may be the minimum',
+        'nums = [12, 15, 3, 7, 9]\nlo, hi = 1, 4\nmid = (lo + hi) // 2\nif nums[mid] > nums[hi]:\n    lo = mid + 1\nelse:\n    hi = mid\nprint(lo, hi, nums[hi])','one-two-three',[
+          ['one-one-fifteen','1 1 15','hi = mid - 1 would lose index 2, which could be the actual minimum.'],
+          ['three-four-nine','3 4 9','This is the wrong branch. nums[mid] is 3, not greater than the right value 9.'],
+          ['one-two-three','1 2 3','Correct. mid is 2; keep it inside the inclusive remaining range by setting hi = mid.']]),
+      card('containerWater-move','search','Move the shorter wall, then measure the new pair',
+        'height = [10, 6, 4, 3]\nleft, right = 0, 3\nif height[left] < height[right]:\n    left += 1\nelse:\n    right -= 1\nprint(left, right, (right - left) * min(height[left], height[right]))','zero-two-eight',[
+          ['one-three-six','1 3 6','That moves the taller left wall. The shorter right wall is the limiting one and must move inward.'],
+          ['zero-two-eight','0 2 8','Correct. Move right to 2, keeping the taller wall at zero. Width 2 times shorter height 4 is 8.'],
+          ['one-two-four','1 2 4','Moving both pointers loses useful possible pairs. Only the shorter wall moves.']]),
+      card('window-shrink','search','Shrink repeatedly from the actual left edge',
+        's = "xbyb"\nseen = set(s[:3])\nleft = 0\nch = s[3]\nwhile ch in seen:\n    seen.remove(s[left])\n    left += 1\nprint(left, sorted(seen))','two-y',[
+          ['one-b-y',"1 ['b', 'y']",'One removal leaves an earlier b. The loop removes x, then the previous b.'],
+          ['one-x-y',"1 ['x', 'y']",'Removing the incoming b directly misaligns the set and the actual left boundary. Remove s[left].'],
+          ['two-y',"2 ['y']",'Correct. Removing x and then b advances left to 2. Only y remains before adding the new b.']]),
+      card('lastStone-negate','heaps','Negative heap keys return positive maximum weights',
+        'import heapq\nweights = [4, 12, 7]\nkeys = [-w for w in weights]\nheapq.heapify(keys)\nprint(-heapq.heappop(keys), -keys[0], weights[-1])','twelve-seven-seven',[
+          ['four-seven-seven','4 7 7','The heap keys are negative, so the smallest key is -12. This represents the largest original weight.'],
+          ['twelve-seven-seven','12 7 7','Correct. Pop and negate -12 to get 12. The next root is -7; the copied original still ends in 7.'],
+          ['negative-twelve-negative-seven-seven','-12 -7 7','These are the stored keys, but the print expressions negate both to recover positive weights.']]),
+      card('lastStone-heapify','heaps','Heapify returns None but changes its list',
+        'import heapq\nkeys = [8, 3, 10]\nresult = heapq.heapify(keys)\nprint(result, keys[0])','none-three',[
+          ['true-three','True 3','heapify is not a success predicate. It rearranges its argument and returns None.'],
+          ['none-eight','None 8','The result is None, but heapify changes the list so its smallest value is at index zero.'],
+          ['none-three','None 3','Correct. The smallest key 3 becomes the root; the in-place call returns None.']]),
+      card('uniquePaths-combine','dp','A rolling row uses the just-updated left entry',
+        'row = [1, 3, 6, 10]\nfor col in range(1, len(row)):\n    row[col] += row[col - 1]\nprint(row)','one-four-ten-twenty',[
+          ['one-four-nine-sixteen','[1, 4, 9, 16]','That reuses old left entries 3 and 6. The loop works left to right, so it uses the new values 4 and 10.'],
+          ['one-four-ten-twenty','[1, 4, 10, 20]','Correct. 3+1 is 4, then 6+4 is 10, then 10+10 is 20.'],
+          ['one-one-one-one','[1, 1, 1, 1]','That overwrites with the left value rather than adding the old above count.']]),
+      card('oranges-wave','queues','Freeze the number of queued items for this wave',
+        'from collections import deque\nready = deque([3, 8])\nfor _ in range(len(ready)):\n    x = ready.popleft()\n    ready.append(2*x)\nprint(list(ready), len(ready))','six-sixteen-two',[
+          ['three-thirtytwo-two','[3, 32] 2','That uses the back of the queue, processing a just-appended item ahead of the old front.'],
+          ['six-sixteen-two','[6, 16] 2','Correct. The range is fixed at two iterations. Each original front leaves once; new items wait.'],
+          ['three-eight-six-sixteen-four','[3, 8, 6, 16] 4','That appends but does not dequeue the original items. popleft removes each one.']]),
+    ];
+    const round=id=>{
+      if(id!=='mixed')return topics.some(t=>t.id===id)?variants.filter(v=>v.topic===id):[];
+      const groups=topics.map(t=>variants.filter(v=>v.topic===t.id)),mixed=[];
+      for(let i=0;i<Math.max(...groups.map(g=>g.length));i++)for(const group of groups)if(group[i])mixed.push(group[i]);
+      return mixed;
+    };
+    return {topics,variants,round};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -4948,5 +5049,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, scratch, dispatchTransfer, heldOutTransfer };
 })();
