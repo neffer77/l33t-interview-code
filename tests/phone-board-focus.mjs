@@ -135,6 +135,7 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
 // real curriculum models; text/route contracts should not first fail in CI.
 for(const fixture of [
   {id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor',approach:'directed-walk',mode:'lca',label:'Practice BST ancestor node-walk operations',choice:'lcaChoice',keys:['while-value','while-node','while-index'],correct:'while-node',trace:'lcaTrace'},
+  {id:'max-profit',title:'Best Time to Buy and Sell Stock',prompt:'Find best later sale',approach:'earlier-low',mode:'stock',label:'Practice running minimum operations',choice:'stockChoice',keys:['zero-low','infinite-low','first-unchecked'],correct:'infinite-low',trace:'stockTrace',brief:'Help the depot plan'},
   {id:'find-min-rotated',title:'Find Minimum in Rotated Sorted Array',prompt:'Find the lowest price',approach:'minimum-boundary',mode:'minimum',label:'Practice minimum-boundary binary search operations',choice:'minimumChoice',keys:['past-end','last-index','skip-first'],correct:'last-index',trace:'minimumTrace'},
   {id:'largest-rectangle',title:'Largest Rectangle in Histogram',prompt:'Find the largest skyline',approach:'monotonic-start-stack',mode:'histogram',label:'Practice monotonic histogram stack operations',choice:'histogramChoice',keys:['dict-stack','empty-stack-best','seed-first'],correct:'empty-stack-best',trace:'histogramTrace'},
   {id:'last-stone',title:'Last Stone Weight',prompt:'Smash heaviest stones',approach:'max-heap-smash',mode:'lastStone',label:'Practice heap smash operations',choice:'lastStoneChoice',keys:['import-deque','import-heapq','import-priority'],correct:'import-heapq',trace:'lastStoneTrace'},
@@ -157,16 +158,17 @@ for(const fixture of [
   const ctx=vm.createContext({window,document:doc,state,active:view,
     paintPrep:(v,prep)=>{v.prep=prep},approachHeader:()=>({top:element('header'),heading:element('h2')}),
     prepNav:()=>element('nav'),approachFeedback:()=>element('p'),persist(){},
-    approachJobBrief:()=>null,construction:()=>null,city:()=>null});
+    approachJobBrief:()=>fixture.brief||null,construction:()=>null,city:()=>null});
   vm.runInContext(fs.readFileSync('src/curriculum/phone-practice.js','utf8'),ctx);
   vm.runInContext(fs.readFileSync('src/curriculum/approach-practice.js','utf8'),ctx);
-  vm.runInContext('const M=window.CodeopolisPhonePractice,A=window.CodeopolisApproachPractice;const approachFor=id=>A.getForChallenge(id,null);'+
+  vm.runInContext('const M=window.CodeopolisPhonePractice,A=window.CodeopolisApproachPractice;const approachFor=id=>A.getForChallenge(id,approachJobBrief(id));'+
     source.slice(source.indexOf('  const drills ='),source.indexOf('  if (!M) return;'))+
     source.slice(source.indexOf('  function el('),source.indexOf('  const text ='))+
     source.slice(source.indexOf('  function optionButtons('),source.indexOf('  function showThinkFirst('))+
     source.slice(source.indexOf('  function showApproach('),source.indexOf('  function restorePrep('))+
+    source.slice(source.indexOf('  function restorePrep('),source.indexOf('  function restorePrep(')+source.slice(source.indexOf('  function restorePrep(')).indexOf('\n  }')+4)+
     source.slice(source.indexOf('  function handleClick('),source.indexOf('  function clearReturnFocus('))+
-    ';globalThis.show=showApproach;globalThis.click=handleClick;',ctx);
+    ';globalThis.show=showApproach;globalThis.restore=restorePrep;globalThis.click=handleClick;',ctx);
   const controls=()=>flat(view.approach).filter(n=>n.tag==='button');
   function press(node){assert.ok(node);ctx.click(view,{target:node})}
   ctx.show(view,view.parent.id);
@@ -182,5 +184,6 @@ for(const fixture of [
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  if(fixture.id==='max-profit'){const prep=view.prep;ctx.approachJobBrief=()=>null;const cold={parent:view.parent,approach:element('section')};ctx.restore(cold,prep);assert.equal(cold.prep,undefined,'Unresolved/stale actual depot origin must not expose stock operations');ctx.approachJobBrief=()=>fixture.brief;ctx.restore(cold,prep);assert.equal(cold.prep.mode,'stock');assert.equal(cold.prep.answers[0],fixture.correct);}
   console.log(fixture.title+' actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
 }

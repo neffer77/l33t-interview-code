@@ -2440,6 +2440,42 @@ assert.match(setOps.steps[2].choices.find(c => c[0] === 'add-first')[3], /8 in s
 assert.match(setOps.steps[2].choices.find(c => c[0] === 'check-first')[3], /False.*\{4, 8\}/);
 
 
+const stockOps=approach.stockOps;
+assert.ok(stockOps,'The actual depot running-minimum brief needs concrete Python operation practice');
+assert.deepEqual(Array.from(stockOps.steps,s=>s.correct),['infinite-low','zero-profit','later-sale-days','earlier-price','max-difference','return-best']);
+const stockParts=stockOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const stockOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools
+parts=json.loads(sys.argv[1]);body='def max_profit(prices):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['max_profit']
+def oracle(a):return max([0]+[a[sell]-a[buy] for buy in range(len(a)) for sell in range(buy+1,len(a))])
+checks=0
+for n in range(8):
+    for values in itertools.product(range(5),repeat=n):
+        a=list(values);assert solve(a)==oracle(values) and a==list(values),values;checks+=1
+for values in [[7,1,5,3,6,4],[7,6,4,3,1],[1,2],[2,4,1],[5],[0,0],[10**80,10**80+7],[-4,-2,-7]]:
+    a=list(values);assert solve(a)==oracle(values) and a==values
+# Distinct later sale excludes negative-index wraparound and lookahead.
+def wrong(old,new,a):
+    bad={};exec(body.replace(old,new),bad)
+    try:actual=bad['max_profit'](a.copy())
+    except (IndexError,TypeError,NameError):return
+    assert actual!=oracle(a),(old,new,a,actual)
+wrong('float("inf")','0',[4,5])
+wrong('best = 0','best = -1',[7,6])
+wrong('range(1, len(prices))','range(len(prices))',[7,1])
+wrong('prices[day - 1]','prices[day]',[1,3])
+wrong('low = min(low, prices[day - 1])','low = prices[day - 1]',[1,3,6])
+wrong('max(best, prices[day] - low)','prices[day] - low',[2,6,3])
+wrong('return best','return low',[7,6])
+print(f'Stock independent all earlier-buy/later-sell pairs oracle: {checks} nonnegative arrays, empty/singleton/equal/descending and large integers, input preserved; seven faulty operations')
+`,JSON.stringify(stockParts)],{encoding:'utf8'});
+assert.equal(stockOracle.status,0,stockOracle.stderr);console.log(stockOracle.stdout.trim());
+const stockBefore=stockOps.record([],0,'infinite-low');
+assert.deepEqual(Array.from(stockOps.retry(stockOps.record(stockBefore,1,'negative-profit'),1)),Array.from(stockBefore));
+assert.equal(stockOps.retry(stockOps.record(stockBefore,1,'zero-profit'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='max-profit'),'depot operation practice must not enter mixed review');
+
 const stockRep = approach.get('max-profit');
 assert.ok(stockRep, 'The depot job needs its running-minimum warm-up');
 assert.equal(approach.getForChallenge('max-profit', null), undefined);
