@@ -1934,7 +1934,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     print(f'Valid Parentheses same-mission Assemble {placed["id"]} {page.viewport_size}: shown Python, two examples, hidden reject, one canonical assisted payout, exact plot, repeat/reload and separate drafts: OK', flush=True)
 
 
-def stock_running_minimum(page, editor, placed, draft, out, skip=False):
+def stock_running_minimum(page, editor, placed, draft, out, skip=False, operations=False):
     entry = page.get_by_role('button',name='Think first',exact=True)
     card = page.locator('[data-approach-practice]')
     write = card.get_by_role('button',name='Write Python',exact=True)
@@ -1942,10 +1942,10 @@ def stock_running_minimum(page, editor, placed, draft, out, skip=False):
     read = """() => {
       const s = Codeopolis.game.state;
       return {current:s.current, origin:s.r4Construction.neighborhoodJob,
-        completed:s.r4Construction.neighborhoodCompletion, attempts:s.attempts, daily:s.daily,
+        completed:s.r4Construction.neighborhoodCompletion, attempts:s.attempts, daily:s.daily, hints:s.hints,
         history:s.history, mastery:s.mastery, rewards:s.codingRewards,
         board:CodeopolisPhonePractice.load(localStorage, CodeopolisPhonePractice.get('max-profit'), 'mission'),
-        scratch:localStorage.getItem('codeopolis.unaidedPython.v1')};
+        scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')};
     }"""
     seen = "() => Object.hasOwn(Codeopolis.game.state.approachPractice || {}, 'max-profit')"
     def lesson_state():
@@ -1994,6 +1994,71 @@ def stock_running_minimum(page, editor, placed, draft, out, skip=False):
     after = lesson_state()
     assert after == before, {k: (v, after.get(k)) for k,v in before.items() if v != after.get(k)}
     print(f'Stock depot running-minimum recall {placed["id"]} {page.viewport_size}: same job before choices, Mixed review, {answer} feedback, trace, same draft and no payout: OK',flush=True)
+    if not operations:return
+    # The genuine earned House job supplies the 320×390 short phone case;
+    # Park already uses 390×500. Keep the original route size for subsequent
+    # placement/receipt tests. Nothing here manufactures a City job or award.
+    original_viewport=page.viewport_size
+    if placed['id']=='house':page.set_viewport_size({'width':320,'height':390})
+    assert page.viewport_size in ({'width':320,'height':390},{'width':390,'height':500})
+    entry.tap();board=page.locator('[data-phone-practice]')
+    card.get_by_role('button',name='Assemble',exact=True).tap()
+    expect(board.get_by_role('heading',name=title,exact=True)).to_be_visible()
+    assert before['board']['order']==[],before['board']
+    board.locator('[data-pp-tile="floor"]').tap()
+    board.get_by_role('button',name='Add to end',exact=True).tap()
+    expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','floor')
+    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    partial=lesson_state();assert partial['board']['order']==['floor']
+    assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
+    entry.tap();launch=card.get_by_role('button',name='Practice running minimum operations',exact=True)
+    expect(launch).to_have_attribute('data-pp-id','stock');launch.tap()
+    choose_buttons=card.locator('[data-stock-choice]');trace=card.locator('[data-stock-trace]')
+    def choose(key):
+        button=card.locator(f'[data-stock-choice="{key}"]');button.scroll_into_view_if_needed()
+        hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
+        assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+        page.evaluate("""()=>{window.__stockTouch=null;document.addEventListener('click',e=>{const b=e.target.closest?.('[data-stock-choice]');window.__stockTouch={trusted:e.isTrusted,key:b?.dataset.stockChoice};},{once:true,capture:true})}""")
+        page.touchscreen.tap(hit['x'],hit['y']);assert page.evaluate('()=>window.__stockTouch')=={'trusted':True,'key':key}
+    steps=[
+      ('zero-low','wrong: phantom purchase at 0','infinite-low','low = inf; no purchase yet'),
+      ('negative-profit','wrong: starts with a loss','zero-profit','best = 0'),
+      ('start-zero-day','wrong: day - 1 wraps to last price','later-sale-days','sale days = 1, 2'),
+      ('today-only-start','wrong: first buy day omitted','earlier-price','low = min(1,3) = 1'),
+      ('overwrite-profit','wrong: best drops to 1','max-difference','best = max(4,3-2) = 4'),
+      ('return-low','wrong: returns 1','return-best','returns best = 5'),
+    ]
+    for index,(wrong,negative,correct,positive) in enumerate(steps):
+        expect(choose_buttons).to_have_count(0)
+        card.get_by_role('button',name='Show choices',exact=True).tap();choose(wrong)
+        expect(trace).to_contain_text(negative)
+        if wrong=='today-only-start':
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            page.locator('#mobileStartup').wait_for(state='hidden',timeout=35000)
+            page.wait_for_function("()=>{const C=Codeopolis,g=C.game;return !!C.ManualConstructionLoop?.activeJobBrief?.(g?.state,g?.world,'max-profit')}",timeout=60000)
+            R14.switch_view(page,'challenge')
+            expect(trace).to_contain_text(negative,timeout=15000)
+            expect(card.get_by_role('status')).to_contain_text('skips day 0 entirely')
+        card.get_by_role('button',name='Try this step again',exact=True).tap();choose(correct)
+        expect(trace).to_contain_text(positive)
+        if index<len(steps)-1:card.get_by_role('button',name='Next operation',exact=True).tap()
+    expect(card.get_by_role('status')).to_contain_text('O(n) time and O(1) extra space')
+    assert lesson_state()==partial,'Stock operations changed actual origin, board, progress or reward ledger'
+    if out:page.screenshot(path=str(out.with_name(f'{out.stem}-depot-running-minimum-{page.viewport_size["width"]}.png')))
+    card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','floor')
+    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    assert lesson_state()==partial
+    # Restore the intentionally created partial board through its own controls
+    # before the prior exact hidden-reject/accepted Assemble route begins.
+    page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+    board.locator('[data-pp-piece="floor"]').tap();board.get_by_role('button',name='Remove',exact=True).tap()
+    expect(board.locator('[data-pp-piece]')).to_have_count(0)
+    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    assert lesson_state()==before,'Test cleanup should restore original board and ledger'
+    print(f'Stock actual depot {placed["id"]} {page.viewport_size}: six optional earlier-buy operations trusted correction/reload, both real drafts, exact original plot and no payout: OK',flush=True)
+    if page.viewport_size!=original_viewport:page.set_viewport_size(original_viewport)
+
 
 
 def check_followup_assemble_chain(page, placed, placed_card, editor, submit, entry, out):
@@ -2095,7 +2160,7 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     draft='def max_profit(prices):\n    # This draft belongs to the depot job.\n    return 0\n'
     editor.fill(draft)
     editor.blur()
-    stock_running_minimum(page, editor, placed, draft, out)
+    stock_running_minimum(page, editor, placed, draft, out, operations=True)
     assemble_followup_job(page,placed,editor,draft,'max-profit',[previous],out)
     supply_shelf_job(page,placed,previous,editor,submit,back,entry,out,followup_assemble=True)
 

@@ -627,6 +627,69 @@
     trace: 'best = max(best, 5 - 1)  # best becomes 4\nlow = min(low, 5)      # low stays 1\n\n# [7, 6, 4]: no later price is higher, so best stays 0.',
   };
 
+  const stockOps = operations([
+    {
+      id: 'floor', title: 'Initialize the cheapest earlier price safely',
+      question: 'Before any buying day has been considered, which Python value allows the first real price to become the minimum without inventing a free purchase or reading an empty list?',
+      before: 'prices = [4,5]; no earlier price yet', correct: 'infinite-low',
+      choices: [
+        ['zero-low', 'low = 0', 'That invents a zero-price buying day when every real price is positive. In [4,5] it could claim profit 5 instead of 1.', 'wrong: phantom purchase at 0'],
+        ['infinite-low', 'low = float("inf")', 'Yes. Positive infinity is greater than any finite price, so the first real earlier price replaces it. No indexing is needed until the loop runs.', 'low = inf; no purchase yet'],
+        ['first-unchecked', 'low = prices[0]', 'This can also work with a nonempty guard, but accessing prices[0] directly fails for an empty list. The infinity sentinel handles that case without indexing.', 'wrong on empty input: IndexError'],
+      ],
+    },
+    {
+      id: 'best', title: 'Start with zero profit rather than a fictitious trade',
+      question: 'For a decreasing market such as [7,6,4], no profitable buy followed by a later sale exists. Which initial maximum allows the player to choose no transaction?',
+      before: 'prices = [7,6,4]; no positive profit', correct: 'zero-profit',
+      choices: [
+        ['negative-profit', 'best = -1', 'A decline or a single day should return zero, not a fabricated loss. With [7,6], this could return −1.', 'wrong: starts with a loss'],
+        ['zero-profit', 'best = 0', 'Yes. Zero means no profitable transaction found, which is valid when every later price is equal or lower. Only larger gains replace it.', 'best = 0'],
+        ['price-as-profit', 'best = prices[0]', 'A price is not a profit. This also indexes an empty input and can return a nonexistent gain.', 'wrong: starts with a purchase price'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Start selling candidates on the second day',
+      question: 'The buy must happen strictly before the sell. Which loop enumerates valid sale-day indices in this solution, where each iteration will include prices[day - 1] among its buying candidates?',
+      before: 'prices = [7,1,5]; day 0 has no earlier buy', correct: 'later-sale-days',
+      choices: [
+        ['start-zero-day', 'for day in range(len(prices)):', 'At day 0, prices[day - 1] is prices[-1], the last price in Python. This wrongly looks into the future: [7,1] can claim profit 6.', 'wrong: day - 1 wraps to last price'],
+        ['later-sale-days', 'for day in range(1, len(prices)):', 'Yes. Each sale day now has at least one earlier buying candidate. An empty or single-day list never enters the loop, so the answer remains zero.', 'sale days = 1, 2'],
+        ['skip-last-sale', 'for day in range(1, len(prices) - 1):', 'The range end is exclusive; this omits the final sale day. [1,2] would miss the only profitable transaction.', 'wrong: final sale day excluded'],
+      ],
+    },
+    {
+      id: 'buy', title: 'Keep the cheapest strictly earlier buying day',
+      question: 'Today is day 2 in [1,3,6]. The previous running low is 1 and yesterday cost 3. Which update incorporates yesterday without losing the cheapest earlier day or treating today as a buy?',
+      before: 'day = 2; low = 1; prices[day - 1] = 3; prices[day] = 6', correct: 'earlier-price',
+      choices: [
+        ['yesterday-only', '    low = prices[day - 1]', 'Yesterday is eligible, but might not be cheapest. Dropping the previous low misses buying at 1 then selling at 6 for profit 5.', 'wrong: low becomes 3'],
+        ['earlier-price', '    low = min(low, prices[day - 1])', 'Yes. Keep the lesser of the previous running low and yesterday. Before calculating today’s gain, low is now the smallest price among all strictly earlier days.', 'low = min(1,3) = 1'],
+        ['today-only-start', '    low = min(low, prices[day])', 'With this exact setup the loop starts at day 1, so this skips day 0 entirely. [1,3] would miss the valid profit 2. Comparing the current price in a loop that starts at day 0 can be another valid formulation with best initialized to zero, but it is not this earlier-day invariant.', 'wrong: first buy day omitted'],
+      ],
+    },
+    {
+      id: 'gain', title: 'Compare today’s possible gain with the best previous trade',
+      question: 'After buying at 2, an earlier sale at 6 already gave profit 4. Today’s price is 3. Which update keeps the globally best gain instead of overwriting it with today’s smaller gain?',
+      before: 'low = 2; prices[day] = 3; best = 4', correct: 'max-difference',
+      choices: [
+        ['overwrite-profit', '    best = prices[day] - low', 'This gets today’s gain 1 but forgets the previous best 4. The answer is the maximum across every valid sale day.', 'wrong: best drops to 1'],
+        ['max-difference', '    best = max(best, prices[day] - low)', 'Yes. Sale price minus earlier buy price is today’s possible gain. max retains 4 even though today’s gain is 1. Zero also protects a decreasing market.', 'best = max(4,3-2) = 4'],
+        ['reverse-profit', '    best = max(best, low - prices[day])', 'Profit is revenue minus cost, not cost minus revenue. Reversing subtraction can treat price declines as gains.', 'wrong: subtraction backwards'],
+      ],
+    },
+    {
+      id: 'return', title: 'Return the best profit after every possible later sale',
+      question: 'The full scan of [7,1,5,3,6,4] leaves low = 1 and best = 5. Which return value matches the mission’s request, including a zero result when no trade is worthwhile?',
+      before: 'low = 1; best = 5; all sale days processed', correct: 'return-best',
+      choices: [
+        ['return-low', 'return low', 'This returns the cheapest buying price 1, not the largest later-sale profit 5.', 'wrong: returns 1'],
+        ['return-best', 'return best', 'Yes. Each day is processed once with a constant number of values. O(n) time and O(1) extra space; no input mutation. Empty, one-day, equal and decreasing prices return 0.', 'returns best = 5'],
+        ['return-latest', 'return prices[-1] - low', 'This measures selling on the final day only, and could miss an earlier peak. Here it returns 3 instead of 5.', 'wrong: returns final-day gain 3'],
+      ],
+    },
+  ], true);
+
   const heapBrief = {
     id: 'k-closest', title: 'K Closest Points to Origin',
     prompt: 'A city planner receives locations one at a time and needs only the k nearest to the origin. If you can retain at most k points, which point should you remove whenever a new one makes the collection too large?',
@@ -4403,5 +4466,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, stockOps, scratch, dispatchTransfer };
 })();
