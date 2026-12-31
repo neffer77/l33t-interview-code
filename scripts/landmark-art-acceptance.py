@@ -333,6 +333,11 @@ def run(browser, args):
         raise
     expect(manager.locator(".p1-manager-title")).to_contain_text(name)
     expect(manager.locator(".p1-manager-note")).to_contain_text("2×2 footprint")
+    if not args.before:
+        op=manager.locator(".p1-plot-operation[data-plot-operation]")
+        expect(op).to_have_attribute("data-operation-state","operating")
+        expect(op).to_contain_text("Condition")
+        expect(op).to_contain_text("upkeep/min")
     upgrade = manager.locator(".p1-upgrade")
     expect(upgrade).to_be_enabled()
     if landmark_id in DEDICATED_TIER_II and not args.before:
