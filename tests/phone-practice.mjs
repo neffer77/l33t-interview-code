@@ -2928,3 +2928,81 @@ print(f'Held-out adjacent-pair cancellation independent repeated-splice oracle: 
 `,JSON.stringify(task)],{encoding:'utf8'});
  assert.equal(probe.status,0,probe.stderr);console.log(probe.stdout.trim());
 }
+
+// A distinct second source may coexist with every existing stack record.
+{
+ const U=approach.heldOutTransfer,H=U.hash;
+ assert.ok(H,'Independent Two Sum transfer track required');
+ const at=Date.parse('2026-12-20T10:00:00Z'),iso=new Date(at).toISOString(),due=at+48*60*60*1000;
+ const stack={id:'valid-parens',passed:true,stage:'all',skillEvidence:'independent',at:iso};
+ const row={...stack,id:'two-sum'};
+ const state={solved:['valid-parens','two-sum'],mastery:{'valid-parens':{passes:1},'two-sum':{passes:1}},history:[row,stack],
+  skillGraphEvidence:{version:1,challenges:{'valid-parens':{at:iso},'two-sum':{at:iso}}}};
+ const data=new Map(),store={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+ assert.equal(H.gate({...state,history:[{...row,skillEvidence:'assisted',assemblyAssisted:true},stack]},due),null);
+ assert.equal(H.gate({...state,history:[row,{...row,at:new Date(at-1).toISOString(),skillEvidence:'coached',approachAssisted:true},stack],mastery:{'two-sum':{passes:2}}},due),null);
+ assert.equal(H.gate({...state,history:[]},due),null);
+ assert.equal(H.recordSource(state,{id:'two-sum'},{...row,skillEvidence:'assisted',assemblyAssisted:true},true),false);
+ assert.equal(H.recordSource(state,{id:'two-sum'},row,false),false);
+ assert.equal(H.gate(state,due-1).ready,false);assert.equal(H.open(store,state,due-1),null);
+ assert.equal(U.recordSource(state,{id:'valid-parens'},stack,true),true);
+ assert.equal(U.recordSource(state,{id:'two-sum'},row,true),true);
+ assert.equal(state.heldOutPythonSource.at,iso);assert.equal(state.heldOutPythonTwoSumSource.at,iso);
+ assert.equal(H.summary(store,state,due).phase,'ready');assert.equal(data.size,0);
+ const before=JSON.stringify(state),s=U.open(store,state,due),h=H.open(store,state,due);
+ assert.notEqual(h.draft,s.draft);assert.equal(data.size,2);
+ const a=s.draft+'return s',b=h.draft+'return 0',c=h.draft+'return 1';
+ assert.equal(U.saveDraft(store,state,a,due),true);assert.equal(H.saveDraft(store,state,b,due),true);
+ const stackReceipt=U.finishCheck(store,state,'passed',a,due);
+ assert.equal(H.finishCheck(store,state,'additional',b,due).first.outcome,'additional');
+ assert.equal(H.saveDraft(store,state,c,due+1),true);
+ assert.equal(H.finishCheck(store,state,'passed',b,due+1),null);
+ assert.equal(H.finishCheck(store,state,'unavailable',c,due+1),null);
+ const result=H.finishCheck(store,state,'passed',c,due+1);
+ assert.equal(result.first.outcome,'additional');assert.equal(result.latest.outcome,'passed');
+ assert.equal(H.load(store,state,due+1).draft,c);assert.deepEqual(U.load(store,state,due+1),stackReceipt);
+ assert.equal(H.summary(store,state,due).phase,'blocked');
+ assert.equal(H.summary(store,state,due+1).phase,'checked');
+ assert.equal(H.load(store,{...state,solved:['valid-parens']},due+1),null);
+ assert.equal(JSON.stringify(state),before);
+ const probe=spawnSync('python3',['-c',String.raw`
+import itertools,json,sys
+task=json.loads(sys.argv[1])
+def solve(nums,target):
+    counts={}
+    total=0
+    for x in nums:
+        total+=counts.get(target-x,0)
+        counts[x]=counts.get(x,0)+1
+    return total
+def oracle(nums,target):
+    return sum(x+y==target for i,x in enumerate(nums) for y in nums[i+1:])
+checks=0
+for n in range(7):
+    for a in itertools.product(range(-2,3),repeat=n):
+        for t in range(-4,5):
+            assert solve(a,t)==oracle(a,t);checks+=1
+for args,expected in task['public']+task['hidden']:
+    a,t=eval(args);assert oracle(a,t)==eval(expected)
+assert oracle([1,1,4,4],5)==4
+assert oracle([0,0,0],0)==3
+assert oracle([-2,2,-2,2],0)==4
+assert oracle([3],6)==0
+assert oracle([2,3,2,3],5)==4
+def distinct_only(a,t):
+    return sum(x<t-x and t-x in set(a) for x in set(a))
+def single_pair(a,t):
+    return int(any(x+y==t for i,x in enumerate(a) for y in a[i+1:]))
+def self_and_double(a,t):
+    return sum(x+y==t for x in a for y in a)
+def set_seen(a,t):
+    seen=set();n=0
+    for x in a:
+        n+=t-x in seen;seen.add(x)
+    return n
+for a,t,wrong in [([1,1,4,4],5,distinct_only),([0,0,0],0,single_pair),([3],6,self_and_double),([-2,2,-2,2],0,set_seen)]:
+    assert wrong(a,t)!=oracle(a,t)
+print(f'Held-out all target index pairs: {checks} brute pair comparisons; duplicate multiplicity, equality, negatives, no self-pair, all public and hidden cases')
+`,JSON.stringify(H.problem)],{encoding:'utf8'});
+ assert.equal(probe.status,0,probe.stderr);console.log(probe.stdout.trim());
+}

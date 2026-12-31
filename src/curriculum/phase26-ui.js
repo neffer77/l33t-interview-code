@@ -26,14 +26,26 @@ class Phase26UI{
       <section class="shop-item"><h3>Next evidence gaps</h3><div class="p26-weak">${weak.map(s=>`<div><b>${s.name}</b><span>${s.group} · ${s.status}</span>${s.prereq.length?`<small>Prereq: ${s.prereq.map(id=>escapeText(window.Phase26Skills.find(x=>x.id===id)?.name||id)).join(', ')}</small>`:''}</div>`).join('')}</div></section>`;
   }
   refreshTransfer(){
-    const host=document.getElementById('statsTab'),U=window.CodeopolisApproachPractice?.heldOutTransfer;
-    if(!host||!U?.summary)return;
-    let panel=host.querySelector('#heldOutTransferProgress');
+    const host=document.getElementById('statsTab'),root=window.CodeopolisApproachPractice?.heldOutTransfer;
+    if(!host||!root?.summary)return;
+    const current=typeof state!=='undefined'?state:this.game.state;
+    let store=null;try{store=window.localStorage}catch{}
+    const models=[root,root.hash].filter(Boolean);
+    for(const U of models)this.refreshTransferTrack(host,U,store,current);
+    const waiting=models.map(U=>U.summary(store,current)).filter(m=>m.phase==='waiting').map(m=>m.deadline).sort((a,b)=>a-b)[0]??null;
+    if(waiting!==this.transferWakeAt){
+      clearTimeout(this.transferWake);this.transferWakeAt=waiting;
+      if(waiting!=null)this.transferWake=setTimeout(()=>{this.transferWakeAt=null;this.refreshTransfer()},Math.min(Math.max(250,waiting-Date.now()),2147483647));
+    }
+  }
+  refreshTransferTrack(host,U,store,current){
+    const isHash=U.trackId==='hash',suffix=isHash?'Hash':'',id='heldOutTransferProgress'+suffix,titleId='heldOutTransferTitle'+suffix;
+    let panel=host.querySelector('#'+id);
     if(!panel){
-      panel=document.createElement('section');panel.id='heldOutTransferProgress';panel.className='shop-item p26-transfer';
-      panel.setAttribute('aria-labelledby','heldOutTransferTitle');
+      panel=document.createElement('section');panel.id=id;panel.className='shop-item p26-transfer';
+      panel.setAttribute('aria-labelledby',titleId);
       // All controls are retained while their actual evidence changes.
-      panel.innerHTML='<h3 id="heldOutTransferTitle">Independent transfer</h3><p class="muted">A delayed, different Python problem without hints or code pieces. Practice evidence only; no City reward, mastery or readiness score.</p><div data-transfer-phase role="status" class="p26-transfer-phase"></div><p data-transfer-source class="muted"></p><p data-transfer-detail></p><div data-transfer-first></div><div data-transfer-latest></div><p data-transfer-draft class="muted"></p><button type="button" class="btn primary p26-transfer-start" data-pp-action="held-out-progress" hidden>Start delayed Python</button><p data-transfer-error role="status" class="muted"></p>';
+      panel.innerHTML='<h3 id="'+titleId+'">Independent transfer'+(isHash?' · Two Sum':'')+'</h3><p class="muted">A delayed, different Python problem without hints or code pieces. Practice evidence only; no City reward, mastery or readiness score.</p><div data-transfer-phase role="status" class="p26-transfer-phase"></div><p data-transfer-source class="muted"></p><p data-transfer-detail></p><div data-transfer-first></div><div data-transfer-latest></div><p data-transfer-draft class="muted"></p><button type="button" class="btn primary p26-transfer-start" data-pp-action="'+(isHash?'held-out-hash-progress':'held-out-progress')+'" hidden>Start delayed Python</button><p data-transfer-error role="status" class="muted"></p>';
       host.insertBefore(panel,host.querySelector(':scope > h3')||null);
       panel.querySelector('button').onclick=()=>{
         const current=typeof state!=='undefined'?state:this.game.state;
@@ -41,20 +53,18 @@ class Phase26UI{
         const model=U.summary(store,current);
         const mock=typeof currentMock==='function'&&!!currentMock();
         if(mock||!['ready','draft','checked'].includes(model.phase))return this.refreshTransfer();
-        const ok=window.CodeopolisPhonePracticeUI?.resumeHeldOutFromProgress?.();
+        const ok=window.CodeopolisPhonePracticeUI?.resumeHeldOutFromProgress?.(U.trackId);
         const error=panel.querySelector('[data-transfer-error]');error.textContent=ok?'':'Finish the current Python check or check device storage, then try again.';error.hidden=ok;
       };
     }
-    let store=null;try{store=window.localStorage}catch{}
-    const current=typeof state!=='undefined'?state:this.game.state;
     const model=U.summary(store,current),mock=typeof currentMock==='function'&&!!currentMock();
     const date=at=>new Date(at).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
     const outcomes={examples:'Examples did not pass',additional:'Additional tests did not pass',passed:'All Python tests passed'};
     const set=(key,value)=>{const target=panel.querySelector('[data-transfer-'+key+']');if(target.textContent!==value)target.textContent=value;target.hidden=!value;};
     const labels={unearned:'Not yet eligible',waiting:'Waiting 48 hours',ready:'Ready now',draft:'Draft saved',checked:'Result recorded',blocked:'Saved evidence unavailable'};
     set('phase',labels[model.phase]||'Not yet eligible');
-    set('source',model.sourceAt!=null?'Source: independent first Valid Parentheses acceptance · '+date(model.sourceAt):'');
-    const detail=model.phase==='unearned'?(model.previouslySolved?'No qualifying first independent acceptance was recorded for this city. Assisted or unknown earlier results do not qualify.':'First independently accept Valid Parentheses to qualify for this delayed task.')
+    set('source',model.sourceAt!=null?'Source: independent first '+U.sourceName+' acceptance · '+date(model.sourceAt):'');
+    const detail=model.phase==='unearned'?(model.previouslySolved?'No qualifying first independent acceptance was recorded for this city. Assisted or unknown earlier results do not qualify.':'First independently accept '+U.sourceName+' to qualify for this delayed task.')
       :model.phase==='waiting'?'Opens '+date(model.deadline)+'. There is no penalty for taking a break.'
       :model.phase==='blocked'?'Check device clock or storage. Your earlier evidence has not been reset.'
       :model.phase==='ready'?'A new unseen-in-app Python task is ready. Open it when you want.'
@@ -68,11 +78,7 @@ class Phase26UI{
     if(button.textContent!==label)button.textContent=label;
     button.hidden=!canOpen;button.disabled=mock;
     if(!canOpen)set('error','');
-    const waiting=model.phase==='waiting'?model.deadline:null;
-    if(waiting!==this.transferWakeAt){
-      clearTimeout(this.transferWake);this.transferWakeAt=waiting;
-      if(waiting!=null)this.transferWake=setTimeout(()=>{this.transferWakeAt=null;this.refreshTransfer()},Math.min(Math.max(250,waiting-Date.now()),2147483647));
-    }
+
   }
   refreshProgress(open){
     const host=document.getElementById('statsTab');if(!host)return;
