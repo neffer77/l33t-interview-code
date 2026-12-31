@@ -183,3 +183,41 @@ C.CodingRewardPipeline.evaluate=()=>({resourceId:'trade',amount:0});
 const noPaying=L.catalogTraining(marketCity,world,'market');
 assert.equal(noPaying.challenge,undefined,'an unlocked but non-paying replay is not a resource job');
 assert.match(noPaying.reason,/No eligible coding job/);
+
+// Ordinary unlocked construction is not a learning unlock. Offer only
+// actually missing spendable resources, and never create a purchase receipt.
+const home={def:{id:'house',name:'Housing Block'},locked:null,owned:0,affordable:false,
+  economyCost:{money:99,resources:{materials:3,trade:2}},missing:{resources:{materials:2,trade:1}}};
+const funding={current:'valid',solved:[],attempts:{valid:'unchanged'},learningResources:{balances:{materials:1,trade:1},capacity:{materials:250,trade:250}},learningCity:{goal:{buildingId:'unrelated'},history:[]}};
+C.BuildingRegistry.status=()=>home;
+C.ConceptResources.RESOURCE_DEFS={materials:{name:'Materials'},trade:{name:'Trade'}};
+C.AdaptiveChallengeSelector.ranked=()=>[{challenge:tradeB,resourceId:'trade'},{challenge:tradeA,resourceId:'trade'}];
+context.CHALLENGES=[tradeA,tradeB];available=new Set(['two-sum','valid-parens']);
+C.CodingRewardPipeline.evaluate=({challenge})=>({resourceId:'trade',amount:challenge===tradeB?4:0});
+context.selectChallenge=id=>{funding.current=id};
+const offer=L.catalogTraining(funding,world,'house');
+assert.equal(offer?.challenge?.id,'valid-parens','unlocked but unaffordable ordinary house must advertise an eligible actual shortfall');
+assert.equal(offer.requirement.id,'trade','skip a missing resource with no eligible job');
+assert.equal(offer.requirement.purchaseFunding,true);
+assert.equal(offer.requirement.need,1);
+assert.equal(L.trainCatalog(funding,world,'house','two-sum').ok,false);
+assert.equal(funding.current,'valid');
+assert.equal(L.trainCatalog(funding,world,'house','valid-parens',{x:3,y:4}).ok,true);
+assert.equal(funding.learningCity.goal.buildingId,'unrelated','do not replace independent pinned mastery goal');
+assert.equal(funding.learningCity.active.requirement.purchaseFunding,true);
+assert.equal(funding.learningCity.active.requirement.need,1);
+assert.deepEqual(funding.attempts,{valid:'unchanged'});
+L.pauseCatalog(funding);
+assert.equal(L.completeTraining(funding,world,rewarded('valid-parens','trade',4)),null);
+assert.equal(L.trainCatalog(funding,world,'house','valid-parens',{x:3,y:4}).ok,true);
+funding.learningResources.balances.trade=5;home.missing={resources:{materials:2}};
+const done=L.completeTraining(funding,world,rewarded('valid-parens','trade',4));
+assert.equal(done.purchaseFunding.granted,4);assert.equal(done.purchaseFunding.resourceId,'trade');
+assert.equal(done.purchaseFunding.ready,false);assert.equal(done.purchaseFunding.missing.resources.materials,2);
+assert.equal(done.unlocked,false);assert.equal(done.returnPending,true);assert.equal(done.feedback.buildReady,false);
+assert.equal(L.completeTraining(funding,world,rewarded('valid-parens','trade',4)),null);
+assert.equal(L.returnCatalog(funding,world),true);assert.equal(reopened.options.reviewId,'house');assert.equal(reopened.tile.x,3);
+home.owned=1;assert.equal(L.catalogTraining(funding,world,'house'),null);
+home.owned=0;home.affordable=true;assert.equal(L.catalogTraining(funding,world,'house'),null);
+home.affordable=false;home.locked='Requires research';assert.equal(L.catalogTraining(funding,world,'house'),null);
+console.log('Ordinary purchase funding: real quote, eligible resource, exact cancellation/return, partial and no fake unlock: OK');

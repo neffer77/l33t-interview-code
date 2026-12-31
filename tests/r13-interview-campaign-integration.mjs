@@ -410,3 +410,20 @@ assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catal
   target.tile.level=1;w.constructionProgress=()=>0.5;
   assert.equal(campaign.plotUpgradeOffer(s,w,origin),null);
 }
+
+// Scope the separate-purchase marker strictly to a live exact catalog
+// funding job, not ordinary practice, a paused project or mismatched judge.
+{
+  const cc={events:{emit(){}}};
+  const ctx=vm.createContext({window:{Codeopolis:cc},setInterval:()=>1});
+  for(const p of ['src/progression/concept-resources.js','src/progression/coding-reward-pipeline.js','src/civilization/simcity-growth-loop.js'])
+    vm.runInContext(fs.readFileSync(p,'utf8'),ctx);
+  const challenge={id:'one',district:'hash'},s={current:'one',learningCity:{active:{catalogReturn:true,challengeId:'one',requirement:{purchaseFunding:true}}}};
+  const reward=cc.CodingRewardPipeline.process(s,{challenge,correct:true});
+  assert.equal(reward.purchaseFunding,true);assert.ok(reward.granted>0);
+  assert.equal(cc.SimCityGrowthLoop.grow(s,{},reward).reason,'purchase funding requires a separate purchase');
+  s.learningCity.active.paused=true;
+  assert.equal(cc.CodingRewardPipeline.process(s,{challenge,correct:true}).purchaseFunding,undefined);
+  s.learningCity.active.paused=false;s.current='different';
+  assert.equal(cc.CodingRewardPipeline.process(s,{challenge,correct:true}).purchaseFunding,undefined);
+}

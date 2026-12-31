@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Earn a real city and exercise eligible exact catalog jobs, with and without a crisis."""
-import argparse, importlib.util, re
+import argparse, importlib.util, re, copy, json
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 spec=importlib.util.spec_from_file_location('crisis',Path(__file__).with_name('crisis-response-acceptance.py'))
@@ -197,6 +197,130 @@ def early_trade(p,_receipt,_editor,out):
     actual_code(p,name,id,check_board=False)
     complete(p,name,id,'Hash Market',before,out,'First paid House 390×500','trade',allow_bonus='park')
 
+
+def purchase_funding(b,args,storage,quote):
+    # Clone the actually earned city, then create exactly one spendable
+    # shortfall by LOWERING Trade only. Earned lifetime totals, solved jobs,
+    # city plots and coins are not seeded. The subsequent grant and purchase
+    # must both be actual UI/judge/economy transactions.
+    assert quote['def']['id']=='house' and not quote['locked'] and quote['owned']==0 and quote['affordable'],quote
+    cost=quote['economyCost'];need=cost['resources']['trade']
+    fixture=copy.deepcopy(storage)
+    raw=next(item for origin in fixture['origins'] for item in origin['localStorage'] if item['name']=='codeopolis-save')
+    saved=json.loads(raw['value']);old=saved['learningResources']['balances']['trade']
+    assert old>=need>0,(old,need,saved['learningResources'])
+    saved['learningResources']['balances']['trade']=need-1
+    raw['value']=json.dumps(saved)
+    print('Labeled downward-only wallet fixture on actual earned save: Trade',old,'→',need-1,'cost',need,flush=True)
+    for width,height in [(320,390),(390,500)]:
+        with b.new_context(viewport={'width':width,'height':height},storage_state=fixture,
+                           is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
+            p=ctx.new_page();p.goto(args.url,wait_until='domcontentloaded');R14.wait_city(p)
+            def q():return p.evaluate("()=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'house')")
+            def touch(btn,attribute=None):
+                btn.scroll_into_view_if_needed()
+                hit=btn.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                if attribute:
+                    p.evaluate("""a=>{window.__fundTouch=null;document.addEventListener('click',e=>{
+                      window.__fundTouch={trusted:e.isTrusted,value:e.target.closest('['+a+']')?.getAttribute(a)};
+                    },{once:true,capture:true})}""",attribute)
+                    value=btn.get_attribute(attribute)
+                p.touchscreen.tap(hit['x'],hit['y'])
+                if attribute:assert p.evaluate('()=>window.__fundTouch')=={'trusted':True,'value':value}
+            cat=open_catalog(p);card=card_for(cat,'house')
+            initial=q();print(f'{width}x{height} real ordinary Housing Block quote:',initial,flush=True)
+            assert not initial['locked'] and initial['owned']==0 and initial['missing']['resources']=={'trade':1},initial
+            expect(card.locator('[data-catalog-missing]')).to_contain_text('1 Trade')
+            expect(card.locator('[data-build-id]')).to_be_disabled()
+            expect(card).to_contain_text('Earn missing Trade for this purchase')
+            jobs=card.locator('[data-training-challenge]');expect(jobs.first).to_be_visible()
+            action=None
+            for i in range(jobs.count()):
+                candidate=jobs.nth(i)
+                if candidate.inner_text().split(': ',1)[1] in crisis.SOLUTIONS:
+                    action=candidate;break
+            assert action is not None,'Named eligible job must have an independent actual test solution'
+            id=action.get_attribute('data-training-challenge');name=action.inner_text().split(': ',1)[1]
+            before=snap(p)
+            touch(action,'data-training-challenge')
+            code=p.locator('#challengeTab');ed=code.locator('#editor')
+            expect(code.get_by_role('heading',name=name,exact=True)).to_be_visible(timeout=25000)
+            expect(p.locator('#worldMissionContext')).to_contain_text('City project · Housing Block')
+            active=snap(p)['active'];assert active['challengeId']==id and active['requirement']['purchaseFunding'] and active['requirement']['id']=='trade',active
+            assert snap(p)['drafts']==before['drafts']
+            draft=crisis.SOLUTIONS[name]+'\n# exact purchase-funding draft\n'
+            ed.fill(draft);ed.blur()
+            # Leave without grading, return the exact unpaid card and resume
+            # its genuine draft. No purchase or learning credit from opening.
+            tab(p,'city');cat=open_catalog(p);card=card_for(cat,'house')
+            assert q()['missing']['resources']=={'trade':1}
+            left=snap(p);assert left['history']==before['history'] and left['owned']==before['owned'] and left['placed']==before['placed']
+            touch(card.locator(f'[data-training-challenge="{id}"]'),'data-training-challenge')
+            expect(ed).to_have_value(draft)
+            p.reload(wait_until='domcontentloaded')
+            expect(code.get_by_role('heading',name=name,exact=True)).to_be_visible(timeout=45000)
+            expect(ed).to_have_value(draft)
+            expect(p.locator('#worldMissionContext')).to_contain_text('City project · Housing Block')
+            p.evaluate("""()=>{window.__projectDebits=[];Codeopolis.events.on('economy:spent',e=>{
+              if(/^(building|upgrade):/.test(e.source||''))window.__projectDebits.push(e)
+            })}""")
+            prior=snap(p);submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+            expect(submit).to_be_enabled(timeout=60000);touch(submit)
+            reward=p.locator('#rewardOverlay.show');expect(reward).to_be_visible(timeout=35000)
+            expect(reward.locator('[data-purchase-funding-receipt]')).to_contain_text('Housing Block')
+            expect(reward.locator('[data-purchase-funding-receipt]')).to_contain_text('No purchase made')
+            funded=snap(p);result=funded['pending']['purchaseFunding']
+            assert funded['pending']['buildingId']=='house' and funded['pending']['returnPending'] and not funded['pending']['unlocked'],funded['pending']
+            assert result['resourceId']=='trade' and result['granted']>0 and result['ready'],result
+            assert funded['reward']['resourceId']=='trade' and funded['reward']['granted']==result['granted']
+            assert funded['earnedResources']['trade']==prior['earnedResources']['trade']+result['granted']
+            assert funded['history']==prior['history']+1 and funded['owned']==prior['owned'] and funded['placed']==prior['placed']
+            assert p.evaluate('()=>window.__projectDebits')==[]
+            touch(reward.get_by_role('button',name='Review Housing Block',exact=True))
+            cat=p.locator('#p1BuildingCatalog:not(.hidden)');card=cat.locator('[data-review-card="house"]')
+            expect(card).to_be_visible(timeout=15000);expect(card.locator('[data-build-id]')).to_be_enabled()
+            expect(card.locator('[data-catalog-missing]')).to_have_count(0)
+            expect(card.locator('[data-training-challenge]')).to_have_count(0)
+            assert q()['economyCost']==cost and q()['affordable']
+            # Observe the exact synchronous price and resource delta around
+            # the actual purchase call; passive city ticks are not charges.
+            p.evaluate("""()=>{const E=Codeopolis.MultiResourceEconomy,orig=E.purchaseBuilding;
+              window.__quotedPurchase=[];E.purchaseBuilding=function(w,s,id){
+                const snap=()=>({money:s.money,resources:Codeopolis.ConceptResources.balances(s),owned:[...s.buildings]});
+                const before=snap(),r=orig.call(this,w,s,id);window.__quotedPurchase.push({id,before,after:snap(),result:r});return r;
+              };window.__restoreQuotedPurchase=()=>{E.purchaseBuilding=orig};
+            }""")
+            try:
+                touch(card.locator('[data-build-id]'),'data-build-id')
+                hud=p.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Housing Block')
+                receipt=p.evaluate('()=>window.__quotedPurchase');assert len(receipt)==1,receipt
+                row=receipt[0];assert row['id']=='house' and row['result']['ok'] and row['result']['cost']==cost,row
+                assert abs(row['before']['money']-row['after']['money']-cost['money'])<1e-6,row
+                for k,v in cost['resources'].items():assert row['before']['resources'][k]-row['after']['resources'][k]==v,row
+                assert row['after']['owned'].count('house')==row['before']['owned'].count('house')+1
+                assert len(p.evaluate('()=>window.__projectDebits'))==1
+            finally:p.evaluate('()=>window.__restoreQuotedPurchase()')
+            paid=snap(p)
+            touch(hud.get_by_role('button',name='Cancel',exact=True));expect(hud).to_be_hidden()
+            assert snap(p)['owned']==paid['owned'] and snap(p)['placed']==paid['placed']
+            p.reload(wait_until='domcontentloaded');R14.wait_city(p)
+            cat=open_catalog(p);card=card_for(cat,'house')
+            expect(card.locator('[data-catalog-cost]')).to_contain_text('No second payment')
+            expect(card.locator('[data-training-challenge]')).to_have_count(0)
+            p.evaluate("()=>{window.__resumeDebits=[];Codeopolis.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__resumeDebits.push(e)})}")
+            touch(card.locator('[data-build-id]'),'data-build-id');expect(hud).to_contain_text('Place Housing Block')
+            points=R14.aimed_map_points(p);assert points
+            site=points[0];p.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+            final=snap(p)
+            assert final['owned']==paid['owned'] and len(final['placed'])==len(paid['placed'])+1 and ['house',site['x'],site['y']] in final['placed'],final
+            assert p.evaluate('()=>window.__resumeDebits')==[],'Paid inventory must not be charged on resume/placement'
+            assert final['history']==paid['history'] and final['reward']==paid['reward'] and final['earnedResources']==paid['earnedResources']
+            p.reload(wait_until='domcontentloaded');R14.wait_city(p)
+            assert snap(p)['owned']==final['owned'] and snap(p)['placed']==final['placed']
+            print(f'{width}x{height} actual eligible Trade job, real judged supplies, exact quote and purchase, cancel/cold/place with no second charge: OK',flush=True)
+
 def main(b,args):
     # The early real editor has Trade jobs even though the adaptive Age pool
     # is focused on Materials. The catalog must not hide this real path.
@@ -208,6 +332,7 @@ def main(b,args):
         p=ctx.new_page();crisis.move.build_actual_park(p,args.url)
         assert snap(p)['crisis'] is None,'the first training route begins without an active crisis'
         storage=ctx.storage_state()
+        ordinary_quote=p.evaluate("()=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'house')")
         cat=open_catalog(p);card=card_for(cat,'academy')
         name,id,before=select_job(p,card,'academy')
         before['goal']='academy';actual_code(p,name,id)
@@ -237,6 +362,7 @@ def main(b,args):
         cat=open_catalog(p);card=card_for(cat,'academy');name,id,before=select_job(p,card,'academy')
         before['goal']='academy';actual_code(p,name,id,check_board=False)
         complete(p,name,id,'Interview Academy',before,args.out,'1280×800')
+    purchase_funding(b,args,storage,ordinary_quote)
 if __name__=='__main__':
     cli=argparse.ArgumentParser();cli.add_argument('--url',required=True);cli.add_argument('--chromium-path');cli.add_argument('--canvas-runtime',action='store_true');cli.add_argument('--out',type=Path)
     args=cli.parse_args()
