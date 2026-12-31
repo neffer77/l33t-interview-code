@@ -489,51 +489,65 @@
 
   let heldOutWake=null,heldOutWakeAt=null,heldOutRun=null;
   const timedMockActive=()=>typeof currentMock==='function'&&!!currentMock();
+  const transferTrack=id=>id==='hash'?U?.hash:U;
+  const transferAction=id=>id==='hash'?'held-out-hash-open':'held-out-open';
   function addHeldOutEntry(view) {
-    const entry=view.switcher.querySelector('[data-pp-action="held-out-open"]');
-    let note=view.switcher.querySelector('[data-held-out-wait]');
-    const gate=timedMockActive()?null:U?.gate(state);
-    const waiting=gate&&!gate.ready?gate.deadline:null;
+    const deadlines=[];
+    for(const track of [U,U?.hash].filter(Boolean)){
+      const isHash=track.trackId==='hash',action=transferAction(track.trackId);
+      const waitAttr=isHash?'data-held-out-hash-wait':'data-held-out-wait';
+      const entry=view.switcher.querySelector('[data-pp-action="'+action+'"]');
+      let note=view.switcher.querySelector('['+waitAttr+']');
+      const gate=timedMockActive()?null:track.gate(state);
+      const waiting=gate&&!gate.ready?gate.deadline:null;
+      if(waiting!=null){
+        deadlines.push(waiting);
+        if(!note){note=el('p','pp-subtle pp-held-out-wait');note.setAttribute(waitAttr,'');view.switcher.prepend(note)}
+        text(note,(isHash?'Two Sum transfer opens ':'Unseen interview challenge opens ')+new Date(waiting).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'2-digit'}));
+      }else note?.remove();
+      if(!gate?.ready){entry?.remove();continue}
+      const data=track.load(storage('localStorage'),state);
+      const label=isHash?(data?.first?'Review Two Sum transfer result':data?'Resume Two Sum transfer':'Start Two Sum transfer')
+        :(data?.first?'Review unseen challenge result':data?'Resume unseen Python challenge':'Start unseen Python challenge');
+      if(entry)text(entry,label);
+      else view.switcher.insertBefore(button(label,action),view.switcher.querySelector('.pp-subtle'));
+    }
+    const waiting=deadlines.sort((a,b)=>a-b)[0]??null;
     if(heldOutWakeAt!==waiting){
       clearTimeout(heldOutWake);heldOutWakeAt=waiting;
       if(waiting!=null)heldOutWake=setTimeout(()=>{heldOutWakeAt=null;schedule()},Math.min(Math.max(1,waiting-Date.now()),2147483647));
     }
-    if(waiting!=null){
-      if(!note){note=el('p','pp-subtle pp-held-out-wait');note.dataset.heldOutWait='';view.switcher.prepend(note)}
-      text(note,'Unseen interview challenge opens '+new Date(waiting).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));
-    }else note?.remove();
-    if(!gate?.ready){entry?.remove();return}
-    const data=U.load(storage('localStorage'),state);
-    const label=data?.first?'Review unseen challenge result':data?'Resume unseen Python challenge':'Start unseen Python challenge';
-    if(entry)text(entry,label);
-    else view.switcher.insertBefore(button(label,'held-out-open'),view.switcher.querySelector('.pp-subtle'));
   }
 
-  function openHeldOut(view){
-    if(timedMockActive())return;
-    const gate=U?.gate(state);if(!gate?.ready)return;
-    if(heldOutRun?.owner===state&&heldOutRun.trial.sourceAt===gate.sourceAt){
-      return showScratch(view,heldOutRun.trial);
+  function openHeldOut(view,trackId='stack'){
+    if(timedMockActive())return false;
+    const track=transferTrack(trackId),gate=track?.gate(state);if(!gate?.ready)return false;
+    if(heldOutRun){
+      if(heldOutRun.owner===state&&heldOutRun.trial.trackId===trackId&&heldOutRun.trial.sourceAt===gate.sourceAt){
+        showScratch(view,heldOutRun.trial);return true;
+      }
+      return false;
     }
-    const data=U.open(storage('localStorage'),state);
+    const data=track.open(storage('localStorage'),state);
     if(!data){
       let status=view.switcher.querySelector('[data-held-out-error]');
       if(!status){status=el('p','pp-notice');status.dataset.heldOutError='';status.setAttribute('role','status');view.switcher.append(status)}
       text(status,'Cannot open this saved challenge yet. Check your device clock or storage.');
-      return;
+      return false;
     }
     view.switcher.querySelector('[data-held-out-error]')?.remove();
     const passed=data.passedDraft!=null&&data.draft===data.passedDraft;
-    showScratch(view,{...data,heldOut:true,problem:U.problem,notice:passed?'Current saved draft passed all Python tests.':'',tone:passed?'pass':''});
+    showScratch(view,{...data,heldOut:true,trackId,problem:track.problem,notice:passed?'Current saved draft passed all Python tests.':'',tone:passed?'pass':''});
     window.Codeopolis?.events?.emit?.('held-out:changed');
+    return true;
   }
 
   // Deliberate Progress navigation, never select a new canonical job. A
   // partial board remains saved with its own undo identity; do not carry it
   // into either Python editor or interrupt an existing pending judge.
-  function resumeHeldOutFromProgress(){
-    const owner=state,mission=liveChallenge()?.id,gate=U?.gate(owner);
-    if(!mission||!gate?.ready||timedMockActive())return false;
+  function resumeHeldOutFromProgress(trackId='stack'){
+    const owner=state,mission=liveChallenge()?.id,gate=transferTrack(trackId)?.gate(owner);
+    if(!mission||!gate?.ready||timedMockActive()||heldOutRun&&heldOutRun.trial.trackId!==trackId)return false;
     mount();
     if(!active||active.parent.id!==mission||active.busy||active.scratchRound?.busy&&!active.scratchRound.heldOut)return false;
     const shell=document.querySelector('#codeopolisIonicShell'),nav=window.Codeopolis?.ionicShell;
@@ -544,9 +558,9 @@
     if(state!==owner||liveChallenge()?.id!==mission||active?.parent.id!==mission)return false;
     if(active.exercise)writePython(active,false,false);
     if(active.prep)closeApproach(active,false);
-    openHeldOut(active);
-    return !!active.scratchRound?.heldOut&&!active.approach.hidden;
+    return openHeldOut(active,trackId)&&active.scratchRound?.trackId===trackId&&!active.approach.hidden;
   }
+
   window.CodeopolisPhonePracticeUI={resumeHeldOutFromProgress};
 
   function addScratchEntry(view) {
@@ -581,7 +595,7 @@
     const status = runtimeStatus();
     view.scratchCheck.disabled = scratch.busy === true || status !== 'ready'
       || !scratch.draft.trim() || scratch.draft.trim() === scratch.problem.starter.trim()
-      || (scratch.heldOut&&(scratch.saveBlocked===true||!U?.gate(state)?.ready||timedMockActive()));
+      || (scratch.heldOut&&(scratch.saveBlocked===true||!transferTrack(scratch.trackId)?.gate(state)?.ready||timedMockActive()));
     view.scratchField.readOnly = scratch.busy === true;
     for (const key of view.approach.querySelectorAll('.phase43-editor-toolbar button, [data-pp-action="scratch-select"]')) {
       key.disabled = scratch.busy === true;
@@ -602,7 +616,7 @@
   }
 
   function showScratch(view, scratch, focus = true) {
-    if (scratch.heldOut ? (!U?.gate(state)?.ready||U.gate(state).sourceAt!==scratch.sourceAt||timedMockActive()) : !H?.ready(storage('localStorage'))) return;
+    if (scratch.heldOut ? (!transferTrack(scratch.trackId)?.gate(state)?.ready||transferTrack(scratch.trackId).gate(state).sourceAt!==scratch.sourceAt||timedMockActive()) : !H?.ready(storage('localStorage'))) return;
     view.prep = null;
     view.scratchRound = scratch;
     view.approach.dataset.ppSection = scratch.heldOut?'held-out':'scratch';
@@ -638,7 +652,7 @@
     field.value = view.scratchRound.draft;
     field.addEventListener('input', () => {
       scratch.draft = field.value;
-      scratch.saveBlocked = scratch.heldOut?!U.saveDraft(storage('localStorage'),state,field.value):!H.saveDraft(storage('localStorage'), problem, field.value);
+      scratch.saveBlocked = scratch.heldOut?!transferTrack(scratch.trackId).saveDraft(storage('localStorage'),state,field.value):!H.saveDraft(storage('localStorage'), problem, field.value);
       if(!scratch.heldOut){if (scratch.saveBlocked) unsavedScratch.set(problem, scratch);else unsavedScratch.delete(problem)}
       else if(!scratch.saveBlocked)window.Codeopolis?.events?.emit?.('held-out:changed');
       updateScratch(view);
@@ -665,8 +679,8 @@
   }
 
   async function checkHeldOut(view){
-    const trial=view.scratchRound,owner=state,gate=U?.gate(owner),store=storage('localStorage');
-    const saved=U?.load(store,owner);
+    const trial=view.scratchRound,owner=state,track=transferTrack(trial?.trackId),gate=track?.gate(owner),store=storage('localStorage');
+    const saved=track?.load(store,owner);
     if(!trial?.heldOut||view.scratchCheck.disabled||heldOutRun||timedMockActive()||!gate?.ready
       ||saved?.sourceAt!==trial.sourceAt||saved.draft!==trial.draft||typeof judge!=='function')return;
     const run={owner,trial,source:trial.draft};heldOutRun=run;
@@ -681,7 +695,7 @@
         if(extra.kind==='pass')outcome='passed';else if(extra.kind==='fail')outcome='additional';
       }
       if(!outcome){trial.notice='Python did not finish the checks. No result recorded. Try again.';return}
-      const result=state===owner&&heldOutRun===run?U.finishCheck(store,owner,outcome,run.source):null;
+      const result=state===owner&&heldOutRun===run?track.finishCheck(store,owner,outcome,run.source):null;
       if(!result){trial.notice='The saved challenge changed or could not save. No result recorded.';return}
       trial.first=result.first;trial.latest=result.latest;trial.passedDraft=result.passedDraft;
       window.Codeopolis?.events?.emit?.('held-out:changed');
@@ -1033,7 +1047,7 @@
   }
 
   function closeApproach(view, restoreFocus = true) {
-    const entry = view.scratchRound?.heldOut?'held-out-open':view.scratchRound ? 'scratch-open' : 'think-open';
+    const entry = view.scratchRound?.heldOut?transferAction(view.scratchRound.trackId):view.scratchRound ? 'scratch-open' : 'think-open';
     view.scratchRound = null;
     view.prep = null;
     writeRoute(null);
@@ -1466,7 +1480,7 @@
     }
     if (action === 'think-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
-    if (action === 'held-out-open') return openHeldOut(view);
+    if (action === 'held-out-open'||action==='held-out-hash-open') return openHeldOut(view,action==='held-out-hash-open'?'hash':'stack');
     if (action === 'scratch-open') return openScratchProblem(view);
     if (action === 'scratch-resume') {
       const problem = H?.resume(storage('localStorage'));
@@ -1717,7 +1731,7 @@
     if (pendingBoardUndo && pendingBoardUndo.parent !== parent.id) pendingBoardUndo = null;
     if (active?.editor === editor && active.parent.id === parent.id && active.panel.isConnected) {
       if(active.scratchRound?.heldOut){
-        const gate=U?.gate(state);
+        const gate=transferTrack(active.scratchRound.trackId)?.gate(state);
         if(!gate?.ready||gate.sourceAt!==active.scratchRound.sourceAt||timedMockActive())closeApproach(active,false);
       }
       if (['stock','shelf'].includes(active.prep?.mode) && (active.prepContext !== prepContext(parent.id) || !approachFor(parent.id))) closeApproach(active, false);

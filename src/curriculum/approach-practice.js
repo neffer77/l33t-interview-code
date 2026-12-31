@@ -4683,7 +4683,7 @@
       ["('aA',)","'aA'"],["('å🙂🙂åz',)","'z'"],["('aabbc',)","'c'"],
       ["('ab' * 1000 + 'ba' * 1000,)","''"]],
   };
-  const heldOutKey='codeopolis.heldOutPython.v1',heldOutSourceId='valid-parens';
+  function heldOutTrack({heldOutKey,heldOutSourceId,heldOutProblem,markerKey,trackId,sourceName}){
   const validSourceRow=row=>row?.id===heldOutSourceId&&row.passed===true&&row.stage==='all'&&row.skillEvidence==='independent'
     &&row.approachAssisted!==true&&row.assemblyAssisted!==true&&typeof row.at==='string'&&Number.isFinite(Date.parse(row.at));
   function graphSource(state){
@@ -4692,7 +4692,7 @@
   }
   function firstSource(state){
     const at=graphSource(state);if(!at)return null;
-    const marker=state.heldOutPythonSource;
+    const marker=state[markerKey];
     if(marker?.version===1&&marker.id===heldOutSourceId&&marker.at===at)return at;
     // Conservative migration: all successful rows must still exist. A
     // first independent graph entry after an assisted first pass is NOT
@@ -4741,13 +4741,13 @@
     }catch{return {...base,phase:'blocked'}}
     return {...base,phase:'ready'};
   }
-  const heldOutTransfer={
-    problem:heldOutProblem,draftLimit,gate:heldOutGate,load:heldOutLoad,summary:heldOutSummary,
+  return {
+    trackId,sourceName,sourceId:heldOutSourceId,problem:heldOutProblem,draftLimit,gate:heldOutGate,load:heldOutLoad,summary:heldOutSummary,
     recordSource(state,challenge,row,first){
       if(first!==true||challenge?.id!==heldOutSourceId||!validSourceRow(row)||graphSource(state)!==row.at
         ||state.mastery?.[heldOutSourceId]?.passes!==1)return false;
-      if(state.heldOutPythonSource?.at===row.at)return false;
-      state.heldOutPythonSource={version:1,id:heldOutSourceId,at:row.at};
+      if(state[markerKey]?.at===row.at)return false;
+      state[markerKey]={version:1,id:heldOutSourceId,at:row.at};
       return true;
     },
     open(storage,state,now=Date.now()){
@@ -4772,6 +4772,26 @@
       return heldOutSave(storage,next)?next:null;
     },
   };
+
+  }
+
+  const heldOutHashProblem={
+    id:'count-target-index-pairs',fn:'count_target_pairs',title:'Count matching index pairs',
+    prompt:'Given a list of integers nums and an integer target, count all pairs of distinct indices i < j for which nums[i] + nums[j] equals target. Return the number of pairs, not the indices. Equal values at different positions count separately. The list may be empty, have negative numbers or zeros, or have up to 4,000 items.',
+    starter:'def count_target_pairs(nums, target):\n    ',
+    examples:['[1, 4, 2, 3], target 5 → 2','[-2, 5, 1], target 3 → 1'],
+    public:[["([1,4,2,3],5)","2"],["([-2,5,1],3)","1"]],
+    hidden:[["([],0)","0"],["([3],6)","0"],["([0,0,0],0)","3"],["([1,1,1,4,4],5)","6"],
+      ["([-3,3,-3,3,0,0],0)","5"],["([4,1,4,1],5)","4"],["([2,2,2,2],4)","6"],["([1,2,3],100)","0"],["([0]*2000,0)","1999000"]],
+  };
+  const heldOutTransfer=heldOutTrack({heldOutKey:'codeopolis.heldOutPython.v1',heldOutSourceId:'valid-parens',heldOutProblem,
+    markerKey:'heldOutPythonSource',trackId:'stack',sourceName:'Valid Parentheses'});
+  const hash=heldOutTrack({heldOutKey:'codeopolis.heldOutPython.twoSum.v1',heldOutSourceId:'two-sum',heldOutProblem:heldOutHashProblem,
+    markerKey:'heldOutPythonTwoSumSource',trackId:'hash',sourceName:'Two Sum'});
+  const recordStackSource=heldOutTransfer.recordSource;
+  heldOutTransfer.hash=hash;
+  heldOutTransfer.recordSource=(state,challenge,row,first)=>challenge?.id===hash.sourceId
+    ?hash.recordSource(state,challenge,row,first):recordStackSource(state,challenge,row,first);
 
   window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, scratch, dispatchTransfer, heldOutTransfer };
 })();

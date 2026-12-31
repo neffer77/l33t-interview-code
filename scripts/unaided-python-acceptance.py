@@ -940,6 +940,19 @@ def held_out(browser,args):
     spec=importlib.util.spec_from_file_location('move',Path(__file__).with_name('move-integrity-acceptance.py'))
     move=importlib.util.module_from_spec(spec);spec.loader.exec_module(move)
     key='codeopolis.heldOutPython.v1'
+    hash_key='codeopolis.heldOutPython.twoSum.v1'
+    hash_shortcut="""def count_target_pairs(nums, target):
+    values=set(nums)
+    return sum(x < target-x and target-x in values for x in values)
+"""
+    hash_solution="""def count_target_pairs(nums, target):
+    seen={}
+    total=0
+    for x in nums:
+        total+=seen.get(target-x,0)
+        seen[x]=seen.get(x,0)+1
+    return total
+"""
     shortcut='def collapse_pairs(s):\n    return s.replace("bb", "")'
     solution="""def collapse_pairs(s):
     out=[]
@@ -962,6 +975,14 @@ def held_out(browser,args):
             assert source['passes']==1 and len(source['rows'])==1 and source['rows'][0]['skillEvidence']=='independent',source
             assert source['marker']['at']==source['graph']['at']==source['rows'][0]['at'] and not source['gate']['ready'],source
             assert page.evaluate('k=>localStorage.getItem(k)',key) is None
+            hash_source=page.evaluate("""()=>({marker:state.heldOutPythonTwoSumSource,
+              graph:state.skillGraphEvidence?.challenges?.['two-sum'],
+              rows:state.history.filter(r=>r.id==='two-sum'&&r.passed),passes:state.mastery['two-sum'].passes,
+              gate:CodeopolisApproachPractice.heldOutTransfer.hash.gate(state)})""")
+            assert hash_source['passes']==1 and len(hash_source['rows'])==1 and hash_source['rows'][0]['skillEvidence']=='independent',hash_source
+            assert hash_source['marker']['at']==hash_source['graph']['at']==hash_source['rows'][0]['at'] and not hash_source['gate']['ready'],hash_source
+            assert hash_source['gate']['deadline']<source['gate']['deadline'],(hash_source,source)
+            assert page.evaluate('k=>localStorage.getItem(k)',hash_key) is None
             def code_tab():
                 expect(shell).to_be_visible(timeout=30000)
                 expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
@@ -993,10 +1014,11 @@ def held_out(browser,args):
                     # Actual native press, original control preserved through a
                     # real stats render between down/up; no synthetic DOM click.
                     cdp=ctx.new_cdp_session(page)
-                    page.evaluate("""()=>window.__heldProgressNode=document.querySelector('#heldOutTransferProgress button')""")
+                    selector='#heldOutTransferProgressHash button' if action=='held-out-hash-progress' else '#heldOutTransferProgress button'
+                    page.evaluate('s=>window.__heldProgressNode=document.querySelector(s)',selector)
                     cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':hit['x'],'y':hit['y']}]})
-                    redraw_proof=page.evaluate("""p=>{renderStats();const b=document.querySelector('#heldOutTransferProgress button');
-                      return {same:b===window.__heldProgressNode,connected:b.isConnected,owns:b.contains(document.elementFromPoint(p.x,p.y))}} """,hit)
+                    redraw_proof=page.evaluate("""p=>{renderStats();const b=document.querySelector(p.selector);
+                      return {same:b===window.__heldProgressNode,connected:b.isConnected,owns:b.contains(document.elementFromPoint(p.x,p.y))}} """,{**hit,'selector':selector})
                     assert redraw_proof=={'same':True,'connected':True,'owns':True},redraw_proof
                     cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});cdp.detach()
                     page.wait_for_function('()=>!!window.__heldTouch')
@@ -1011,6 +1033,25 @@ def held_out(browser,args):
             expect(progress.locator('[data-transfer-source]')).to_contain_text('independent first Valid Parentheses acceptance')
             expect(progress.locator('button')).not_to_be_visible()
             expect(progress).not_to_contain_text('Cancel neighboring pairs')
+            hash_progress=page.locator('#heldOutTransferProgressHash')
+            expect(hash_progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
+            expect(hash_progress.locator('[data-transfer-source]')).to_contain_text('independent first Two Sum acceptance')
+            expect(hash_progress.locator('button')).not_to_be_visible()
+            expect(hash_progress).not_to_contain_text('Count matching index pairs')
+            code_tab()
+            hash_due=datetime.fromtimestamp(hash_source['gate']['deadline']/1000,tz=timezone.utc)
+            page.clock.set_fixed_time(hash_due-timedelta(milliseconds=1));page.reload(wait_until='domcontentloaded');code_tab()
+            expect(page.locator('[data-held-out-hash-wait]')).to_be_visible()
+            expect(page.get_by_role('button',name='Start Two Sum transfer',exact=True)).to_have_count(0)
+            expect(page.get_by_text('Count matching index pairs',exact=True)).to_have_count(0)
+            assert page.evaluate('k=>localStorage.getItem(k)',hash_key) is None
+            page.clock.set_fixed_time(hash_due);page.reload(wait_until='domcontentloaded');code_tab()
+            expect(page.get_by_role('button',name='Start Two Sum transfer',exact=True)).to_be_visible()
+            expect(page.get_by_role('button',name='Start unseen Python challenge',exact=True)).to_have_count(0)
+            progress_tab()
+            expect(hash_progress.locator('[data-transfer-phase]')).to_have_text('Ready now')
+            expect(progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
+            assert page.evaluate('k=>localStorage.getItem(k)',hash_key) is None
             code_tab()
             # Exact two-day boundary after real source receipt, not a seeded
             # save or an injected eligibility/accepted-result marker.
@@ -1044,7 +1085,7 @@ def held_out(browser,args):
             def ledger():
                 return page.evaluate("""()=>({current:state.current,era:state.eraLevel,solved:state.solved,
                   xp:state.xp,attempts:state.attempts,history:state.history,mastery:state.mastery,
-                  skill:state.skillGraphEvidence,concepts:state.conceptMastery,transfer:state.transferGeneralization,source:state.heldOutPythonSource,
+                  skill:state.skillGraphEvidence,concepts:state.conceptMastery,transfer:state.transferGeneralization,source:state.heldOutPythonSource,hashSource:state.heldOutPythonTwoSumSource,
                   cityReceipt:state.r4Construction?.neighborhoodCompletion,
                   rewards:state.codingRewards,hints:state.hints,hintsByChallenge:state.hintsByChallenge,
                   owned:state.buildings,resources:Codeopolis.ConceptResources.balances(state),
@@ -1133,6 +1174,51 @@ def held_out(browser,args):
             expect(panel).to_contain_text('First completed check: additional tests did not pass.')
             assert ledger()==before,'Cold measured result changed ordinary mission/ledger'
             print(f'{width}x{height}: actual paid Park and first independent Python Valid Parentheses; clock-only exact 48h gate; trusted Progress start/resume across real redraw, hidden fail, cold latest retry pass, immutable first check, separate drafts/ledger: OK',flush=True)
+            # Same actual city, two independent source records. Retain the
+            # exact completed stack record while checking the distinct hash task.
+            stack_raw=page.evaluate('k=>localStorage.getItem(k)',key)
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            progress_tab()
+            expect(hash_progress.locator('[data-transfer-phase]')).to_have_text('Ready now')
+            touch(hash_progress.get_by_role('button',name='Start delayed Python',exact=True),'held-out-hash-progress',redraw=True)
+            expect(panel.get_by_role('heading',name='Count matching index pairs')).to_be_visible()
+            expect(panel.get_by_role('heading',name='Count matching index pairs')).to_be_focused()
+            expect(panel.locator('[data-pp-action="scratch-select"]')).to_have_count(0)
+            expect(panel.get_by_role('button',name='Assemble')).to_have_count(0)
+            expect(panel.get_by_role('button',name='Hint')).to_have_count(0)
+            expect(field).to_have_value('def count_target_pairs(nums, target):\n    ')
+            page.clock.set_fixed_time(due+timedelta(milliseconds=2))
+            page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            field.fill(hash_shortcut);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
+            expect(panel.get_by_role('status')).to_contain_text('Examples passed, but another test failed.',timeout=30000)
+            hash_first=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',hash_key)['first']
+            assert hash_first=={'at':source['gate']['deadline']+2,'outcome':'additional'},hash_first
+            assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw
+            assert page.evaluate('()=>window.__heldRewards')==0 and ledger()==before
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            page.reload(wait_until='domcontentloaded');code_tab()
+            progress_tab()
+            expect(hash_progress.locator('[data-transfer-first]')).to_contain_text('Additional tests did not pass')
+            expect(progress.locator('[data-transfer-latest]')).to_contain_text('All Python tests passed')
+            touch(hash_progress.get_by_role('button',name='Review and retry delayed Python',exact=True),'held-out-hash-progress',redraw=True)
+            expect(field).to_have_value(hash_shortcut)
+            page.clock.set_fixed_time(due+timedelta(milliseconds=3))
+            page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            field.fill(hash_solution);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
+            expect(panel.get_by_role('status')).to_contain_text('All Python tests passed.',timeout=30000)
+            hash_result=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',hash_key)
+            assert hash_result['first']==hash_first and hash_result['passedDraft']==hash_solution and hash_result['latest']=={'at':source['gate']['deadline']+3,'outcome':'passed'},hash_result
+            assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw
+            assert page.evaluate('()=>window.__heldRewards')==0 and ledger()==before
+            if args.out:page.screenshot(path=str(args.out/f'held-out-hash-{width}.png'))
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            page.reload(wait_until='domcontentloaded');code_tab()
+            touch(page.get_by_role('button',name='Review Two Sum transfer result',exact=True),'held-out-hash-open')
+            expect(field).to_have_value(hash_solution)
+            expect(panel.get_by_role('status')).to_contain_text('Current saved draft passed all Python tests.')
+            assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw and ledger()==before
+            print(f'{width}x{height}: real first independent typed Two Sum; distinct exact 48h gate, duplicate-count hidden failure and cold retry, both tracks/drafts and ordinary ledger isolated: OK',flush=True)
+
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
