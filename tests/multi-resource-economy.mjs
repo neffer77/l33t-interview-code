@@ -7,6 +7,17 @@ const context=vm.createContext({window:{Codeopolis},Codeopolis,BUILDINGS,console
 run('src/game/world.js');run('src/progression/concept-resources.js');run('src/civilization/building-registry.js');run('src/civilization/placement-model.js');Codeopolis.get('PlacementModel').install();run('src/civilization/building-management.js');Codeopolis.get('BuildingManagement').install();run('src/progression/multi-resource-economy.js');Codeopolis.MultiResourceEconomy.install();
 const state={money:1000,population:30,energy:30,buildings:[],learningResources:{balances:{materials:100,trade:100,research:100,compute:100,infrastructure:100,stability:100},capacity:{materials:250,trade:250,research:250,compute:250,infrastructure:250,stability:250},earned:{},history:[]},world:{version:3,width:10,height:8,migrated:true,tiles:{},camera:{zoom:1,panX:0,panY:0},stats:{}}};
 const World=Codeopolis.get('WorldSystem'),world=new World(state),E=Codeopolis.MultiResourceEconomy,R=Codeopolis.ConceptResources;
+// Exercise the real legacy sticker check alongside the actual modern quote.
+context.buildingLockedReason=b=>b.requiresTech?'Requires research':state.money<b.cost?'Not enough money':'';
+state.money=121;
+const exactPrice=Codeopolis.BuildingRegistry.status(world,state,'array-yard');
+ok(!exactPrice.locked&&exactPrice.affordable&&exactPrice.canAcquire,'modern exact quoted 121 Coins cannot be blocked by obsolete 220-Coin sticker');
+ok(Codeopolis.BuildingRegistry.lockReason(state,exactPrice.def)==='Not enough money','legacy free-growth/lockReason callers still use their existing gate');
+ok(Codeopolis.BuildingRegistry.lockReason(state,{...exactPrice.def,requiresTech:'arrays'},{useEconomyPrice:true})==='Requires research','modern quote never bypasses a genuine research lock');
+state.money=120;const shortQuote=Codeopolis.BuildingRegistry.status(world,state,'array-yard');
+ok(!shortQuote.locked&&!shortQuote.affordable&&shortQuote.missing.money===1,'one Coin real quote shortfall is an affordability reason, not a mastery lock');
+state.money=1000;
+delete context.buildingLockedReason;
 const arrayCost=E.buildCost(Codeopolis.BuildingRegistry.definition(world,'array-yard'));ok(arrayCost.money===121,'building money cost should be reduced to 55% of legacy cost');ok(arrayCost.resources.materials>0&&arrayCost.resources.trade>0,'array building should require materials plus trade support');
 const graphCost=E.buildCost(Codeopolis.BuildingRegistry.definition(world,'graph-lab'));ok(graphCost.resources.research>0&&graphCost.resources.materials>0,'graph building should require research plus materials');
 const reliabilityCost=E.buildCost(Codeopolis.BuildingRegistry.definition(world,'reliability-center'));ok(reliabilityCost.resources.stability>0&&reliabilityCost.resources.infrastructure>0,'reliability building should require stability plus infrastructure');

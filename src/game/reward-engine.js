@@ -26,7 +26,7 @@
       const mastery=this.state.mastery?.[challenge.id]||{};
       return{id:challenge.id,wasSolved:(this.state.solved||[]).includes(challenge.id),money:this.state.money||0,research:this.state.research||0,xp:this.state.xp||0,districtXP:this.state.districtXP?.[challenge.district]||0,history:(this.state.history||[]).length,historyHead:this.state.history?.[0]||null,passes:mastery.passes||0,hints:this.state.hints||0};
     }
-    resolve(before,challenge,{fromAssemble=false}={}){
+    resolve(before,challenge,{fromAssemble=false,coinPayout=null}={}){
       const history=this.state.history||[],latest=history[0];
       // A new attempt replaces the head even when recordHistory trims the list at 60.
       const newHistory=!!latest&&latest!==before.historyHead;
@@ -67,7 +67,12 @@
       const mastery=this.state.mastery?.[challenge.id]||{},mark=this.meta.passMarks||(this.meta.passMarks={}),prior=mark[challenge.id]||{attempts:0,hints:0},hints=this.state.hintsByChallenge?.[challenge.id]||0;
       // This optional City briefing is recorded as assisted practice, not a scored Hint.
       const approachHint=latest.approachAssisted&&window.CodeopolisApproachPractice?.get(challenge.id)?.countsAsHint!==false;
-      const solved={challenge,correct:true,firstSolve:first,repeat:review,hintsUsed:Math.max(approachHint?1:0,hints-prior.hints),attempts:Math.max(1,(mastery.attempts||1)-prior.attempts),streak:this.state.streak||0,source:'judge',assisted:event.assisted,x:event.x,y:event.y};
+      // Direct canonical coin receipt comes from the same successful
+      // submitCode transaction. Never derive it from passive wallet drift.
+      const direct=coinPayout&&Number.isFinite(coinPayout.base)&&coinPayout.base>=0&&[0,150].includes(coinPayout.daily)
+        &&coinPayout.total===coinPayout.base+coinPayout.daily&&coinPayout.base===(first?challenge.money:0)
+        ?{base:coinPayout.base,daily:coinPayout.daily,total:coinPayout.total}:null;
+      const solved={challenge,correct:true,firstSolve:first,repeat:review,...(direct?{coinPayout:direct}:{}),hintsUsed:Math.max(approachHint?1:0,hints-prior.hints),attempts:Math.max(1,(mastery.attempts||1)-prior.attempts),streak:this.state.streak||0,source:'judge',assisted:event.assisted,x:event.x,y:event.y};
       mark[challenge.id]={attempts:mastery.attempts||0,hints};
       const priorCampaign=this.state.interviewCityCampaign?.lastCompleted,priorCatalog=this.state.learningCity?.pending,priorRepair=this.state.buildingOperations?.history?.at(-1);
       C.events.emit('learning:mastered',event);
