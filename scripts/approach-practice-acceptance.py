@@ -446,6 +446,21 @@ def verify_missed_operation_recall(browser,args,width,height):
             page.reload(wait_until='domcontentloaded')
             page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
             PHONE.show_challenge(page)
+        shell=page.locator('#codeopolisIonicShell')
+        progress_card=page.locator('#missedOperationProgress')
+        progress_action=progress_card.get_by_role('button',name='Recall next operation',exact=True)
+        def progress_tab():
+            expect(shell).to_be_visible(timeout=20000)
+            expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            if shell.get_attribute('data-view')!='stats':
+                tab=shell.locator('ion-tab-button[data-tab="stats"]')
+                expect(tab).to_be_visible()
+                point=tab.evaluate('''b=>{const icon=b.querySelector('ion-icon'),r=(icon||b).getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                   return {x,y,owned:b.contains(document.elementFromPoint(x,y))}}''')
+                assert point['owned'],point
+                page.touchscreen.tap(point['x'],point['y'])
+            expect(shell).to_have_attribute('data-view','stats')
+            expect(progress_card).to_be_visible(timeout=25000)
         name=lambda label:panel.get_by_role('button',name=label,exact=True)
         editor.fill(DRAFT);editor.blur()
         touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
@@ -481,10 +496,30 @@ def verify_missed_operation_recall(browser,args,width,height):
         expect(row).to_contain_text('Opens')
         expect(row.locator('button')).to_have_count(0)
         assert record()==source
+        progress_tab()
+        expect(progress_card).to_contain_text('No operations due yet')
+        expect(progress_card).to_contain_text('Next opens')
+        expect(progress_action).not_to_be_visible()
+        expect(progress_card).not_to_contain_text('Read an old index before updating')
+        assert record()==source and ledger()==before
         page.clock.set_fixed_time(due/1000)
         assert page.evaluate('()=>Date.now()')==due
-        reopen()
-        touch(row.get_by_role('button',name='Recall operation',exact=True))
+        # Cold direct discovery without reopening Think first or choosing another mission.
+        page.reload(wait_until='domcontentloaded')
+        progress_tab()
+        expect(progress_card).to_contain_text('1 operation due')
+        expect(progress_card).to_contain_text('Read an old index before updating')
+        expect(progress_action).to_have_attribute('data-operation-id','dictionary-order')
+        progress_action.scroll_into_view_if_needed()
+        page.evaluate('''()=>{window.__missedProgressNode=document.querySelector('[data-missed-progress-open]');
+          window.__missedProgressTouch=null;document.addEventListener('click',e=>{
+            if(e.target.closest('[data-missed-progress-open]'))window.__missedProgressTouch={trusted:e.isTrusted};
+          },{once:true,capture:true})}''')
+        assert page.evaluate('''()=>{renderStats();const b=document.querySelector('[data-missed-progress-open]');return b===window.__missedProgressNode&&b.isConnected}''')
+        touch(progress_action)
+        expect(shell).to_have_attribute('data-view','challenge')
+        assert page.evaluate('()=>window.__missedProgressTouch')=={'trusted':True}
+        assert record()==source and ledger()==before
         expect(panel.locator('[data-missed-source]')).to_contain_text('old = prior[n]')
         expect(panel.locator('[data-missed-choice]')).to_have_count(0)
         touch(name('Show choices'))
@@ -518,6 +553,14 @@ def verify_missed_operation_recall(browser,args,width,height):
         touch(board.get_by_role('button',name='Write Python',exact=True))
         expect(editor).to_have_value(DRAFT)
         assert ledger()==before and record()==final,(before,ledger(),final,record())
+        tab=shell.locator('ion-tab-button[data-tab="stats"]')
+        point=tab.evaluate('''b=>{const icon=b.querySelector('ion-icon'),r=(icon||b).getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y))}}''')
+        assert point['owned'],point
+        page.touchscreen.tap(point['x'],point['y'])
+        expect(shell).to_have_attribute('data-view','stats')
+        expect(progress_card).not_to_be_visible()
+        expect(progress_action).not_to_be_visible()
+        assert ledger()==before and record()==final
         print(f'{width}x{height} actual missed dictionary operation: immediate retry retained first miss, one-day clock-only gate, distinct prediction, immutable first and correct retry after reload, exact drafts/ledger: OK',flush=True)
 
 

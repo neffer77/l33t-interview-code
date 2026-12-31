@@ -25,6 +25,45 @@ class Phase26UI{
       ${Object.entries(groups).map(([g,skills])=>`<section class="shop-item p26-group"><h3>${g}</h3>${skills.slice().sort((a,b)=>Number(!!b.evidence)-Number(!!a.evidence)).map(s=>`<div class="p26-skill"><div><span>${s.name}</span>${s.evidence?`<small>${s.evidence.challengeIds.length} accepted ${s.evidence.challengeIds.length===1?'problem':'problems'} · ${new Date(s.evidence.firstAt).toLocaleDateString()}</small><small>${s.evidence.challengeIds.slice(0,2).map(id=>escapeText(this.graph.challengeName(id))).join(' · ')}${s.evidence.challengeIds.length>2?' · +'+(s.evidence.challengeIds.length-2):''}</small>`:''}</div><b class="p26-${s.status.toLowerCase()}">${s.status}</b></div>`).join('')}</section>`).join('')}
       <section class="shop-item"><h3>Next evidence gaps</h3><div class="p26-weak">${weak.map(s=>`<div><b>${s.name}</b><span>${s.group} · ${s.status}</span>${s.prereq.length?`<small>Prereq: ${s.prereq.map(id=>escapeText(window.Phase26Skills.find(x=>x.id===id)?.name||id)).join(', ')}</small>`:''}</div>`).join('')}</div></section>`;
   }
+  refreshMissed(){
+    const host=document.getElementById('statsTab'),R=window.CodeopolisApproachPractice?.missedOperations;
+    if(!host||!R?.summary)return;
+    let store=null;try{store=window.localStorage}catch{}
+    const model=R.summary(store),mock=typeof currentMock==='function'&&!!currentMock();
+    let panel=host.querySelector('#missedOperationProgress');
+    if(!panel&&(model.dueCount||model.opensAt!=null)){
+      panel=document.createElement('section');panel.id='missedOperationProgress';panel.className='shop-item p26-transfer';
+      panel.setAttribute('aria-labelledby','missedOperationProgressTitle');
+      panel.innerHTML='<h3 id="missedOperationProgressTitle">Missed Python operations</h3><p data-missed-progress-status role="status"></p><p data-missed-progress-detail class="muted"></p><button type="button" class="btn primary p26-transfer-start" data-missed-progress-open hidden>Recall next operation</button><p data-missed-progress-error class="muted" role="status" hidden></p>';
+      host.prepend(panel);
+      panel.querySelector('button').onclick=()=>{
+        let local=null;try{local=window.localStorage}catch{}
+        const current=R.summary(local),button=panel.querySelector('button');
+        if(!current.next||current.next.id!==button.dataset.operationId||typeof currentMock==='function'&&currentMock())return this.refreshMissed();
+        const ok=window.CodeopolisPhonePracticeUI?.resumeMissedFromProgress?.(current.next.id);
+        const error=panel.querySelector('[data-missed-progress-error]');
+        error.textContent=ok?'':'Finish the current Python check, then try again.';error.hidden=!!ok;
+      };
+    }
+    if(panel){
+      const set=(key,value)=>{const n=panel.querySelector('[data-missed-progress-'+key+']');if(n.textContent!==value)n.textContent=value;};
+      panel.hidden=!model.dueCount&&model.opensAt==null;
+      // Explicit display rule for styles that use grid; no hidden dead button.
+      const label=model.dueCount+' operation'+(model.dueCount===1?'':'s')+' due';
+      set('status',model.dueCount?label:'No operations due yet');
+      set('detail',model.next?'Next: '+model.next.title+'. Optional prediction practice; no City or mastery credit.'
+        :model.opensAt!=null?'Next opens '+new Date(model.opensAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.':'');
+      const button=panel.querySelector('button');
+      if(button.dataset.operationId!==(model.next?.id||''))button.dataset.operationId=model.next?.id||'';
+      button.hidden=!model.next;button.disabled=mock;
+      if(!model.next){const error=panel.querySelector('[data-missed-progress-error]');error.hidden=true;error.textContent=''}
+    }
+    const waiting=model.opensAt;
+    if(waiting!==this.missedWakeAt){
+      clearTimeout(this.missedWake);this.missedWakeAt=waiting;
+      if(waiting!=null)this.missedWake=setTimeout(()=>{this.missedWakeAt=null;this.refreshMissed()},Math.min(Math.max(250,waiting-Date.now()),2147483647));
+    }
+  }
   refreshTransfer(){
     const host=document.getElementById('statsTab'),root=window.CodeopolisApproachPractice?.heldOutTransfer;
     if(!host||!root?.summary)return;
@@ -98,6 +137,7 @@ class Phase26UI{
     const body=details.querySelector('.p26-progress-body'),content=this.content();
     if(body.innerHTML!==content)body.innerHTML=content;
     this.refreshTransfer();
+    this.refreshMissed();
   }
   refresh(){
     this.ensure();
