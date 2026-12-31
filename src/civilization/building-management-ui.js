@@ -63,6 +63,22 @@
       .p1-plot-repair button{min-height:44px;width:100%;border:1px solid #80694b;border-radius:8px;padding:5px 9px;background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
       .p1-plot-repair button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
       .p1-plot-service button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
+      /* Commissioned ordinary plots retain the primary recipe action even
+         when the fixed upgrade quote leaves only a shallow details viewport.
+         Use the existing header row; never add a new fixed-height panel. */
+      .p1-manager-head:has([data-plot-production-toggle]){gap:6px;align-items:flex-start}
+      .p1-manager-head:has([data-plot-production-toggle])>div:first-child{min-width:0;flex:1}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-manager-title{overflow-wrap:anywhere}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-level-row{flex-wrap:wrap;gap:4px}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-level-pip{width:16px}
+      .p1-manager:not(.p1-plot-peek) .p1-plot-actions:has([data-plot-production-toggle]){
+        display:flex;align-items:flex-start;gap:6px;flex:none}
+      .p1-manager-head [data-plot-production-toggle]{box-sizing:border-box;width:96px;min-width:44px;min-height:44px;
+        flex:none;padding:4px 6px;border:1px solid #927346;border-radius:8px;background:#f3d08a;color:#271d12;
+        font:750 12px/1.15 system-ui;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
+      .p1-manager-head [data-plot-production-toggle]:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-manager-close{flex:none;min-width:44px;min-height:44px}
+
       .p1-manager-supply button{min-height:44px;padding:8px;border:0;border-radius:8px;
         background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
       .p1-manager-supply button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
@@ -165,7 +181,7 @@
       // touch's down and click. Keep the pressed Close target alive; all
       // other controls still revalidate their action normally.
       this.el?.addEventListener('pointerdown',e=>{
-        if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action],[data-plot-repair-action]'))this.beginClosePress(e.pointerId);
+        if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action],[data-plot-repair-action],[data-plot-production-toggle]'))this.beginClosePress(e.pointerId);
       },true);
       window.addEventListener('pointerup',e=>this.endClosePress(e.pointerId),true);
       window.addEventListener('pointercancel',e=>this.endClosePress(e.pointerId),true);
@@ -176,6 +192,7 @@
           ||this.world.buildingSupplyStatus?.(b.x,b.y)?.state==='shortage'))this.render();
       };
       C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
+      C.events.on('economy:plot-paused',e=>{const b=this.selected();if(this.isOpen()&&b?.x===e.x&&b?.y===e.y&&b.tile.placedAt===e.placedAt)this.render()});
       for(const event of ['population:updated','economy:cycle','economy:enabled'])C.events.on(event,()=>this.updatePlotServiceText());
       for(const event of ['building:operations-updated','building:repaired','world:construction-started','building:operations-ready'])C.events.on(event,()=>this.updatePlotOperation());
       C.events.on('economy:building-produced',e=>{
@@ -637,7 +654,7 @@
       }
       this.el.querySelector('.p1-plot-details')?.prepend(pane);
     }
-    supplyStateLabel(supply){if(supply?.state==='construction')return supply.constructionStatus==='queued'?'Waiting for builder · No production until complete':'Under construction · No production until complete';return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
+    supplyStateLabel(supply){if(supply?.state==='construction')return supply.constructionStatus==='queued'?'Waiting for builder · No production until complete':'Under construction · No production until complete';if(supply?.state==='plot-paused')return 'Paused at this plot';if(supply?.state==='paused'&&supply.plotPaused)return 'Economy paused · This plot also paused';return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
       disconnected:'No logistics road',budget:'Operating budget short',shortage:'Needs operating supplies'}[supply?.state]}
     updatePlotOperation(){
       const row=this.el?.querySelector('[data-plot-operation]'),b=this.selected();
@@ -693,6 +710,21 @@
       if(supply?.hasRecipe){const p=document.createElement('p');
         const label=this.supplyStateLabel(supply);
         if(label){p.dataset.plotServiceSupply='';p.textContent='Production: '+label;pane.append(p)}
+        if(supply.canPause){
+          const toggle=document.createElement('button');toggle.type='button';toggle.dataset.plotProductionToggle='';toggle.setAttribute('aria-pressed',String(supply.plotPaused));
+          toggle.textContent=supply.plotPaused?'Resume this recipe':'Pause this recipe';
+          toggle.onclick=()=>{if(!same()||this.world.world.tool?.mode!=='inspect')return;
+            const current=this.world.buildingSupplyStatus?.(b.x,b.y);if(current?.canPause&&current.plotPaused===supply.plotPaused){
+              this.pauseScroll={plot:this.headingPlot,top:this.el.querySelector('.p1-plot-details')?.scrollTop||0};
+              C.CitySupplyModel.setPlotPaused(this.state,this.world,plot,!supply.plotPaused);
+            }};
+          const note=document.createElement('p');note.id='p1RecipePauseNote';note.textContent='Only this recipe cycle stops. Upkeep and building services continue.';
+          toggle.setAttribute('aria-describedby',note.id);
+          const actions=this.el.querySelector('.p1-plot-actions'),close=this.el.querySelector('.p1-manager-close');
+          if(!this.el.classList.contains('p1-plot-peek')&&actions&&close)actions.insertBefore(toggle,close);
+          else pane.append(toggle);
+          pane.append(note);
+        }
       }
       const roads=C.phaserCity?.roads,plan=st.action==='power'?C.CityPowerGuide?.plan(this.world,plot):null;
       const kind=st.action==='road'&&roads?.canStartServiceLot?.(plot)?'road'
@@ -718,6 +750,7 @@
       const headingPlot=Number.isFinite(b.tile.placedAt)?[plot.id,plot.x,plot.y,b.tile.placedAt].join(':'):null;
       const keepHeadingFocus=headingPlot&&headingPlot===this.headingPlot&&this.isOpen()
         &&document.activeElement===this.el.querySelector('.p1-manager-title');
+      const oldPause=this.el.querySelector('[data-plot-production-toggle]'),focusedPause=headingPlot&&headingPlot===this.headingPlot&&document.activeElement===oldPause;
       const oldSupplyButton=this.el.querySelector('.p1-manager-supply button');
       const focusedSupply=headingPlot&&headingPlot===this.headingPlot&&this.isOpen()
         &&document.activeElement===oldSupplyButton?oldSupplyButton?.dataset.supplyJob:null;
@@ -749,11 +782,12 @@
         const title=this.el.querySelector('.p1-manager-title');
         title.tabIndex=-1;title.focus({preventScroll:true});
       }
+      if(focusedPause&&document.activeElement===document.body)this.el.querySelector('[data-plot-production-toggle]')?.focus({preventScroll:true});
       if(focusedSupply&&document.activeElement===document.body){
         const button=this.el.querySelector('.p1-manager-supply button');
         if(button?.dataset.supplyJob===focusedSupply)button.focus({preventScroll:true});
       }
-      this.fitPeek();this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
+      this.fitPeek();if(this.pauseScroll){if(this.pauseScroll.plot===headingPlot)this.el.querySelector('.p1-plot-details').scrollTop=this.pauseScroll.top;this.pauseScroll=null}this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
   }
   C.BuildingManagementUI=BuildingManagementUI;
 })(window.Codeopolis);

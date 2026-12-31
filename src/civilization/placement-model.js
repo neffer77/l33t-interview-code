@@ -28,12 +28,12 @@
     };
     p.placeBuilding=function(id,x,y,{construction=true}={}){
       const verdict=this.canPlaceBuilding(id,x,y);if(!verdict.ok)return verdict;
-      const anchor=`${x},${y}`,now=Date.now();for(const c of verdict.cells){const t=this.ensureTile(c.x,c.y);t.road=false;if(c.anchor){t.buildingId=id;t.placedAt=now;t.constructionMs=construction?4200:0;t.footprint={...verdict.footprint}}else{delete t.buildingId;t.occupiedBy=anchor}}
+      const anchor=`${x},${y}`,now=Date.now();for(const c of verdict.cells){const t=this.ensureTile(c.x,c.y);t.road=false;if(c.anchor){t.buildingId=id;delete t.recipePausedAt;t.placedAt=now;t.constructionMs=construction?4200:0;t.footprint={...verdict.footprint}}else{delete t.buildingId;t.occupiedBy=anchor}}
       this.world.stats.buildingsPlaced++;this.world.selected={x,y};C.events.emit('world:building-placed',{id,x,y,def:this.buildingDef(id),construction,footprint:verdict.footprint});return{ok:true,footprint:verdict.footprint};
     };
     p.unplaceBuilding=function(x,y){
       const a=this.anchorFor(x,y),t=this.tile(a.x,a.y);if(!t?.buildingId||t.buildingId==='camp')return{ok:false,reason:'This building cannot be moved'};
-      const id=t.buildingId,fp=t.footprint||{w:1,h:1};for(let dy=0;dy<fp.h;dy++)for(let dx=0;dx<fp.w;dx++){const k=C.util.key(a.x+dx,a.y+dy),cell=this.world.tiles[k];if(!cell)continue;delete cell.buildingId;delete cell.occupiedBy;delete cell.placedAt;delete cell.constructionMs;delete cell.footprint;if(!cell.road)delete this.world.tiles[k]}
+      const id=t.buildingId,fp=t.footprint||{w:1,h:1};for(let dy=0;dy<fp.h;dy++)for(let dx=0;dx<fp.w;dx++){const k=C.util.key(a.x+dx,a.y+dy),cell=this.world.tiles[k];if(!cell)continue;delete cell.buildingId;delete cell.occupiedBy;delete cell.placedAt;delete cell.recipePausedAt;delete cell.constructionMs;delete cell.footprint;if(!cell.road)delete this.world.tiles[k]}
       this.world.stats.buildingsMoved++;this.world.selected=null;C.events.emit('world:building-unplaced',{id,x:a.x,y:a.y,footprint:fp});return{ok:true,id};
     };
     // Read-only canonical legality for the pressed map preview and commit.

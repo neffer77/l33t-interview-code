@@ -292,3 +292,35 @@ console.log('R9 bounded actual map production cues: ok');
   shutdown.forEach(fn=>fn());assert.ok(callbacks.moClosed&&callbacks.roClosed&&node.removed,'scene shutdown detaches diagnostics and observers');
   console.log('R9 shortage layout: idle zero projection, resize/HUD/camera/gesture/road/job invalidation, exact stale tap rejection and shutdown');
 }
+
+// A player may pause just a commissioned producer; never the whole city.
+{
+ const s={money:100,population:0,solved:['two-sum'],attempts:{'two-sum':'draft'},buildings:['market','foundry','house']};
+ const w=new W(s,s.buildings),[market,foundry,house]=w.items;w.items.forEach((b,i)=>b.tile.placedAt=910+i);
+ C.ConceptResources.ensure(s);C.CitySupplyModel.grant(s,{materials:10,stability:10},'fixture');
+ const plot={id:'market',x:0,y:1,placedAt:910},M=C.CitySupplyModel,R=C.CitySupplyRuntime;
+ const before=JSON.stringify([s.money,s.learningResources,s.solved,s.attempts,s.buildings]);
+ assert.equal(M.setPlotPaused?.(s,w,plot,true),true,'Exact completed producer can be locally paused');
+ assert.equal(JSON.stringify([s.money,s.learningResources,s.solved,s.attempts,s.buildings]),before);
+ assert.equal(M.status(s,w,0,1).state,'plot-paused');assert.equal(M.status(s,w,2,1).state,'running');
+ assert.equal(M.status(s,w,0,1).plotPaused,true);assert.equal(M.setPlotPaused(s,w,{...plot,placedAt:909},false),false);
+ assert.equal(M.setPlotPaused(s,w,{id:'house',x:4,y:1,placedAt:912},true),false);
+ const first=R.cycle(s,w);assert.equal(first.rows.find(r=>r.id==='market').ran,false);
+ assert.equal(first.rows.find(r=>r.id==='foundry').ran,true);
+ assert.equal(s.money,98);assert.equal(s.learningResources.balances.materials,12);assert.equal(s.learningResources.balances.trade,0);
+ assert.equal(R.latestProduction(s,w,0,1),undefined);assert.equal(first.summary['plot-paused'],1);
+ const savedTile=JSON.parse(JSON.stringify(market.tile));market.tile=savedTile;
+ assert.equal(M.status(s,w,0,1).state,'plot-paused','saved tile round-trip retains the exact pause');
+ R.setEnabled(s,false);assert.equal(M.status(s,w,0,1).state,'paused');assert.equal(M.status(s,w,0,1).plotPaused,true);
+ R.setEnabled(s,true);assert.equal(M.status(s,w,0,1).state,'plot-paused');
+ assert.equal(M.setPlotPaused(s,w,plot,false),true);const resumed=R.cycle(s,w);
+ assert.equal(resumed.rows.find(r=>r.id==='market').ran,true);assert.equal(s.learningResources.balances.trade,3);
+ assert.equal(R.latestProduction(s,w,0,1).outputs.trade,3);
+ assert.equal(M.setPlotPaused(s,w,plot,true),true);
+ // Move copies the exact anchor object; replacement starts clean.
+ market.x=6;assert.equal(M.status(s,w,6,1).plotPaused,true);
+ market.tile={buildingId:'market',placedAt:999,footprint:{w:1,h:1}};
+ assert.equal(M.status(s,w,6,1).plotPaused,false);
+ w.constructionJobAt=()=>({status:'active'});assert.equal(M.setPlotPaused(s,w,{id:'market',x:6,y:1,placedAt:999},true),false);
+}
+console.log('Exact commissioned producer recipe pause: no charge, separate producer, resume, persisted anchor, no stale replacement: OK');

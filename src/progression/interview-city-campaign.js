@@ -237,6 +237,8 @@
       supplyOutcome='unknown';
       if(row?.state==='construction'){
         supplyOutcome='construction';next='Production starts after construction is complete.';
+      }else if(row?.state==='plot-paused'){
+        supplyOutcome='paused';next='Production is paused at this plot. Resume its recipe in City when ready.';
       }else if(connected===false||row?.state==='disconnected'){
         supplyOutcome='disconnected';next='Add a road next to the building in City; passing Python does not add one.';
       }else if(row?.state==='shortage'){

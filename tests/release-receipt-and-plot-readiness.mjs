@@ -261,3 +261,33 @@ if(process.argv[2]!=='camera'){
   assert.equal(ui.repairReturn,receipt);assert.equal(focused,0,'review is deliberate, no automatic repair camera move');
   ui.hideReward();assert.equal(ui.repairReturn,null);
 }
+
+// At 320×390 the fixed quote/action rows can leave less than one touch
+// target of scroll height. A commissioned producer's primary toggle must
+// live inside the existing fixed ordinary header, not that clipped region.
+{
+ const m=Object.create(C.BuildingManagementUI.prototype),oldCreate=doc.createElement,oldStatus=C.PlotServiceStatus;
+ const mk=()=>({children:[],dataset:{},setAttribute(){},append(...v){this.children.push(...v)},insertBefore(v,next){this.children.splice(this.children.indexOf(next),0,v)}});
+ doc.createElement=()=>mk();
+ const pane=mk(),actions=mk(),close=mk();actions.append(close);
+ let peek=false,paused=true;
+ const plot={id:'solar',x:2,y:3,placedAt:42},lot={x:2,y:3,tile:{buildingId:'solar',placedAt:42}};
+ m.selected=()=>lot;m.isOpen=()=>true;m.state={};m.world={world:{tool:{mode:'inspect'}},constructionProgress:()=>1,
+   buildingServiceStatus:()=>({}),buildingSupplyStatus:()=>({hasRecipe:true,canPause:true,plotPaused:paused,state:paused?'plot-paused':'running'})};
+ C.PlotServiceStatus={describe:()=>({road:{label:'Road connected'},power:{label:'Power connected'},workers:100,service:100,issues:[]})};
+ m.el={classList:{contains:()=>peek,add(){}},querySelector:k=>({'[data-plot-service]':pane,'.p1-plot-actions':actions,'.p1-manager-close':close})[k]};
+ m.describePlotService(plot);
+ assert.equal(actions.children.length,2,'ordinary producer action belongs in fixed header, before Close');
+ assert.equal(actions.children[0].dataset.plotProductionToggle,'');
+ assert.equal(actions.children[0].textContent,'Resume this recipe');
+ assert.equal(actions.children[1],close);
+ assert.ok(pane.children.some(n=>n.dataset.plotServiceSupply===''&&n.textContent==='Production: Paused at this plot'));
+ assert.ok(!pane.children.some(n=>n.dataset.plotProductionToggle===''),'no competing duplicate action in scroll region');
+ // A starter peek has an existing Details/Close header; keep its controls
+ // and use the expanded detail region instead of squeezing four buttons.
+ peek=true;actions.children=[close];pane.children=[];paused=false;m.describePlotService(plot);
+ assert.deepEqual(actions.children,[close]);
+ assert.ok(pane.children.some(n=>n.dataset.plotProductionToggle===''&&n.textContent==='Pause this recipe'));
+ doc.createElement=oldCreate;C.PlotServiceStatus=oldStatus;
+}
+console.log('Exact plot recipe toggle fixed ordinary header, existing peek details and clear local status: OK');
