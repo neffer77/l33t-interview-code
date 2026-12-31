@@ -941,6 +941,19 @@ def held_out(browser,args):
     move=importlib.util.module_from_spec(spec);spec.loader.exec_module(move)
     key='codeopolis.heldOutPython.v1'
     hash_key='codeopolis.heldOutPython.twoSum.v1'
+    boundary_key='codeopolis.heldOutPython.binarySearch.v1'
+    boundary_shortcut="""def count_in_range(nums, low, high):
+    from bisect import bisect_left
+    if low > high:
+        return 0
+    return bisect_left(nums, high) - bisect_left(nums, low) + (high in nums)
+"""
+    boundary_solution="""def count_in_range(nums, low, high):
+    from bisect import bisect_left, bisect_right
+    if low > high:
+        return 0
+    return bisect_right(nums, high) - bisect_left(nums, low)
+"""
     hash_shortcut="""def count_target_pairs(nums, target):
     values=set(nums)
     return sum(x < target-x and target-x in values for x in values)
@@ -966,7 +979,7 @@ def held_out(browser,args):
     for width,height in ((320,390),(390,500)):
         with APPROACH.PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
             page=ctx.new_page()
-            site=move.build_actual_park(page,args.url,through_shelf=False)
+            site=move.build_actual_park(page,args.url,through_shelf=True)
             shell=page.locator('#codeopolisIonicShell')
             source=page.evaluate("""()=>({marker:state.heldOutPythonSource,
               graph:state.skillGraphEvidence?.challenges?.['valid-parens'],
@@ -983,6 +996,14 @@ def held_out(browser,args):
             assert hash_source['marker']['at']==hash_source['graph']['at']==hash_source['rows'][0]['at'] and not hash_source['gate']['ready'],hash_source
             assert hash_source['gate']['deadline']<source['gate']['deadline'],(hash_source,source)
             assert page.evaluate('k=>localStorage.getItem(k)',hash_key) is None
+            boundary_source=page.evaluate("""()=>({marker:state.heldOutPythonBinarySearchSource,
+              graph:state.skillGraphEvidence?.challenges?.['binary-search'],
+              rows:state.history.filter(r=>r.id==='binary-search'&&r.passed),passes:state.mastery['binary-search'].passes,
+              gate:CodeopolisApproachPractice.heldOutTransfer.boundary.gate(state)})""")
+            assert boundary_source['passes']==1 and len(boundary_source['rows'])==1 and boundary_source['rows'][0]['skillEvidence']=='independent',boundary_source
+            assert boundary_source['marker']['at']==boundary_source['graph']['at']==boundary_source['rows'][0]['at'] and not boundary_source['gate']['ready'],boundary_source
+            assert source['gate']['deadline']+3<boundary_source['gate']['deadline'],(source,boundary_source)
+            assert page.evaluate('k=>localStorage.getItem(k)',boundary_key) is None
             def code_tab():
                 expect(shell).to_be_visible(timeout=30000)
                 expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
@@ -1005,8 +1026,17 @@ def held_out(browser,args):
             def touch(button,action,redraw=False):
                 button.scroll_into_view_if_needed()
                 hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
-                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                  const points=[.12,.5,.88].flatMap(a=>[.15,.5,.85].map(c=>{
+                    const px=r.left+r.width*a,py=r.top+r.height*c,top=document.elementFromPoint(px,py);
+                    return {x:px,y:py,owned:b.contains(top),top:top?.outerHTML?.slice(0,160),
+                      layers:document.elementsFromPoint(px,py).slice(0,6).map(n=>({id:n.id,cls:String(n.className||''),z:getComputedStyle(n).zIndex}))};
+                  }));
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y)),points}}""")
+                code_entry=action in ('held-out-open','held-out-hash-open','held-out-boundary-open')
+                if not hit['owned'] or code_entry and not all(p['owned'] for p in hit['points']):
+                    if args.out:page.screenshot(path=str(args.out/f'held-out-touch-blocked-{width}-{action}.png'))
+                    print('Exact held-out touch ownership:',action,hit,flush=True)
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44 and (not code_entry or all(p['owned'] for p in hit['points'])),hit
                 page.evaluate("""()=>{window.__heldTouch=null;document.addEventListener('click',e=>{
                   window.__heldTouch={trusted:e.isTrusted,action:e.target.closest('[data-pp-action]')?.dataset.ppAction};
                 },{once:true,capture:true})}""")
@@ -1014,7 +1044,7 @@ def held_out(browser,args):
                     # Actual native press, original control preserved through a
                     # real stats render between down/up; no synthetic DOM click.
                     cdp=ctx.new_cdp_session(page)
-                    selector='#heldOutTransferProgressHash button' if action=='held-out-hash-progress' else '#heldOutTransferProgress button'
+                    selector={'held-out-hash-progress':'#heldOutTransferProgressHash button','held-out-boundary-progress':'#heldOutTransferProgressBoundary button'}.get(action,'#heldOutTransferProgress button')
                     page.evaluate('s=>window.__heldProgressNode=document.querySelector(s)',selector)
                     cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':hit['x'],'y':hit['y']}]})
                     redraw_proof=page.evaluate("""p=>{renderStats();const b=document.querySelector(p.selector);
@@ -1028,6 +1058,9 @@ def held_out(browser,args):
             expect(page.locator('[data-held-out-wait]')).to_contain_text('Unseen interview challenge opens')
             expect(page.get_by_role('button',name='Start unseen Python challenge')).to_have_count(0)
             expect(page.get_by_text('Cancel neighboring pairs',exact=True)).to_have_count(0)
+            waits=page.locator('.pp-held-out-waits')
+            expect(waits).to_be_visible()
+            assert waits.evaluate("g=>g.children.length===3&&g.scrollWidth<=g.clientWidth+1&&[...g.children].every(n=>!n.querySelector('button')&&n.scrollWidth<=n.clientWidth+1)")
             progress=progress_tab()
             expect(progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
             expect(progress.locator('[data-transfer-source]')).to_contain_text('independent first Valid Parentheses acceptance')
@@ -1038,6 +1071,11 @@ def held_out(browser,args):
             expect(hash_progress.locator('[data-transfer-source]')).to_contain_text('independent first Two Sum acceptance')
             expect(hash_progress.locator('button')).not_to_be_visible()
             expect(hash_progress).not_to_contain_text('Count matching index pairs')
+            boundary_progress=page.locator('#heldOutTransferProgressBoundary')
+            expect(boundary_progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
+            expect(boundary_progress.locator('[data-transfer-source]')).to_contain_text('independent first Binary Search acceptance')
+            expect(boundary_progress.locator('button')).not_to_be_visible()
+            expect(boundary_progress).not_to_contain_text('Count values in a sorted range')
             code_tab()
             hash_due=datetime.fromtimestamp(hash_source['gate']['deadline']/1000,tz=timezone.utc)
             page.clock.set_fixed_time(hash_due-timedelta(milliseconds=1));page.reload(wait_until='domcontentloaded');code_tab()
@@ -1085,7 +1123,7 @@ def held_out(browser,args):
             def ledger():
                 return page.evaluate("""()=>({current:state.current,era:state.eraLevel,solved:state.solved,
                   xp:state.xp,attempts:state.attempts,history:state.history,mastery:state.mastery,
-                  skill:state.skillGraphEvidence,concepts:state.conceptMastery,transfer:state.transferGeneralization,source:state.heldOutPythonSource,hashSource:state.heldOutPythonTwoSumSource,
+                  skill:state.skillGraphEvidence,concepts:state.conceptMastery,transfer:state.transferGeneralization,source:state.heldOutPythonSource,hashSource:state.heldOutPythonTwoSumSource,boundarySource:state.heldOutPythonBinarySearchSource,
                   cityReceipt:state.r4Construction?.neighborhoodCompletion,
                   rewards:state.codingRewards,hints:state.hints,hintsByChallenge:state.hintsByChallenge,
                   owned:state.buildings,resources:Codeopolis.ConceptResources.balances(state),
@@ -1213,11 +1251,116 @@ def held_out(browser,args):
             if args.out:page.screenshot(path=str(args.out/f'held-out-hash-{width}.png'))
             panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
             page.reload(wait_until='domcontentloaded');code_tab()
-            touch(page.get_by_role('button',name='Review Two Sum transfer result',exact=True),'held-out-hash-open')
+            hash_review=page.get_by_role('button',name='Review Two Sum transfer result',exact=True)
+            if width==320:
+                # Reproduce the actual short-phone sticky-symbol obstruction,
+                # not a guessed delay. The legacy style is a counterfactual
+                # read-only hit probe, restored before any real player tap.
+                # Try bounded actual scroll positions around the observed
+                # cold Code target; never click while legacy CSS is active.
+                hash_review.scroll_into_view_if_needed()
+                expect(page.locator('#challengeTab #editor[data-phase43-editor]')).to_be_attached()
+                layering=hash_review.evaluate("""b=>{
+                  const tab=document.getElementById('challengeTab'),sw=b.closest('.pp-switch');
+                  const originalStyle=sw.style.cssText,originalScroll=tab.scrollTop,rect=tab.getBoundingClientRect();
+                  const sample=()=>{const r=b.getBoundingClientRect(),points=[.12,.5,.88].flatMap(a=>[.15,.5,.85].map(c=>{
+                      const x=r.left+r.width*a,y=r.top+r.height*c,n=document.elementFromPoint(x,y);
+                      return {owned:b.contains(n),toolbar:!!n?.closest('.phase43-editor-toolbar'),top:n?.outerHTML?.slice(0,160)};
+                    }));return {rect:[r.x,r.y,r.width,r.height],center:points[4],points,z:getComputedStyle(sw).zIndex};};
+                  const tried=[];
+                  let found=null;
+                  try{
+                    for(const offset of [0,-16,16,-32,32,-48,48,-72,72,-96,96,-120,120,-144,144]){
+                      tab.scrollTop=Math.max(0,originalScroll+offset);
+                      const r=b.getBoundingClientRect();
+                      if(r.top<rect.top+3||r.bottom>rect.bottom-3)continue;
+                      // Relative with no offsets and z=auto preserves layout
+                      // while removing only the added ownership priority.
+                      sw.style.zIndex='auto';
+                      const old=sample();
+                      sw.style.cssText=originalStyle;
+                      const current=sample();
+                      tried.push({scroll:tab.scrollTop,old,current});
+                      if(old.points.some(p=>p.toolbar)&&current.points.every(p=>p.owned)){
+                        found={scroll:tab.scrollTop,old,current};break;
+                      }
+                    }
+                  }finally{sw.style.cssText=originalStyle;tab.scrollTop=originalScroll}
+                  return {found,tried,restored:getComputedStyle(sw).zIndex,scratchWait:sw.classList.contains('pp-switch--scratch-wait')};
+                }""")
+                print('Actual short-phone Code sticky-key counterfactual:',layering,flush=True)
+                assert layering['found'] and layering['restored']=='11',layering
+                assert layering['found']['old']['rect']==layering['found']['current']['rect'],layering
+            touch(hash_review,'held-out-hash-open')
             expect(field).to_have_value(hash_solution)
             expect(panel.get_by_role('status')).to_contain_text('Current saved draft passed all Python tests.')
             assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw and ledger()==before
             print(f'{width}x{height}: real first independent typed Two Sum; distinct exact 48h gate, duplicate-count hidden failure and cold retry, both tracks/drafts and ordinary ledger isolated: OK',flush=True)
+            # Third delayed family stays locked until the exact independent
+            # real shelf Binary Search timestamp. Both old record bytes stay.
+            hash_raw=page.evaluate('k=>localStorage.getItem(k)',hash_key)
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            boundary_due=datetime.fromtimestamp(boundary_source['gate']['deadline']/1000,tz=timezone.utc)
+            page.clock.set_fixed_time(boundary_due-timedelta(milliseconds=1));page.reload(wait_until='domcontentloaded');code_tab()
+            expect(page.locator('[data-held-out-boundary-wait]')).to_be_visible()
+            expect(page.get_by_role('button',name='Start Binary Search transfer',exact=True)).to_have_count(0)
+            expect(page.get_by_text('Count values in a sorted range',exact=True)).to_have_count(0)
+            progress_tab()
+            expect(boundary_progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
+            expect(boundary_progress.locator('button')).not_to_be_visible()
+            assert page.evaluate('k=>localStorage.getItem(k)',boundary_key) is None
+            page.clock.set_fixed_time(boundary_due);page.reload(wait_until='domcontentloaded');code_tab()
+            expect(page.get_by_role('button',name='Start Binary Search transfer',exact=True)).to_be_visible()
+            expect(page.locator('[data-held-out-boundary-wait]')).to_have_count(0)
+            progress_tab()
+            expect(boundary_progress.locator('[data-transfer-phase]')).to_have_text('Ready now')
+            assert page.evaluate('k=>localStorage.getItem(k)',boundary_key) is None
+            # Preserve the genuine ordinary mission draft/board while using
+            # the measured independent route. No seeded unlock or result.
+            boundary_before=ledger()
+            # A real elapsed clock fixture may affect passive resource
+            # balances. Check every other ordinary field across that jump,
+            # then require the entire exact ledger (including balances)
+            # unchanged during the third measured practice and cold retries.
+            assert {k:v for k,v in boundary_before.items() if k!='resources'}=={k:v for k,v in before.items() if k!='resources'},(before,boundary_before)
+            touch(boundary_progress.get_by_role('button',name='Start delayed Python',exact=True),'held-out-boundary-progress',redraw=True)
+            expect(panel.get_by_role('heading',name='Count values in a sorted range')).to_be_visible()
+            expect(panel.get_by_role('heading',name='Count values in a sorted range')).to_be_focused()
+            expect(panel.locator('[data-pp-action="scratch-select"]')).to_have_count(0)
+            expect(panel.get_by_role('button',name='Assemble')).to_have_count(0)
+            expect(panel.get_by_role('button',name='Hint')).to_have_count(0)
+            expect(field).to_have_value('def count_in_range(nums, low, high):\n    ')
+            page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            field.fill(boundary_shortcut);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
+            expect(panel.get_by_role('status')).to_contain_text('Examples passed, but another test failed.',timeout=30000)
+            boundary_first=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',boundary_key)['first']
+            assert boundary_first=={'at':boundary_source['gate']['deadline'],'outcome':'additional'},boundary_first
+            assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw and page.evaluate('k=>localStorage.getItem(k)',hash_key)==hash_raw
+            assert page.evaluate('()=>window.__heldRewards')==0 and ledger()==boundary_before
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            page.reload(wait_until='domcontentloaded');code_tab();progress_tab()
+            expect(boundary_progress.locator('[data-transfer-first]')).to_contain_text('Additional tests did not pass')
+            expect(progress.locator('[data-transfer-latest]')).to_contain_text('All Python tests passed')
+            expect(hash_progress.locator('[data-transfer-latest]')).to_contain_text('All Python tests passed')
+            touch(boundary_progress.get_by_role('button',name='Review and retry delayed Python',exact=True),'held-out-boundary-progress',redraw=True)
+            expect(field).to_have_value(boundary_shortcut)
+            page.clock.set_fixed_time(boundary_due+timedelta(milliseconds=1))
+            page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            field.fill(boundary_solution);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
+            expect(panel.get_by_role('status')).to_contain_text('All Python tests passed.',timeout=30000)
+            result=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',boundary_key)
+            assert result['first']==boundary_first and result['passedDraft']==boundary_solution and result['latest']=={'at':boundary_source['gate']['deadline']+1,'outcome':'passed'},result
+            assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw and page.evaluate('k=>localStorage.getItem(k)',hash_key)==hash_raw
+            assert page.evaluate('()=>window.__heldRewards')==0 and ledger()==boundary_before
+            if args.out:page.screenshot(path=str(args.out/f'held-out-boundary-{width}.png'))
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            page.reload(wait_until='domcontentloaded');code_tab()
+            touch(page.get_by_role('button',name='Review Binary Search transfer result',exact=True),'held-out-boundary-open')
+            expect(field).to_have_value(boundary_solution)
+            expect(panel.get_by_role('status')).to_contain_text('Current saved draft passed all Python tests.')
+            assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw and page.evaluate('k=>localStorage.getItem(k)',hash_key)==hash_raw and ledger()==boundary_before
+            print(f'{width}x{height}: genuine paid neighborhood first independent Binary Search; third exact 48h boundary, real duplicate-upper hidden fail and cold retry, both older bytes and canonical ledger unchanged: OK',flush=True)
+
 
 
 if __name__ == '__main__':

@@ -4788,10 +4788,27 @@
     markerKey:'heldOutPythonSource',trackId:'stack',sourceName:'Valid Parentheses'});
   const hash=heldOutTrack({heldOutKey:'codeopolis.heldOutPython.twoSum.v1',heldOutSourceId:'two-sum',heldOutProblem:heldOutHashProblem,
     markerKey:'heldOutPythonTwoSumSource',trackId:'hash',sourceName:'Two Sum'});
+  const heldOutBoundaryProblem={
+    id:'count-inclusive-sorted-range',fn:'count_in_range',title:'Count values in a sorted range',
+    prompt:'Given a list nums sorted in nondecreasing order and integers low and high, return how many positions contain a value between low and high, including both endpoints. Repeated values at different positions count separately. Return 0 if low exceeds high. The list may be empty and contain negative or very large integers, with up to 100,000 items. Aim for logarithmic time.',
+    starter:'def count_in_range(nums, low, high):\n    ',
+    examples:['[-4, -1, 0, 3, 7], low -1, high 3 → 3','[1, 2, 4, 6], low 3, high 5 → 1'],
+    public:[["([-4,-1,0,3,7],-1,3)","3"],["([1,2,4,6],3,5)","1"]],
+    hidden:[["([],0,0)","0"],["([0,1,1,1,3],0,1)","4"],["([-2,-2,0,2],-2,2)","4"],
+      ["([1,1,1],1,1)","3"],["([0,1,2],2,0)","0"],["([-10**18,-10**18,0,10**18,10**18],-10**18,10**18)","5"],
+      ["([1,2,3],4,5)","0"],["([1,2,3],-2,0)","0"],["([5]*100000,5,5)","100000"]],
+  };
+  const boundary=heldOutTrack({heldOutKey:'codeopolis.heldOutPython.binarySearch.v1',heldOutSourceId:'binary-search',heldOutProblem:heldOutBoundaryProblem,
+    markerKey:'heldOutPythonBinarySearchSource',trackId:'boundary',sourceName:'Binary Search'});
   const recordStackSource=heldOutTransfer.recordSource;
   heldOutTransfer.hash=hash;
-  heldOutTransfer.recordSource=(state,challenge,row,first)=>challenge?.id===hash.sourceId
-    ?hash.recordSource(state,challenge,row,first):recordStackSource(state,challenge,row,first);
+  heldOutTransfer.boundary=boundary;
+  heldOutTransfer.tracks=[heldOutTransfer,hash,boundary];
+  heldOutTransfer.recordSource=(state,challenge,row,first)=>{
+    const track=heldOutTransfer.tracks.find(t=>t.sourceId===challenge?.id);
+    return track===heldOutTransfer?recordStackSource(state,challenge,row,first)
+      :track?.recordSource(state,challenge,row,first)??false;
+  };
 
   window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, scratch, dispatchTransfer, heldOutTransfer };
 })();

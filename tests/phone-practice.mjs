@@ -3006,3 +3006,70 @@ print(f'Held-out all target index pairs: {checks} brute pair comparisons; duplic
 `,JSON.stringify(H.problem)],{encoding:'utf8'});
  assert.equal(probe.status,0,probe.stderr);console.log(probe.stdout.trim());
 }
+
+// Third actual source: sorted inclusive range is not returning a search index.
+{
+ const U=approach.heldOutTransfer,B=U.boundary;
+ assert.ok(B,'Independent Binary Search transfer track required');
+ const at=Date.parse('2026-12-21T10:00:00Z'),iso=new Date(at).toISOString(),due=at+48*60*60*1000;
+ const stack={id:'valid-parens',passed:true,stage:'all',skillEvidence:'independent',at:iso},hash={...stack,id:'two-sum'},row={...stack,id:'binary-search'};
+ const state={solved:[stack.id,hash.id,row.id],mastery:Object.fromEntries([stack,hash,row].map(r=>[r.id,{passes:1}])),
+   history:[row,hash,stack],skillGraphEvidence:{version:1,challenges:Object.fromEntries([stack,hash,row].map(r=>[r.id,{at:iso}]))}};
+ const data=new Map(),store={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+ assert.equal(B.gate({...state,history:[{...row,skillEvidence:'coached',approachAssisted:true},hash,stack]},due),null);
+ assert.equal(B.gate({...state,history:[row,{...row,at:new Date(at-1).toISOString(),skillEvidence:'assisted',assemblyAssisted:true},hash,stack],mastery:{'binary-search':{passes:2}}},due),null);
+ assert.equal(B.gate({...state,history:[]},due),null);
+ assert.equal(B.recordSource(state,{id:row.id},row,false),false);
+ assert.equal(B.recordSource(state,{id:row.id},{...row,skillEvidence:'assisted'},true),false);
+ assert.equal(B.gate(state,due-1).ready,false);assert.equal(B.open(store,state,due-1),null);
+ assert.equal(Object.hasOwn(B.summary(store,state,due-1),'problem'),false);
+ for(const r of [stack,hash,row])assert.equal(U.recordSource(state,{id:r.id},r,true),true);
+ assert.equal(state.heldOutPythonBinarySearchSource.at,iso);
+ assert.equal(B.summary(store,state,due).phase,'ready');assert.equal(data.size,0);
+ const before=JSON.stringify(state);
+ for(const track of [U,U.hash]){
+   const draft=track.open(store,state,due).draft+'return 0';track.saveDraft(store,state,draft,due);
+   assert.equal(track.finishCheck(store,state,'additional',draft,due).first.outcome,'additional');
+ }
+ const prior=new Map(data),opened=B.open(store,state,due);
+ assert.equal(data.size,3);assert.equal(opened.draft,B.problem.starter);
+ const wrong=opened.draft+'return 0',right=opened.draft+'return 1';
+ assert.equal(B.saveDraft(store,state,wrong,due),true);
+ assert.equal(B.finishCheck(store,state,'additional',wrong,due).first.outcome,'additional');
+ assert.equal(B.saveDraft(store,state,right,due+1),true);
+ assert.equal(B.finishCheck(store,state,'passed',wrong,due+1),null);
+ assert.equal(B.finishCheck(store,state,'unavailable',right,due+1),null);
+ const result=B.finishCheck(store,state,'passed',right,due+1);
+ assert.equal(result.first.outcome,'additional');assert.equal(result.latest.outcome,'passed');
+ assert.equal(B.summary(store,state,due).phase,'blocked');assert.equal(B.summary(store,state,due+1).currentDraftAccepted,true);
+ assert.equal(B.load(store,{...state,solved:[stack.id,hash.id]},due+1),null);
+ for(const [k,v] of prior)assert.equal(data.get(k),v,'older track bytes cannot change');
+ assert.equal(JSON.stringify(state),before);
+ const probe=spawnSync('python3',['-c',String.raw`
+import itertools,json,sys
+from bisect import bisect_left,bisect_right
+task=json.loads(sys.argv[1])
+def solve(a,lo,hi):
+    return 0 if lo>hi else bisect_right(a,hi)-bisect_left(a,lo)
+def oracle(a,lo,hi):
+    return sum(lo<=v<=hi for v in a)
+checks=0
+for n in range(9):
+    for values in itertools.combinations_with_replacement(range(-3,4), n):
+        a=list(values)
+        for lo in range(-4,5):
+            for hi in range(-4,5):
+                original=a[:];assert solve(a,lo,hi)==oracle(a,lo,hi) and a==original;checks+=1
+for args,want in task['public']+task['hidden']:
+    a,lo,hi=eval(args);assert oracle(a,lo,hi)==eval(want)
+for a,lo,hi,wrong in [
+ ([0,1,1,1,3],0,1,lambda a,l,h:bisect_left(a,h)-bisect_left(a,l)+int(h in a)),
+ ([-2,-2,0,2],-2,2,lambda a,l,h:bisect_right(a,h)-bisect_right(a,l)),
+ ([0,1,2],2,0,lambda a,l,h:bisect_right(a,h)-bisect_left(a,l)),
+ ([1,1,1],1,1,lambda a,l,h:len(set(v for v in a if l<=v<=h))),
+ ([],0,0,lambda a,l,h:bisect_left(a,h)-bisect_left(a,l)+1)]:
+    assert wrong(a,lo,hi)!=oracle(a,lo,hi)
+print(f'Held-out inclusive sorted range: {checks} brute count comparisons; duplicate endpoints, equal/reversed bounds, extremes, unchanged input, five wrong variants')
+`,JSON.stringify(B.problem)],{encoding:'utf8'});
+ assert.equal(probe.status,0,probe.stderr);console.log(probe.stdout.trim());
+}
