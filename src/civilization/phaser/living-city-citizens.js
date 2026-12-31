@@ -135,10 +135,12 @@ function spawnNeighborhood(scene,plan,i){
   const [a,b]=plan.path,at=point(scene,a),depth=t=>C.PixelWorldProjection?.depth?.(t.x,t.y,60)||900;
   const fr=citizenArt(scene,i),sprite=fr?scene.add.image(at.x,at.y-5,ATLAS,fr).setOrigin(.5,1).setDepth(depth(a)):
       scene.add.circle(at.x,at.y-5,3,0x8ee3c1,1).setDepth(depth(a));
-  // These figures are always outdoors: initialize presentation explicitly,
-  // including Phaser's visible/alpha/transform component flags. They must
-  // not inherit the hidden-doorway or zero-scale state of other actors.
-  sprite.setVisible(true).setAlpha(1).setScale(1);
+  // Always outdoors. Use the same actual city-energy presentation as the
+  // deferred legacy projector, so a redraw doesn't flash at unit opacity/scale
+  // before living-city:citizens-rendered applies its quiet/energetic style.
+  const projection=C.CityVisualStateProjection;
+  const style=projection?.citizenPresentation?.(projection.profile(C.game?.state||window.state||{}))||{alpha:.72,scale:.9};
+  sprite.setVisible(true).setAlpha(style.alpha).setScale(style.scale);
   const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth(a)-1)||null;
   const c={id:'neighborhood:'+key(plan.home)+':'+plan.home.placedAt,neighborhood:true,home:plan.home,route:plan.path,sprite,shadow,activity:'walking',gen:scene.citizenGen};
   // Never steal a map/road/placement touch. Unlike the legacy NPC dialogue

@@ -50,12 +50,16 @@ assert.equal(locals.length,1);assert.ok(locals[0].neighborhood);
 assert.equal(tweens.length,1);assert.equal(tweens[0].repeat,-1);
 tweens[0].targets.t=.5;tweens[0].onUpdate();assert.equal(locals[0].sprite.x,80);
 assert.equal(locals[0].sprite.input,undefined);
-assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,1);assert.equal(locals[0].sprite.scaleX,1);
+assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);assert.equal(locals[0].sprite.scaleX,.9);
 const old=locals[0].sprite;reduced=true;
 locals=L.spawn(scene,streets);
 assert.ok(!old.active);assert.equal(tweens.length,0);assert.equal(locals[0].sprite.x,64);
-assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,1);
+assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);
+// Use the actual projector, including its energetic palette, at initial spawn.
+vm.runInContext(fs.readFileSync('src/integration/city-visual-state-projection.js','utf8'),ctx);
+C.game={state:{companyCity:{alignment:100},socialTeamCity:{synergy:100}}};
 reduced=false;locals=L.spawn(scene,{...streets,roads:[{x:2,y:1}]});
+assert.equal(locals[0].sprite.alpha,1);assert.equal(locals[0].sprite.scaleX,1.3);
 assert.equal(tweens.length,0);assert.equal(locals.length,1);
 L.spawn(scene,{...streets,roads:[]});assert.equal(scene.livingCitizens.length,0);
 assert.equal(created,removed,'No stale decorative resident or shadow after erase');

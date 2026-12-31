@@ -3402,6 +3402,7 @@ def check_road_planner(page, plot, out, reduced):
         const px=box.left+(spr.x-v.x)/v.width*box.width,py=box.top+(spr.y-v.y)/v.height*box.height;
         return {home:c.home,path:c.route,frame:spr.frame?.name,visible:spr.visible,alpha:spr.alpha,
           flags:spr.renderFlags,mask:Phaser.GameObjects.GameObject.RENDER_MASK,willRender:spr.willRender(cam),
+          energy:C.CityVisualStateProjection?.profile(C.game.state).citizenEnergy,
           submitted:cam.renderList.includes(spr),depth:spr.depth,scale:[spr.scaleX,spr.scaleY],size:[spr.displayWidth,spr.displayHeight],
           owned:!spr.input,step:!!c.step&&s.tweens.isTweening(c.step),
           x:spr.x,y:spr.y,screen:[px,py],canvasOwn:document.elementFromPoint(px,py)===s.game.canvas,
@@ -3411,8 +3412,11 @@ def check_road_planner(page, plot, out, reduced):
     }'''
     def resident_ready(path_len=1, visible=True):
         page.wait_for_function('''() => {
-          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
-          return s.livingCitizens?.some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite));
+          const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),projection=C.CityVisualStateProjection;
+          if(!projection)return false;
+          const energy=projection.profile(C.game.state).citizenEnergy;
+          return s.livingCitizens?.some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite)
+            &&Math.abs(c.sprite.alpha-(.72+energy*.0028))<1e-8&&Math.abs(c.sprite.scaleX-(.9+energy/250))<1e-8);
         }''',timeout=6000)
         if visible:
             try:
@@ -3427,7 +3431,10 @@ def check_road_planner(page, plot, out, reduced):
         assert len(rows)==1,rows
         r=rows[0]
         assert r['home']['id']=='house' and r['home']['x']==plot['x'] and r['home']['y']==plot['y'] and r['home']['placedAt']==page.evaluate('p=>Codeopolis.game.world.tile(p.x,p.y).placedAt',plot),r
-        assert r['visible'] and r['alpha']==1 and r['flags']==r['mask']==15 and r['willRender'] and r['scale']==[1,1] and min(r['size'])>0 and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
+        # Exact intentional profile values, independently of renderer setters.
+        # Quiet begins at 0.72 opacity and 0.9 scale, not an invisible sprite.
+        assert 0<=r['energy']<=100 and abs(r['alpha']-(.72+r['energy']*.0028))<1e-8 and all(abs(z-(.9+r['energy']/250))<1e-8 for z in r['scale']),r
+        assert r['visible'] and r['flags']==r['mask']==15 and r['willRender'] and min(r['size'])>0 and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
         assert len(r['path'])==path_len and r['step']==(path_len>1 and not reduced),r
         if visible:assert r['canvasOwn'] and r['submitted'],r
         return r
@@ -3455,7 +3462,7 @@ def check_road_planner(page, plot, out, reduced):
               bottom=Math.min(canvas.height,Math.ceil((b.bottom-v.y)*canvas.height/v.height)),
               w=right-x,h=bottom-y;
             if(w<=0||h<=0)throw Error('Actual resident has no sampleable canvas rectangle');
-            const pixels=()=>context.getImageData(x,y,w,h).data,shown=pixels();
+            const pixels=()=>context.getImageData(x,y,w,h).data,shown=pixels(),initialAlpha=spr.alpha,initialScale=spr.scaleX;
             let hidden,hiddenSubmitted;
             try{spr.setVisible(false);await frame();hidden=pixels();hiddenSubmitted=cam.renderList.includes(spr);}
             finally{if(spr.active)spr.setVisible(true)}
@@ -3469,11 +3476,12 @@ def check_road_planner(page, plot, out, reduced):
               if(diff>24&&rest<4)changed++;
             }
             return {changed,rect:[x,y,w,h],hiddenSubmitted,renderedAgain,depth:spr.depth,frame:spr.frame?.name,
-              visible:spr.visible,alpha:spr.alpha,flags:spr.renderFlags};
+              visible:spr.visible,alpha:spr.alpha,flags:spr.renderFlags,initialAlpha,initialScale,scale:spr.scaleX,energy:Codeopolis.CityVisualStateProjection.profile(Codeopolis.game.state).citizenEnergy};
           }
           return {invalidated:true};
         }''')
-        assert proof.get('changed',0)>=6 and not proof['hiddenSubmitted'] and proof['renderedAgain'] and proof['visible'] and proof['alpha']==1 and proof['flags']==15,proof
+        assert proof.get('changed',0)>=6 and not proof['hiddenSubmitted'] and proof['renderedAgain'] and proof['visible'] and proof['flags']==15,proof
+        assert abs(proof['alpha']-(.72+proof['energy']*.0028))<1e-8 and abs(proof['scale']-(.9+proof['energy']/250))<1e-8 and proof['initialAlpha']==proof['alpha'] and proof['initialScale']==proof['scale'],proof
         return proof
     def no_resident():
         page.wait_for_function('''() => {
