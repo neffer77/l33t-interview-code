@@ -307,7 +307,7 @@ async function submitCode(request) {
       state.daily.completed=true;state.money+=150;state.research+=25;state.happiness=Math.min(100,state.happiness+3);
     }
     state.forcedReview=false;
-    recordHistory(c,true,total,'all',approachAssisted,assemblyAssisted);
+    recordHistory(c,true,total,'all',approachAssisted,assemblyAssisted,first);
     persist(false);
     feedback('pass','<b>✅ Mission cleared.</b> '+esc(c.lesson)+(approachAssisted?' <span class="tag">Approach-assisted</span>'+(c.id==='num-islands'?' <span class="muted">Includes prior practice on this problem; not independent recall.</span>':''):'')
       +(first?'<br>Earned 💰 '+c.money+' and 🔬 '+c.rp+'. District mastery increased.':'')+'<div class="tests">'
@@ -319,7 +319,7 @@ async function submitCode(request) {
     pendingSubmission=false;
   }
 }
-function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted=false){
+function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted=false,first=false){
   const graph=window.Codeopolis?.get?.('SkillGraph');
   const skillEvidence=passed===true&&stage==='all'
     ?graph?.classify(state,c.id,approachAssisted,assemblyAssisted):undefined;
@@ -331,6 +331,7 @@ function recordHistory(c,passed,ms,stage,approachAssisted=false,assemblyAssisted
   // The evidence is saved together with the canonical accepted history, even
   // when the City renderer or Skill Graph screen has not yet booted.
   if(graph?.recordAccepted(state,c,row))window.Codeopolis?.events?.emit?.('skill-graph:updated');
+  window.CodeopolisApproachPractice?.heldOutTransfer?.recordSource(state,c,row,first);
 }
 function showHint(){
   if(typedCheck?.nextGateId)typedCheck=null;

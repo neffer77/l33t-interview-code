@@ -4671,5 +4671,85 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, scratch, dispatchTransfer };
+  // Separate delayed, held-out Python challenge: no mixed-recall exposure
+  // can open it, and no measured result enters City or SkillGraph ledgers.
+  const heldOutProblem = {
+    id:'adjacent-pair-cancellation', fn:'collapse_pairs', title:'Cancel neighboring pairs',
+    prompt:'A row of characters is processed until no two adjacent characters are identical. Whenever two neighboring identical characters meet, delete both. Repeat until no such pair remains, then return the remaining string in its original order. Matching is exact (case and Unicode characters matter). The input has zero to 4,000 characters.',
+    starter:'def collapse_pairs(s):\n    ',
+    examples:["'abbc' → 'ac'","'abc' → 'abc'"],
+    public:[["('abbc',)","'ac'"],["('abc',)","'abc'"]],
+    hidden:[["('',)","''"],["('abccba',)","''"],["('abbaca',)","'ca'"],["('aaa',)","'a'"],
+      ["('aA',)","'aA'"],["('å🙂🙂åz',)","'z'"],["('aabbc',)","'c'"],
+      ["('ab' * 1000 + 'ba' * 1000,)","''"]],
+  };
+  const heldOutKey='codeopolis.heldOutPython.v1',heldOutSourceId='valid-parens';
+  const validSourceRow=row=>row?.id===heldOutSourceId&&row.passed===true&&row.stage==='all'&&row.skillEvidence==='independent'
+    &&row.approachAssisted!==true&&row.assemblyAssisted!==true&&typeof row.at==='string'&&Number.isFinite(Date.parse(row.at));
+  function graphSource(state){
+    const graph=state?.skillGraphEvidence,at=graph?.challenges?.[heldOutSourceId]?.at;
+    return Array.isArray(state?.solved)&&state.solved.includes(heldOutSourceId)&&graph?.version===1&&typeof at==='string'&&Number.isFinite(Date.parse(at))?at:null;
+  }
+  function firstSource(state){
+    const at=graphSource(state);if(!at)return null;
+    const marker=state.heldOutPythonSource;
+    if(marker?.version===1&&marker.id===heldOutSourceId&&marker.at===at)return at;
+    // Conservative migration: all successful rows must still exist. A
+    // first independent graph entry after an assisted first pass is NOT
+    // enough. Do not infer provenance from old solved or mastery alone.
+    const rows=(Array.isArray(state.history)?state.history:[]).filter(r=>r?.id===heldOutSourceId&&r.passed===true&&r.stage==='all');
+    const passes=state.mastery?.[heldOutSourceId]?.passes,oldest=rows.at(-1);
+    return Number.isSafeInteger(passes)&&passes>0&&rows.length===passes&&validSourceRow(oldest)&&oldest.at===at?at:null;
+  }
+  function heldOutGate(state,now=Date.now()){
+    const source=firstSource(state);if(!source||!Number.isFinite(now))return null;
+    const sourceAt=Date.parse(source),deadline=sourceAt+delay;
+    return sourceAt>now||!Number.isFinite(new Date(deadline).getTime())?null:{sourceAt,deadline,ready:now>=deadline};
+  }
+  function heldOutLoad(storage,state,now=Date.now()){
+    const gate=heldOutGate(state,now);if(!gate?.ready)return null;
+    try{
+      const data=JSON.parse(storage?.getItem(heldOutKey)||'null');
+      if(!data||data.sourceAt!==gate.sourceAt||!Number.isSafeInteger(data.openedAt)||data.openedAt<gate.deadline||data.openedAt>now)return null;
+      const first=outcomes.includes(data.first?.outcome)&&Number.isSafeInteger(data.first?.at)&&data.first.at>=data.openedAt&&data.first.at<=now?data.first:null;
+      if((data.first||data.passedDraft!=null)&&!first)return null; // clock rollback must not erase a recorded first result
+      return {sourceAt:gate.sourceAt,openedAt:data.openedAt,draft:readDraft(data.draft)??heldOutProblem.starter,
+        first,passedDraft:readDraft(data.passedDraft)};
+    }catch{return null}
+  }
+  function heldOutSave(storage,data){
+    try{if(!storage)return false;storage.setItem(heldOutKey,JSON.stringify(data));return true}catch{return false}
+  }
+  const heldOutTransfer={
+    problem:heldOutProblem,draftLimit,gate:heldOutGate,load:heldOutLoad,
+    recordSource(state,challenge,row,first){
+      if(first!==true||challenge?.id!==heldOutSourceId||!validSourceRow(row)||graphSource(state)!==row.at
+        ||state.mastery?.[heldOutSourceId]?.passes!==1)return false;
+      if(state.heldOutPythonSource?.at===row.at)return false;
+      state.heldOutPythonSource={version:1,id:heldOutSourceId,at:row.at};
+      return true;
+    },
+    open(storage,state,now=Date.now()){
+      const gate=heldOutGate(state,now);if(!gate?.ready)return null;
+      const old=heldOutLoad(storage,state,now);if(old)return old;
+      // Do not recreate a matching record whose first result is currently
+      // in the future after a device-clock correction.
+      try{const raw=JSON.parse(storage?.getItem(heldOutKey)||'null');if(raw?.sourceAt===gate.sourceAt)return null}catch{return null}
+      const data={sourceAt:gate.sourceAt,openedAt:now,draft:heldOutProblem.starter,first:null,passedDraft:null};
+      return heldOutSave(storage,data)?data:null;
+    },
+    saveDraft(storage,state,draft,now=Date.now()){
+      const data=heldOutLoad(storage,state,now);
+      if(!data||typeof draft!=='string')return false;
+      return heldOutSave(storage,{...data,draft:readDraft(draft)});
+    },
+    finishCheck(storage,state,outcome,source,now=Date.now()){
+      const data=heldOutLoad(storage,state,now);
+      if(!data||!outcomes.includes(outcome)||data.draft!==source)return null;
+      const next={...data,first:data.first??{at:now,outcome},passedDraft:outcome==='passed'?source:data.passedDraft};
+      return heldOutSave(storage,next)?next:null;
+    },
+  };
+
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, scratch, dispatchTransfer, heldOutTransfer };
 })();

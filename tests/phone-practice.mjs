@@ -2843,3 +2843,65 @@ assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:false}),false);
 assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:true,reducedMotion:true}),false);
 assert.equal(M.canCelebrateAcceptance({newAcceptance:true,first:true,celebrations:false}),false);
 assert.equal(M.canCelebrateAcceptance({newAcceptance:false,first:true}),false);
+
+// Held-out transfer is separate from global scratch exposure. It is earned
+// only from a verified first independent canonical stack-practice result.
+{
+ const U=approach.heldOutTransfer;
+ assert.ok(U,'Delayed held-out Python transfer model is required');
+ const at=Date.parse('2026-12-20T10:00:00Z'),iso=new Date(at).toISOString(),due=at+48*60*60*1000;
+ const row={id:'valid-parens',passed:true,stage:'all',skillEvidence:'independent',at:iso};
+ const state={solved:['valid-parens'],mastery:{'valid-parens':{passes:1}},history:[row],
+   skillGraphEvidence:{version:1,challenges:{'valid-parens':{at:iso}}},money:25,attempts:{'valid-parens':'typed'}};
+ const data=new Map(),storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+ const coached={...state,history:[{...row,skillEvidence:'coached',approachAssisted:true}]};
+ assert.equal(U.gate(coached,due),null);
+ const assistedFirst={...state,mastery:{'valid-parens':{passes:2}},history:[row,{...row,at:new Date(at-1000).toISOString(),skillEvidence:'assisted',assemblyAssisted:true}]};
+ assert.equal(U.gate(assistedFirst,due),null,'independent replay cannot upgrade assisted first acceptance');
+ assert.equal(U.recordSource(assistedFirst,{id:'valid-parens'},row,false),false);
+ assert.equal(U.gate({...state,history:[],mastery:{'valid-parens':{passes:2}}},due),null,'incomplete legacy history cannot establish first independent pass');
+ assert.equal(U.recordSource(state,{id:'valid-parens'},row,true),true);
+ assert.equal(U.gate(state,due-1).ready,false);assert.equal(U.open(storage,state,due-1),null);assert.equal(data.size,0);
+ assert.equal(U.gate(state,due).ready,true);
+ const before=JSON.stringify(state),opened=U.open(storage,state,due);
+ assert.equal(opened.openedAt,due);assert.equal(opened.first,null);assert.equal(opened.draft,U.problem.starter);
+ const source=U.problem.starter+'return s';
+ assert.equal(U.saveDraft(storage,state,source,due),true);
+ assert.equal(U.finishCheck(storage,state,'additional',source,due+1).first.outcome,'additional');
+ assert.equal(U.saveDraft(storage,state,U.problem.starter+'return ""',due+2),true);
+ assert.equal(U.finishCheck(storage,state,'passed',source,due+3),null,'stale draft may not record a result');
+ const solved=U.problem.starter+'return ""';
+ const second=U.finishCheck(storage,state,'passed',solved,due+3);
+ assert.equal(second.first.outcome,'additional');assert.equal(second.first.at,due+1);assert.equal(second.passedDraft,solved);
+ assert.equal(U.open(storage,state,due+10).openedAt,due);
+ assert.equal(U.load(storage,{...state,solved:[]},due+10),null);assert.equal(JSON.stringify(state),before);
+ assert.equal(U.load(storage,state,due-1),null,'clock rollback cannot reveal record before due');
+ assert.equal(U.finishCheck(storage,state,'unavailable',solved,due+10),null);
+ const task=U.problem;
+ const probe=spawnSync('python3',['-c',String.raw`
+import itertools,json,sys
+task=json.loads(sys.argv[1])
+def solve(s):
+    out=[]
+    for ch in s:
+        if out and ch==out[-1]:out.pop()
+        else:out.append(ch)
+    return ''.join(out)
+# Independent repeated string splicing, not a stack.
+def oracle(s):
+    while True:
+        i=next((i for i in range(len(s)-1) if s[i]==s[i+1]),None)
+        if i is None:return s
+        s=s[:i]+s[i+2:]
+checks=0
+for n in range(8):
+    for v in itertools.product('aBå🙂',repeat=n):
+        s=''.join(v);assert solve(s)==oracle(s);checks+=1
+for args,expected in task['public']+task['hidden']:
+    s,=eval(args);assert oracle(s)==eval(expected),(s,expected)
+for s,shortcut in [('abba',lambda s:s.replace('bb','')),('aaa',lambda s:''.join(ch for ch in s if s.count(ch)==1)),('aA',lambda s:'' if s.lower()[0]==s.lower()[1] else s),('abccba',lambda s:s.replace('cc','')),('aabbc',lambda s:''.join(dict.fromkeys(s)))]:
+    assert shortcut(s)!=oracle(s),(s,shortcut(s),oracle(s))
+print(f'Held-out adjacent-pair cancellation independent repeated-splice oracle: {checks} strings; public/hidden cases, five wrong variants')
+`,JSON.stringify(task)],{encoding:'utf8'});
+ assert.equal(probe.status,0,probe.stderr);console.log(probe.stdout.trim());
+}

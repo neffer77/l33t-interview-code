@@ -934,6 +934,131 @@ def legacy_draft(browser, args):
         print('Legacy draft and blocked storage: first receipt remains, unsaved edits survive switching: OK', flush=True)
 
 
+
+def held_out(browser,args):
+    """Fresh paid Park and real independent Python acceptance; only clock is fixture."""
+    spec=importlib.util.spec_from_file_location('move',Path(__file__).with_name('move-integrity-acceptance.py'))
+    move=importlib.util.module_from_spec(spec);spec.loader.exec_module(move)
+    key='codeopolis.heldOutPython.v1'
+    shortcut='def collapse_pairs(s):\n    return s.replace("bb", "")'
+    solution="""def collapse_pairs(s):
+    out=[]
+    for ch in s:
+        if out and out[-1]==ch:
+            out.pop()
+        else:
+            out.append(ch)
+    return ''.join(out)
+"""
+    for width,height in ((320,390),(390,500)):
+        with APPROACH.PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            site=move.build_actual_park(page,args.url,through_shelf=False)
+            shell=page.locator('#codeopolisIonicShell')
+            source=page.evaluate("""()=>({marker:state.heldOutPythonSource,
+              graph:state.skillGraphEvidence?.challenges?.['valid-parens'],
+              rows:state.history.filter(r=>r.id==='valid-parens'&&r.passed),passes:state.mastery['valid-parens'].passes,
+              gate:CodeopolisApproachPractice.heldOutTransfer.gate(state)})""")
+            assert source['passes']==1 and len(source['rows'])==1 and source['rows'][0]['skillEvidence']=='independent',source
+            assert source['marker']['at']==source['graph']['at']==source['rows'][0]['at'] and not source['gate']['ready'],source
+            assert page.evaluate('k=>localStorage.getItem(k)',key) is None
+            def code_tab():
+                expect(shell).to_be_visible(timeout=30000)
+                expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+                manager=page.locator('#p1BuildingManager')
+                if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+                shell.locator('ion-tab-button[data-tab="challenge"]').tap(timeout=12000)
+                expect(shell).to_have_attribute('data-view','challenge')
+                expect(page.locator('#challengeTab #editor')).to_be_visible(timeout=20000)
+            def touch(button,action):
+                button.scroll_into_view_if_needed()
+                hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                page.evaluate("""()=>{window.__heldTouch=null;document.addEventListener('click',e=>{
+                  window.__heldTouch={trusted:e.isTrusted,action:e.target.closest('[data-pp-action]')?.dataset.ppAction};
+                },{once:true,capture:true})}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__heldTouch')=={'trusted':True,'action':action}
+            code_tab()
+            expect(page.locator('[data-held-out-wait]')).to_contain_text('Unseen interview challenge opens')
+            expect(page.get_by_role('button',name='Start unseen Python challenge')).to_have_count(0)
+            expect(page.get_by_text('Cancel neighboring pairs',exact=True)).to_have_count(0)
+            # Exact two-day boundary after real source receipt, not a seeded
+            # save or an injected eligibility/accepted-result marker.
+            due=datetime.fromtimestamp(source['gate']['deadline']/1000,tz=timezone.utc)
+            page.clock.set_fixed_time(due-timedelta(milliseconds=1));page.reload(wait_until='domcontentloaded');code_tab()
+            expect(page.locator('[data-held-out-wait]')).to_be_visible()
+            expect(page.get_by_role('button',name='Start unseen Python challenge')).to_have_count(0)
+            expect(page.get_by_text('Cancel neighboring pairs',exact=True)).to_have_count(0)
+            assert page.evaluate('k=>localStorage.getItem(k)',key) is None
+            page.clock.set_fixed_time(due);page.reload(wait_until='domcontentloaded');code_tab()
+            expect(page.locator('[data-held-out-wait]')).to_have_count(0)
+            entry=page.get_by_role('button',name='Start unseen Python challenge',exact=True)
+            expect(entry).to_be_visible()
+            editor=page.locator('#challengeTab #editor')
+            typed=editor.input_value()+'\n# my existing mission draft'
+            editor.fill(typed);editor.blur()
+            # Preserve real active board and typed draft. No check on either.
+            page.get_by_role('button',name='Assemble',exact=True).tap()
+            board=page.locator('[data-phone-practice]')
+            expect(board).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            if board.get_by_role('button',name='Add to end',exact=True).is_visible():
+                board.get_by_role('button',name='Add to end',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_count(1)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(typed)
+            def ledger():
+                return page.evaluate("""()=>({current:state.current,era:state.eraLevel,solved:state.solved,
+                  xp:state.xp,attempts:state.attempts,history:state.history,mastery:state.mastery,
+                  skill:state.skillGraphEvidence,concepts:state.conceptMastery,transfer:state.transferGeneralization,source:state.heldOutPythonSource,
+                  cityReceipt:state.r4Construction?.neighborhoodCompletion,
+                  rewards:state.codingRewards,hints:state.hints,hintsByChallenge:state.hintsByChallenge,
+                  owned:state.buildings,resources:Codeopolis.ConceptResources.balances(state),
+                  placed:Codeopolis.game.world.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),
+                  boards:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.phonePractice.')).map(k=>[k,localStorage.getItem(k)]))})""")
+            before=ledger();assert before['boards'],before
+            touch(entry,'held-out-open')
+            panel=page.locator('[data-approach-practice][data-pp-section="held-out"]')
+            expect(panel.get_by_role('heading',name='Cancel neighboring pairs')).to_be_visible()
+            expect(panel.locator('[data-pp-action="scratch-select"]')).to_have_count(0)
+            expect(panel.get_by_role('button',name='Assemble')).to_have_count(0)
+            expect(panel.get_by_role('button',name='Hint')).to_have_count(0)
+            field=panel.get_by_role('textbox',name='Your Python');submit=panel.get_by_role('button',name='Check Python')
+            page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            field.fill(shortcut);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
+            expect(panel.get_by_role('status')).to_contain_text('Examples passed, but another test failed.',timeout=30000)
+            expect(panel).to_contain_text('First completed check: additional tests did not pass.')
+            first=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',key)['first']
+            assert first=={'at':source['gate']['deadline'],'outcome':'additional'},first
+            assert page.evaluate('()=>window.__heldRewards')==0
+            assert ledger()==before,'Measured held-out failure modified ordinary mission/ledger'
+            panel.locator('[data-pp-action="approach-close"]').tap()
+            expect(editor).to_have_value(typed)
+            page.reload(wait_until='domcontentloaded');code_tab()
+            review=page.get_by_role('button',name='Review unseen challenge result',exact=True)
+            touch(review,'held-out-open')
+            expect(field).to_have_value(shortcut)
+            expect(panel).to_contain_text('First completed check: additional tests did not pass.')
+            page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            field.fill(solution);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
+            expect(panel.get_by_role('status')).to_contain_text('All Python tests passed.',timeout=30000)
+            expect(panel).to_contain_text('First completed check: additional tests did not pass.')
+            result=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',key)
+            assert result['passedDraft']==solution and result['first']==first,result
+            assert page.evaluate('()=>window.__heldRewards')==0
+            assert ledger()==before,'Measured held-out retry modified ordinary mission/ledger'
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True);page.screenshot(path=str(args.out/f'held-out-{width}.png'))
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            page.reload(wait_until='domcontentloaded');code_tab();touch(review,'held-out-open')
+            expect(field).to_have_value(solution)
+            expect(panel.get_by_role('status')).to_contain_text('Current saved draft passed all Python tests.')
+            expect(panel).to_contain_text('First completed check: additional tests did not pass.')
+            assert ledger()==before,'Cold measured result changed ordinary mission/ledger'
+            print(f'{width}x{height}: actual paid Park and first independent Python Valid Parentheses; clock-only exact 48h gate; trusted hidden fail, cold retry pass, immutable first check, separate drafts/ledger: OK',flush=True)
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('--url', required=True)
@@ -941,11 +1066,14 @@ if __name__ == '__main__':
     cli.add_argument('--out', type=Path)
     cli.add_argument('--executable')
     cli.add_argument('--unlock-only', action='store_true')
+    cli.add_argument('--held-out-only', action='store_true')
     cli.add_argument('--engine', choices=['chromium', 'webkit'], default='chromium')
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        unlock_time(browser, args)
+        if not args.held_out_only:unlock_time(browser, args)
         if not args.unlock_only:
-            run(browser, args)
-            legacy_draft(browser, args)
+            if not args.held_out_only:
+                run(browser, args)
+                legacy_draft(browser, args)
+            held_out(browser,args)
