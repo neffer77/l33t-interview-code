@@ -612,6 +612,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
     editor.fill(draft)
     if followup_assemble:
         editor.blur()
+        shelf_python_operations(page,editor,placed,draft,out)
         assemble_followup_job(page,placed,editor,draft,'binary-search',old_items,out)
         expect(job).not_to_be_attached()
         return
@@ -736,6 +737,78 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
     print(f"Typed judge feedback {placed['id']} {page.viewport_size}: retained visible example and safe hidden failure through redraw, cleared on retry and mission change, stale edited result discarded, real first reward: OK", flush=True)
     print(f"{placed['id']} {page.viewport_size}: Supply shelf lookup optional tap, failed draft, one real first Python payout, and exact-plot receipt after reload: OK", flush=True)
     earned_plot_upgrade(page,placed,[*old_items,shelf],out)
+
+
+def shelf_python_operations(page,editor,placed,draft,out):
+    # Actual earned depot-to-shelf origin, before the existing real
+    # hidden-reject and accepted Assemble checks. No injected job or award.
+    original=page.viewport_size
+    if placed['id']=='house':page.set_viewport_size({'width':320,'height':390})
+    assert page.viewport_size in ({'width':320,'height':390},{'width':390,'height':500})
+    entry=page.get_by_role('button',name='Think first',exact=True)
+    card=page.locator('[data-approach-practice]');board=page.locator('[data-phone-practice]')
+    write=card.get_by_role('button',name='Write Python',exact=True)
+    trace=card.locator('[data-shelf-trace]');choices=card.locator('[data-shelf-choice]')
+    seen="()=>Object.hasOwn(Codeopolis.game.state.approachPractice||{},'binary-search')"
+    def state_without_passive_cash():
+        return {**{k:v for k,v in snapshot(page).items() if k not in ('cash','catalog')},**page.evaluate("""()=>{const C=Codeopolis,s=C.game.state;return {current:s.current,origin:s.r4Construction.neighborhoodJob,completion:s.r4Construction.neighborhoodCompletion,history:s.history,mastery:s.mastery,attempts:s.attempts,research:s.research,daily:s.daily,hints:s.hints,rewards:s.codingRewards,board:CodeopolisPhonePractice.load(localStorage,CodeopolisPhonePractice.get('binary-search'),'mission'),scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')};}""")}
+    before=state_without_passive_cash()
+    assert before['origin']['buildingId']==placed['id'] and before['origin']['challengeId']=='binary-search' and before['board']['order']==[]
+    entry.tap();expect(card.get_by_role('heading',name='Binary Search',exact=True)).to_be_visible()
+    expect(card).to_contain_text('Supply shelf lookup')
+    expect(card.locator('[data-approach-choice]')).to_have_count(0)
+    expect(card.get_by_role('button',name='Practice shelf binary search operations')).to_have_count(0)
+    write.tap();expect(editor).to_have_value(draft);assert not page.evaluate(seen)
+    assert state_without_passive_cash()==before
+    entry.tap();card.get_by_role('button',name='Assemble',exact=True).tap()
+    board.locator('[data-pp-tile="bounds"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
+    expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
+    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    partial=state_without_passive_cash();assert partial['board']['order']==['bounds']
+    assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
+    entry.tap();card.get_by_role('button',name='Show choices',exact=True).tap()
+    card.locator('[data-approach-choice="check-and-move"]').tap()
+    launch=card.get_by_role('button',name='Practice shelf binary search operations',exact=True)
+    expect(launch).to_have_attribute('data-pp-id','shelf');launch.tap()
+    def choose(key):
+        b=card.locator(f'[data-shelf-choice="{key}"]');b.scroll_into_view_if_needed()
+        hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
+        assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+        page.evaluate("""()=>{window.__shelfTouch=null;document.addEventListener('click',e=>{const b=e.target.closest?.('[data-shelf-choice]');window.__shelfTouch={trusted:e.isTrusted,key:b?.dataset.shelfChoice};},{once:true,capture:true})}""")
+        page.touchscreen.tap(hit['x'],hit['y']);assert page.evaluate('()=>window.__shelfTouch')=={'trusted':True,'key':key}
+    steps=[
+      ('past-end','wrong: hi = 4','inclusive-bounds','lo = 0, hi = 3'),
+      ('exclusive-guard','wrong: singleton skipped','bounded-loop','one candidate: check index 0'),
+      ('float-mid','wrong: mid = 1.5','integer-mid','mid = 1; nums[mid] = 0'),
+      ('return-value','wrong: returns 3 instead of 2','return-index','returns index 2'),
+      ('two-left','wrong: can stop before last candidate','singleton-miss','one candidate tested and ruled out'),
+      ('keep-mid','wrong: lo = 1','discard-mid','lo = 2, hi = 3'),
+      ('insertion-index','wrong: returns an insertion position','return-miss','returns -1'),
+    ]
+    for i,(wrong,negative,correct,positive) in enumerate(steps):
+        expect(choices).to_have_count(0);card.get_by_role('button',name='Show choices',exact=True).tap();choose(wrong);expect(trace).to_contain_text(negative)
+        if wrong=='exclusive-guard':
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            page.locator('#mobileStartup').wait_for(state='hidden',timeout=35000)
+            page.wait_for_function("()=>{const C=Codeopolis,g=C.game;return !!C.ManualConstructionLoop?.shelfJobBrief?.(g?.state,g?.world)}",timeout=60000)
+            R14.switch_view(page,'challenge');expect(trace).to_contain_text(negative,timeout=15000)
+            expect(card.get_by_role('status')).to_contain_text('while lo <= hi')
+        card.get_by_role('button',name='Try this step again',exact=True).tap();choose(correct);expect(trace).to_contain_text(positive)
+        if i<len(steps)-1:card.get_by_role('button',name='Next operation',exact=True).tap()
+    expect(card.get_by_role('status')).to_contain_text('O(log n) time and O(1) extra space')
+    assert state_without_passive_cash()==partial,'Shelf operations altered actual origin, drafts, progress or reward ledger'
+    if out:page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-operations-{page.viewport_size["width"]}.png')))
+    card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
+    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    assert state_without_passive_cash()==partial
+    page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+    board.locator('[data-pp-piece="bounds"]').tap();board.get_by_role('button',name='Remove',exact=True).tap()
+    expect(board.locator('[data-pp-piece]')).to_have_count(0)
+    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    assert state_without_passive_cash()==before
+    print(f'Binary Search earned shelf {placed["id"]} {page.viewport_size}: seven clue-first inclusive operations, trusted wrong/retry/reload, exact both drafts/origin and no reward: OK',flush=True)
+    if page.viewport_size!=original:page.set_viewport_size(original)
 
 
 def shelf_boundary_recall(page, editor, placed, draft, out):

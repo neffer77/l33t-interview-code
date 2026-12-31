@@ -135,6 +135,7 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
 // real curriculum models; text/route contracts should not first fail in CI.
 for(const fixture of [
   {id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor',approach:'directed-walk',mode:'lca',label:'Practice BST ancestor node-walk operations',choice:'lcaChoice',keys:['while-value','while-node','while-index'],correct:'while-node',trace:'lcaTrace'},
+  {id:'binary-search',title:'Binary Search',prompt:'Find the shelf index',approach:'check-and-move',mode:'shelf',label:'Practice shelf binary search operations',choice:'shelfChoice',keys:['past-end','inclusive-bounds','skip-first'],correct:'inclusive-bounds',trace:'shelfTrace',brief:'Supply shelf lookup'},
   {id:'max-profit',title:'Best Time to Buy and Sell Stock',prompt:'Find best later sale',approach:'earlier-low',mode:'stock',label:'Practice running minimum operations',choice:'stockChoice',keys:['zero-low','infinite-low','first-unchecked'],correct:'infinite-low',trace:'stockTrace',brief:'Help the depot plan'},
   {id:'find-min-rotated',title:'Find Minimum in Rotated Sorted Array',prompt:'Find the lowest price',approach:'minimum-boundary',mode:'minimum',label:'Practice minimum-boundary binary search operations',choice:'minimumChoice',keys:['past-end','last-index','skip-first'],correct:'last-index',trace:'minimumTrace'},
   {id:'largest-rectangle',title:'Largest Rectangle in Histogram',prompt:'Find the largest skyline',approach:'monotonic-start-stack',mode:'histogram',label:'Practice monotonic histogram stack operations',choice:'histogramChoice',keys:['dict-stack','empty-stack-best','seed-first'],correct:'empty-stack-best',trace:'histogramTrace'},
@@ -184,6 +185,6 @@ for(const fixture of [
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
-  if(fixture.id==='max-profit'){const prep=view.prep;ctx.approachJobBrief=()=>null;const cold={parent:view.parent,approach:element('section')};ctx.restore(cold,prep);assert.equal(cold.prep,undefined,'Unresolved/stale actual depot origin must not expose stock operations');ctx.approachJobBrief=()=>fixture.brief;ctx.restore(cold,prep);assert.equal(cold.prep.mode,'stock');assert.equal(cold.prep.answers[0],fixture.correct);}
+  if(['max-profit','binary-search'].includes(fixture.id)){const prep=view.prep;ctx.approachJobBrief=()=>null;const cold={parent:view.parent,approach:element('section')};ctx.restore(cold,prep);assert.equal(cold.prep,undefined,'Unresolved/stale actual City origin must not expose gated operations');ctx.approachJobBrief=()=>fixture.brief;ctx.restore(cold,prep);assert.equal(cold.prep.mode,fixture.mode);assert.equal(cold.prep.answers[0],fixture.correct);}
   console.log(fixture.title+' actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
 }

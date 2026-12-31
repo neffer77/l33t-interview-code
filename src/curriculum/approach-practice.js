@@ -611,6 +611,81 @@
     ],
   };
 
+  const shelfOps = operations([
+    {
+      id:'bounds', title:'Include every valid shelf index',
+      question:'A sorted shelf list has four values. Which Python bounds include the first and last indices, but never an out-of-range index?',
+      before:'nums = [-2, 0, 3, 9]\ntarget = 9', correct:'inclusive-bounds',
+      choices:[
+        ['past-end','lo, hi = 0, len(nums)','hi is a valid candidate in this version. Index 4 does not exist; an absent high target can make Python index past the list.','wrong: hi = 4; last valid index = 3'],
+        ['inclusive-bounds','lo, hi = 0, len(nums) - 1','Yes. Both endpoints are inclusive. For an empty list hi becomes -1, so there is no candidate.','lo = 0, hi = 3'],
+        ['skip-first','lo, hi = 1, len(nums) - 1','Python lists are zero-indexed. Starting at 1 misses the first value, including a matching singleton.','wrong: index 0 excluded'],
+      ],
+    },
+    {
+      id:'loop', title:'Keep checking while a candidate remains',
+      question:'The phone Assemble board caps its loop at bit_length() rounds to avoid accidental infinite loops. Which guard also checks a single remaining shelf?',
+      before:'nums = [5]\nlo = hi = 0; target = 5', correct:'bounded-loop',
+      note:'A standard interview implementation uses while lo <= hi; the bounded board implements the same shrinking inclusive search. For n > 0, bit_length() is floor(log₂ n) + 1.',
+      choices:[
+        ['exclusive-guard','for _ in range(len(nums).bit_length()):\n    if lo >= hi:\n        break','lo == hi means one candidate remains, not zero. This guard skips a possible match.','wrong: singleton skipped'],
+        ['bounded-loop','for _ in range(len(nums).bit_length()):\n    if lo > hi:\n        break','Yes. Only a crossed interval is empty. One candidate remains when lo == hi, so the loop can check it.','one candidate: check index 0'],
+        ['too-few','for _ in range(len(nums).bit_length() - 1):\n    if lo > hi:\n        break','A list of length 1 needs one comparison. Subtracting one permits none and may miss the last candidate in longer lists.','wrong: zero rounds for [5]'],
+      ],
+    },
+    {
+      id:'mid', title:'Find the middle index with integer division',
+      question:'The inclusive range is 0 through 3. Which expression picks a valid middle Python list index?',
+      before:'lo = 0, hi = 3\nnums = [-2,0,3,9]', correct:'integer-mid',
+      choices:[
+        ['float-mid','    mid = (lo + hi) / 2','Python / gives a float, such as 1.5. List indices must be integers.','wrong: mid = 1.5'],
+        ['integer-mid','    mid = (lo + hi) // 2','Yes. // floors the average to an integer within the current bounds.','mid = 1; nums[mid] = 0'],
+        ['wrong-order','    mid = lo + hi // 2','Without parentheses, // runs first. With lo = 2 and hi = 3 this happens to fit, but lo = 3 and hi = 4 gives 5 outside the interval.','wrong on 3..4: mid = 5'],
+      ],
+    },
+    {
+      id:'found', title:'Return the shelf index on equality',
+      question:'The value at the tested midpoint equals the target. Which block answers the stated problem instead of returning the supply code itself?',
+      before:'nums = [-2,0,3,9]\nmid = 2, target = 3', correct:'return-index',
+      choices:[
+        ['return-value','    if nums[mid] == target:\n        return nums[mid]','The function must return the index, not the number stored there. The value 3 is at index 2.','wrong: returns 3 instead of 2'],
+        ['return-index','    if nums[mid] == target:\n        return mid','Yes. Equality completes the search immediately, including when both bounds are equal.','returns index 2'],
+        ['return-flag','    if nums[mid] == target:\n        return True','A Boolean only reports that some match exists. It is not the requested location.','wrong: returns True rather than 2'],
+      ],
+    },
+    {
+      id:'singleton', title:'Finish only after checking the last candidate',
+      question:'Within the board, the previous equality check has already failed. The remaining range has exactly one shelf. Which optional early-exit guard is safe here?',
+      before:'lo = hi = mid = 4\nnums[mid] = 9; target = 10\n# equality already checked', correct:'singleton-miss',
+      choices:[
+        ['two-left','    if lo + 1 == hi:\n        break','Two candidates can still include the target. On [1,3] searching 3, the midpoint tests 1 first; this exits before checking 3.','wrong: can stop before last candidate'],
+        ['singleton-miss','    if lo == hi:\n        break','Yes, now that equality has already been tested. A one-candidate miss ends the search. In standard while lo <= hi, updating the boundary would also end it.','one candidate tested and ruled out'],
+        ['all-ranges','    if lo <= hi:\n        break','This condition is true for every nonempty search range, so it can terminate after the first nonmatching midpoint even if other candidates remain.','wrong: abandons a nonempty range'],
+      ],
+    },
+    {
+      id:'narrow', title:'Discard the tested midpoint and impossible half',
+      question:'The shelf list is sorted. The midpoint is too small. Which block moves the appropriate boundary strictly past the rejected midpoint, and handles the opposite comparison too?',
+      before:'nums = [1,3,5,7]\nlo = 0, mid = 1, hi = 3\ntarget = 7; nums[mid] = 3', correct:'discard-mid',
+      choices:[
+        ['keep-mid','    if nums[mid] < target:\n        lo = mid\n    else:\n        hi = mid','The tested midpoint remains a candidate. With [1,3] and target 3, floor midpoint stays at 0 and the bounded loop can miss index 1.','wrong: lo = 1; ruled-out midpoint remains'],
+        ['discard-mid','    if nums[mid] < target:\n        lo = mid + 1\n    else:\n        hi = mid - 1','Yes. Sorted order rules out all values through mid when too small, or from mid onward when too large. Both updates strictly shrink the interval.','lo = 2, hi = 3; indices 2..3 remain'],
+        ['reverse-half','    if nums[mid] < target:\n        hi = mid - 1\n    else:\n        lo = mid + 1','This keeps the impossible half. When 3 is too small, every value to its left is also too small. Search right instead.','wrong: hi = 0; target discarded'],
+      ],
+    },
+    {
+      id:'missing', title:'Report a missing supply code after the loop',
+      question:'The search has no candidates left and no equality return happened. Which line, outside the loop, satisfies the problem’s missing-value contract?',
+      before:'nums = [1,3,5]\ntarget = 4; lo > hi', correct:'return-miss',
+      note:'Each nonmatching step halves the remaining range: O(log n) time and O(1) extra space (empty input is immediate).',
+      choices:[
+        ['insertion-index','return lo','The lower boundary can be useful for a different insertion-position problem, but here an absent value must return -1.','wrong: returns an insertion position'],
+        ['return-miss','return -1','Yes. Returning -1 outside the loop handles an absent value and the empty list without inventing an index.','returns -1'],
+        ['return-none','return None','The caller expects -1 specifically, not None. The two values are not interchangeable.','wrong: returns None'],
+      ],
+    },
+  ], true);
+
   const stockBrief = {
     id: 'max-profit', title: 'Best Time to Buy and Sell Stock',
     prompt: 'The depot sees prices [7, 1, 5] in that order. If you sell at today’s price of 5, which earlier price gives you the best buy?',
@@ -4466,5 +4541,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, stockOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, stockOps, shelfOps, scratch, dispatchTransfer };
 })();

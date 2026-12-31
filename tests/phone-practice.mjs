@@ -2488,6 +2488,43 @@ assert.ok(!approach.prompts.includes(stockRep), 'Keep city-specific recall out o
 assert.match(stockRep.prompt, /7, 1, 5/);
 assert.match(stockRep.trace, /5 - 1/);
 assert.match(stockRep.trace, /7, 6, 4.*0/);
+const shelfOps=approach.shelfOps;
+assert.ok(shelfOps,'Actual shelf boundary recall needs concrete Python operations');
+assert.deepEqual(Array.from(shelfOps.steps,s=>s.correct),['inclusive-bounds','bounded-loop','integer-mid','return-index','singleton-miss','discard-mid','return-miss']);
+const shelfParts=shelfOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const shelfOracle=spawnSync('python3',['-c',String.raw`
+import itertools,json,sys
+parts=json.loads(sys.argv[1]);body='def search(nums, target):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['search'];checks=0
+def oracle(a,t):return next((i for i,n in enumerate(a) if n==t),-1)
+for n in range(11):
+    for values in itertools.combinations(range(-5,6),n):
+        for t in range(-7,8):
+            a=list(values);assert solve(a,t)==oracle(a,t) and a==list(values),(a,t);checks+=1
+for a,t in [([10**80],10**80),([-10**80,10**80],-10**80),([0,0,0],0),([1,1,2,2],2)]:
+    r=solve(a,t);assert 0<=r<len(a) and a[r]==t
+def wrong(old,new,a,t):
+    bad={};exec(body.replace(old,new),bad)
+    try:r=bad['search'](a.copy(),t)
+    except (IndexError,TypeError):return
+    assert r!=oracle(a,t),(old,new,a,t,r)
+wrong('len(nums) - 1','len(nums)',[1,2],3)
+wrong('len(nums).bit_length()','len(nums).bit_length() - 1',[2],2)
+wrong('if lo > hi:','if lo >= hi:',[5],5)
+wrong('(lo + hi) // 2','(lo + hi) / 2',[1,3],3)
+wrong('return mid','return nums[mid]',[3],3)
+wrong('if lo == hi:','if lo + 1 == hi:',[1,3],3)
+wrong('lo = mid + 1','lo = mid',[1,3],3)
+wrong('hi = mid - 1','hi = mid + 1',[1,3,5,7],1)
+wrong('return -1','return lo',[],1)
+print(f'Shelf search independent linear index oracle: {checks} distinct sorted arrays/targets, repeated-value membership, large integers and unchanged input; nine faulty boundaries')
+`,JSON.stringify(shelfParts)],{encoding:'utf8'});
+assert.equal(shelfOracle.status,0,shelfOracle.stderr);console.log(shelfOracle.stdout.trim());
+const shelfBefore=shelfOps.record([],0,'inclusive-bounds');
+assert.deepEqual(Array.from(shelfOps.retry(shelfOps.record(shelfBefore,1,'exclusive-guard'),1)),Array.from(shelfBefore));
+assert.equal(shelfOps.retry(shelfOps.record(shelfBefore,1,'bounded-loop'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='binary-search'),'Do not expose city-only shelf operations in mixed review');
+
 const shelfRep = approach.get('binary-search');
 assert.ok(shelfRep, 'Supply shelf lookup needs its own boundary-recall prompt');
 assert.equal(shelfRep.correct, 'check-and-move');
