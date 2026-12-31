@@ -2185,11 +2185,12 @@ def verify_valid_anagram_operations(browser,args):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce' if width==320 else 'no-preference') as ctx:
             page=ctx.new_page()
             # Explicit established late-age fixture; Age III is NOT claimed
-            # earned. Do not seed the actual required Contains Duplicate solve,
-            # any mastery, reward receipts or Valid Anagram unlock.
+            # earned. Prior Two Sum/Parentheses/Stock are fixture records only.
+            # Binary Search and Contains Duplicate must BOTH pass the real
+            # judge; no seeded reward, mastery or Valid Anagram unlock.
             page.add_init_script("""if(!localStorage.getItem('codeopolis-save')){
               localStorage.setItem('codeopolis-save',JSON.stringify({eraLevel:3,ageProgression:{level:3},
-                solved:['two-sum'],quality:{onboardingDone:true}}));}""")
+                solved:['two-sum','valid-parens','max-profit'],quality:{onboardingDone:true}}));}""")
             page.goto(args.url,wait_until='domcontentloaded')
             shell=page.locator('#codeopolisIonicShell');expect(shell).to_be_visible(timeout=30000)
             expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
@@ -2215,30 +2216,45 @@ def verify_valid_anagram_operations(browser,args):
                 assert hit['owned'],hit;page.touchscreen.tap(hit['x'],hit['y'])
                 expect(shell).to_have_attribute('data-view','learning')
                 playlist.get_by_role('combobox').select_option(label='Foundations Mix')
-            assert page.evaluate("""()=>state.eraLevel===3&&state.solved.includes('two-sum')&&!state.solved.includes('contains-duplicate')&&
-              !unlocked(CHALLENGES.find(c=>c.id==='valid-anagram'))&&unlocked(CHALLENGES.find(c=>c.id==='contains-duplicate'))""")
-            go_learn()
-            eligible=playlist.get_by_role('button',name='Contains Duplicate',exact=True)
-            expect(eligible).to_be_enabled()
-            expect(playlist.get_by_role('button',name='Valid Anagram',exact=True)).to_have_count(0)
-            touch(eligible,'#learningPlaylistChoices button','Contains Duplicate')
-            expect(shell).to_have_attribute('data-view','challenge')
-            expect(code.get_by_role('heading',name='Contains Duplicate',exact=True)).to_be_visible()
-            prior=page.evaluate('()=>({solved:[...state.solved],rewards:state.codingRewards?.solves||0})')
-            editor.fill('def contains_duplicate(nums):\n    seen = set()\n    for n in nums:\n        if n in seen:\n            return True\n        seen.add(n)\n    return False');editor.blur()
-            submit=code.get_by_role('button',name='Submit mission',exact=True);expect(submit).to_be_enabled(timeout=60000)
-            submit.tap()
-            expect(code.locator('#feedback')).to_contain_text('✅ Mission cleared',timeout=45000)
-            earned=page.evaluate("""()=>({solved:[...state.solved],rewards:state.codingRewards?.solves||0,
-              accepted:state.history.some(e=>e.id==='contains-duplicate'&&e.passed&&e.stage==='all'&&!e.assemblyAssisted),
-              eligible:unlocked(CHALLENGES.find(c=>c.id==='valid-anagram'))})""")
-            assert set(earned['solved'])==set(prior['solved'])|{'contains-duplicate'} and earned['rewards']==prior['rewards']+1 and earned['accepted'] and earned['eligible'],earned
-            discovery=page.locator('#discoveryOverlay')
-            for _ in range(8):
-                if not discovery.evaluate("e=>e.classList.contains('show')"):break
-                discovery.locator('button.btn.primary').tap(timeout=10000)
-            reward=page.locator('#rewardOverlay.show');expect(reward).to_be_visible(timeout=25000)
-            reward.get_by_role('button',name='Close',exact=True).tap(timeout=10000)
+            def eligibility():
+                return page.evaluate("""()=>{const ids=['binary-search','contains-duplicate','valid-anagram'];
+                  return {age:state.eraLevel,solved:[...state.solved],rewards:state.codingRewards?.solves||0,
+                    gates:ids.map(id=>{const q=CHALLENGES.find(c=>c.id===id),g=challengeUnlockRequirements(q);
+                      return {id,index:CHALLENGES.indexOf(q),eligible:unlocked(q),age:g.age,previous:g.previous?.id||null,
+                        legacy:g.legacy?{age:g.legacy.age,previous:g.legacy.previous?.id||null}:null}})};}""")
+            initial=eligibility()
+            assert initial['age']==3 and set(initial['solved'])=={'two-sum','valid-parens','max-profit'},initial
+            assert [(g['id'],g['eligible'],g['previous']) for g in initial['gates']]==[
+              ('binary-search',True,'max-profit'),('contains-duplicate',False,'binary-search'),('valid-anagram',False,'contains-duplicate')],initial
+            assert initial['gates'][1]['legacy']=={'age':3,'previous':'coin-change'},initial
+            print(f'{width}x{height}: established age/prior chain fixture; canonical gate state before real prerequisites:',initial,flush=True)
+            def earn(title,id,source,unlocks):
+                go_learn()
+                eligible=playlist.get_by_role('button',name=title,exact=True);expect(eligible).to_be_enabled()
+                expect(playlist.get_by_role('button',name='Valid Anagram',exact=True)).to_have_count(0)
+                if id=='binary-search':expect(playlist.get_by_role('button',name='Contains Duplicate',exact=True)).to_have_count(0)
+                touch(eligible,'#learningPlaylistChoices button',title)
+                expect(shell).to_have_attribute('data-view','challenge')
+                expect(code.get_by_role('heading',name=title,exact=True)).to_be_visible()
+                prior=eligibility();assert id not in prior['solved'],prior
+                editor.fill(source);editor.blur()
+                submit=code.get_by_role('button',name='Submit mission',exact=True);expect(submit).to_be_enabled(timeout=60000)
+                submit.tap()
+                expect(code.locator('#feedback')).to_contain_text('✅ Mission cleared',timeout=45000)
+                earned=eligibility()
+                assert set(earned['solved'])==set(prior['solved'])|{id} and earned['rewards']==prior['rewards']+1,earned
+                assert next(g for g in earned['gates'] if g['id']==unlocks)['eligible'],earned
+                assert page.evaluate("""id=>state.history.some(e=>e.id===id&&e.passed&&e.stage==='all'&&!e.assemblyAssisted)""",id),earned
+                if id=='binary-search':assert not next(g for g in earned['gates'] if g['id']=='valid-anagram')['eligible'],earned
+                print(f'{width}x{height}: actual judged {title} prerequisite unlocked {unlocks}:',earned,flush=True)
+                discovery=page.locator('#discoveryOverlay')
+                for _ in range(8):
+                    if not discovery.evaluate("e=>e.classList.contains('show')"):break
+                    discovery.locator('button.btn.primary').tap(timeout=10000)
+                reward=page.locator('#rewardOverlay.show');expect(reward).to_be_visible(timeout=25000)
+                reward.get_by_role('button',name='Close',exact=True).tap(timeout=10000)
+            earn('Binary Search','binary-search','def search(nums, target):\n    lo, hi = 0, len(nums)-1\n    while lo <= hi:\n        mid = (lo+hi)//2\n        if nums[mid] == target: return mid\n        if nums[mid] < target: lo = mid+1\n        else: hi = mid-1\n    return -1','contains-duplicate')
+            earn('Contains Duplicate','contains-duplicate','def contains_duplicate(nums):\n    seen = set()\n    for n in nums:\n        if n in seen:\n            return True\n        seen.add(n)\n    return False','valid-anagram')
             go_learn();eligible=playlist.get_by_role('button',name='Valid Anagram',exact=True);expect(eligible).to_be_enabled()
             touch(eligible,'#learningPlaylistChoices button','Valid Anagram')
             expect(shell).to_have_attribute('data-view','challenge')
@@ -2305,7 +2321,7 @@ def verify_valid_anagram_operations(browser,args):
             panel.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','length')
             board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
             assert boundary()==partial and page.evaluate("()=>!state.solved.includes('valid-anagram')")
-            print(f'{width}x{height}: established Age III fixture (not earned age), actual judge earned Contains Duplicate prerequisite, genuine eligible Valid Anagram and trusted signed-frequency correction/reload; all drafts, skill and reward ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: established Age III fixture (not earned age), actual judges earned Binary Search and Contains Duplicate prerequisites, genuine eligible Valid Anagram and trusted signed-frequency correction/reload; all drafts, skill and reward ledger unchanged: OK',flush=True)
 
 
 def verify_minimum_operations(browser,args):
