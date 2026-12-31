@@ -3192,6 +3192,71 @@
     },
   ], true);
 
+  const anagramBrief = {
+    id:'valid-anagram', title:'Valid Anagram',
+    prompt:'Two crates have labels made of characters. "aab" and "abb" use the same set of letters, but one label has an extra a and the other an extra b. How can Python tell whether every character occurs the same number of times?',
+    correct:'signed-frequencies',
+    choices:[
+      ['same-set','Compare the sets of letters in the two labels','A set forgets repetitions. Both sets are {"a","b"}, but "aab" and "abb" are not anagrams.'],
+      ['signed-frequencies','Count each character from the first label, then subtract each occurrence from the second','Right. Maintain one dictionary of signed character counts. Positive means a character remains; negative means the second label has an extra one. Every individual count must finish at zero.'],
+      ['same-order','Compare the two strings character by character in their original order','That fails for reorderings such as "ab" and "ba". Anagrams care about exact character multiplicities, not order.'],
+    ],
+  };
+  const anagramOps = operations([
+    {
+      id:'length', title:'Reject different lengths without counting',
+      question:'One label has one character and the other has two. Which early guard rejects this impossible match without excluding valid reorderings?',
+      before:'s = "a"\nt = "ab"', correct:'unequal-length',
+      choices:[
+        ['equal-length','if len(s) == len(t):\n    return False','Equal length is necessary, not evidence of a mismatch. This rejects "ab" and "ba", which are anagrams.','wrong: equal-length reorderings rejected'],
+        ['unequal-length','if len(s) != len(t):\n    return False','Yes. Anagrams consume exactly the same number of characters. Unequal lengths cannot match; equal lengths still need frequency checks.','len(s) = 1; len(t) = 2 → False'],
+        ['same-string','if s != t:\n    return False','This rejects any reordering, even "ab" and "ba". Match the quantities, not the original positions.','wrong: "ab" vs "ba" rejected'],
+      ],
+    },
+    {
+      id:'counts', title:'Choose the Python frequency data structure',
+      question:'Starting with no characters counted, which Python declaration can map each character to its integer count, including repeated or Unicode characters?',
+      before:'s = "ååb"\ncounts has not been created', correct:'empty-dict',
+      note:'Python {} creates an empty dictionary, while set() creates an empty set. A Counter from collections is also a valid frequency map, but this Assemble board practices ordinary dict operations.',
+      choices:[
+        ['set-init','counts = set()','A set can remember presence, not a count per character. It also has no dictionary .get() method.','wrong: membership only, no .get()'],
+        ['empty-dict','counts = {}','Yes. Each character becomes a key and its residual integer count becomes the value. Unicode characters work as keys without allocating a fixed alphabet table.','counts = {} (dict)'],
+        ['list-init','counts = []','A Python list is indexed by integers, not arbitrary character keys. A fixed alphabet array would require a known alphabet, which this mission does not impose.','wrong: list cannot use character keys'],
+      ],
+    },
+    {
+      id:'count-s', title:'Increment each occurrence, not just the first',
+      question:'The first label contains a twice. Which loop counts all characters, defaulting an unseen character to zero before adding one?',
+      before:'s = "aab"\ncounts = {}', correct:'increment-s',
+      choices:[
+        ['overwrite-s','for ch in s:\n    counts[ch] = 1','This remembers membership only. The second a overwrites 1 rather than increasing the count.','wrong: {"a":1, "b":1}'],
+        ['increment-s','for ch in s:\n    counts[ch] = counts.get(ch, 0) + 1','Yes. .get(ch, 0) safely returns zero for a missing key. Each occurrence increments the previous count, including the repeated a.','counts = {"a":2, "b":1}'],
+        ['missing-s','for ch in s:\n    counts[ch] = counts[ch] + 1','The first character has no dictionary entry. Direct lookup raises KeyError unless the key was initialized first.','wrong: KeyError on first a'],
+      ],
+    },
+    {
+      id:'count-t', title:'Subtract each occurrence in the second label',
+      question:'We counted "aab" and now subtract the letters of "abb". Which loop also handles an unexpected letter instead of raising KeyError?',
+      before:'t = "abb"\ncounts = {"a":2, "b":1}', correct:'decrement-t',
+      choices:[
+        ['add-t','for ch in t:\n    counts[ch] = counts.get(ch, 0) + 1','Adding both labels mixes their inventories. Even identical labels leave positive counts, rather than cancelling each other.','wrong: {"a":3, "b":3}'],
+        ['decrement-t','for ch in t:\n    counts[ch] = counts.get(ch, 0) - 1','Yes. Cancel one occurrence at a time. The extra b takes b to -1, and an entirely new character would start from zero then become -1.','counts = {"a":1, "b":-1}'],
+        ['unsafe-t','for ch in t:\n    counts[ch] = counts[ch] - 1','That works only for a character the first label already contained. For "ab" and "ac", c is absent and direct lookup raises KeyError.','wrong: unseen c can raise KeyError'],
+      ],
+    },
+    {
+      id:'answer', title:'Check every residual value, not the sum or empty dictionary',
+      question:'The residual counts are +1 and -1, which sum to zero. Which final line rejects this mismatch but accepts anagrams even when the dictionary still contains zero-valued keys?',
+      before:'counts = {"a":1, "b":-1}\nFor a match: {"a":0, "b":0}', correct:'zero-balances',
+      note:'Average O(len(s) + len(t)) time and O(k) extra space for k distinct characters. The labels remain unchanged. Python any() treats any nonzero integer, positive or negative, as true; the empty dictionary passes because any([]) is false.',
+      choices:[
+        ['zero-total','return sum(counts.values()) == 0','Different residual counts can cancel numerically, as +1 and -1 do here. Each character must balance independently.','wrong: returns True for aab/abb'],
+        ['zero-balances','return not any(counts.values())','Yes. Any positive or negative residual means a mismatch. When all values are zero (or no keys exist), return True.','returns False for {"a":1, "b":-1}; True for {"a":0, "b":0}'],
+        ['empty-only','return not counts','The dictionary still has its keys after successful cancellation. A match can leave {"a":0,"b":0}, which is not an empty dictionary.','wrong: zero-valued keys still exist'],
+      ],
+    },
+  ], true);
+
   const insertBrief = {
     id:'search-insert', title:'Search Insert Position',
     prompt:'A sorted list of distinct supply codes is [1,3,5,6]. Code 2 is absent but belongs at index 1. A larger code 7 belongs at index 4, after the last item. Which search finds the insertion index in logarithmic time?',
@@ -4350,7 +4415,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief], [minimumBrief.id, minimumBrief], [insertBrief.id, insertBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief], [minimumBrief.id, minimumBrief], [insertBrief.id, insertBrief], [anagramBrief.id, anagramBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -4606,5 +4671,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, stockOps, shelfOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, scratch, dispatchTransfer };
 })();

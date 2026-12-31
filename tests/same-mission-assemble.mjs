@@ -21,6 +21,17 @@ run(cut(file('phase4.js'), 'const RECALL_QUESTIONS'), regs);
 run(cut(file('phase5.js'), 'state.mock='), regs);
 const registry = run('CHALLENGES', regs);
 assert.ok(registry.length > 45 && registry.some(c => c.id === 'daily-temperatures'), 'Use base, Phase 4/5 and challenge pack registrations');
+// Actual index order: Challenge Pack registers Contains Duplicate before the
+// duplicate Phase 4 record. Never assume its legacy Age III route is free.
+run('let state;',regs);
+run(app.slice(app.indexOf('function isEarlyAgeTransfer('),app.indexOf('function eraName('))+';globalThis.fixtureGates=(s)=>{state=s;return ["binary-search","contains-duplicate","valid-anagram"].map(id=>{const c=CHALLENGES.find(q=>q.id===id),g=challengeUnlockRequirements(c);return [id,unlocked(c),g.previous?.id||null,g.legacy?.previous?.id||null]})};', regs);
+const priorAgeThree={eraLevel:3,solved:['two-sum','valid-parens','max-profit']};
+const gateRows=s=>JSON.parse(JSON.stringify(regs.fixtureGates(s)));
+assert.deepEqual(gateRows(priorAgeThree),[['binary-search',true,'max-profit',null],['contains-duplicate',false,'binary-search','coin-change'],['valid-anagram',false,'contains-duplicate',null]]);
+assert.deepEqual(gateRows({...priorAgeThree,solved:[...priorAgeThree.solved,'binary-search']}).map(r=>r[1]),[true,true,false]);
+assert.deepEqual(gateRows({...priorAgeThree,solved:[...priorAgeThree.solved,'binary-search','contains-duplicate']}).map(r=>r[1]),[true,true,true]);
+assert.equal(gateRows({eraLevel:2,solved:['binary-search','contains-duplicate']})[2][1],false,'Age III gate is still required for Valid Anagram');
+console.log('Actual first-registered Valid Anagram gate chain: Binary Search then Contains Duplicate plus Age III, unchanged.');
 run(file('src/curriculum/phone-practice.js'), regs);
 const M = regs.window.CodeopolisPhonePractice;
 const intervals = M.get('merge-intervals');

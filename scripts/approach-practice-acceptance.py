@@ -2180,6 +2180,150 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_valid_anagram_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache,reduced_motion='reduce' if width==320 else 'no-preference') as ctx:
+            page=ctx.new_page()
+            # Explicit established late-age fixture; Age III is NOT claimed
+            # earned. Prior Two Sum/Parentheses/Stock are fixture records only.
+            # Binary Search and Contains Duplicate must BOTH pass the real
+            # judge; no seeded reward, mastery or Valid Anagram unlock.
+            page.add_init_script("""if(!localStorage.getItem('codeopolis-save')){
+              localStorage.setItem('codeopolis-save',JSON.stringify({eraLevel:3,ageProgression:{level:3},
+                solved:['two-sum','valid-parens','max-profit'],quality:{onboardingDone:true}}));}""")
+            page.goto(args.url,wait_until='domcontentloaded')
+            shell=page.locator('#codeopolisIonicShell');expect(shell).to_be_visible(timeout=30000)
+            expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            page.wait_for_function('()=>!!Codeopolis.game?.world&&!!Codeopolis.ConceptResources')
+            code=page.locator('#challengeTab');editor=code.locator('#editor')
+            playlist=page.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+            def touch(button,selector,key=None):
+                button.scroll_into_view_if_needed()
+                hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""selector=>{window.__anagramTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.(selector);
+                    window.__anagramTouch={trusted:e.isTrusted,key:b?.dataset.anagramChoice||b?.textContent.trim(),before:state.money};},{once:true,capture:true});
+                  document.addEventListener('click',()=>{window.__anagramTouch.after=state.money},{once:true})}""",selector)
+                page.touchscreen.tap(hit['x'],hit['y'])
+                proof=page.evaluate('()=>window.__anagramTouch')
+                assert proof and proof['trusted'] and (key is None or proof['key']==key) and proof['before']==proof['after'],proof
+            def go_learn():
+                tab=shell.locator('ion-tab-button[data-tab="learning"]');expect(tab).to_be_visible()
+                hit=tab.evaluate("""e=>{const icon=e.querySelector('ion-icon'),r=(icon||e).getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,p=document.elementFromPoint(x,y);
+                  return {x,y,owned:e===p||e.contains(p)}}""")
+                assert hit['owned'],hit;page.touchscreen.tap(hit['x'],hit['y'])
+                expect(shell).to_have_attribute('data-view','learning')
+                playlist.get_by_role('combobox').select_option(label='Foundations Mix')
+            def eligibility():
+                return page.evaluate("""()=>{const ids=['binary-search','contains-duplicate','valid-anagram'];
+                  return {age:state.eraLevel,solved:[...state.solved],rewards:state.codingRewards?.solves||0,
+                    gates:ids.map(id=>{const q=CHALLENGES.find(c=>c.id===id),g=challengeUnlockRequirements(q);
+                      return {id,index:CHALLENGES.indexOf(q),eligible:unlocked(q),age:g.age,previous:g.previous?.id||null,
+                        legacy:g.legacy?{age:g.legacy.age,previous:g.legacy.previous?.id||null}:null}})};}""")
+            initial=eligibility()
+            assert initial['age']==3 and set(initial['solved'])=={'two-sum','valid-parens','max-profit'},initial
+            assert [(g['id'],g['eligible'],g['previous']) for g in initial['gates']]==[
+              ('binary-search',True,'max-profit'),('contains-duplicate',False,'binary-search'),('valid-anagram',False,'contains-duplicate')],initial
+            assert initial['gates'][1]['legacy']=={'age':3,'previous':'coin-change'},initial
+            print(f'{width}x{height}: established age/prior chain fixture; canonical gate state before real prerequisites:',initial,flush=True)
+            def earn(title,id,source,unlocks):
+                go_learn()
+                eligible=playlist.get_by_role('button',name=title,exact=True);expect(eligible).to_be_enabled()
+                expect(playlist.get_by_role('button',name='Valid Anagram',exact=True)).to_have_count(0)
+                if id=='binary-search':expect(playlist.get_by_role('button',name='Contains Duplicate',exact=True)).to_have_count(0)
+                touch(eligible,'#learningPlaylistChoices button',title)
+                expect(shell).to_have_attribute('data-view','challenge')
+                expect(code.get_by_role('heading',name=title,exact=True)).to_be_visible()
+                prior=eligibility();assert id not in prior['solved'],prior
+                editor.fill(source);editor.blur()
+                submit=code.get_by_role('button',name='Submit mission',exact=True);expect(submit).to_be_enabled(timeout=60000)
+                submit.tap()
+                expect(code.locator('#feedback')).to_contain_text('✅ Mission cleared',timeout=45000)
+                earned=eligibility()
+                assert set(earned['solved'])==set(prior['solved'])|{id} and earned['rewards']==prior['rewards']+1,earned
+                assert next(g for g in earned['gates'] if g['id']==unlocks)['eligible'],earned
+                assert page.evaluate("""id=>state.history.some(e=>e.id===id&&e.passed&&e.stage==='all'&&!e.assemblyAssisted)""",id),earned
+                if id=='binary-search':assert not next(g for g in earned['gates'] if g['id']=='valid-anagram')['eligible'],earned
+                print(f'{width}x{height}: actual judged {title} prerequisite unlocked {unlocks}:',earned,flush=True)
+                discovery=page.locator('#discoveryOverlay')
+                for _ in range(8):
+                    if not discovery.evaluate("e=>e.classList.contains('show')"):break
+                    discovery.locator('button.btn.primary').tap(timeout=10000)
+                reward=page.locator('#rewardOverlay.show');expect(reward).to_be_visible(timeout=25000)
+                reward.get_by_role('button',name='Close',exact=True).tap(timeout=10000)
+            earn('Binary Search','binary-search','def search(nums, target):\n    lo, hi = 0, len(nums)-1\n    while lo <= hi:\n        mid = (lo+hi)//2\n        if nums[mid] == target: return mid\n        if nums[mid] < target: lo = mid+1\n        else: hi = mid-1\n    return -1','contains-duplicate')
+            earn('Contains Duplicate','contains-duplicate','def contains_duplicate(nums):\n    seen = set()\n    for n in nums:\n        if n in seen:\n            return True\n        seen.add(n)\n    return False','valid-anagram')
+            go_learn();eligible=playlist.get_by_role('button',name='Valid Anagram',exact=True);expect(eligible).to_be_enabled()
+            touch(eligible,'#learningPlaylistChoices button','Valid Anagram')
+            expect(shell).to_have_attribute('data-view','challenge')
+            expect(code.get_by_role('heading',name='Valid Anagram',exact=True)).to_be_visible()
+            draft='def is_anagram(s, t):\n    # Keep my own unfinished approach\n    pass'
+            editor.fill(draft);editor.blur()
+            entry=code.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]');board=page.locator('[data-phone-practice]')
+            def boundary():
+                return page.evaluate("""()=>{const C=Codeopolis,s=C.game.state,w=C.game.world,m=CodeopolisPhonePractice,e=m.get('valid-anagram');return {
+                  current:s.current,age:s.eraLevel,solved:s.solved,xp:s.xp,attempts:s.attempts,history:s.history,mastery:s.mastery,conceptMastery:s.conceptMastery,
+                  independent:s.skillGraphEvidence,transfer:s.transferGeneralization,resources:C.ConceptResources.balances(s),resourceHistory:s.learningResources?.history,
+                  rewards:s.codingRewards,daily:s.daily,hints:s.hints,owned:s.buildings,plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),
+                  origin:s.worldOriginMissions?.active,town:s.townCenterAdvancement?.practiceId,
+                  board:m.load(localStorage,e,'mission'),library:m.load(localStorage,e,'library'),
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')};}""")
+            baseline=boundary()
+            code.get_by_role('button',name='Practice library',exact=True).tap()
+            expect(board.get_by_role('heading',name='Valid Anagram',exact=True)).to_be_visible()
+            expect(board.get_by_role('group',name='Practice challenges')).to_be_visible()
+            board.locator('[data-pp-tile="count-t"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
+            board.get_by_role('button',name='Back to Code',exact=True).tap();expect(editor).to_have_value(draft)
+            before=boundary();assert before['library']['order']==['count-t'] and before['board']['order']==[]
+            assert {k:v for k,v in before.items() if k!='library'}=={k:v for k,v in baseline.items() if k!='library'}
+            entry.tap();expect(panel.get_by_role('heading',name='Valid Anagram',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0);expect(panel).to_contain_text('same set of letters')
+            panel.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+            assert boundary()==before and not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'valid-anagram')")
+            entry.tap();panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Valid Anagram',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile="length"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','length')
+            board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+            partial=boundary();assert partial['board']['order']==['length']
+            assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
+            entry.tap();panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="signed-frequencies"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('Every individual count must finish at zero')
+            launch=panel.get_by_role('button',name='Practice signed frequency operations',exact=True);expect(launch).to_have_attribute('data-pp-id','anagram');launch.tap()
+            choices=panel.locator('[data-anagram-choice]');trace=panel.locator('[data-anagram-trace]')
+            steps=[
+              ('equal-length','wrong: equal-length reorderings rejected','unequal-length','len(s) = 1; len(t) = 2'),
+              ('set-init','wrong: membership only','empty-dict','counts = {} (dict)'),
+              ('overwrite-s','wrong: {"a":1, "b":1}','increment-s','counts = {"a":2, "b":1}'),
+              ('unsafe-t','wrong: unseen c can raise KeyError','decrement-t','counts = {"a":1, "b":-1}'),
+              ('zero-total','wrong: returns True for aab/abb','zero-balances','returns False for {"a":1, "b":-1}'),
+            ]
+            for i,(wrong,negative,correct,positive) in enumerate(steps):
+                expect(choices).to_have_count(0);panel.get_by_role('button',name='Show choices',exact=True).tap()
+                touch(panel.locator(f'[data-anagram-choice="{wrong}"]'),'[data-anagram-choice]',wrong)
+                expect(trace).to_contain_text(negative)
+                if wrong=='zero-total':
+                    page.reload(wait_until='domcontentloaded');expect(shell).to_be_visible(timeout=30000)
+                    expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+                    PHONE.show_challenge(page);expect(trace).to_contain_text(negative,timeout=15000)
+                    expect(panel.get_by_role('status')).to_contain_text('Each character must balance independently')
+                panel.get_by_role('button',name='Try this step again',exact=True).tap()
+                touch(panel.locator(f'[data-anagram-choice="{correct}"]'),'[data-anagram-choice]',correct)
+                expect(trace).to_contain_text(positive)
+                if i<len(steps)-1:panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(panel.get_by_role('status')).to_contain_text('O(len(s) + len(t)) time and O(k) extra space')
+            assert boundary()==partial,'Optional frequency operations changed typed/Assemble/library drafts, learning evidence, progress or reward ledger'
+            if args.out:page.screenshot(path=str(args.out/f'valid-anagram-{width}-trace.png'))
+            panel.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','length')
+            board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+            assert boundary()==partial and page.evaluate("()=>!state.solved.includes('valid-anagram')")
+            print(f'{width}x{height}: established Age III fixture (not earned age), actual judges earned Binary Search and Contains Duplicate prerequisites, genuine eligible Valid Anagram and trusted signed-frequency correction/reload; all drafts, skill and reward ledger unchanged: OK',flush=True)
+
+
 def verify_minimum_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -5748,6 +5892,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-valid-anagram', action='store_true')
     cli.add_argument('--only-minimum', action='store_true')
     cli.add_argument('--only-histogram', action='store_true')
     cli.add_argument('--only-last-stone', action='store_true')
@@ -5786,7 +5931,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_minimum:
+        if args.only_valid_anagram:
+            verify_valid_anagram_operations(browser,args)
+        elif args.only_minimum:
             verify_minimum_operations(browser,args)
         elif args.only_histogram:
             verify_histogram_operations(browser,args)
@@ -5956,3 +6103,4 @@ if __name__ == '__main__':
                 verify_last_stone_operations(browser, args)
                 verify_histogram_operations(browser, args)
                 verify_minimum_operations(browser, args)
+                verify_valid_anagram_operations(browser, args)

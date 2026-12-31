@@ -29,3 +29,10 @@
 #recallPractice:not([hidden]){margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
 #recallPractice p{margin:0 0 7px}
 #recallPractice .btn{min-height:44px;width:100%;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+
+/* Ordinary playlist entries are the same actionable coding jobs as the
+   named City handoffs. Give their compact phone buttons real touch size
+   without changing the playlist order or expanding desktop buttons. */
+@media(max-width:899px){
+  #learningPlaylistChoices>button.btn.mini{min-width:44px;min-height:44px;touch-action:manipulation;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+}
