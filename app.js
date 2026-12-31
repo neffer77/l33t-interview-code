@@ -149,6 +149,8 @@ function renderCityTab(){const r=productionRates();cityTab.innerHTML=`<div class
 let typedCheck = null;
 let passiveReadyFeedback = null;
 function typedJobKey(c) {
+  const repair=state.buildingOperations?.pendingRepair,origin=state.worldOriginMissions?.active;
+  if(repair?.challengeId===c.id&&origin?.source==='repair'&&origin.repairId===repair.repairId)return JSON.stringify(['repair',repair.repairId,repair.x,repair.y,repair.placedAt]);
   const job=state.r4Construction?.neighborhoodJob;
   return job?.challengeId===c.id ? JSON.stringify([job.buildingId,job.x,job.y,job.placedAt]) : '';
 }
@@ -494,6 +496,14 @@ function selectChallenge(id,origin){
   // Deliberate mission selection starts from here. Map entry records its
   // origin after selection; changing tabs or reloading never calls this.
   if(state.r4Construction)delete state.r4Construction.neighborhoodJob;
+  // A regular selection of even the same Python problem is not a repair.
+  // Keep the player's shared Python/Assemble drafts; retire only this intent.
+  if(origin!=='building-repair'){
+    const cancel=window.Codeopolis?.BuildingOperations?.cancelRepair;
+    if(cancel)cancel(state);
+    else{if(state.buildingOperations)state.buildingOperations.pendingRepair=null;
+      if(state.worldOriginMissions?.active?.source==='repair'||state.worldOriginMissions?.active?.missionType==='repair')state.worldOriginMissions.active=null;}
+  }
   // A deliberate regular selection is not an implicit city/crisis response,
   // even when the same problem happens to be selected.
   if(origin!=='crisis-response'){

@@ -641,6 +641,8 @@
   }
 
   function prepContext(id) {
+    const repair=state.buildingOperations?.pendingRepair,origin=state.worldOriginMissions?.active;
+    if(repair?.challengeId===id&&origin?.source==='repair'&&origin.repairId===repair.repairId)return ['repair',repair.repairId,repair.x,repair.y,repair.placedAt].join(':');
     const job = state.r4Construction?.neighborhoodJob;
     return job?.challengeId === id ? [job.buildingId, job.x, job.y, job.placedAt].join(':') : catalogBrief(id)?'catalog:'+state.learningCity.active.buildingId:'';
   }

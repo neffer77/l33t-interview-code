@@ -22,10 +22,10 @@
   function curriculumEligible(state,c,opts={}){if(opts.ignoreAgePool||!C.AgeCurriculumPools)return true;return !!C.AgeCurriculumPools.eligibility(state,c).eligible}
   function ranked(state,world,opts={}){const challenges=opts.challenges||listChallenges(),excluded=new Set(opts.exclude||[]);return challenges.filter(c=>c&&c.id&&!excluded.has(c.id)&&curriculumEligible(state,c,opts)).map(c=>score(state,world,c)).sort((a,b)=>b.score-a.score||String(a.challenge.id).localeCompare(String(b.challenge.id)))}
   function recommend(state,world,opts={}){const rows=ranked(state,world,opts),top=rows[0]||null;return{version:VERSION,age:ageLevel(state),pool:C.AgeCurriculumPools?.pool?.(state)||null,recommendation:top,alternatives:rows.slice(1,4),ranked:rows}}
-  function startChallenge(id){
+  function startChallenge(id,origin){
     const c=listChallenges().find(item=>item?.id===id);
     if(!c||typeof selectChallenge!=='function'||typeof unlocked!=='function'||!unlocked(c))return false;
-    selectChallenge(id);
+    selectChallenge(id,origin);
     return typeof state!=='undefined'&&state.current===id;
   }
   function attachUI(state,world){const host=C.phaserCity?.host;if(!host||C.phaserCity?.adaptive)return false;if(C.AdaptiveChallengeUI){C.phaserCity.adaptive=new C.AdaptiveChallengeUI(host,state,world);return true}if(typeof document==='undefined')return false;const old=document.querySelector('script[data-p2i-adaptive-ui="1"]');if(old)return false;const s=document.createElement('script');s.src=UI_URL;s.dataset.p2iAdaptiveUi='1';s.onload=()=>attachUI(state,world);document.head.appendChild(s);return false}

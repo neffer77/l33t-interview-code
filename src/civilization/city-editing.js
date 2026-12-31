@@ -32,9 +32,9 @@
         transfer(r.origin);
       }
       const operations=state.buildingOperations,row=operations?.buildings?.[oldKey];
-      if(row?.buildingId===move.id){operations.buildings[newKey]=row;delete operations.buildings[oldKey]}
+      if(row?.buildingId===move.id&&(row.placedAt==null||row.placedAt===move.placedAt)){operations.buildings[newKey]=row;delete operations.buildings[oldKey]}
       const repair=operations?.pendingRepair;
-      if(repair?.key===oldKey&&repair.buildingId===move.id){repair.key=newKey;transfer(repair)}
+      if(repair?.key===oldKey&&repair.buildingId===move.id&&(repair.placedAt==null||repair.placedAt===move.placedAt)){repair.key=newKey;transfer(repair)}
       const styles=state.cityCustomization?.buildingStyles;
       if(styles&&Object.hasOwn(styles,oldKey)){styles[newKey]=styles[oldKey];delete styles[oldKey]}
     }

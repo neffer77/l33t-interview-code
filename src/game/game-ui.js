@@ -20,6 +20,10 @@
           const target=C.ManualConstructionLoop?.returnToNeighborhood?.(C.game?.state||this.rewards?.state,this.world,job,{focusReceipt:e.detail===0});
           if(target)this.toast(`✓ ${target.confirmation}`,'neighborhood');
           return;
+        }if(e.target.closest('[data-reward-repair]')){
+          const receipt=this.repairReturn;
+          if(!C.BuildingOperations?.returnToRepair?.(C.game?.state||this.rewards?.state,this.world,receipt)){const action=overlay.querySelector('[data-reward-repair]');if(action){action.disabled=true;action.textContent='Original plot no longer available';}return;}
+          this.hideReward();return;
         }if(e.target.closest('[data-reward-campaign]')){
           const state=C.game?.state||this.rewards?.state,receipt=this.campaignReturn;
           if(!receipt||!C.InterviewCityCampaign?.returnToServicePlot?.(state,this.world,{expected:receipt,navigate:true})){
@@ -163,6 +167,8 @@
       const cold=this.starterHandoffActive();
       const chooseFirst=!!(starter?.manualStart&&starter.stage==='build'&&starter.starterSuppliesIssued&&this.world.placedBuildings?.().length===0);
       const block=this.neighborhoodReturn,place=block&&this.world.buildingDef(block.buildingId);
+      this.repairReturn=e.repairCompletion?.challengeId===e.challenge.id?e.repairCompletion:null;
+      const repair=this.repairReturn,repairBack=repair?`<section class="reward-neighborhood" data-repair-receipt aria-label="Completed building repair"><div class="reward-neighborhood-label">BUILDING REPAIRED</div><b>${esc(repair.buildingName)}</b><span>Condition ${Math.round(repair.healthBefore)}% → 100%. Other road, power and supply needs may remain.</span></section><div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" data-reward-repair>Review repaired plot</button></div>`:'';
       const wind=e.catalogCompletion;
       const windBack=wind?.buildingId&&wind.returnPending&&wind.challengeId===e.challenge.id
         ?`<div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" ${wind.buildingId==='solar'?'data-reward-wind-farm':'data-reward-catalog'}>Review ${esc(wind.building?.name||wind.buildingId)}</button></div>`:'';
@@ -184,15 +190,15 @@
         STACK_GUARD_LESSON.body,
         '</details>'
       ].join(''):'';
-      overlay.classList.toggle('reward-local-return',!!(block||service||cold));
+      overlay.classList.toggle('reward-local-return',!!(block||service||cold||repair));
       overlay.classList.toggle('reward-cold-starter',cold);
       overlay.classList.toggle('reward-campaign-return',!!service);
-      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'PRACTICE REVIEW'}</div><div class="reward-title" id="rewardHeading">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${windBack}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'Research (tech)')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold||windBack?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
+      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'PRACTICE REVIEW'}</div><div class="reward-title" id="rewardHeading">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${windBack}${repairBack}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'Research (tech)')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold||windBack||repairBack?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
       /* No auto-dismiss. The card closed itself after seven seconds, often before the
          player had read it, and there is a choice to make here. */
       overlay.classList.add(`intensity-${Math.min(4,e.intensity)}`);
       this.rewardPending=true;
-      if(!service&&Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
+      if(!service&&!repair&&Number.isFinite(e.x))this.renderer.focus({x:e.x,y:e.y},800);
       if(document.getElementById('discoveryOverlay')?.classList.contains('show'))this.suspendRewardForDiscovery();
       else this.resumeRewardAfterDiscovery();
       this.refreshStarterHandoff();
@@ -226,7 +232,7 @@
     }
     hideReward(){
       this.rewardPending=false;
-      this.neighborhoodReturn=null;this.campaignReturn=null;this.campaignBonus=null;
+      this.neighborhoodReturn=null;this.repairReturn=null;this.campaignReturn=null;this.campaignBonus=null;
       const overlay=document.getElementById('rewardOverlay');
       if(overlay){
         const wasShown=overlay.classList.contains('show');
