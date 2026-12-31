@@ -2,7 +2,7 @@
   'use strict';
   const VERSION=2;
   function ensure(state){const x=C.LearningCityLoop?.ensure?.(state)||(state.learningCity||(state.learningCity={}));if(!('buildReady' in x))x.buildReady=null;return x}
-  function completed(result){return !!result?.buildingId&&Array.isArray(result?.contract?.requirements)&&result.contract.requirements.length===0}
+  function completed(result){return !result?.purchaseFunding&&!!result?.buildingId&&Array.isArray(result?.contract?.requirements)&&result.contract.requirements.length===0}
   function blockerFor(state,world,result){
     const status=C.BuildingRegistry?.status?.(world,state,result.buildingId);
     if(result.buildingId==='solar'){

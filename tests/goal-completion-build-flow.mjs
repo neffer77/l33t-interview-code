@@ -67,3 +67,10 @@ assert.equal(finishFarm().unlocked,true);
 assert.equal(F.ready(state,'solar').buildingId,'solar');
 assert.equal(C.CityPayoff.summary().find(r=>r.key==='unlock').detail,'ready to place');
 assert.equal(purchased,0,'neither completion state auto-buys');
+// An already unlocked ordinary procurement receipt must not manufacture a
+// learned blueprint or replace a different ready learning goal.
+const oldReady=JSON.stringify(F.ready(state));
+const procure={buildingId:'house',contract:{requirements:[]},purchaseFunding:{ready:true},feedback:{buildReady:false}};
+events.emit('learning-city:visible-consequence',procure);
+assert.equal(JSON.stringify(F.ready(state)),oldReady);
+assert.equal(procure.feedback.buildReady,false);

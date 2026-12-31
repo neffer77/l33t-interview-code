@@ -6,3 +6,8 @@ const unbuiltWorld = {...world,placedBuildings:()=>[],tile:()=>null,placeBuildin
 const held = C.SimCityGrowthLoop.grow(freshManual,unbuiltWorld,{progressionEligible:true,normalized:{firstSolve:true,challenge:{district:'hash'}}});
 assert.equal(held.ok,false,'automatic growth must wait for the first player build');
 assert.equal(autoPlacements,0);
+// Supply collection for an explicit quoted purchase cannot quietly place
+// or upgrade a free building instead of letting the player buy it.
+const fundState={buildings:['camp']};
+const fundResult=C.SimCityGrowthLoop.grow(fundState,world,{purchaseFunding:true,progressionEligible:true,normalized:{firstSolve:true,challenge:{district:'hash'}}});
+assert.equal(fundResult.reason,'purchase funding requires a separate purchase');
