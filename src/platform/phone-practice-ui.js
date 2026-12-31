@@ -525,7 +525,29 @@
     view.switcher.querySelector('[data-held-out-error]')?.remove();
     const passed=data.passedDraft!=null&&data.draft===data.passedDraft;
     showScratch(view,{...data,heldOut:true,problem:U.problem,notice:passed?'Current saved draft passed all Python tests.':'',tone:passed?'pass':''});
+    window.Codeopolis?.events?.emit?.('held-out:changed');
   }
+
+  // Deliberate Progress navigation, never select a new canonical job. A
+  // partial board remains saved with its own undo identity; do not carry it
+  // into either Python editor or interrupt an existing pending judge.
+  function resumeHeldOutFromProgress(){
+    const owner=state,mission=liveChallenge()?.id,gate=U?.gate(owner);
+    if(!mission||!gate?.ready||timedMockActive())return false;
+    mount();
+    if(!active||active.parent.id!==mission||active.busy||active.scratchRound?.busy&&!active.scratchRound.heldOut)return false;
+    const shell=document.querySelector('#codeopolisIonicShell'),nav=window.Codeopolis?.ionicShell;
+    if(shell&&!shell.hidden&&nav?.go)nav.go('challenge');
+    else if(typeof switchTab==='function')switchTab('challenge');
+    else return false;
+    mount();
+    if(state!==owner||liveChallenge()?.id!==mission||active?.parent.id!==mission)return false;
+    if(active.exercise)writePython(active,false,false);
+    if(active.prep)closeApproach(active,false);
+    openHeldOut(active);
+    return !!active.scratchRound?.heldOut&&!active.approach.hidden;
+  }
+  window.CodeopolisPhonePracticeUI={resumeHeldOutFromProgress};
 
   function addScratchEntry(view) {
     addHeldOutEntry(view);
@@ -618,6 +640,7 @@
       scratch.draft = field.value;
       scratch.saveBlocked = scratch.heldOut?!U.saveDraft(storage('localStorage'),state,field.value):!H.saveDraft(storage('localStorage'), problem, field.value);
       if(!scratch.heldOut){if (scratch.saveBlocked) unsavedScratch.set(problem, scratch);else unsavedScratch.delete(problem)}
+      else if(!scratch.saveBlocked)window.Codeopolis?.events?.emit?.('held-out:changed');
       updateScratch(view);
     });
     // Bound the sticky Python shortcut row to its own editor, not the
@@ -660,7 +683,8 @@
       if(!outcome){trial.notice='Python did not finish the checks. No result recorded. Try again.';return}
       const result=state===owner&&heldOutRun===run?U.finishCheck(store,owner,outcome,run.source):null;
       if(!result){trial.notice='The saved challenge changed or could not save. No result recorded.';return}
-      trial.first=result.first;trial.passedDraft=result.passedDraft;
+      trial.first=result.first;trial.latest=result.latest;trial.passedDraft=result.passedDraft;
+      window.Codeopolis?.events?.emit?.('held-out:changed');
       trial.notice=outcome==='passed'?'All Python tests passed.':outcome==='examples'?'Examples did not pass.':'Examples passed, but another test failed.';
       trial.tone=outcome==='passed'?'pass':'fail';
     }catch{trial.notice='Python could not finish the checks. No result recorded. Try again.'}

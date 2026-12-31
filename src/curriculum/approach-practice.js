@@ -4711,17 +4711,38 @@
     try{
       const data=JSON.parse(storage?.getItem(heldOutKey)||'null');
       if(!data||data.sourceAt!==gate.sourceAt||!Number.isSafeInteger(data.openedAt)||data.openedAt<gate.deadline||data.openedAt>now)return null;
-      const first=outcomes.includes(data.first?.outcome)&&Number.isSafeInteger(data.first?.at)&&data.first.at>=data.openedAt&&data.first.at<=now?data.first:null;
+      const first=outcomes.includes(data.first?.outcome)&&Number.isSafeInteger(data.first?.at)&&data.first.at>=data.openedAt&&data.first.at<=now?{at:data.first.at,outcome:data.first.outcome}:null;
       if((data.first||data.passedDraft!=null)&&!first)return null; // clock rollback must not erase a recorded first result
+      const latest=first&&outcomes.includes(data.latest?.outcome)&&Number.isSafeInteger(data.latest?.at)&&data.latest.at>=first.at&&data.latest.at<=now?{at:data.latest.at,outcome:data.latest.outcome}:null;
+      if(data.latest!=null&&!latest)return null; // never replace a future/invalid latest receipt
       return {sourceAt:gate.sourceAt,openedAt:data.openedAt,draft:readDraft(data.draft)??heldOutProblem.starter,
-        first,passedDraft:readDraft(data.passedDraft)};
+        first,latest,passedDraft:readDraft(data.passedDraft)};
     }catch{return null}
   }
   function heldOutSave(storage,data){
     try{if(!storage)return false;storage.setItem(heldOutKey,JSON.stringify(data));return true}catch{return false}
   }
+  // A read-only Progress projection. No task text, draft, answer or score
+  // is exposed by this summary, and just opening Progress cannot enroll.
+  function heldOutSummary(storage,state,now=Date.now()){
+    const gate=heldOutGate(state,now);
+    if(!gate)return {phase:firstSource(state)?'blocked':'unearned',qualified:!!firstSource(state),previouslySolved:Array.isArray(state?.solved)&&state.solved.includes(heldOutSourceId)};
+    const base={sourceAt:gate.sourceAt,deadline:gate.deadline};
+    if(!gate.ready)return {...base,phase:'waiting'};
+    const data=heldOutLoad(storage,state,now);
+    if(data)return {...base,phase:data.first?'checked':'draft',first:data.first,latest:data.latest,
+      latestUnknown:!!data.first&&!data.latest,currentDraftAccepted:data.passedDraft!=null&&data.draft===data.passedDraft};
+    try{
+      if(!storage)return {...base,phase:'blocked'};
+      const raw=JSON.parse(storage.getItem(heldOutKey)||'null');
+      // An unreadable matching record must not be reset just by reviewing
+      // evidence or moving the device clock backward.
+      if(raw?.sourceAt===gate.sourceAt)return {...base,phase:'blocked'};
+    }catch{return {...base,phase:'blocked'}}
+    return {...base,phase:'ready'};
+  }
   const heldOutTransfer={
-    problem:heldOutProblem,draftLimit,gate:heldOutGate,load:heldOutLoad,
+    problem:heldOutProblem,draftLimit,gate:heldOutGate,load:heldOutLoad,summary:heldOutSummary,
     recordSource(state,challenge,row,first){
       if(first!==true||challenge?.id!==heldOutSourceId||!validSourceRow(row)||graphSource(state)!==row.at
         ||state.mastery?.[heldOutSourceId]?.passes!==1)return false;
@@ -4735,7 +4756,7 @@
       // Do not recreate a matching record whose first result is currently
       // in the future after a device-clock correction.
       try{const raw=JSON.parse(storage?.getItem(heldOutKey)||'null');if(raw?.sourceAt===gate.sourceAt)return null}catch{return null}
-      const data={sourceAt:gate.sourceAt,openedAt:now,draft:heldOutProblem.starter,first:null,passedDraft:null};
+      const data={sourceAt:gate.sourceAt,openedAt:now,draft:heldOutProblem.starter,first:null,latest:null,passedDraft:null};
       return heldOutSave(storage,data)?data:null;
     },
     saveDraft(storage,state,draft,now=Date.now()){
@@ -4746,7 +4767,8 @@
     finishCheck(storage,state,outcome,source,now=Date.now()){
       const data=heldOutLoad(storage,state,now);
       if(!data||!outcomes.includes(outcome)||data.draft!==source)return null;
-      const next={...data,first:data.first??{at:now,outcome},passedDraft:outcome==='passed'?source:data.passedDraft};
+      const receipt={at:now,outcome};
+      const next={...data,first:data.first??receipt,latest:receipt,passedDraft:outcome==='passed'?source:data.passedDraft};
       return heldOutSave(storage,next)?next:null;
     },
   };

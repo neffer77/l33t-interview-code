@@ -25,6 +25,55 @@ class Phase26UI{
       ${Object.entries(groups).map(([g,skills])=>`<section class="shop-item p26-group"><h3>${g}</h3>${skills.slice().sort((a,b)=>Number(!!b.evidence)-Number(!!a.evidence)).map(s=>`<div class="p26-skill"><div><span>${s.name}</span>${s.evidence?`<small>${s.evidence.challengeIds.length} accepted ${s.evidence.challengeIds.length===1?'problem':'problems'} · ${new Date(s.evidence.firstAt).toLocaleDateString()}</small><small>${s.evidence.challengeIds.slice(0,2).map(id=>escapeText(this.graph.challengeName(id))).join(' · ')}${s.evidence.challengeIds.length>2?' · +'+(s.evidence.challengeIds.length-2):''}</small>`:''}</div><b class="p26-${s.status.toLowerCase()}">${s.status}</b></div>`).join('')}</section>`).join('')}
       <section class="shop-item"><h3>Next evidence gaps</h3><div class="p26-weak">${weak.map(s=>`<div><b>${s.name}</b><span>${s.group} · ${s.status}</span>${s.prereq.length?`<small>Prereq: ${s.prereq.map(id=>escapeText(window.Phase26Skills.find(x=>x.id===id)?.name||id)).join(', ')}</small>`:''}</div>`).join('')}</div></section>`;
   }
+  refreshTransfer(){
+    const host=document.getElementById('statsTab'),U=window.CodeopolisApproachPractice?.heldOutTransfer;
+    if(!host||!U?.summary)return;
+    let panel=host.querySelector('#heldOutTransferProgress');
+    if(!panel){
+      panel=document.createElement('section');panel.id='heldOutTransferProgress';panel.className='shop-item p26-transfer';
+      panel.setAttribute('aria-labelledby','heldOutTransferTitle');
+      // All controls are retained while their actual evidence changes.
+      panel.innerHTML='<h3 id="heldOutTransferTitle">Independent transfer</h3><p class="muted">A delayed, different Python problem without hints or code pieces. Practice evidence only; no City reward, mastery or readiness score.</p><div data-transfer-phase role="status" class="p26-transfer-phase"></div><p data-transfer-source class="muted"></p><p data-transfer-detail></p><div data-transfer-first></div><div data-transfer-latest></div><p data-transfer-draft class="muted"></p><button type="button" class="btn primary p26-transfer-start" data-pp-action="held-out-progress" hidden>Start delayed Python</button><p data-transfer-error role="status" class="muted"></p>';
+      host.insertBefore(panel,host.querySelector(':scope > h3')||null);
+      panel.querySelector('button').onclick=()=>{
+        const current=typeof state!=='undefined'?state:this.game.state;
+        let store=null;try{store=window.localStorage}catch{}
+        const model=U.summary(store,current);
+        const mock=typeof currentMock==='function'&&!!currentMock();
+        if(mock||!['ready','draft','checked'].includes(model.phase))return this.refreshTransfer();
+        const ok=window.CodeopolisPhonePracticeUI?.resumeHeldOutFromProgress?.();
+        const error=panel.querySelector('[data-transfer-error]');error.textContent=ok?'':'Finish the current Python check or check device storage, then try again.';error.hidden=ok;
+      };
+    }
+    let store=null;try{store=window.localStorage}catch{}
+    const current=typeof state!=='undefined'?state:this.game.state;
+    const model=U.summary(store,current),mock=typeof currentMock==='function'&&!!currentMock();
+    const date=at=>new Date(at).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+    const outcomes={examples:'Examples did not pass',additional:'Additional tests did not pass',passed:'All Python tests passed'};
+    const set=(key,value)=>{const target=panel.querySelector('[data-transfer-'+key+']');if(target.textContent!==value)target.textContent=value;target.hidden=!value;};
+    const labels={unearned:'Not yet eligible',waiting:'Waiting 48 hours',ready:'Ready now',draft:'Draft saved',checked:'Result recorded',blocked:'Saved evidence unavailable'};
+    set('phase',labels[model.phase]||'Not yet eligible');
+    set('source',model.sourceAt!=null?'Source: independent first Valid Parentheses acceptance · '+date(model.sourceAt):'');
+    const detail=model.phase==='unearned'?(model.previouslySolved?'No qualifying first independent acceptance was recorded for this city. Assisted or unknown earlier results do not qualify.':'First independently accept Valid Parentheses to qualify for this delayed task.')
+      :model.phase==='waiting'?'Opens '+date(model.deadline)+'. There is no penalty for taking a break.'
+      :model.phase==='blocked'?'Check device clock or storage. Your earlier evidence has not been reset.'
+      :model.phase==='ready'?'A new unseen-in-app Python task is ready. Open it when you want.'
+      :model.phase==='draft'?'Continue the separate saved draft. No completed check yet.':'The first completed check stays unchanged when you retry.';
+    set('detail',detail+(mock&&['ready','draft','checked'].includes(model.phase)?' Finish the timed mock before opening separate practice.':''));
+    set('first',model.first?'First completed check: '+outcomes[model.first.outcome]+' · '+date(model.first.at):'');
+    set('latest',model.latest?'Latest completed check: '+outcomes[model.latest.outcome]+' · '+date(model.latest.at):model.latestUnknown?'Latest completed check: not recorded by the earlier version.':'');
+    set('draft',model.currentDraftAccepted?'Current saved draft passed all Python tests.':model.latest?.outcome==='passed'?'Current draft is not the exact saved passing draft.':'');
+    const button=panel.querySelector('button'),canOpen=['ready','draft','checked'].includes(model.phase);
+    const label=model.phase==='ready'?'Start delayed Python':model.phase==='draft'?'Resume delayed Python':'Review and retry delayed Python';
+    if(button.textContent!==label)button.textContent=label;
+    button.hidden=!canOpen;button.disabled=mock;
+    if(!canOpen)set('error','');
+    const waiting=model.phase==='waiting'?model.deadline:null;
+    if(waiting!==this.transferWakeAt){
+      clearTimeout(this.transferWake);this.transferWakeAt=waiting;
+      if(waiting!=null)this.transferWake=setTimeout(()=>{this.transferWakeAt=null;this.refreshTransfer()},Math.min(Math.max(250,waiting-Date.now()),2147483647));
+    }
+  }
   refreshProgress(open){
     const host=document.getElementById('statsTab');if(!host)return;
     let details=host.querySelector('#skillEvidenceProgress');
@@ -42,6 +91,7 @@ class Phase26UI{
     if(summary.textContent!==label)summary.textContent=label;
     const body=details.querySelector('.p26-progress-body'),content=this.content();
     if(body.innerHTML!==content)body.innerHTML=content;
+    this.refreshTransfer();
   }
   refresh(){
     this.ensure();
