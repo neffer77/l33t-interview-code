@@ -339,6 +339,143 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
             assert snap(p)['owned']==final['owned'] and snap(p)['placed']==final['placed']
             print(f'{width}x{height} actual eligible {label} job, real judged direct grant, exact quote and purchase, cancel/cold/place with no second charge: OK',flush=True)
 
+def upgrade_coin_funding(b,args,storage,quote):
+    """Actual paid ordinary house, only Coins lowered, exact judge then paid tier."""
+    for width,height in [(320,390),(390,500)]:
+        with b.new_context(viewport={'width':width,'height':height},storage_state=storage,
+                           is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
+            p=ctx.new_page();p.goto(args.url,wait_until='domcontentloaded');R14.wait_city(p)
+            shell=p.locator('#codeopolisIonicShell')
+            manager=p.locator('#p1BuildingManager:not(.hidden)')
+            upgrade=manager.get_by_role('region',name='Building upgrade')
+            def touch(btn):
+                btn.scroll_into_view_if_needed()
+                hit=btn.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  window.__upgradeCoinTouch=null;b.addEventListener('click',e=>window.__upgradeCoinTouch={trusted:e.isTrusted,owned:b.contains(e.target)},{once:true});
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                p.touchscreen.tap(hit['x'],hit['y'])
+                assert p.evaluate('()=>window.__upgradeCoinTouch')=={'trusted':True,'owned':True}
+            # Genuine purchased, placed, commissioned ordinary House. No
+            # synthetic ownership, solved IDs, grants, or plot selection.
+            cat=open_catalog(p);card=card_for(cat,'house')
+            expect(card.locator('[data-build-id]')).to_be_enabled()
+            touch(card.locator('[data-build-id]'))
+            hud=p.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Housing Block')
+            points=R14.aimed_map_points(p);assert points
+            site=points[0];p.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+            target={'x':site['x'],'y':site['y']}
+            p.wait_for_function("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return t?.buildingId==='house'&&!w.constructionJobAt(p.x,p.y)}""",arg=target,timeout=60000)
+            def read():
+                return p.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y);
+                  return {level:w.buildingLevel(p.x,p.y),placedAt:t.placedAt,selected:w.world.selected,
+                    cost:w.multiResourceUpgradeCost(p.x,p.y),wallet:C.ConceptResources.balances(state),money:state.money,
+                    active:state.interviewCityCampaign?.active||null,last:state.interviewCityCampaign?.lastCompleted||null,
+                    worldJob:state.worldOriginMissions?.active||null,solves:state.codingRewards.solves,
+                    solved:[...state.solved],drafts:{...state.attempts},owned:[...state.buildings],placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])}}""",target)
+            def inspect():
+                if manager.is_visible() and read()['selected']!=target:touch(manager.get_by_role('button',name='Close',exact=True))
+                if not manager.is_visible():
+                    # Project exact completed tile from painted canvas camera,
+                    # then real touch; do not change selection or camera via JS.
+                    pos=p.wait_for_function("""p=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),c=C.phaserCity.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect();
+                      const sx=s.scale.baseSize.width/r.width,sy=s.scale.baseSize.height/r.height,map=(x,y)=>cam.getWorldPoint((x-r.left)*sx,(y-r.top)*sy),o=map(r.left,r.top),a=map(r.right,r.top),b=map(r.left,r.bottom),wp=s.toWorld(p.x,p.y);
+                      const ax=a.x-o.x,ay=a.y-o.y,bx=b.x-o.x,by=b.y-o.y,det=ax*by-bx*ay,dx=wp.x-o.x,dy=wp.y-o.y;
+                      const x=Math.round(r.left+(dx*by-dy*bx)/det*r.width),y=Math.round(r.top+(ax*dy-ay*dx)/det*r.height),t=map(x,y),hit=s.fromWorld(t.x,t.y);
+                      return document.elementFromPoint(x,y)===c&&hit.x===p.x&&hit.y===p.y?{x,y}:null}""",arg=target,timeout=15000).json_value()
+                    p.touchscreen.tap(pos['x'],pos['y'])
+                expect(manager).to_be_visible(timeout=15000)
+                assert read()['selected']==target,read()
+                details=manager.get_by_role('button',name='Details',exact=True)
+                if details.is_visible():touch(details)
+                expect(upgrade).to_be_visible(timeout=15000)
+            actual=read();assert actual['level']==1 and actual['money']>=actual['cost']['money']>1,actual
+            assert all(actual['wallet'][k]>=v for k,v in actual['cost']['resources'].items()),actual
+            # Downward only real wallet, never seed any job, research or credit.
+            fixture=p.evaluate("""p=>{const C=Codeopolis,w=C.game.world,cost=w.multiResourceUpgradeCost(p.x,p.y),old=state.money;
+              state.money=1;persist(false);C.phaserCity.manager.render();
+              return {old,now:state.money,missing:C.MultiResourceEconomy.missing(state,cost),cost}}""",target)
+            assert fixture['now']==1 and fixture['missing']=={'money':actual['cost']['money']-1,'resources':{}},fixture
+            print(f'{width}x{height} actual paid Housing Block exact L2: downward-only Coins',fixture,flush=True)
+            inspect()
+            expect(upgrade).to_contain_text('Missing:')
+            expect(upgrade).to_contain_text('Coins')
+            expect(manager.locator('.p1-upgrade')).to_be_disabled()
+            earn=upgrade.get_by_role('button',name='Earn missing Coins',exact=True)
+            expect(earn).to_be_visible()
+            chosen=earn.get_attribute('data-upgrade-funding')
+            source=p.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),offer=C.InterviewCityCampaign.plotUpgradeOffer(state,w,{id:'house',...p,placedAt:t.placedAt});
+              return {id:offer.challenge.id,title:offer.challenge.title,level:offer.level,first:!state.solved.includes(offer.challenge.id),payout:offer.coinPayout}}""",target)
+            assert source['id']==chosen and source['title'] in crisis.SOLUTIONS and source['payout']['total']>=actual['cost']['money'],source
+            expect(upgrade.locator('#p1UpgradeFundingProblem')).to_contain_text(str(source['payout']['total']))
+            before=read();touch(earn)
+            code=p.locator('#challengeTab');editor=code.locator('#editor')
+            expect(code.get_by_role('heading',name=source['title'],exact=True)).to_be_visible(timeout=25000)
+            active=read()['active'];assert active['origin']['placedAt']==actual['placedAt'] and active['need']['fromLevel']==1 and active['need']['resource']=='money',active
+            assert read()['solves']==before['solves'] and read()['level']==1 and read()['placed']==before['placed'] and read()['drafts']==before['drafts']
+            solution=crisis.SOLUTIONS[source['title']]+'\n# keep upgrade draft\n'
+            editor.fill(solution);editor.blur()
+            # Explicitly select ordinary Two Sum, so the exact upgrade origin
+            # is canceled even though the funded problem/draft still exists.
+            tab(p,'learning')
+            playlist=p.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+            playlist.get_by_role('combobox').select_option(label='Foundations Mix')
+            playlist.get_by_role('button',name='Two Sum',exact=True).tap()
+            canceled=read();assert canceled['active'] is None and canceled['worldJob'] is None and canceled['solves']==before['solves'] and canceled['drafts'][chosen]==solution,canceled
+            tab(p,'city');R14.wait_city(p);inspect();touch(earn)
+            expect(editor).to_have_value(solution)
+            p.reload(wait_until='domcontentloaded')
+            expect(code.get_by_role('heading',name=source['title'],exact=True)).to_be_visible(timeout=45000)
+            expect(editor).to_have_value(solution)
+            assert read()['active']['origin']['placedAt']==actual['placedAt']
+            p.evaluate("""()=>{window.__upgradeCoinEvents={direct:[],debits:[],tiers:[]};
+              Codeopolis.events.on('challenge:solved',e=>window.__upgradeCoinEvents.direct.push({id:e.challenge.id,coins:e.coinPayout}));
+              Codeopolis.events.on('economy:spent',e=>{if(e.source?.startsWith('upgrade:'))window.__upgradeCoinEvents.debits.push(e)});
+              Codeopolis.events.on('world:building-upgraded',e=>{if(e.economyCost)window.__upgradeCoinEvents.tiers.push(e)})
+            }""")
+            submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'));expect(submit).to_be_enabled(timeout=60000);touch(submit)
+            reward=p.locator('#rewardOverlay.show');expect(reward).to_contain_text('CAMPAIGN · PYTHON PASSED',timeout=45000)
+            earned=read();receipt=earned['last'];assert receipt['coinReward']==source['payout'] and receipt['origin']['placedAt']==actual['placedAt'] and receipt['need']['fromLevel']==1,receipt
+            proof=p.evaluate('()=>window.__upgradeCoinEvents')
+            assert proof['direct']==[{'id':chosen,'coins':source['payout']}] and not proof['debits'] and not proof['tiers'],proof
+            assert earned['level']==1 and earned['solves']==before['solves']+1 and earned['placed']==before['placed'] and earned['owned']==before['owned'],earned
+            expect(reward.locator('[data-campaign-reward-credit]')).to_contain_text('+'+str(source['payout']['total'])+' Coins earned')
+            expect(reward.locator('[data-campaign-reward-status]')).to_contain_text('Nothing has been purchased')
+            touch(reward.get_by_role('button',name='Review upgrade',exact=True))
+            expect(shell).to_have_attribute('data-view','city')
+            expect(upgrade).to_be_visible(timeout=15000)
+            assert read()['selected']==target and read()['placedAt']==actual['placedAt']
+            expect(upgrade).not_to_contain_text('Missing:')
+            expect(upgrade.get_by_role('button',name='Earn missing Coins',exact=True)).to_have_count(0)
+            p.reload(wait_until='domcontentloaded');R14.wait_city(p)
+            if manager.is_visible():touch(manager.get_by_role('button',name='Close',exact=True))
+            touch(p.get_by_role('button',name=re.compile(r'^(🎯 City jobs|↪ Resume job)$')).filter(visible=True))
+            saved=p.locator('.r13-campaign-panel.show [data-campaign-receipt]')
+            expect(saved).to_contain_text('+'+str(source['payout']['total'])+' Coins earned')
+            touch(saved.get_by_role('button',name='Review upgrade',exact=True))
+            expect(upgrade).to_be_visible(timeout=15000)
+            funded=read();assert funded['selected']==target and funded['placedAt']==actual['placedAt'] and funded['level']==1 and funded['cost']==actual['cost']
+            purchase=manager.locator('.p1-upgrade');expect(purchase).to_be_enabled()
+            # Observe one real synchronous payment; passive accrual is not
+            # a direct coding receipt and cannot change this exact debit.
+            p.evaluate("""()=>{const w=Codeopolis.game.world,orig=w.upgradeBuilding;
+              window.__actualUpgrade=[];w.upgradeBuilding=function(x,y,s){const snap=()=>({money:s.money,wallet:Codeopolis.ConceptResources.balances(s),solves:s.codingRewards.solves});
+                const before=snap(),r=orig.call(this,x,y,s);window.__actualUpgrade.push({x,y,before,after:snap(),result:r});return r};
+              window.__restoreUpgrade=()=>{w.upgradeBuilding=orig}
+            }""")
+            try:touch(purchase)
+            finally:p.evaluate('()=>window.__restoreUpgrade()')
+            proof=p.evaluate('()=>window.__actualUpgrade');assert len(proof)==1,proof
+            row=proof[0];assert row['result']['ok'] and row['result']['economyCost']==funded['cost'] and row['result']['level']==2 and [row['x'],row['y']]==[target['x'],target['y']],row
+            assert abs(row['before']['money']-row['after']['money']-funded['cost']['money'])<1e-6,row
+            for k,v in funded['cost']['resources'].items():assert row['before']['wallet'][k]-row['after']['wallet'][k]==v,row
+            assert row['before']['solves']==row['after']['solves']==funded['solves']
+            if args.out:p.screenshot(path=str(args.out/f'upgrade-coins-{width}.png'))
+            p.reload(wait_until='domcontentloaded');R14.wait_city(p)
+            final=read();assert final['placedAt']==actual['placedAt'] and final['level']==2 and final['solves']==funded['solves'] and final['owned']==funded['owned'] and final['drafts'][chosen]==solution
+            print(f'{width}x{height}: actual paid Housing Block Coin-only funding, ordinary selection cancellation, cold exact draft/receipt, one judged direct Coin grant and one paid tier: OK',flush=True)
+
+
 def main(b,args):
     # The early real editor has Trade jobs even though the adaptive Age pool
     # is focused on Materials. The catalog must not hide this real path.
@@ -382,6 +519,7 @@ def main(b,args):
         complete(p,name,id,'Interview Academy',before,args.out,'1280×800')
     purchase_funding(b,args,storage,ordinary_quote)
     purchase_funding(b,args,storage,ordinary_quote,'coins')
+    upgrade_coin_funding(b,args,storage,ordinary_quote)
 if __name__=='__main__':
     cli=argparse.ArgumentParser();cli.add_argument('--url',required=True);cli.add_argument('--chromium-path');cli.add_argument('--canvas-runtime',action='store_true');cli.add_argument('--out',type=Path)
     args=cli.parse_args()

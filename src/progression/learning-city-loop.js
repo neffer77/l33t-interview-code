@@ -60,6 +60,17 @@
     const daily=d?.date===day&&!d.completed&&Number.isFinite(d.target)&&d.target>0&&Number.isFinite(d.progress)&&d.progress+1>=d.target?150:0;
     return base+daily>0?{base,daily,total:base+daily}:null;
   }
+  // Both ordinary purchases and exact plot upgrades use this same direct
+  // payout policy. A positive nominal prize alone is not an eligible job.
+  function payingCoinJob(state,challenge){
+    if(!challenge||typeof currentMock==='function'&&currentMock())return null;
+    const potential=directCoinPotential(state,challenge);
+    if(!potential)return null;
+    const first=!state.solved?.includes(challenge.id);
+    const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',
+      firstSolve:first,repeat:!first,assisted:typeof state.assemblyEditorSources?.[challenge.id]==='string'},state);
+    return preview?.progressionEligible===true&&preview.antiGrind?.progressionBlocked!==true?potential:null;
+  }
   function catalogTraining(state,world,buildingId,c=contract(state,world,buildingId),
     card=C.BuildingRegistry?.status?.(world,state,buildingId)){
     if(!c)return null;
@@ -97,14 +108,12 @@
     const pays=challenge=>{
       const first=!state.solved?.includes(challenge.id);
       if(resume&&challenge.id!==active.challengeId)return false;
-      const potential=req.type==='coins'?directCoinPotential(state,challenge):null;
-      if(req.type==='coins'&&!potential)return false;
-      const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',
-        firstSolve:first,...(req.type==='coins'?{repeat:!first,assisted:typeof state.assemblyEditorSources?.[challenge.id]==='string'}:{})},state);
       if(req.type==='coins'){
-        if(preview?.progressionEligible===true&&preview.antiGrind?.progressionBlocked!==true){coinPayouts[challenge.id]=potential;return true}
+        const potential=payingCoinJob(state,challenge);
+        if(potential){coinPayouts[challenge.id]=potential;return true}
         return false;
       }
+      const preview=C.CodingRewardPipeline?.evaluate?.({challenge,correct:true,source:'judge',firstSolve:first},state);
       return (!resume||challenge.id===active.challengeId)
         &&(!req.purchaseFunding||!!preview)
         &&(!preview||(['earned','balance','support'].includes(req.type)?preview.resourceId===req.id&&preview.amount>0:preview.progressionEligible!==false));
@@ -230,5 +239,5 @@
   function consumePending(state){const x=ensure(state),p=x.pending;x.pending=null;return p}
   function snapshot(state,world){const rows=C.BuildingRegistry?.catalog?.(world,state)||[];const contracts=rows.map(r=>contract(state,world,r.def.id)).filter(Boolean),locked=contracts.filter(x=>x.locked),x=ensure(state),nav=navigator(state,world);return{version:VERSION,total:contracts.length,locked:locked.length,ready:contracts.filter(x=>!x.locked).length,next:nav.target,active:x.active,pending:x.pending,goal:x.goal,pinned:nav.pinned,contracts}}
   function install(state,world){if(!state||!world)return false;ensure(state);if(install._done)return true;install._done=true;for(const evt of['learning:resource-earned','mastery:updated','retention:updated','transfer:updated','interleaving:updated','technology:researched','age:advanced','world:building-placed'])C.events?.on?.(evt,()=>{pinnedContract(state,world);C.phaserCity?.catalog?.render?.();C.phaserCity?.learningNavigator?.render?.()});C.events?.on?.('coding:rewarded',payload=>completeTraining(C.game?.state||window.state||state,C.game?.world||world,payload));C.events?.emit?.('learning-city:installed',snapshot(state,world));C.phaserCity?.catalog?.render?.();C.phaserCity?.learningNavigator?.render?.();return true}
-  C.LearningCityLoop={VERSION,ensure,label,slug,requirementText,challengeConcepts,requirementMatches,candidatesFor,recommendationFor,contract,priorityFor,pinGoal,clearGoal,pinnedContract,navigator,train,catalogTraining,trainCatalog,unavailableLegacyTraining,challengeId,feedbackModel,windMaterialsNeed,windMaterialsProgress,catalogBrief,pauseCatalog,cancelPurchaseFunding,returnCatalog,returnWindFarm,completeTraining,consumePending,snapshot,install};
+  C.LearningCityLoop={VERSION,ensure,label,slug,requirementText,challengeConcepts,requirementMatches,candidatesFor,recommendationFor,contract,priorityFor,pinGoal,clearGoal,pinnedContract,navigator,train,catalogTraining,trainCatalog,unavailableLegacyTraining,challengeId,feedbackModel,windMaterialsNeed,windMaterialsProgress,payingCoinJob,catalogBrief,pauseCatalog,cancelPurchaseFunding,returnCatalog,returnWindFarm,completeTraining,consumePending,snapshot,install};
 })(window.Codeopolis);

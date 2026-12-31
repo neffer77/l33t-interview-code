@@ -287,9 +287,9 @@
     C.get?.('Phase44MobileCamera')?.focusSelection?.();
     return true;
   }
-  function openEditor(state,id){
+  function openEditor(state,id,upgrade=false){
     if(typeof selectChallenge!=='function'||!editorChallenge(id))return false;
-    selectChallenge(id);
+    selectChallenge(id,upgrade?'campaign-upgrade':undefined);
     return state.current===id;
   }
   function saveCampaign(){
@@ -371,26 +371,57 @@
       ||state.townCenterAdvancement?.practiceId||state.learningCity?.active||(worldJob&&!ownWorldJob(active,worldJob)));
     const name=quote.plot.def?.name||origin.id,fromLevel=quote.level;
     const needFor=resource=>({kind:'upgrade',title:'Fund '+name+' Level '+(fromLevel+1),fromLevel,
-      reason:'Earn supplies for this upgrade; review and purchase it yourself on return.',
+      reason:'Earn '+(resource==='money'?'Coins':'supplies')+' for this upgrade; review and purchase it yourself on return.',
       resource,origin:{...origin,name},concepts:CONCEPT_BY_RESOURCE[resource]||[]});
     const used=new Set((state.interviewCityCampaign?.history||[]).map(old=>old.challengeId));
-    const eligible=options=>(C.AdaptiveChallengeSelector?.ranked?.(state,world,options)||[])
-      .map(row=>editorChallenge((row.challenge||row).id))
-      .filter(c=>c&&!state.solved?.includes?.(c.id)&&!used.has(c.id));
-    let need=null,challenge=null;
+    const ranked=options=>(C.AdaptiveChallengeSelector?.ranked?.(state,world,options)||[])
+      .map(row=>editorChallenge((row.challenge||row).id)).filter(Boolean);
+    const fresh=c=>!state.solved?.includes?.(c.id)&&!used.has(c.id);
+    const payingResource=(c,resource)=>{
+      if(!fresh(c)||C.ConceptResources?.rewardFor?.({challenge:c})?.resourceId!==resource)return false;
+      const capacity=state.learningResources?.capacity?.[resource],balance=state.learningResources?.balances?.[resource]||0;
+      if(Number.isFinite(capacity)&&balance>=capacity)return false;
+      const preview=C.CodingRewardPipeline?.evaluate?.({challenge:c,correct:true,source:'judge',firstSolve:true},state);
+      return !!preview&&preview.resourceId===resource&&preview.amount>0&&preview.progressionEligible!==false&&!preview.antiGrind?.progressionBlocked;
+    };
+    let need=null,challenge=null,coinPayout=null;
+    const paidCoins=c=>C.LearningCityLoop?.payingCoinJob?.(state,c);
     if(!blocked&&active){
       if(active.need?.kind==='upgrade'&&needKey(active.need)===needKey(needFor(active.need.resource))){
-        need=active.need;challenge=editorChallenge(active.challengeId);
+        const candidate=editorChallenge(active.challengeId),resource=active.need.resource;
+        if(candidate&&(resource==='money'?(coinPayout=paidCoins(candidate)):payingResource(candidate,resource))){
+          need=active.need;challenge=candidate;
+        }
       }
     }else if(!blocked){
-      const list=[...eligible(),...eligible({ignoreAgePool:true})];
+      const list=[...new Set([...ranked(),...ranked({ignoreAgePool:true})])];
       for(const resource of [...Object.keys(quote.missing.resources||{}),...(quote.missing.money?['money']:[])]){
-        const next=list.find(c=>resource==='money'||C.ConceptResources?.rewardFor?.({challenge:c})?.resourceId===resource);
+        const next=list.find(c=>resource==='money'?(coinPayout=paidCoins(c)):payingResource(c,resource));
         if(next){need=needFor(resource);challenge=next;break}
       }
     }
-    return {...quote,need,challenge,blockedByActive:blocked||!!(active&&!challenge)};
+    const blockedByActive=blocked||!!(active&&!challenge);
+    const reason=challenge?null:blockedByActive?'Finish or leave your active city job first.':quote.missing.money
+      ?'No eligible paying Coin job right now. First accepted solves or a typed review that completes an unpaid Daily Quest can pay Coins.'
+      :'No eligible paying supply job right now.';
+    return {...quote,need,challenge,coinPayout,blockedByActive,reason};
   }
+  // Deliberate regular mission selection or the exact paid upgrade consumes
+  // only the procurement intent, not the shared draft or any earned receipt.
+  function cancelUpgradeFunding(state,purchased=null){
+    const d=state?.interviewCityCampaign,a=d?.active;
+    if(a?.need?.kind!=='upgrade')return false;
+    const p=a.origin;
+    if(purchased&&(p.id!==purchased.id||p.x!==purchased.x||p.y!==purchased.y
+      ||p.placedAt!==purchased.placedAt||a.need.fromLevel!==purchased.fromLevel||!purchased.economyCost))return false;
+    const job=state.worldOriginMissions?.active;
+    if(ownWorldJob(a,job))state.worldOriginMissions.active=null;
+    d.active=null;
+    C.WorldOriginMissions?.render?.(state);
+    C.phaserCity?.campaign?.render?.();
+    return true;
+  }
+
   function startPlotUpgrade(state,world,origin,fromLevel,expectedChallengeId){
     const selected=world?.world?.selected,anchor=selected&&(world.anchorFor?.(selected.x,selected.y)||selected);
     if(!anchor||anchor.x!==origin?.x||anchor.y!==origin?.y||!inspecting(world))
@@ -430,7 +461,7 @@
       if(d.active.need?.kind!=='upgrade'&&d.active.origin&&!currentPlot(world,d.active.origin))return{ok:false,reason:'The original city plot is no longer available.'};
       const challenge=resolveCampaignChallenge(state,world,need,d.active);
       if(expectedChallengeId&&challenge?.id!==expectedChallengeId)return{ok:false,reason:'The suggested problem changed. Review the updated City jobs list.'};
-      if(!challenge||!openEditor(state,challenge.id))return{ok:false,reason:'The Campaign challenge is not available in Code yet.'};
+      if(!challenge||!openEditor(state,challenge.id,need.kind==='upgrade'))return{ok:false,reason:'The Campaign challenge is not available in Code yet.'};
       const refreshedSupply=need.kind==='supply'&&need.supplyState&&need.title!==d.active.need.title;
       if(refreshedSupply)d.active.need={...need,challenge:null};
       if(challenge.id!==d.active.challengeId||worldJob?.source!=='campaign'||refreshedSupply){
@@ -449,7 +480,7 @@
     const choice=need.origin||originFor(world),plot=currentPlot(world,choice);
     const origin=choice?{...choice,placedAt:plot?.tile?.placedAt??null}:null;
     const camera={...(world?.world?.camera||{})},selected=world?.world?.selected?{...world.world.selected}:null;
-    if(!openEditor(state,challenge.id))return{ok:false,reason:'Could not open the matching Python challenge. Try again.'};
+    if(!openEditor(state,challenge.id,need.kind==='upgrade'))return{ok:false,reason:'Could not open the matching Python challenge. Try again.'};
     d.active={need:{...need,challenge:null},challengeId:challenge.id,origin,camera,selected,startedAt:Date.now()};
     if(origin)world?.select?.(origin.x,origin.y);
     recordWorldJob(state,world,need,origin,challenge);
@@ -465,7 +496,16 @@
     if(!C.ConceptResources?.RESOURCE_DEFS?.[resourceId]||!Number.isInteger(granted)||granted<0)return null;
     return {resourceId,granted};
   }
+  function coinRewardReceipt(payload){
+    const p=payload?.coinPayout;
+    return p&&Number.isFinite(p.base)&&p.base>=0&&[0,150].includes(p.daily)&&p.total===p.base+p.daily
+      ?{base:p.base,daily:p.daily,total:p.total}:null;
+  }
   function rewardReceiptLabel(result){
+    if(result?.need?.kind==='upgrade'&&result.need.resource==='money'){
+      const p=coinRewardReceipt({coinPayout:result.coinReward});
+      return p?(p.total?'+'+p.total+' Coins earned':'0 Coins added')+' (mission '+p.base+' · Daily Quest '+p.daily+')':'Coin payout not recorded';
+    }
     const reward=codingRewardReceipt(result?.codingReward);
     if(!reward)return '';
     const name=C.ConceptResources.RESOURCE_DEFS[reward.resourceId].name;
@@ -473,9 +513,9 @@
   }
   function eligible(payload={}){return payload.normalized?.correct!==false&&payload.progressionEligible!==false&&!payload.antiGrind?.progressionBlocked}
   function complete(state,world,payload={}){const d=ensure(state),a=d.active,worldJob=state.worldOriginMissions?.active;
-    if(!a||challengeId(payload)!==a.challengeId||!eligible(payload)||(worldJob&&!ownWorldJob(a,worldJob))
-      ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};const codingReward=codingRewardReceipt(payload);if(codingReward)result.codingReward=codingReward;d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
+    if(!a||challengeId(payload)!==a.challengeId||(a.need?.kind==='upgrade'&&state.current!==a.challengeId)||!eligible(payload)||(worldJob&&!ownWorldJob(a,worldJob))
+      ||state.r4Construction?.neighborhoodJob||state.townCenterAdvancement?.practiceId)return null;const before=currentMilestone(state),newly=syncMilestones(state),after=currentMilestone(state),result={challengeId:a.challengeId,need:a.need,origin:a.origin,startedAt:a.startedAt,completedAt:Date.now(),milestones:newly.map(m=>m.id),campaignFinished:after.finished,readiness:readiness(state)};const codingReward=codingRewardReceipt(payload);if(codingReward)result.codingReward=codingReward;if(a.need?.kind==='upgrade'&&a.need.resource==='money'){const coinReward=coinRewardReceipt(payload);if(coinReward)result.coinReward=coinReward}d.lastCompleted=result;d.history.push(result);if(d.history.length>50)d.history.shift();d.active=null;const utility=hasPlotReceipt(a.need);const returned=!utility&&!!currentPlot(world,a.origin);if(returned)world?.select?.(a.origin.x,a.origin.y);if(returned&&world?.world?.camera&&a.camera)Object.assign(world.world.camera,a.camera);C.WorldOriginMissions?.completion?.(state,{challengeId:a.challengeId,building:{name:a.origin?.name||'Codeopolis'},progress:1,campaignUtility:utility});saveCampaign();C.events?.emit?.('campaign:mission-complete',result);if(newly.length)C.events?.emit?.('campaign:progressed',{before,after,newly,result});if(!utility){switchView('city');setTimeout(()=>{const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');scene?.refresh?.();C.get?.('Phase44MobileCamera')?.focusSelection?.();C.phaserCity?.campaign?.render?.()},50)}return result}
   function snapshot(state,world){syncMilestones(state);const d=ensure(state),r=readiness(state),m=currentMilestone(state);return{version:VERSION,readiness:r,milestone:m,completed:[...d.completedMilestones],active:d.active,lastCompleted:d.lastCompleted,endless:d.endless,needs:needs(state,world)}}
-  function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
-  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,plotSupplyOffer,startPlotSupply,plotUpgradeOffer,startPlotUpgrade,rewardReceiptLabel,start,eligible,complete,snapshot,install};
+  function install(state,world){if(!state||!world)return false;ensure(state);syncMilestones(state);if(!install._done){install._done=true;C.events?.on?.('coding:rewarded',p=>complete(C.game?.state||state,C.game?.world||world,p));C.events?.on?.('world:building-upgraded',p=>{if(p?.economyCost&&cancelUpgradeFunding(C.game?.state||state,p))saveCampaign()});for(const evt of['readiness:updated','building:operations-updated','population:updated','economy:updated','world:road-changed','world:building-placed','world:building-repaired','city-crisis:triggered','city-crisis:resolved','age:advanced'])C.events?.on?.(evt,()=>{syncMilestones(C.game?.state||state);C.phaserCity?.campaign?.render?.()})}C.events?.emit?.('campaign:ready',snapshot(state,world));return true}
+  C.InterviewCityCampaign={VERSION,MILESTONES,CONCEPT_BY_RESOURCE,ensure,readiness,age,milestoneStatus,syncMilestones,currentMilestone,challengeConcepts,chooseChallenge,originFor,operationNeeds,infrastructureNeeds,supplyNeeds,learningNeed,readinessNeed,needs,needKey,hasPlotReceipt,serviceReceipt,pendingPowerConnection,confirmPowerConnection,actOnServicePlot,returnToServicePlot,previewChallenge,previewReward,plotSupplyOffer,startPlotSupply,plotUpgradeOffer,startPlotUpgrade,cancelUpgradeFunding,rewardReceiptLabel,start,eligible,complete,snapshot,install};
 })(window.Codeopolis);

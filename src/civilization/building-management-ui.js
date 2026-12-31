@@ -546,15 +546,21 @@
         const campaign=C.InterviewCityCampaign,offer=campaign?.plotUpgradeOffer?.(this.state,this.world,plot);
         if(offer?.challenge){
           const info=document.createElement('p');info.id='p1UpgradeFundingProblem';
-          info.textContent=(offer.challenge.title||offer.challenge.id)+' · earns '+(offer.need.resource==='money'?'Coins':C.ConceptResources.RESOURCE_DEFS[offer.need.resource]?.name||offer.need.resource);
+          const coins=offer.need.resource==='money',payout=offer.coinPayout;
+          info.textContent=(offer.challenge.title||offer.challenge.id)+' · '+(coins
+            ?'Eligible Coin payout: '+payout.total+' (mission '+payout.base+' · Daily Quest '+payout.daily+')'
+            :'earns '+(C.ConceptResources.RESOURCE_DEFS[offer.need.resource]?.name||offer.need.resource));
           const button=document.createElement('button');button.type='button';button.dataset.upgradeFunding=offer.challenge.id;
-          button.textContent='Earn missing supplies';button.setAttribute('aria-describedby',info.id);
+          button.textContent=coins?'Earn missing Coins':'Earn missing supplies';button.setAttribute('aria-describedby',info.id);
           button.onclick=()=>{
             if(!this.isOpen())return;
             const result=campaign.startPlotUpgrade(this.state,this.world,plot,offer.level,offer.challenge.id);
             if(result?.ok)this.close();else{this.notify('⚠️ '+(result?.reason||'Upgrade job unavailable'));this.render();}
           };
           quote.append(info,button);funding=true;
+        }else if(offer?.missing?.money&&offer.reason){
+          const note=document.createElement('p');note.dataset.upgradeFundingUnavailable='';
+          note.textContent=offer.reason;quote.append(note);funding=true;
         }
       }
       else if(max)quote.append(status);

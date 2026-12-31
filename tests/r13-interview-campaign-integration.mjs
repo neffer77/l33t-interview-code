@@ -427,3 +427,54 @@ assert.deepEqual(focusCalls.slice(-2),[['render',false],['trigger',true]],'catal
   s.learningCity.active.paused=false;s.current='different';
   assert.equal(cc.CodingRewardPipeline.process(s,{challenge,correct:true}).purchaseFunding,undefined);
 }
+
+// Coin-only or mixed upgrade funding is actual direct first/Daily evidence,
+// not whatever incidental concept resource the selected Python job grants.
+{
+  const s={money:1,solved:[],current:'other',attempts:{other:'keep'},daily:{date:new Date().toISOString().slice(0,10),progress:0,target:2,completed:false}};
+  const rows=[{id:'zero',title:'Zero Coin',district:'hash',money:0},{id:'blocked',title:'Blocked Coin',district:'hash',money:200},
+    {id:'pay',title:'Paying job',district:'hash',money:40},{id:'resource',title:'Material job',district:'arrays',money:80}];
+  const target={id:'market',x:1,y:2,tile:{buildingId:'market',placedAt:500,level:1},def:{name:'Market'}};
+  const cc={events:{emit(){}},AdaptiveChallengeSelector:{ranked:()=>rows.map(challenge=>({challenge}))}};
+  const ctx=vm.createContext({window:{Codeopolis:cc},CHALLENGES:rows,unlocked:()=>true,setInterval:()=>1,
+    selectChallenge:(id,origin)=>{s.current=id;s.selectionOrigin=origin}});
+  for(const path of ['src/progression/concept-resources.js','src/civilization/simcity-growth-loop.js','src/progression/multi-resource-economy.js','src/progression/coding-reward-pipeline.js','src/progression/learning-city-loop.js','src/progression/interview-city-campaign.js'])
+    vm.runInContext(fs.readFileSync(path,'utf8'),ctx);
+  const C=cc.InterviewCityCampaign,R=cc.ConceptResources,P=cc.CodingRewardPipeline;
+  const original=P.evaluate;P.evaluate=(payload,state)=>{const r=original(payload,state);if(payload.challenge.id==='blocked'){r.progressionEligible=false;r.antiGrind.progressionBlocked=true}return r};
+  const w={world:{selected:{x:1,y:2},tool:{mode:'inspect'}},placedBuildings:()=>[target],constructionProgress:()=>1,
+    buildingLevel:()=>target.tile.level,multiResourceUpgradeCost:()=>({money:60,resources:{materials:4,trade:2}}),select(x,y){this.world.selected={x,y}}};
+  const origin={id:'market',x:1,y:2,placedAt:500};
+  R.refund(s,{trade:2});
+  assert.equal(C.plotUpgradeOffer(s,w,origin).challenge.id,'resource','payable spendable resource shortage takes priority');
+  s.solved=['resource'];R.refund(s,{materials:4});
+  let offer=C.plotUpgradeOffer(s,w,origin);
+  assert.equal(offer.challenge.id,'pay','reject non-paying and progression-blocked first jobs');
+  assert.equal(offer.need.resource,'money');assert.equal(offer.coinPayout.total,40);
+  assert.equal(C.startPlotUpgrade(s,w,origin,1,'zero').ok,false);
+  assert.equal(C.startPlotUpgrade(s,w,origin,1,'pay').ok,true);
+  assert.equal(s.selectionOrigin,'campaign-upgrade');assert.equal(s.money,1);assert.equal(target.tile.level,1);
+  s.worldOriginMissions={active:{challengeId:'pay',source:'campaign'}};
+  assert.equal(C.cancelUpgradeFunding(s,{id:'market',x:1,y:2,placedAt:501,fromLevel:1,economyCost:{money:60}}),false);
+  assert.ok(C.cancelUpgradeFunding(s));assert.equal(s.interviewCityCampaign.active,null);assert.equal(s.worldOriginMissions.active,null);
+  assert.equal(s.attempts.other,'keep');
+  assert.equal(C.complete(s,w,{normalized:{challenge:rows[2],correct:true},coinPayout:{base:40,daily:0,total:40}}),null);
+  assert.equal(C.startPlotUpgrade(s,w,origin,1,'pay').ok,true);
+  s.money=41;s.solved.push('pay');
+  const receipt=C.complete(s,w,{normalized:{challenge:rows[2],correct:true},progressionEligible:true,resourceId:'trade',granted:8,coinPayout:{base:40,daily:0,total:40}});
+  assert.equal(receipt.coinReward.total,40);assert.equal(receipt.coinReward.base,40);assert.equal(receipt.coinReward.daily,0);
+  assert.equal(C.rewardReceiptLabel(receipt),'+40 Coins earned (mission 40 · Daily Quest 0)');
+  assert.equal(s.money,41);assert.equal(target.tile.level,1);assert.match(C.serviceReceipt(s,w).status,/19 Coins/);
+  assert.equal(C.complete(s,w,{normalized:{challenge:rows[2],correct:true},coinPayout:{base:40,daily:0,total:40}}),null);
+  s.daily.progress=1;s.solved.push('zero');s.assemblyEditorSources={resource:'copied',zero:'copied'};
+  offer=C.plotUpgradeOffer(s,w,origin);assert.equal(offer.challenge.id,'pay');assert.equal(offer.coinPayout.daily,150);
+  assert.equal(C.startPlotUpgrade(s,w,origin,1,'pay').ok,true);
+  s.daily.completed=true;s.money+=150;
+  const daily=C.complete(s,w,{normalized:{challenge:rows[2],correct:true},progressionEligible:true,resourceId:'trade',granted:3,coinPayout:{base:0,daily:150,total:150}});
+  assert.equal(daily.coinReward.daily,150);assert.match(C.rewardReceiptLabel(daily),/Daily Quest 150/);
+  const cold=JSON.parse(JSON.stringify(s));assert.equal(C.serviceReceipt(cold,w).supplyOutcome,'ready');assert.equal(C.returnToServicePlot(cold,w),true);
+  s.money=1;s.solved=['zero','pay','resource','blocked'];assert.equal(C.plotUpgradeOffer(s,w,origin).challenge,null,'claimed Daily cannot be repeated');
+  assert.match(C.plotUpgradeOffer(s,w,origin).reason,/No eligible paying Coin job/);
+  target.tile.placedAt=501;assert.equal(C.returnToServicePlot(cold,w),false);assert.equal(C.serviceReceipt(cold,w).supplyOutcome,'unavailable');
+  console.log('Exact upgrade Coins: mixed resource priority, no-payout/blocked/copy filtering, actual direct first/Daily receipts, cancel/no replay, exact cold quote and stale replacement.');
+}
