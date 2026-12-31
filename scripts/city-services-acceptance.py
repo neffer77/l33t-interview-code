@@ -130,6 +130,96 @@ def power_map(page,site,out,label):
     expect(panel).to_be_hidden();page.wait_for_function("()=>Codeopolis.phaserCity.planning.mode==='none'&&!Codeopolis.phaserCity.roads.scene.planningOverlayGroup")
     print(label,'actual local unpowered Park red with adequate nominal capacity; owned 44px touch, no synchronous camera/model/ledger change, explicit clear',proof,flush=True)
 
+def repair_route(browser,args,storage,site,width,height):
+    # Independent cloned profile from the genuine earned Park and neighborhood
+    # solves, not the owner's save. Advance actual model maintenance cycles to
+    # expose the feature deterministically; debit real upkeep, never grant credit.
+    with browser.new_context(viewport={'width':width,'height':height},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce',storage_state=storage) as ctx:
+        p=ctx.new_page();p.goto(args.url,wait_until='domcontentloaded');move.starter.R14.wait_city(p)
+        p.wait_for_function('()=>!!Codeopolis.BuildingOperations&&!!Codeopolis.WorldOriginMissions&&!!Codeopolis.game.world.buildingOperationStatus',timeout=30000)
+        wear=p.evaluate("""lot=>{const C=Codeopolis,g=C.game,w=g.world,O=C.BuildingOperations,t=w.tile(lot.x,lot.y),before=g.state.money,old=w.buildingOperationStatus(lot.x,lot.y);let n=0;
+          while(!w.buildingOperationStatus(lot.x,lot.y).needsAttention&&n<20){O.cycle(g.state,w,1);n++};const now=w.buildingOperationStatus(lot.x,lot.y);return {at:t.placedAt,old,now,n,before,after:g.state.money}}""",site)
+        assert wear['now']['operating'] and wear['now']['needsAttention'] and wear['now']['health']<=wear['old']['health'] and wear['after']<=wear['before'],wear
+        print('Actual commissioned maintenance cycle fixture (not a play/reward):',width,height,wear,flush=True)
+        manager=p.locator('#p1BuildingManager');shell=p.locator('#codeopolisIonicShell');editor=p.locator('#challengeTab #editor');reward=p.locator('#rewardOverlay')
+        def open_plot():
+            if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+            p.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
+            expect(manager).to_be_visible()
+            details=manager.get_by_role('button',name='Details',exact=True)
+            if details.is_visible():details.tap()
+            btn=manager.locator('[data-plot-repair-action]');expect(btn).to_be_visible(timeout=15000);btn.scroll_into_view_if_needed()
+            hit=btn.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+            assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+            return btn,hit
+        def tap_native_tab(name,view):
+            # A hydrated Ionic tab's role is on its shadow anchor, while the
+            # visible icon is slotted light DOM. Playwright's anchor hit test
+            # rejects that icon although a real touch bubbles to the tab host.
+            expect(shell.get_by_role('tab',name=name,exact=True)).to_be_visible()
+            host=shell.locator(f'ion-tab-button[data-tab="{view}"]')
+            expect(host).to_be_in_viewport(ratio=1)
+            hit=host.evaluate("""b=>{const icon=b.querySelector('ion-icon'),r=icon.getBoundingClientRect(),h=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,owner=document.elementFromPoint(x,y);return {x,y,owned:!!owner&&b.contains(owner),owner:owner?.tagName,height:h.height,width:h.width}}""")
+            assert hit['owned'] and hit['height']>=44,hit
+            host.evaluate("""b=>{window.__repairTabTouch=null;b.addEventListener('pointerdown',e=>{window.__repairTabTouch={trusted:e.isTrusted,type:e.pointerType,host:e.composedPath().includes(b),view:b.dataset.tab}},{once:true,capture:true})}""")
+            p.touchscreen.tap(hit['x'],hit['y'])
+            expect(shell).to_have_attribute('data-view',view)
+            actual=p.evaluate('()=>window.__repairTabTouch')
+            assert actual=={'trusted':True,'type':'touch','host':True,'view':view},(hit,actual)
+            print('Actual visible Ionic tab icon, owned physical touch:',name,hit,actual,flush=True)
+        def current():
+            return p.evaluate("""lot=>{const C=Codeopolis,g=C.game,w=g.world,s=g.state,t=w.tile(lot.x,lot.y),o=s.buildingOperations;
+              return {at:t.placedAt,id:t.buildingId,level:w.buildingLevel(lot.x,lot.y),op:w.buildingOperationStatus(lot.x,lot.y),pending:o.pendingRepair,history:o.history,
+              active:s.worldOriginMissions?.active||null,current:s.current,solved:[...s.solved],passes:s.codingRewards?.solves||0,owned:[...s.buildings],resources:C.ConceptResources.balances(s),attempt:s.attempts[s.current],board:CodeopolisPhonePractice.load(localStorage,CodeopolisPhonePractice.get(s.current),'mission')};}""",site)
+        btn,hit=open_plot();offer=p.evaluate("lot=>Codeopolis.BuildingOperations.repairOffer(Codeopolis.game.state,Codeopolis.game.world,lot.x,lot.y)",site);assert offer['challenge'] and offer['placedAt']==wear['at'],offer
+        challenge=offer['challenge'];cid=challenge['id'];title=challenge['title'];solution=p.evaluate("id=>referenceSolution(CHALLENGES.find(c=>c.id===id))",cid);assert solution,challenge
+        before=current();p.evaluate("""()=>{window.__repairTouch=null;document.addEventListener('pointerdown',e=>{if(e.target.closest?.('[data-plot-repair-action]'))window.__repairTouch={trusted:e.isTrusted,type:e.pointerType};},{once:true,capture:true})}""")
+        p.touchscreen.tap(hit['x'],hit['y']);expect(shell).to_have_attribute('data-view','challenge');expect(p.locator('#challengeTab').get_by_role('heading',name=title,exact=True)).to_be_visible()
+        assert p.evaluate('()=>window.__repairTouch')=={'trusted':True,'type':'touch'}
+        context=p.locator('#worldMissionContext');expect(context).to_contain_text('Other road, power and supply needs may remain')
+        active=current();assert active['pending']['placedAt']==wear['at'] and active['active']['repairId']==active['pending']['repairId'] and active['current']==cid
+        assert active['passes']==before['passes'] and active['solved']==before['solved'] and active['owned']==before['owned'] and active['resources']==before['resources']
+        # Explicit ordinary selection of even this same problem retires the
+        # repair intent without deleting either draft.
+        typed=challenge['starter']+'\n    # preserve my ordinary draft\n';editor.fill(typed);editor.blur()
+        p.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
+        board=p.locator('[data-phone-practice]');expect(board.get_by_role('heading',name=title,exact=True)).to_be_visible()
+        board.locator('[data-pp-tile]').first.tap();board.get_by_role('button',name='Add to end',exact=True).tap()
+        piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece');board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(typed)
+        saved=current();assert saved['board']['order']==[piece];tap_native_tab('Learn','learning')
+        # The repair ranking and Learn's ordinary adaptive ranking are
+        # independent. Choose a real playlist containing this exact eligible
+        # challenge instead of assuming the default mix puts it first.
+        playlist=p.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+        ordinary=playlist.get_by_role('button',name=re.compile('^(?:Practice: )?'+re.escape(title)+'$'))
+        if not ordinary.is_visible():
+            choice=p.evaluate("""id=>Object.entries(PRACTICE_PLAYLISTS).find(([key,mix])=>playlistChallenges(key).slice(0,mix.visibleLimit??10).some(c=>c.id===id))?.[0]||null""",cid)
+            assert choice,'Actual eligible repair problem must be reachable as ordinary Learn practice: '+cid
+            playlist.get_by_role('combobox').select_option(value=choice)
+        expect(ordinary).to_be_visible(timeout=15000);ordinary.tap()
+        expect(shell).to_have_attribute('data-view','challenge')
+        expect(editor).to_have_value(typed);expect(context).to_be_hidden()
+        cancelled=current();assert cancelled['pending'] is None and cancelled['active'] is None and cancelled['board']==saved['board'] and cancelled['op']['health']<100 and cancelled['passes']==saved['passes']
+        tap_native_tab('City','city');move.starter.R14.wait_city(p);btn,hit=open_plot();p.touchscreen.tap(hit['x'],hit['y'])
+        expect(editor).to_have_value(typed);expect(context).to_be_visible();again=current();assert again['pending']['repairId']!=active['pending']['repairId'] and again['current']==cid
+        # Actual visible tests reject starter/pass first; no healing or reward.
+        submit=p.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'));expect(submit).to_be_enabled(timeout=60000);submit.tap()
+        expect(p.locator('#challengeTab #feedback')).to_contain_text('Visible tests failed',timeout=25000)
+        failure=current();assert failure['pending']['repairId']==again['pending']['repairId'] and failure['op']['health']<100 and failure['passes']==before['passes'] and failure['history']==before['history']
+        solved=solution+'\n# retain this exact accepted Python draft\n';editor.fill(solved);editor.blur()
+        p.reload(wait_until='domcontentloaded');p.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000);p.locator('#mobileStartup').wait_for(state='hidden',timeout=35000)
+        p.wait_for_function('()=>!!Codeopolis.BuildingOperations&&!!Codeopolis.game.world.buildingOperationStatus',timeout=60000);move.starter.R14.switch_view(p,'challenge');expect(editor).to_have_value(solved);expect(context).to_contain_text(title)
+        resumed=current();assert resumed['pending']['repairId']==again['pending']['repairId'] and resumed['board']==saved['board'] and resumed['at']==wear['at']
+        p.evaluate("""()=>{const C=Codeopolis;window.__actualRepair=[];C.events.on('building:repaired',r=>window.__actualRepair.push({r,op:C.game.world.buildingOperationStatus(r.x,r.y),passes:C.game.state.codingRewards.solves}));}""")
+        expect(submit).to_be_enabled(timeout=60000);submit.tap();expect(reward.locator('[data-repair-receipt]')).to_contain_text('100%',timeout=35000)
+        expect(reward.locator('[data-repair-receipt]')).to_contain_text('Other road, power and supply needs may remain')
+        result=current();events=p.evaluate('()=>window.__actualRepair');assert len(events)==1 and events[0]['op']['health']==100 and events[0]['r']['placedAt']==wear['at'],events
+        assert result['pending'] is None and result['active'] is None and len(result['history'])==len(before['history'])+1 and result['passes']==before['passes']+1 and result['board']==saved['board'] and result['attempt']==solved and result['at']==wear['at']
+        capture(p,args.out,f'repair-receipt-{width}.png');reward.get_by_role('button',name='Review repaired plot',exact=True).tap();expect(shell).to_have_attribute('data-view','city');expect(manager).to_be_visible()
+        assert p.evaluate("lot=>{const w=Codeopolis.game.world;return w.world.selected.x===lot.x&&w.world.selected.y===lot.y&&w.tile(lot.x,lot.y).placedAt===lot.at}",{**site,'at':wear['at']})
+        p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p);cold=current();assert cold['history']==result['history'] and cold['passes']==result['passes'] and cold['at']==result['at'] and cold['board']==result['board'] and cold['attempt']==solved
+        print(f'{width}×{height} actual earned commissioned Park, real upkeep condition fixture, trusted named repair, ordinary same-problem cancellation, wrong-judge rejection, same-origin reload, one actual judged repair/return and cold ledger: OK',flush=True)
+
 def route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
         p=ctx.new_page();site=move.build_actual_park(p,args.url)
@@ -244,6 +334,7 @@ def route(browser,args):
         p=desktop.new_page();p.goto(args.url,wait_until='domcontentloaded');move.starter.R14.wait_city(p)
         panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'services-desktop.png');migration_visible(panel,args.out,'migration-desktop.png')
         print('1280×800 desktop actual city service summary: OK',flush=True)
+    for width,height in [(320,390),(390,500)]:repair_route(browser,args,storage,site,width,height)
 
 def housing_route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:

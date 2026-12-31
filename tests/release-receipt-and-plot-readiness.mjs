@@ -249,3 +249,15 @@ console.log('Earned reward dismissal and visible plot comparison: passed');
   assert.equal(operation.hidden,false);assert.equal(operation.textContent,'Condition 96% · 3 Coins upkeep/min.');assert.equal(operation.dataset.operationState,'operating');
   C.BuildingRegistry=oldRegistry;
 }
+
+if(process.argv[2]!=='camera'){
+  // The actual reward card names condition restoration and offers exact review;
+  // a repair does not promise normal production or automatically move camera.
+  const receipt={repairId:'exact-instance',buildingName:'Recovery Park',challengeId:'stock',healthBefore:47,healthAfter:100,repaired:true};
+  let focused=0;ui.renderer={focus:()=>focused++};
+  ui.showReward({challenge:{id:'stock',title:'Stock Prices',pattern:'Array'},first:true,intensity:1,x:1,y:2,repairCompletion:receipt});
+  assert.match(card.innerHTML,/data-repair-receipt/);assert.match(card.innerHTML,/Condition 47% → 100%/);
+  assert.match(card.innerHTML,/Other road, power and supply needs may remain/);assert.match(card.innerHTML,/Review repaired plot/);
+  assert.equal(ui.repairReturn,receipt);assert.equal(focused,0,'review is deliberate, no automatic repair camera move');
+  ui.hideReward();assert.equal(ui.repairReturn,null);
+}
