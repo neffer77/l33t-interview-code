@@ -3392,6 +3392,41 @@ def check_road_planner(page, plot, out, reduced):
         assert located!=away and page.evaluate(road_state)==baseline,('Explicit offscreen locator failed',page.viewport_size,away,located,page.evaluate(road_state),baseline)
         expect(locate).not_to_be_visible()
         print('First-road explicit offscreen locate:',page.viewport_size,away,located,flush=True)
+    # Actual renderer evidence: the commissioned paid home alone is not a
+    # fictitious occupied home; a decorative street neighbor appears on a
+    # genuine road after release, and disappears on loss of its last access.
+    residents = '''() => {
+      const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),w=C.game.world;
+      return (s.livingCitizens||[]).filter(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite)).map(c=>{
+        const spr=c.sprite,cam=s.cameras.main,box=s.game.canvas.getBoundingClientRect(),v=cam.worldView;
+        const px=box.left+(spr.x-v.x)/v.width*box.width,py=box.top+(spr.y-v.y)/v.height*box.height;
+        return {home:c.home,path:c.route,frame:spr.frame?.name,visible:spr.visible&&spr.alpha===1&&spr.renderFlags===15,
+          owned:!spr.input,step:!!c.step&&s.tweens.isTweening(c.step),
+          x:spr.x,y:spr.y,screen:[px,py],canvasOwn:document.elementFromPoint(px,py)===s.game.canvas,
+          trueRoad:c.route.every(r=>w.tile(r.x,r.y)?.road),count:s.livingCitizens.length,
+          population:C.PopulationSimulation.summary(C.game.state,w).population};
+      });
+    }'''
+    def resident_ready(path_len=1, visible=True):
+        page.wait_for_function('''() => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          return s.livingCitizens?.some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite));
+        }''',timeout=6000)
+        rows=page.evaluate(residents)
+        assert len(rows)==1,rows
+        r=rows[0]
+        assert r['home']['id']=='house' and r['home']['x']==plot['x'] and r['home']['y']==plot['y'] and r['home']['placedAt']==page.evaluate('p=>Codeopolis.game.world.tile(p.x,p.y).placedAt',plot),r
+        assert r['visible'] and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
+        assert len(r['path'])==path_len and r['step']==(path_len>1 and not reduced),r
+        if visible:assert r['canvasOwn'],r
+        return r
+    def no_resident():
+        page.wait_for_function('''() => {
+          const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
+          return !(s.livingCitizens||[]).some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite));
+        }''',timeout=6000)
+        assert page.evaluate(residents)==[]
+    no_resident()
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
     start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
@@ -3400,6 +3435,11 @@ def check_road_planner(page, plot, out, reduced):
     expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
     connected = page.evaluate('p=>Codeopolis.game.world.adjacencyStatus(p.x,p.y).roadConnected',plot)
     assert connected and page.evaluate(road_state)['roads']==[[hint['x'],hint['y']]]
+    r=resident_ready()
+    assert r['path']==[{'x':hint['x'],'y':hint['y']}],r
+    assert page.evaluate(road_state)['resources']==baseline['resources'] and page.evaluate(road_state)['solved']==baseline['solved']
+    if out:page.screenshot(path=str(out.with_name(f'{out.stem}-connected-neighbor.png')))
+    print('Actual commissioned House street neighbor',page.viewport_size,r,flush=True)
     assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)
     assert page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}') == start_camera
     done.tap()
@@ -3408,6 +3448,7 @@ def check_road_planner(page, plot, out, reduced):
     expect(connect).not_to_be_visible()
     undo.tap()
     expect(connect).to_be_visible()
+    no_resident()
     connect.tap()
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     page.touchscreen.tap(hint['px'],hint['py'])
@@ -3416,12 +3457,57 @@ def check_road_planner(page, plot, out, reduced):
     page.touchscreen.tap(hint['px'],hint['py'])
     expect(guide).to_be_visible()
     assert not page.evaluate(road_state)['roads']
+    no_resident()
     undo.tap()
     expect(guide).not_to_be_visible()
+    resident_ready(visible=False)
     undo.tap()
+    no_resident()
     expect(guide).to_be_visible()
     assert page.evaluate(road_state) == baseline
     expect(hud.get_by_text('Housing Block connected',exact=True)).not_to_be_visible()
+    def cold_neighborhood():
+        # End-of-route separate genuine connection. Restore via the visible
+        # guide/locator; never assign a world road or manufacture a resident.
+        if not hud.is_visible():connect.tap()
+        ready=page.wait_for_function(sample_ready,arg=True,timeout=6000).json_value()
+        if ready['kind']=='locate':page.touchscreen.tap(ready['px'],ready['py'])
+        first=page.wait_for_function(sample_touch,timeout=6000).json_value()
+        page.touchscreen.tap(first['px'],first['py'])
+        expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
+        resident_ready(visible=False)
+        length=1
+        if page.viewport_size=={'width':390,'height':500}:
+            # A second real street cell enables a gentle stroll along the
+            # painted edge, not through the house or unrelated road stubs.
+            neighbor=page.wait_for_function('''p=>{
+              const C=Codeopolis,s=C.phaserCity.roads.scene,w=C.game.world,cam=s.cameras.main,box=s.game.canvas.getBoundingClientRect(),v=cam.worldView;
+              for(const n of w.neighbors(p.x,p.y)){
+                if(!w.canSetRoad(n.x,n.y,true).ok||w.tile(n.x,n.y)?.road)continue;
+                const z=s.toWorld(n.x,n.y),px=Math.round(box.left+(z.x-v.x)/v.width*box.width),py=Math.round(box.top+(z.y-v.y)/v.height*box.height);
+                if(document.elementFromPoint(px,py)!==s.game.canvas)continue;
+                const mapped=cam.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY)),t=s.fromWorld(mapped.x,mapped.y);
+                if(t.x===n.x&&t.y===n.y)return {...n,px,py};
+              }return null;
+            }''',arg=first,timeout=6000).json_value()
+            page.touchscreen.tap(neighbor['px'],neighbor['py'])
+            length=2
+            page.wait_for_function('''()=>{const s=Codeopolis.phaserCity.roads.scene;return s.livingCitizens?.some(c=>c.neighborhood&&c.route.length===2)}''',timeout=6000)
+            r=resident_ready(length,visible=False)
+            assert {tuple(t.values()) for t in r['path']}=={(first['x'],first['y']),(neighbor['x'],neighbor['y'])},r
+            if not reduced:
+                # Observe real nonzero travel on the normal-motion route.
+                page.wait_for_function('''p=>{const c=Codeopolis.phaserCity.roads.scene.livingCitizens.find(c=>c.neighborhood);return c&&Math.hypot(c.sprite.x-p.x,c.sprite.y-p.y)>1}''',arg={'x':r['x'],'y':r['y']},timeout=7000)
+        done.tap()
+        before=page.evaluate(road_state)
+        assert before['resources']==baseline['resources'] and before['solved']==baseline['solved'] and before['structures']==baseline['structures']
+        page.reload(wait_until='domcontentloaded')
+        R14.wait_city(page)
+        expect(fab).to_be_visible(timeout=25000)
+        after=page.evaluate(road_state)
+        assert all(after[k]==before[k] for k in ('roads','structures','solved','resources')),(before,after)
+        r=resident_ready(length,visible=False)
+        print('Cold real completed Housing and road resident persisted via model only',page.viewport_size,r,flush=True)
     if explicit_offscreen:
         print(f'First-road locator {page.viewport_size}: no auto reframe or edit; owned locate and road taps, exact building, connection and Undo: OK',flush=True)
         # The rest of this existing test measures camera stability and ordinary
@@ -3470,6 +3556,8 @@ def check_road_planner(page, plot, out, reduced):
         page.locator('#p1BuildFab').tap()
         expect(page.locator('#p1BuildingCatalog')).to_be_visible()
         print("First-house road guide 320x390: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone, Done restores Build: OK", flush=True)
+        page.locator('#p1BuildingCatalog').get_by_role('button',name='Close building catalog',exact=True).tap()
+        cold_neighborhood()
         return
     print(f"First-house road guide {page.viewport_size['width']}x{page.viewport_size['height']}: reachable legal tile, no automatic edit, touch connect and erase, persisted and undone: OK", flush=True)
     hit = page.evaluate(inspect)
@@ -3760,6 +3848,7 @@ def check_road_planner(page, plot, out, reduced):
         }''')
         assert page.evaluate(road_state)==restored
         print('First-road locator after cold reload: paid House saved, undone connection absent, no implicit edit and a clear road action: OK',flush=True)
+        cold_neighborhood()
 
 
 
