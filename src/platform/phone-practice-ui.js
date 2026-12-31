@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    minimum: { id: 'find-min-rotated', label: 'Minimum-boundary binary search operations', practiceLabel: 'Practice minimum-boundary binary search operations', choices: 'minimumChoice', trace: 'minimumTrace', model: A?.minimumOps, codingNav: true, leadRetry: true, revealFirst: true },
     histogram: { id: 'largest-rectangle', label: 'Monotonic histogram stack operations', practiceLabel: 'Practice monotonic histogram stack operations', choices: 'histogramChoice', trace: 'histogramTrace', model: A?.histogramOps, codingNav: true, leadRetry: true, revealFirst: true },
     lastStone: { id: 'last-stone', label: 'Heap smash operations', practiceLabel: 'Practice heap smash operations', choices: 'lastStoneChoice', trace: 'lastStoneTrace', model: A?.lastStoneOps, codingNav: true, leadRetry: true, revealFirst: true },
     middleList: { id: 'middle-list', label: 'Fast and slow pointer operations', practiceLabel: 'Practice fast and slow pointer operations', choices: 'middleListChoice', trace: 'middleListTrace', model: A?.middleListOps, codingNav: true, leadRetry: true, revealFirst: true },

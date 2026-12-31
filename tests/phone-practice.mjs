@@ -192,6 +192,48 @@ assert.equal(testedDrill.status,0,testedDrill.stderr);
 vm.runInNewContext(readFileSync('src/curriculum/approach-practice.js', 'utf8'), { window });
 const approach = window.CodeopolisApproachPractice;
 
+const minimumBrief=approach.getForChallenge('find-min-rotated',null);
+assert.ok(minimumBrief,'Find Minimum in Rotated Sorted Array needs its own optional Think first');
+assert.equal(minimumBrief.correct,'minimum-boundary');
+const minimumOps=approach.minimumOps;
+assert.deepEqual(Array.from(minimumOps.steps,s=>s.correct),['last-index','distinct-bounds','floor-mid','right-edge','keep-mid','return-value']);
+const minimumParts=minimumOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const minimumOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools,ast
+parts=json.loads(sys.argv[1]);body='def find_min(nums):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
+ns={};exec(body,ns);solve=ns['find_min']
+checks=0
+for n in range(1,13):
+    for vals in itertools.combinations(range(-6,6),n):
+        for cut in range(n):
+            a=list(vals[cut:]+vals[:cut]);before=a.copy();assert solve(a)==min(a) and a==before,a;checks+=1
+for a in [[5,6,1,2,3],[11,13,15,17],[2,1],[1,2],[-10**100,10**100],[4,5,6,7,0,1,2]]:
+    before=a.copy();assert solve(a)==min(a) and a==before
+# Execute faulty choices with bounded iteration through a Python AST loop guard.
+def wrong(old,new,a):
+    tree=ast.parse(body.replace(old,new));loop=next(n for n in ast.walk(tree) if isinstance(n,ast.While));loop.body.insert(0,ast.parse('steps += 1; assert steps < 40').body[0]);loop.body.insert(1,ast.parse('assert steps < 40').body[0]);tree.body[0].body.insert(0,ast.parse('steps=0').body[0]);ast.fix_missing_locations(tree)
+    ns={};exec(compile(tree,'wrong','exec'),ns)
+    try:actual=ns['find_min'](a.copy())
+    except (IndexError,AssertionError):return
+    assert actual!=min(a),(old,new,a,actual)
+wrong('len(nums) - 1','len(nums)',[2,1])
+wrong('while left < right:','while left <= right:',[3])
+wrong('(left + right) // 2','(left + right + 1) // 2',[2,1])
+wrong('nums[mid] > nums[right]','nums[mid] > nums[left]',[1,2,3])
+wrong('left = mid + 1','left = mid',[2,1])
+wrong('right = mid','right = mid - 1',[5,6,1,2,3])
+wrong('return nums[left]','return left',[11])
+print(f'Find Minimum independent built-in min oracle: {checks} rotations of distinct nonempty sorted subsets, singletons/unrotated/endpoints/large ints and input preserved; seven wrong variants')
+`,JSON.stringify(minimumParts)],{encoding:'utf8'});
+assert.equal(minimumOracle.status,0,minimumOracle.stderr);console.log(minimumOracle.stdout.trim());
+const minimumProgress={money:100,solved:[],mastery:{},history:[]};
+assert(approach.expose(minimumProgress,'find-min-rotated'));assert(approach.choose(minimumProgress,'find-min-rotated','minimum-boundary'));
+assert.deepEqual(minimumProgress.solved,[]);assert.deepEqual(minimumProgress.mastery,{});assert.deepEqual(minimumProgress.history,[]);assert.equal(minimumProgress.money,100);
+const minimumBefore=minimumOps.record([],0,'last-index');
+assert.deepEqual(Array.from(minimumOps.retry(minimumOps.record(minimumBefore,1,'inclusive-loop'),1)),Array.from(minimumBefore));
+assert.equal(minimumOps.retry(minimumOps.record(minimumBefore,1,'distinct-bounds'),1),null);
+assert.ok(!approach.variants.some(p=>p.id==='find-min-rotated'),'same-job practice must not change mixed review');
+
 const histogramBrief=approach.getForChallenge('largest-rectangle',null);
 assert.ok(histogramBrief,'Largest Rectangle in Histogram needs its own optional Think first');
 assert.equal(histogramBrief.correct,'monotonic-start-stack');

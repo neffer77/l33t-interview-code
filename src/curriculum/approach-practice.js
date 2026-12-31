@@ -3054,6 +3054,79 @@
     },
   ], true);
 
+  const minimumBrief = {
+    id: 'find-min-rotated', title: 'Find Minimum in Rotated Sorted Array',
+    prompt: 'The city records distinct supply prices in sorted order, then starts reading from a shifted position. Find the smallest price in logarithmic time. Which comparison preserves its possible index even if the current midpoint is itself the minimum?',
+    correct: 'minimum-boundary',
+    choices: [
+      ['linear-min', 'Scan every price once and remember the smallest', 'That returns the right value in O(n) time, but the sorted-and-rotated structure allows O(log n). Use the current right edge to halve the uncertainty.'],
+      ['minimum-boundary', 'Compare the midpoint with the current right value; keep the half containing the minimum', 'Right. If the middle is greater than the right value, the rotation point lies strictly to its right. Otherwise the midpoint can itself be the minimum, so keep it. This searches for a boundary, not a known target.'],
+      ['fixed-first', 'Treat the original first price as the smallest', 'The first position may be after the rotation. In [5,6,1,2,3], the minimum is 1, not 5.'],
+    ],
+  };
+  const minimumOps = operations([
+    {
+      id: 'bounds', title: 'Start with inclusive valid index bounds',
+      question: 'Every index in this nonempty rotated array of distinct values is initially a possible minimum. Which pair includes the first and last valid indices without indexing past the list?',
+      before: 'nums = [5,6,1,2,3]; len(nums) = 5', correct: 'last-index',
+      choices: [
+        ['past-end', 'left, right = 0, len(nums)', 'Python indexes stop at len(nums)−1. Accessing nums[right] with right equal to len(nums) throws IndexError.', 'wrong: right = 5, outside the array'],
+        ['last-index', 'left, right = 0, len(nums) - 1', 'Yes. Both bounds are inclusive and remain valid indices; the minimum is within [0,4]. A singleton starts with both at 0.', 'left = 0; right = 4'],
+        ['skip-first', 'left, right = 1, len(nums) - 1', 'An unrotated array or a singleton can have its minimum at index zero. Do not discard it before comparing values.', 'wrong: excludes index 0'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Continue only while more than one index remains',
+      question: 'Both bounds equal 2 and the invariant says the true minimum is still in the inclusive interval. Which condition finishes the search instead of repeating the same midpoint forever?',
+      before: 'left = right = 2', correct: 'distinct-bounds',
+      choices: [
+        ['inclusive-loop', 'while left <= right:', 'This guard is common in exact-target binary search, but here right = mid keeps the same singleton forever. Stop when one candidate remains.', 'wrong: repeats the singleton'],
+        ['distinct-bounds', 'while left < right:', 'Yes. A strict comparison continues while two or more candidates remain. When bounds meet, that one index is the minimum. Single-element input skips the loop.', 'left == right; stop'],
+        ['gap-only', 'while left + 1 < right:', 'This stops with two possible indices, without deciding which owns the minimum. [2,1] would return 2.', 'wrong: stops with two candidates'],
+      ],
+    },
+    {
+      id: 'mid', title: 'Compute the lower midpoint with integer division',
+      question: 'For the last two candidate indices 3 and 4, the midpoint must be strictly below right so right = mid can make progress. Which expression obtains the lower integer midpoint?',
+      before: 'left = 3; right = 4', correct: 'floor-mid',
+      choices: [
+        ['float-mid', '    mid = (left + right) / 2', 'Python / returns a float. A Python list cannot be indexed with 3.5.', 'wrong: float index 3.5'],
+        ['floor-mid', '    mid = (left + right) // 2', 'Yes. Integer floor division gives 3. When left < right, left ≤ mid < right, so either left = mid + 1 or right = mid shrinks the interval.', 'mid = 3'],
+        ['round-up', '    mid = (left + right + 1) // 2', 'An upper midpoint is valid for other boundary invariants, but not these updates. Here it can equal right and the right = mid branch will never shrink.', 'wrong: mid = right = 4'],
+      ],
+    },
+    {
+      id: 'greater', title: 'Discard the midpoint only when it exceeds the right edge',
+      question: 'In [4,5,6,7,0,1,2], the midpoint value 7 is greater than the current right value 2. Which Python branch correctly retains the minimum to the right of index 3?',
+      before: 'left = 0; mid = 3; right = 6; nums[mid] = 7; nums[right] = 2', correct: 'right-edge',
+      choices: [
+        ['left-edge', '    if nums[mid] > nums[left]:\n        left = mid + 1', 'The left edge does not support this decision. In [1,2,3], 2 > 1 would incorrectly discard the true minimum. Compare with the current right edge.', 'wrong: can discard the minimum in a sorted array'],
+        ['right-edge', '    if nums[mid] > nums[right]:\n        left = mid + 1', 'Yes. The larger middle value is before the rotation point and cannot be the minimum. The minimum lies strictly after mid; left becomes 4.', 'left = 4; right = 6'],
+        ['keep-left-mid', '    if nums[mid] > nums[right]:\n        left = mid', 'This keeps a midpoint known not to be minimal. When only two candidates remain, mid = left and the search may never progress, as in [2,1].', 'wrong: may repeat left'],
+      ],
+    },
+    {
+      id: 'smaller', title: 'Keep the midpoint when it can itself be the minimum',
+      question: 'In [5,6,1,2,3], midpoint value 1 is less than the current right value 3. Which complementary branch keeps the midpoint as a possible answer?',
+      before: 'left = 0; mid = 2; right = 4; nums[mid] = 1; nums[right] = 3', correct: 'keep-mid',
+      choices: [
+        ['discard-mid', '    else:\n        right = mid - 1', 'That exact-target update discards the current midpoint. Here nums[mid] is the true minimum 1, and the wrong branch excludes it.', 'wrong: right = 1; loses minimum 1'],
+        ['keep-mid', '    else:\n        right = mid', 'Yes. The interval from mid to right is sorted, so nothing after mid is smaller. The minimum may be at mid or earlier. Keep mid; right becomes 2.', 'right = 2; index 2 retained'],
+        ['discard-left', '    else:\n        left = mid + 1', 'This discards the minimum at mid and every candidate to its left. The right segment is not guaranteed to contain the minimum after mid.', 'wrong: left = 3; loses minimum 1'],
+      ],
+    },
+    {
+      id: 'return', title: 'Return the value at the remaining index',
+      question: 'The bounds converge on index 2 in [5,6,1,2,3]. The actual mission asks for the minimum value, not its location. Which Python return satisfies that contract?',
+      before: 'left = right = 2; nums[left] = 1', correct: 'return-value',
+      choices: [
+        ['return-index', 'return left', 'This returns index 2, not the requested price 1. The mission explicitly asks for the value.', 'wrong: returns 2'],
+        ['return-value', 'return nums[left]', 'Yes. The only retained index is the smallest distinct value. Each step halves the interval, O(log n) time and O(1) extra space. The input stays unchanged. This variant assumes nonempty unique values; duplicates need a different equality rule.', 'returns 1'],
+        ['return-first', 'return nums[0]', 'This works only when the rotation leaves the smallest value first. [5,6,1,2,3] would incorrectly return 5.', 'wrong: returns 5'],
+      ],
+    },
+  ], true);
+
   const histogramBrief = {
     id: 'largest-rectangle', title: 'Largest Rectangle in Histogram',
     prompt: 'The city has a row of contiguous, unit-width construction lots with different maximum heights. Find the largest rectangular skyline that fits above consecutive lots. How can a stack determine when each possible height stops extending?',
@@ -4074,7 +4147,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief], [minimumBrief.id, minimumBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -4330,5 +4403,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, scratch, dispatchTransfer };
 })();
