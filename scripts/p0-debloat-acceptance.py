@@ -24,17 +24,17 @@ def finish_real_welcome(page, blocked_run):
     start=welcome.get_by_role('button',name='Start building',exact=True)
     expect(start).to_be_visible()
     blocked_run.scroll_into_view_if_needed()
-    proof=blocked_run.evaluate("""+"""""+"""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+    proof=blocked_run.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
       const hit=document.elementFromPoint(x,y),overlay=document.getElementById('qualityOnboarding');
       return {runOwns:b.contains(hit),welcomeOwns:!!overlay?.contains(hit)};
-    }"""+ """""+""")
+    }""")
     assert proof=={'runOwns':False,'welcomeOwns':True},proof
     start.scroll_into_view_if_needed()
-    hit=start.evaluate("""+"""""+"""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""+ """""+""")
+    hit=start.evaluate("""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}""")
     assert hit,'Real Welcome action must own its pointer target'
-    page.evaluate("""+"""""+"""()=>{window.__p0WelcomeClick=null;document.addEventListener('click',e=>{
+    page.evaluate("""()=>{window.__p0WelcomeClick=null;document.addEventListener('click',e=>{
       window.__p0WelcomeClick={trusted:e.isTrusted,welcome:!!e.target.closest('#qualityOnboarding button')};
-    },{once:true,capture:true})}"""+ """""+""")
+    },{once:true,capture:true})}""")
     start.click()
     assert page.evaluate('()=>window.__p0WelcomeClick')=={'trusted':True,'welcome':True}
     expect(welcome).not_to_be_visible()
