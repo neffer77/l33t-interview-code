@@ -2180,6 +2180,104 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_minimum_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'find-min-rotated', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def find_min(nums):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Find Minimum in Rotated Sorted Array',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'find-min-rotated')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Find Minimum in Rotated Sorted Array',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="minimum-boundary"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('midpoint can itself be the minimum')
+            launch=panel.get_by_role('button',name='Practice minimum-boundary binary search operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','minimum')
+            launch.tap()
+            expect(panel.get_by_text('Start with inclusive valid index bounds',exact=True)).to_be_visible()
+            choices=panel.locator('[data-minimum-choice]')
+            trace=panel.locator('[data-minimum-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-minimum-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__minimumChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-minimum-choice]');
+                    window.__minimumChoiceTouch={trusted:e.isTrusted,key:b?.dataset.minimumChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__minimumChoiceTouch')=={'trusted':True,'key':key}
+            steps=[
+              ('past-end','wrong: right = 5, outside the array','last-index','left = 0; right = 4'),
+              ('inclusive-loop','wrong: repeats the singleton','distinct-bounds','left == right; stop'),
+              ('round-up','wrong: mid = right = 4','floor-mid','mid = 3'),
+              ('left-edge','wrong: can discard the minimum in a sorted array','right-edge','left = 4; right = 6'),
+              ('discard-mid','wrong: right = 1; loses minimum 1','keep-mid','right = 2; index 2 retained'),
+              ('return-index','wrong: returns 2','return-value','returns 1'),
+            ]
+            for pos,(wrong,negative,correct,positive) in enumerate(steps):
+                expect(choices).to_have_count(0);reveal.tap();choose(wrong)
+                expect(trace).to_contain_text(negative)
+                if wrong=='discard-mid':
+                    page.reload(wait_until='domcontentloaded')
+                    page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+                    PHONE.show_challenge(page)
+                    expect(trace).to_contain_text(negative)
+                    expect(panel.get_by_role('status')).to_contain_text('excludes it')
+                panel.get_by_role('button',name='Try this step again',exact=True).tap()
+                choose(correct);expect(trace).to_contain_text(positive)
+                if pos<len(steps)-1:panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(panel.get_by_role('status')).to_contain_text('O(log n) time and O(1) extra space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'find-min-rotated-{width}-trace.png'))
+            assert progress(page)==before,'Find Minimum in Rotated Sorted Array operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Find Minimum in Rotated Sorted Array operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Find Minimum in Rotated Sorted Array six optional minimum-boundary operations, trusted strict guard, midpoint retention and value return correction and reload, both draft modes and no rewards: OK',flush=True)
+
+
+
 def verify_histogram_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -5650,6 +5748,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-minimum', action='store_true')
     cli.add_argument('--only-histogram', action='store_true')
     cli.add_argument('--only-last-stone', action='store_true')
     cli.add_argument('--only-middle-list', action='store_true')
@@ -5687,7 +5786,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_histogram:
+        if args.only_minimum:
+            verify_minimum_operations(browser,args)
+        elif args.only_histogram:
             verify_histogram_operations(browser,args)
         elif args.only_last_stone:
             verify_last_stone_operations(browser,args)
@@ -5854,3 +5955,4 @@ if __name__ == '__main__':
                 verify_middle_list_operations(browser, args)
                 verify_last_stone_operations(browser, args)
                 verify_histogram_operations(browser, args)
+                verify_minimum_operations(browser, args)
