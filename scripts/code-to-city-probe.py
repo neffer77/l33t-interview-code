@@ -1227,7 +1227,7 @@ def catalog_touch_targets(page, first_selector=None):
         close:sample(e('#p1BuildingCatalog .p1-catalog-close')),
         first:sample(selector && e(selector)),
         hud:sample(e('#p2ResourceHud')),
-        hudMore:sample(e('#p2ResourceHud [data-more]')),
+        hudMore:sample(e(matchMedia('(max-width:899px)').matches?'#p2ResourceHud .p2-compact-open':'#p2ResourceHud [data-more]')),
         offer:sample(e('.r4-start-panel[data-starter-building]')),
         job:sample(e('.r4-start-panel[data-starter-building] [data-r4-earn]')),
         build:sample(e('#p1BuildFab')),
@@ -1276,8 +1276,10 @@ def check_ordinary_catalog_close(page, catalog, offer, out):
         'Closing Build must restore the resource bar, Build and the optional job without overlap', after)
     assert after['offer']['top'] >= after['hud']['bottom'], (
         'The restored optional job card must sit below the resources', after)
-    if after['hudMore']:
-        assert after['hudMore']['owned'], ('The real empty-resources toggle must be tappable', after)
+    if page.viewport_size['width']<900:
+        assert after['hudMore'] and after['hudMore']['owned'] and min(after['hudMore']['width'],after['hudMore']['height'])>=44, ('The direct full-wallet control must be thumb reachable',after)
+    elif after['hudMore']:
+        assert after['hudMore']['owned'], ('The desktop empty-resources toggle must be tappable', after)
     expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view', 'city')
     print(f'Ordinary Build catalog Close returned to City: open={open_targets}, restored={after}', flush=True)
 
@@ -2827,6 +2829,9 @@ def check_road_planner(page, plot, out, reduced):
     else:
         expect(connect).not_to_be_visible()
         fab.tap()
+    expect(hud).to_be_visible()
+    if page.viewport_size['width']<900:
+        expect(page.locator('#p2ResourceHud .p2-compact-open')).not_to_be_visible()
     if plot['id']=='park':
         expect(hud).to_be_visible()
         expect(hud.get_by_role('button',name='Show my house',exact=True)).not_to_be_visible()

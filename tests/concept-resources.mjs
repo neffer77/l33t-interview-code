@@ -25,6 +25,44 @@ ok(JSON.stringify(restored)===savedWallet,'reading an initialized wallet must no
 const fresh={research:0},freshGuide=Codeopolis.ConceptResourceUI.guideSnapshot(fresh);
 ok(freshGuide.rows.every(r=>r.balance===0&&r.capacity===R.DEFAULT_CAP),'fresh read includes all six zero supplies with default capacity');
 ok(!fresh.learningResources,'guide snapshot must not initialize or mutate a fresh wallet');
+// A compact map wallet is a pure read of the real spendable balances. Last
+// actually earned positive grant remains the primary supply even if spent;
+// a zero-capacity award, spend or refund does not invent a new focus.
+const U=Codeopolis.ConceptResourceUI;
+ok(typeof U.compactSnapshot==='function','mobile map wallet needs an actual coin and supply snapshot');
+if(U.compactSnapshot){
+  const wallet={money:99.9,research:700,learningResources:{balances:{materials:12,trade:0,research:18},capacity:{materials:250,trade:250,research:250},history:[
+    {id:'research',amount:18},{id:'trade',amount:5},{id:'compute',amount:0}
+  ]}};
+  const raw=JSON.stringify(wallet),view=U.compactSnapshot(wallet);
+  ok(view.coins===99,'whole spendable Coins must not round up beyond affordability');
+  ok(view.rows[0].id==='trade'&&view.rows[0].balance===0,'last genuinely earned supply still reveals depletion');
+  ok(view.rows[1].id==='materials'&&view.rows[1].balance===12,'second slot shows actual remaining stock');
+  ok(U.guideSnapshot(wallet).coins===99,'full wallet guide names exact whole Coins separately');
+  ok(JSON.stringify(wallet)===raw,'wallet strip must neither normalize nor mutate a model');
+  const empty=U.compactSnapshot({});
+  ok(empty.coins===0&&empty.rows[0].id==='materials'&&empty.rows[1].id==='trade','honest fresh fallback, no fake balances');
+  ok(U.compactSnapshot({money:7,learningResources:{balances:{research:2.9}}}).rows[0].balance===2,'only whole available units shown, no rounding up');
+}
+// Actual compact renderer guards every text/attribute write, even when the
+// ordinary economy render updates repeatedly. Coin-only changes do not
+// rebuild another supply or the quick action under a player's finger.
+let writes=0;
+const metric=()=>{let value='';return{get textContent(){return value},set textContent(v){writes++;value=v}}};
+const cell=()=>{
+  const name=metric(),balance=metric();let title='';
+  return{dataset:new Proxy({},{set(o,k,v){writes++;o[k]=v;return true}}),
+    get title(){return title},set title(v){writes++;title=v},
+    querySelector(s){return s==='span'?name:balance}};
+};
+const coin=metric(),slots=[cell(),cell()],fake=Object.create(U.prototype);
+fake.state={money:10.8,learningResources:{balances:{materials:4,trade:2}}};
+fake.compact={querySelector(s){if(s==='[data-compact-coins]')return coin;return slots[Number(s.match(/"(\d+)"/)[1])]}};
+fake.refreshCompact();const firstWrites=writes;
+ok(coin.textContent==='10'&&firstWrites>0,'initial compact renderer shows actual floor and supplies');
+fake.refreshCompact();ok(writes===firstWrites,'unchanged wallet does zero DOM writes');
+fake.state.money=11.2;fake.refreshCompact();
+ok(coin.textContent==='11'&&writes===firstWrites+1,'Coin-only growth changes only existing number text');
 const guideSource=fs.readFileSync(path.join(root,'src/progression/concept-resource-ui.js'),'utf8');
 const layoutSource=fs.readFileSync(path.join(root,'src/platform/city-hud-layout.js'),'utf8');
 ok(guideSource.includes("open.className='p2-supplies-fab'")&&guideSource.includes('this.host.append(open)'),'new guide lives in the existing dock, not inside the resource strip');
