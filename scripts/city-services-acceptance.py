@@ -152,6 +152,21 @@ def repair_route(browser,args,storage,site,width,height):
             hit=btn.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
             assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
             return btn,hit
+        def tap_native_tab(name,view):
+            # A hydrated Ionic tab's role is on its shadow anchor, while the
+            # visible icon is slotted light DOM. Playwright's anchor hit test
+            # rejects that icon although a real touch bubbles to the tab host.
+            expect(shell.get_by_role('tab',name=name,exact=True)).to_be_visible()
+            host=shell.locator(f'ion-tab-button[data-tab="{view}"]')
+            expect(host).to_be_in_viewport(ratio=1)
+            hit=host.evaluate("""b=>{const icon=b.querySelector('ion-icon'),r=icon.getBoundingClientRect(),h=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,owner=document.elementFromPoint(x,y);return {x,y,owned:!!owner&&b.contains(owner),owner:owner?.tagName,height:h.height,width:h.width}}""")
+            assert hit['owned'] and hit['height']>=44,hit
+            host.evaluate("""b=>{window.__repairTabTouch=null;b.addEventListener('pointerdown',e=>{window.__repairTabTouch={trusted:e.isTrusted,type:e.pointerType,host:e.composedPath().includes(b),view:b.dataset.tab}},{once:true,capture:true})}""")
+            p.touchscreen.tap(hit['x'],hit['y'])
+            expect(shell).to_have_attribute('data-view',view)
+            actual=p.evaluate('()=>window.__repairTabTouch')
+            assert actual=={'trusted':True,'type':'touch','host':True,'view':view},(hit,actual)
+            print('Actual visible Ionic tab icon, owned physical touch:',name,hit,actual,flush=True)
         def current():
             return p.evaluate("""lot=>{const C=Codeopolis,g=C.game,w=g.world,s=g.state,t=w.tile(lot.x,lot.y),o=s.buildingOperations;
               return {at:t.placedAt,id:t.buildingId,level:w.buildingLevel(lot.x,lot.y),op:w.buildingOperationStatus(lot.x,lot.y),pending:o.pendingRepair,history:o.history,
@@ -171,10 +186,21 @@ def repair_route(browser,args,storage,site,width,height):
         board=p.locator('[data-phone-practice]');expect(board.get_by_role('heading',name=title,exact=True)).to_be_visible()
         board.locator('[data-pp-tile]').first.tap();board.get_by_role('button',name='Add to end',exact=True).tap()
         piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece');board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(typed)
-        saved=current();assert saved['board']['order']==[piece];p.get_by_role('tab',name='Learn',exact=True).tap();p.get_by_role('button',name=title,exact=True).filter(visible=True).first.tap(timeout=15000)
+        saved=current();assert saved['board']['order']==[piece];tap_native_tab('Learn','learning')
+        # The repair ranking and Learn's ordinary adaptive ranking are
+        # independent. Choose a real playlist containing this exact eligible
+        # challenge instead of assuming the default mix puts it first.
+        playlist=p.locator('#learningTab .learning-card').filter(has_text='Practice Playlist')
+        ordinary=playlist.get_by_role('button',name=re.compile('^(?:Practice: )?'+re.escape(title)+'$'))
+        if not ordinary.is_visible():
+            choice=p.evaluate("""id=>Object.entries(PRACTICE_PLAYLISTS).find(([key,mix])=>playlistChallenges(key).slice(0,mix.visibleLimit??10).some(c=>c.id===id))?.[0]||null""",cid)
+            assert choice,'Actual eligible repair problem must be reachable as ordinary Learn practice: '+cid
+            playlist.get_by_role('combobox').select_option(value=choice)
+        expect(ordinary).to_be_visible(timeout=15000);ordinary.tap()
+        expect(shell).to_have_attribute('data-view','challenge')
         expect(editor).to_have_value(typed);expect(context).to_be_hidden()
         cancelled=current();assert cancelled['pending'] is None and cancelled['active'] is None and cancelled['board']==saved['board'] and cancelled['op']['health']<100 and cancelled['passes']==saved['passes']
-        p.get_by_role('tab',name='City',exact=True).tap();move.starter.R14.wait_city(p);btn,hit=open_plot();p.touchscreen.tap(hit['x'],hit['y'])
+        tap_native_tab('City','city');move.starter.R14.wait_city(p);btn,hit=open_plot();p.touchscreen.tap(hit['x'],hit['y'])
         expect(editor).to_have_value(typed);expect(context).to_be_visible();again=current();assert again['pending']['repairId']!=active['pending']['repairId'] and again['current']==cid
         # Actual visible tests reject starter/pass first; no healing or reward.
         submit=p.locator('#challengeTab').get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'));expect(submit).to_be_enabled(timeout=60000);submit.tap()
