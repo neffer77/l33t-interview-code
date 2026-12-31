@@ -3120,6 +3120,52 @@ assert.equal(missed.load(os,badCard.id),null);
 assert.equal(missed.noteMiss(os,'stack','push','push',missedAt),false,'Do not silently replace an unreadable prior record');
 assert.equal(operationStorage.get(missed.keyFor(badCard.id)),'unreadable');
 
+// Append-only exact source mapping; legacy per-card storage remains unchanged.
+const originalIds=['stack-push','stack-pop','dictionary-lookup','dictionary-order','set-remember','queue-dequeue','recursion-base','recursion-combine'];
+const newSources=[
+ ['minimum','smaller','minimumOps','discard-mid','keep-mid','0 2 2'],
+ ['lastStone','negate','lastStoneOps','positive-copy','negative-copy','11 8 3'],
+ ['lastStone','heapify','lastStoneOps','assign-heapify','heapify-copy','None -11'],
+ ['containerWater','move','containerOps','move-taller','move-shorter','1 3 12'],
+ ['window','shrink','windowOps','shrink-if','shrink-while','2 False 2'],
+ ['uniquePaths','combine','pathsOps','overwrite','add-above-left','[1, 5, 15]'],
+ ['oranges','wave','orangesOps','unbounded-wave','fixed-wave','[12, 15]']
+];
+assert.deepEqual(plain(missed.cards.slice(0,8).map(c=>c.id)),originalIds);
+assert.equal(missed.cards.length,originalIds.length+newSources.length);
+const oldBytes=new Map(operationStorage);
+const expansionTime=reviewAt+10000;
+for(const [index,[mode,step,model,wrong,correct,output]] of newSources.entries()){
+  const c=missed.sourceCard(mode,step),id=mode+'-'+step,at=expansionTime+index*1000;
+  assert.ok(c,id);assert.equal(c.id,id);assert.equal(c.model,window.CodeopolisApproachPractice[model]);
+  const source=c.model.steps.find(s=>s.id===step);
+  assert.equal(source.correct,correct);assert.ok(source.choices.some(ch=>ch[0]===wrong));
+  assert.notEqual(c.before,source.before);assert.equal(c.choices.find(q=>q[0]===c.correct)[1],output);
+  assert.equal(missed.noteMiss(os,mode,step,correct,at-1),false);
+  assert.equal(missed.noteMiss(os,mode,step,'incorrect-unlisted',at-1),false);
+  assert.equal(missed.noteMiss(os,mode,step,wrong,at),true);
+  const sourceBytes=operationStorage.get(missed.keyFor(id));
+  assert.equal(missed.noteMiss(os,mode,step,correct,at+1),false);
+  assert.equal(missed.choose(os,id,c.correct,false,at+86400000-1),false);
+  assert.equal(operationStorage.get(missed.keyFor(id)),sourceBytes);
+}
+for(const [k,v] of oldBytes)assert.equal(operationStorage.get(k),v,'Legacy record bytes were touched');
+const allDue=expansionTime+86400000+6000;
+assert.equal(missed.summary(os,allDue).dueCount,8,'one older Stack record plus seven separate new operations');
+assert.equal(missed.summary(os,allDue).next.id,'stack-pop','oldest exact due record first');
+assert.equal(missed.choose(os,'stack-pop',stackCard.correct,false,allDue),true);
+for(const [mode,step] of newSources){
+  const c=missed.sourceCard(mode,step);assert.equal(missed.summary(os,allDue).next.id,c.id);
+  const incorrect=c.choices.find(choice=>choice[0]!==c.correct)[0];
+  assert.equal(missed.choose(os,c.id,incorrect,false,allDue),true);
+  const first=plain(missed.load(os,c.id).first);
+  assert.equal(missed.choose(os,c.id,c.correct,false,allDue+1),false);
+  assert.equal(missed.choose(os,c.id,c.correct,true,allDue+1),true);
+  assert.deepEqual(plain(missed.load(os,c.id).first),first);
+  assert.equal(missed.load(os,c.id).latest.answer,c.correct);
+}
+assert.deepEqual(plain(missed.summary(os,allDue+1)),{dueCount:0,next:null,opensAt:null});
+assert.equal(operationStorage.get(missed.keyFor(card.id)),firstRaw,'old reviewed Dictionary bytes remained unchanged throughout');
 for(const c of missed.cards){
   const result=spawnSync('python',['-c',c.before],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);

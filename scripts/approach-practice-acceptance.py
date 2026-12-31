@@ -2,6 +2,7 @@
 """Take short approach reps on a touch viewport and submit a real city job."""
 import argparse
 import importlib.util
+import json
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -2743,6 +2744,13 @@ def verify_last_stone_operations(browser,args):
                   daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
                   scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
             before=progress(page); ledger=boundary()
+            # This preexisting same-mission UI fixture selects Last Stone,
+            # not an earned unlock. Only actual native wrong choices create
+            # the two recall records; no synthetic record or reward.
+            recall_keys=['codeopolis.missedOperation.v1.lastStone-negate','codeopolis.missedOperation.v1.lastStone-heapify']
+            def recall_bytes():
+                return page.evaluate('ks=>ks.map(k=>localStorage.getItem(k))',recall_keys)
+            assert recall_bytes()==[None,None]
             entry.tap()
             panel.get_by_role('button',name='Show choices',exact=True).tap()
             panel.locator('[data-approach-choice="max-heap-smash"]').tap()
@@ -2774,11 +2782,19 @@ def verify_last_stone_operations(browser,args):
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('positive-copy')
             expect(trace).to_contain_text('wrong: keys [9,7,6] favor 6')
+            first_raw=recall_bytes()[0]
+            first_source=json.loads(first_raw)
+            assert first_source['sourceAnswer']=='positive-copy' and first_source['first'] is None and first_source['latest'] is None
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('negative-copy');expect(trace).to_contain_text('heap = [-9,-7,-6]; stones unchanged')
+            assert recall_bytes()==[first_raw,None]
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('assign-heapify')
             expect(trace).to_contain_text('wrong: heap = None')
+            second_raw=recall_bytes()[1]
+            second_source=json.loads(second_raw)
+            assert second_source['sourceAnswer']=='assign-heapify' and second_source['first'] is None and second_source['latest'] is None
+            assert first_source['sourceAt']<second_source['sourceAt'] and recall_bytes()==[first_raw,second_raw]
             page.reload(wait_until='domcontentloaded')
             page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
             PHONE.show_challenge(page)
@@ -2786,6 +2802,7 @@ def verify_last_stone_operations(browser,args):
             expect(panel.get_by_role('status')).to_contain_text('returns None')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('heapify-copy');expect(trace).to_contain_text('heap[0] = -8')
+            assert recall_bytes()==[first_raw,second_raw],'Immediate correction and reload retained both distinct first misses'
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('any-stone')
             expect(trace).to_contain_text('wrong: attempts two pops from one stone')
@@ -2818,6 +2835,102 @@ def verify_last_stone_operations(browser,args):
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Last Stone Weight seven optional heap smash operations, trusted heapify-return, sign, two-pop guard and cancellation correction and reload, both draft modes and no rewards: OK',flush=True)
+            # The recorded earlier miss is the first due item even when two
+            # different operations from the same concrete drill are ready.
+            shell=page.locator('#codeopolisIonicShell')
+            progress_card=page.locator('#missedOperationProgress')
+            action=progress_card.get_by_role('button',name='Recall next operation',exact=True)
+            def touch(b):
+                expect(b).to_be_visible(timeout=10000);expect(b).to_be_enabled()
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate('''b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+                  owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}''')
+                assert min(hit['w'],hit['h'])>=44 and hit['owned'],(width,b.inner_text(),hit)
+                page.touchscreen.tap(hit['x'],hit['y'])
+            def progress_tab():
+                expect(shell).to_be_visible(timeout=20000)
+                expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+                if shell.get_attribute('data-view')!='stats':
+                    tab=shell.locator('ion-tab-button[data-tab="stats"]');expect(tab).to_be_visible()
+                    point=tab.evaluate('''b=>{const icon=b.querySelector('ion-icon'),r=(icon||b).getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y))}}''')
+                    assert point['owned'],point
+                    page.touchscreen.tap(point['x'],point['y'])
+                expect(shell).to_have_attribute('data-view','stats')
+                expect(progress_card).to_be_visible(timeout=25000)
+            def cold():
+                page.reload(wait_until='domcontentloaded')
+                expect(shell).to_be_visible(timeout=20000)
+                expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            def exact_ordinary():
+                page.wait_for_function('()=>!!Codeopolis.ConceptResources?.balances&&!!Codeopolis.CodingRewardPipeline&&!!Codeopolis.KnowledgeRetention',timeout=30000)
+                return page.evaluate('''()=>({current:state.current,xp:state.xp,money:state.money,research:state.research,solved:state.solved,
+                  history:state.history,mastery:state.mastery,attempts:state.attempts,approach:state.approachPractice,
+                  assembly:state.assemblyEditorSources||null,resources:Codeopolis.ConceptResources.balances(state),
+                  reward:state.codingRewards||null,retention:state.knowledgeRetention||null,
+                  other:Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')&&!k.startsWith('codeopolis.missedOperation.v1.lastStone-')).sort().map(k=>[k,localStorage.getItem(k)]),
+                  transfer:['codeopolis.unaidedPython.v1','codeopolis.dispatchTransfer.v1','codeopolis.heldOutPython.v1','codeopolis.heldOutPython.twoSum.v1','codeopolis.heldOutPython.binarySearch.v1'].map(k=>localStorage.getItem(k))})''')
+            exact_before=exact_ordinary()
+            assert exact_before['other']==[] and exact_before['current']=='last-stone'
+            due=first_source['sourceAt']+86400000
+            second_due=second_source['sourceAt']+86400000
+            page.clock.set_fixed_time((due-1000)/1000)
+            cold();progress_tab()
+            expect(progress_card).to_contain_text('No operations due yet')
+            expect(action).not_to_be_visible()
+            expect(progress_card).not_to_contain_text('Recover original max-heap weights')
+            assert recall_bytes()==[first_raw,second_raw] and exact_ordinary()==exact_before
+            page.clock.set_fixed_time(due/1000)
+            cold();progress_tab()
+            expect(progress_card).to_contain_text('1 operation due')
+            expect(action).to_have_attribute('data-operation-id','lastStone-negate')
+            assert page.evaluate('()=>Date.now()')==due
+            page.clock.set_fixed_time(second_due/1000)
+            cold();progress_tab()
+            expect(progress_card).to_contain_text('2 operations due')
+            expect(action).to_have_attribute('data-operation-id','lastStone-negate')
+            expect(progress_card).to_contain_text('Recover original max-heap weights')
+            page.evaluate('''()=>{window.__heapRecallTouch=null;document.addEventListener('click',e=>{
+              const b=e.target.closest('[data-missed-progress-open]');if(b)window.__heapRecallTouch={trusted:e.isTrusted,id:b.dataset.operationId};
+            },{once:true,capture:true})}''')
+            touch(action)
+            expect(shell).to_have_attribute('data-view','challenge')
+            assert page.evaluate('()=>window.__heapRecallTouch')=={'trusted':True,'id':'lastStone-negate'}
+            new_source=panel.locator('[data-missed-source]')
+            expect(new_source).to_contain_text('stones = [3, 11, 8]')
+            expect(new_source).to_contain_text('heapq.heappop(keys)')
+            expect(panel.locator('[data-missed-choice]')).to_have_count(0)
+            assert recall_bytes()==[first_raw,second_raw] and exact_ordinary()==exact_before
+            touch(panel.get_by_role('button',name='Show choices',exact=True))
+            touch(panel.locator('[data-missed-choice="three-eight-three"]'))
+            expect(panel.get_by_role('status')).to_contain_text('ascending original weight order')
+            expect(panel.locator('[data-missed-result]')).to_contain_text('First delayed answer: Not yet correct')
+            failed_raw=recall_bytes()[0];failed=json.loads(failed_raw)
+            assert failed['first']==failed['latest']=={'at':second_due,'answer':'three-eight-three'}
+            assert recall_bytes()==[failed_raw,second_raw] and exact_ordinary()==exact_before
+            cold();PHONE.show_challenge(page)
+            expect(panel.locator('[data-missed-result]')).to_contain_text('First delayed answer: Not yet correct')
+            touch(panel.get_by_role('button',name='Try again for practice',exact=True))
+            expect(panel.locator('[data-missed-choice]')).to_have_count(0)
+            touch(panel.get_by_role('button',name='Show choices',exact=True))
+            touch(panel.locator('[data-missed-choice="eleven-eight-three"]'))
+            expect(panel.locator('[data-missed-result]')).to_contain_text('Latest: Correct')
+            final_raw=recall_bytes()[0];final=json.loads(final_raw)
+            assert final['first']==failed['first'] and final['latest']=={'at':second_due,'answer':'eleven-eight-three'}
+            assert final['sourceAt']==first_source['sourceAt'] and recall_bytes()==[final_raw,second_raw]
+            cold();PHONE.show_challenge(page)
+            expect(panel.locator('[data-missed-result]')).to_contain_text('Latest: Correct')
+            if args.out:page.screenshot(path=str(args.out/f'last-stone-delayed-recall-{width}.png'))
+            touch(panel.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(draft)
+            touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            touch(board.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(draft)
+            progress_tab()
+            expect(progress_card).to_contain_text('1 operation due')
+            expect(action).to_have_attribute('data-operation-id','lastStone-heapify')
+            expect(progress_card).to_contain_text('Heapify mutates but returns None')
+            assert recall_bytes()==[final_raw,second_raw] and exact_ordinary()==exact_before
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: actual Last Stone source choices, 24h exact oldest-first Progress, second operation still due, first wrong and cold correct retry, exact same job/drafts/ordinary ledger: OK',flush=True)
 
 
 
