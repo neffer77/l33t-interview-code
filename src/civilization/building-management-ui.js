@@ -63,6 +63,22 @@
       .p1-plot-repair button{min-height:44px;width:100%;border:1px solid #80694b;border-radius:8px;padding:5px 9px;background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
       .p1-plot-repair button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
       .p1-plot-service button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
+      /* Commissioned ordinary plots retain the primary recipe action even
+         when the fixed upgrade quote leaves only a shallow details viewport.
+         Use the existing header row; never add a new fixed-height panel. */
+      .p1-manager-head:has([data-plot-production-toggle]){gap:6px;align-items:flex-start}
+      .p1-manager-head:has([data-plot-production-toggle])>div:first-child{min-width:0;flex:1}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-manager-title{overflow-wrap:anywhere}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-level-row{flex-wrap:wrap;gap:4px}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-level-pip{width:16px}
+      .p1-manager:not(.p1-plot-peek) .p1-plot-actions:has([data-plot-production-toggle]){
+        display:flex;align-items:flex-start;gap:6px;flex:none}
+      .p1-manager-head [data-plot-production-toggle]{box-sizing:border-box;width:96px;min-width:44px;min-height:44px;
+        flex:none;padding:4px 6px;border:1px solid #927346;border-radius:8px;background:#f3d08a;color:#271d12;
+        font:750 12px/1.15 system-ui;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
+      .p1-manager-head [data-plot-production-toggle]:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
+      .p1-manager-head:has([data-plot-production-toggle]) .p1-manager-close{flex:none;min-width:44px;min-height:44px}
+
       .p1-manager-supply button{min-height:44px;padding:8px;border:0;border-radius:8px;
         background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
       .p1-manager-supply button:focus-visible{outline:2px solid #fff0bf;outline-offset:-2px}
@@ -702,8 +718,12 @@
               this.pauseScroll={plot:this.headingPlot,top:this.el.querySelector('.p1-plot-details')?.scrollTop||0};
               C.CitySupplyModel.setPlotPaused(this.state,this.world,plot,!supply.plotPaused);
             }};
-          const note=document.createElement('p');note.textContent='Only this recipe cycle stops. Upkeep and building services continue.';
-          pane.append(toggle,note);
+          const note=document.createElement('p');note.id='p1RecipePauseNote';note.textContent='Only this recipe cycle stops. Upkeep and building services continue.';
+          toggle.setAttribute('aria-describedby',note.id);
+          const actions=this.el.querySelector('.p1-plot-actions'),close=this.el.querySelector('.p1-manager-close');
+          if(!this.el.classList.contains('p1-plot-peek')&&actions&&close)actions.insertBefore(toggle,close);
+          else pane.append(toggle);
+          pane.append(note);
         }
       }
       const roads=C.phaserCity?.roads,plan=st.action==='power'?C.CityPowerGuide?.plan(this.world,plot):null;

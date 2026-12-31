@@ -583,8 +583,11 @@ def check_crew_queue(page,paid,out,mode):
         return economy.locator(f'[data-r9-plot="solar:{p["x"]}:{p["y"]}:{p["placedAt"]}"]')
     def touch(button,selector):
         button.scroll_into_view_if_needed();expect(button).to_be_visible()
-        hit=button.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
-          own:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}""")
+        hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),points=[.15,.5,.85].flatMap(x=>[.15,.5,.85].map(y=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))),
+          box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,height:r.height,clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop}};
+          return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,own:points.every(p=>b.contains(p)),
+          owners:points.map(p=>p?.tagName+'#'+(p?.id||'')+'.'+(p?.className||'')),
+          button:box(b),details:box(b.closest('.p1-plot-details')),header:box(b.closest('.p1-manager-head')),manager:box(b.closest('#p1BuildingManager'))}}""")
         assert hit['own'] and min(hit['w'],hit['h'])>=44,hit
         page.evaluate("""selector=>{const C=Codeopolis,w=C.game.world,read=()=>({money:state.money,resources:C.ConceptResources.balances(state),
           solved:[...state.solved],drafts:{...state.attempts},owned:[...state.buildings],current:state.current,
@@ -621,6 +624,26 @@ def check_crew_queue(page,paid,out,mode):
     toggle=manager.locator('[data-plot-production-toggle]')
     expect(toggle).to_have_text('Resume this recipe')
     expect(manager.locator('[data-plot-service-supply]')).to_have_text('Production: Paused at this plot')
+    # No scroll is needed for this ordinary producer's primary action: its
+    # fixed header and the fixed Close must both own all nine points.
+    # Include clipping/overlap/owner diagnostics to catch a shallow details
+    # viewport, not just a Playwright visible flag.
+    geom=toggle.evaluate("""b=>{const header=b.closest('.p1-manager-head'),m=b.closest('#p1BuildingManager'),
+      close=m.querySelector('.p1-manager-close'),title=m.querySelector('.p1-manager-title'),tabs=document.querySelector('#codeopolisIonicShell ion-tab-bar'),
+      box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,w:r.width,h:r.height}},
+      review=e=>{const r=e.getBoundingClientRect(),p=[.1,.5,.9].flatMap(x=>[.15,.5,.85].map(y=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)));
+        return {box:box(e),owned:p.every(n=>e.contains(n)),owners:p.map(n=>n?.tagName+'#'+(n?.id||'')+'.'+(n?.className||'')),
+          readable:e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1,text:e.textContent}},
+      a=review(b),c=review(close),t=box(title),h=box(header),n=box(tabs),
+      inside=v=>v.left>=0&&v.right<=innerWidth&&v.top>=0&&v.bottom<=(n?.top||innerHeight),
+      noOverlap=(a,b)=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top;
+      return {a,c,title:t,head:h,tabs:n,manager:box(m),fixed:!!header&&header.parentElement===m&&!b.closest('.p1-plot-details'),
+        fits:inside(a.box)&&inside(c.box)&&inside(t),separate:noOverlap(a.box,c.box)&&noOverlap(a.box,t)&&noOverlap(c.box,t),
+        titleReadable:title.scrollWidth<=title.clientWidth+1&&title.scrollHeight<=title.clientHeight+1};}""")
+    print('Recipe inspector fixed-header geometry at actual viewport',page.viewport_size,geom,flush=True)
+    assert geom['fixed'] and geom['fits'] and geom['separate'] and geom['titleReadable'],geom
+    for v in (geom['a'],geom['c']):assert min(v['box']['w'],v['box']['h'])>=44 and v['owned'] and v['readable'],geom
+    snap(page,out,f'producer-paused-inspector-{page.viewport_size["width"]}-{mode}.png')
     touch(toggle,'[data-plot-production-toggle]')
     expect(toggle).to_have_text('Pause this recipe')
     resumed=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
