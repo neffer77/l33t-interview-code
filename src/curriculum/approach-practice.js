@@ -3054,6 +3054,99 @@
     },
   ], true);
 
+  const histogramBrief = {
+    id: 'largest-rectangle', title: 'Largest Rectangle in Histogram',
+    prompt: 'The city has a row of contiguous, unit-width construction lots with different maximum heights. Find the largest rectangular skyline that fits above consecutive lots. How can a stack determine when each possible height stops extending?',
+    correct: 'monotonic-start-stack',
+    choices: [
+      ['sort-heights', 'Sort the heights and multiply the largest heights by their count', 'Sorting changes adjacency. A short lot between tall lots prevents a taller rectangle from spanning both.'],
+      ['monotonic-start-stack', 'Keep a nondecreasing stack of earliest starts and heights; pop taller bars when the current bar is shorter', 'Right. A shorter bar finalizes each taller rectangle, at width current index minus its earliest start. The current shorter height inherits the leftmost popped start, and one trailing zero closes the remaining positive rectangles.'],
+      ['highest-only', 'Find only the tallest bar and multiply its height by one', 'Several shorter neighboring lots can form a larger area. In [2,4,4], two bars of height 4 produce area 8, not 4.'],
+    ],
+  };
+  const histogramOps = operations([
+    {
+      id: 'setup', title: 'Create an empty stack and a zero best area',
+      question: 'The histogram may be empty. Which Python declarations create a stack of (start, height) pairs and a valid initial maximum area?',
+      before: 'heights = []; no rectangle yet', correct: 'empty-stack-best',
+      choices: [
+        ['dict-stack', 'stack = {}\nbest = 0', 'A dictionary maps keys to values; it is not the list stack with append(), stack[-1] and pop() used here.', 'wrong: dictionary has no append'],
+        ['empty-stack-best', 'stack = []\nbest = 0', 'Yes. A Python list supports append and pop at the end. Zero is the area of an empty histogram and cannot beat a positive rectangle.', 'stack = []; best = 0'],
+        ['seed-first', 'stack = [(0, heights[0])]\nbest = heights[0]', 'Reading heights[0] fails for an empty histogram. The scan itself should add the first real bar.', 'wrong: IndexError on []'],
+      ],
+    },
+    {
+      id: 'scan', title: 'Scan every bar and one trailing zero sentinel',
+      question: 'In [2,4,4], the last two tall bars never meet a shorter real bar. Which loop forces their positive heights to be finalized without modifying the supplied list?',
+      before: 'heights = [2,4,4]', correct: 'sentinel-copy',
+      choices: [
+        ['no-sentinel', 'for right, height in enumerate(heights):', 'No shorter bar follows the final 4s. Without a separate flush step, the outstanding rectangles are never evaluated.', 'wrong: final tall rectangles remain open'],
+        ['sentinel-copy', 'for right, height in enumerate(heights + [0]):', 'Yes. The temporary appended zero is not a real lot. On nonnegative heights, it closes all still-open positive rectangles at right = len(heights). Zero-height pairs need no positive area calculation.', 'scan (0,2),(1,4),(2,4),(3,0); input unchanged'],
+        ['append-return', 'for right, height in enumerate(heights.append(0)):', 'append modifies the original list and returns None. enumerate(None) raises TypeError. Concatenation instead makes a separate list.', 'wrong: input changed; enumerate(None) fails'],
+      ],
+    },
+    {
+      id: 'start', title: 'Start the current rectangle at its own index',
+      question: 'At index right = 2 we meet height 3 after shorter height 1. No taller stack entry needs to be popped. Which initial start gives this new 3-height rectangle the correct left boundary?',
+      before: 'stack = [(0,1)]; right = 2; height = 3', correct: 'start-right',
+      choices: [
+        ['start-zero', '    start = 0', 'Height 3 cannot extend through the earlier lot of height 1. Starting at zero wrongly includes lots shorter than the rectangle.', 'wrong: start = 0'],
+        ['start-right', '    start = right', 'Yes. The current bar always supports its own height. It can inherit an earlier start only when we pop taller bars that also supported it.', 'start = 2'],
+        ['start-height', '    start = height', 'The start is an index, not a bar height. Here height is 3 while the current index is 2.', 'wrong: start = 3'],
+      ],
+    },
+    {
+      id: 'guard', title: 'Pop repeatedly while the stack top is taller than the current bar',
+      question: 'A bar of height 2 arrives after heights 5 and 6. Which guard safely finalizes both taller spans, but does not pop an equal-height entry unnecessarily in this nondecreasing-stack version?',
+      before: 'stack = [(0,1),(2,5),(3,6)]; right = 4; height = 2', correct: 'pop-taller',
+      choices: [
+        ['pop-once', '    if stack and stack[-1][1] > height:', 'One pop removes only height 6. Height 5 must also be finalized at this same shorter bar, so use while rather than if.', 'wrong: height 5 remains open'],
+        ['pop-taller', '    while stack and stack[-1][1] > height:', 'Yes. Python and avoids indexing an empty stack. Index [1] is the height in the stored pair. Both 6 and 5 are taller than 2 and must pop. Equal heights may remain; an alternative using >= can also work if it preserves the earliest start.', 'pop 6, then 5; stop at height 1'],
+        ['wrong-field', '    while stack and stack[-1][0] > height:', 'The [0] field is an earliest index, not a height. It cannot decide which rectangle is too tall for the current bar.', 'wrong: compares start index to height'],
+      ],
+    },
+    {
+      id: 'pop', title: 'Unpack the popped pair and inherit its earliest start',
+      question: 'The stack top is (3,6), and the new bar of height 2 is at index 4. Which Python line obtains its height for area calculation and also lets this shorter rectangle extend through the taller lot?',
+      before: 'start = 4; stack top = (3,6)', correct: 'inherit-start',
+      choices: [
+        ['discard-start', '        _, top = stack.pop()', 'This gets the height but discards the earlier index. The current shorter bar can extend through all popped taller lots, so losing their earliest starts can miss the answer, such as [2,1,2].', 'wrong: start stays 4'],
+        ['inherit-start', '        start, top = stack.pop()', 'Yes. Unpack the pair: start becomes 3, top becomes 6. If more taller entries pop, start moves further left. The current shorter bar inherits that earliest legal index.', 'start = 3; top = 6'],
+        ['swap-pair', '        top, start = stack.pop()', 'This swaps the meanings of the fields. The height would incorrectly be 3 and the boundary would become 6, beyond the current right index.', 'wrong: top = 3; start = 6'],
+      ],
+    },
+    {
+      id: 'area', title: 'Measure the width up to, but not including, the shorter bar',
+      question: 'Height 5 started at index 2 and is popped at index 4. Which update records its rectangle over lots 2 and 3, retaining the best area seen?',
+      before: 'top = 5; start = 2; right = 4; best = 6', correct: 'exclusive-width',
+      choices: [
+        ['inclusive-width', '        best = max(best, top * (right - start + 1))', 'The current position is already too short for this rectangle. Adding one includes that shorter lot and invents area 15.', 'wrong: area 15'],
+        ['exclusive-width', '        best = max(best, top * (right - start))', 'Yes. Valid indices are start through right−1, so width is 4−2 = 2 and area 10. Keep the greater of the new area and the previous maximum.', 'best = max(6, 5*2) = 10'],
+        ['current-height', '        best = max(best, height * (right - start))', 'height is the new shorter bar, not the finalized taller height top. Using 2 in this calculation misses the completed 5-height rectangle.', 'wrong: area 4 instead of 10'],
+      ],
+    },
+    {
+      id: 'push', title: 'Push the current height with its inherited left boundary',
+      question: 'The height-1 bar at index 1 popped height 2 at index 0, so start is now 0. Which line keeps the height-1 bar eligible to span all three lots in [2,1,2]?',
+      before: 'right = 1; height = 1; start = 0; stack = []', correct: 'push-pair',
+      choices: [
+        ['push-right', '    stack.append((right, height))', 'Using right here forgets the earlier start obtained by popping taller bars. In [2,1,2] the area-3 rectangle must begin at index 0, not 1.', 'wrong: pair (1,1) loses index 0'],
+        ['push-pair', '    stack.append((start, height))', 'Yes. Append the current height and earliest valid start after all taller pops finish. The stored (0,1) can later cover indices 0,1,2.', 'stack = [(0,1)]'],
+        ['push-height-only', '    stack.append(height)', 'A height alone loses the left boundary and the next stack[-1][1] access expects a pair, not an integer.', 'wrong: stack contains integer 1'],
+      ],
+    },
+    {
+      id: 'finish', title: 'Return the maximum area after the sentinel iteration',
+      question: 'The trailing zero has finalized the positive rectangles. For [2,1,5,6,2,3], best is 10. Which return also handles empty or all-zero input?',
+      before: 'best = 10; sentinel processed', correct: 'return-best',
+      choices: [
+        ['return-top-height', 'return top', 'top is only the height of the last popped bar, not the largest area. It may never be defined on an empty or all-zero histogram.', 'wrong: last popped height, not area'],
+        ['return-best', 'return best', 'Yes. Each real pair is pushed once and popped at most once; the sentinel adds one scan step. O(n) time and O(n) extra space for the stack and concatenated sentinel list. Empty and all-zero input return 0.', 'returns 10; empty returns 0'],
+        ['return-stack-count', 'return len(stack)', 'The stack may still contain zero-height entries. Its length is unrelated to the maximum area.', 'wrong: remaining stack size, not area'],
+      ],
+    },
+  ], true);
+
   const lastStoneBrief = {
     id: 'last-stone', title: 'Last Stone Weight',
     prompt: 'Two heaviest stone shipments enter the city crusher together each round. Equal weights cancel; otherwise the difference returns to the remaining shipments. Which structure efficiently finds the two current heaviest weights each time?',
@@ -3981,7 +4074,7 @@
   ], true);
 
   const cityOnly = new Map([[shelfBrief.id, shelfBrief], [stockBrief.id, stockBrief]]);
-  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief]]);
+  const ownJob = new Map([[stackBrief.id, stackBrief], [queueBrief.id, queueBrief], [recursionBrief.id, recursionBrief], [threeSumBrief.id, threeSumBrief], [heapBrief.id, heapBrief], [linkedBrief.id, linkedBrief], [scheduleBrief.id, scheduleBrief], [trieBrief.id, trieBrief], [wildcardBrief.id, wildcardBrief], [medianBrief.id, medianBrief], [temperaturesBrief.id, temperaturesBrief], [courseBrief.id, courseBrief], [coinBrief.id, coinBrief], [windowBrief.id, windowBrief], [minWindowBrief.id, minWindowBrief], [replaceBrief.id, replaceBrief], [subarrayBrief.id, subarrayBrief], [productBrief.id, productBrief], [mergeBrief.id, mergeBrief], [robberBrief.id, robberBrief], [wordBrief.id, wordBrief], [rotatedBrief.id, rotatedBrief], [anagramGroupBrief.id, anagramGroupBrief], [containerBrief.id, containerBrief], [jumpBrief.id, jumpBrief], [decodeBrief.id, decodeBrief], [pathsBrief.id, pathsBrief], [lisBrief.id, lisBrief], [partitionBrief.id, partitionBrief], [minPathBrief.id, minPathBrief], [orangesBrief.id, orangesBrief], [meetingBrief.id, meetingBrief], [kthBrief.id, kthBrief], [comboBrief.id, comboBrief], [topKBrief.id, topKBrief], [palindromeBrief.id, palindromeBrief], [subsetsBrief.id, subsetsBrief], [lcaBrief.id, lcaBrief], [kthBstBrief.id, kthBstBrief], [validateBstBrief.id, validateBstBrief], [invertTreeBrief.id, invertTreeBrief], [sameTreeBrief.id, sameTreeBrief], [componentsBrief.id, componentsBrief], [redundantBrief.id, redundantBrief], [mergeListsBrief.id, mergeListsBrief], [reverseListBrief.id, reverseListBrief], [middleListBrief.id, middleListBrief], [lastStoneBrief.id, lastStoneBrief], [histogramBrief.id, histogramBrief]]);
   const get = id => ownJob.get(id) ?? cityOnly.get(id) ?? prompts.find(prompt => prompt.id === id);
   // Offer plot-specific recall only when the real active job supplies its brief.
   const getForChallenge = (id, activeJobBrief) => cityOnly.has(id) && !activeJobBrief ? undefined : get(id);
@@ -4237,5 +4330,5 @@
     },
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, scratch, dispatchTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, scratch, dispatchTransfer };
 })();

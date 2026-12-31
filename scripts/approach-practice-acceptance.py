@@ -2180,6 +2180,128 @@ def verify_min_window_operations(browser,args):
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
 
 
+def verify_histogram_operations(browser,args):
+    for width,height in ((320,390),(390,500)):
+        with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+            page=ctx.new_page()
+            page.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save', JSON.stringify({
+                current:'largest-rectangle', quality:{onboardingDone:true}
+              }));
+            }""")
+            boot(page,args.url)
+            editor=page.locator('#challengeTab #editor')
+            draft='def largest_rectangle_area(heights):\n    # keep my own draft\n    pass'
+            editor.fill(draft); editor.blur()
+            board=page.locator('[data-phone-practice]')
+            entry=page.get_by_role('button',name='Think first',exact=True)
+            panel=page.locator('[data-approach-practice]')
+            entry.tap()
+            expect(panel.get_by_role('heading',name='Largest Rectangle in Histogram',exact=True)).to_be_visible()
+            expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            before=progress(page)
+            # Skipping before any reveal must not count even as assisted exposure.
+            panel.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before
+            assert not page.evaluate("()=>Object.hasOwn(state.approachPractice||{},'largest-rectangle')")
+            entry.tap()
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.get_by_role('heading',name='Largest Rectangle in Histogram',exact=True)).to_be_visible()
+            board.locator('[data-pp-tile]').first.tap()
+            board.get_by_role('button',name='Add to end',exact=True).tap()
+            piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            page.wait_for_function('()=>!!Codeopolis.game?.state')
+            def boundary():
+                return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
+                  daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+            before=progress(page); ledger=boundary()
+            entry.tap()
+            panel.get_by_role('button',name='Show choices',exact=True).tap()
+            panel.locator('[data-approach-choice="monotonic-start-stack"]').tap()
+            expect(panel.get_by_role('status')).to_contain_text('inherits the leftmost popped start')
+            launch=panel.get_by_role('button',name='Practice monotonic histogram stack operations',exact=True)
+            expect(launch).to_be_visible()
+            expect(launch).to_have_attribute('data-pp-action','operation-open')
+            expect(launch).to_have_attribute('data-pp-id','histogram')
+            launch.tap()
+            expect(panel.get_by_text('Create an empty stack and a zero best area',exact=True)).to_be_visible()
+            choices=panel.locator('[data-histogram-choice]')
+            trace=panel.locator('[data-histogram-trace]')
+            reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            def choose(key):
+                b=panel.locator(f'[data-histogram-choice="{key}"]')
+                b.scroll_into_view_if_needed()
+                hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,size:Math.min(r.width,r.height),owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__histogramChoiceTouch=null;
+                  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-histogram-choice]');
+                    window.__histogramChoiceTouch={trusted:e.isTrusted,key:b?.dataset.histogramChoice};},{once:true,capture:true});}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__histogramChoiceTouch')=={'trusted':True,'key':key}
+            expect(choices).to_have_count(0); reveal.tap(); choose('dict-stack')
+            expect(trace).to_contain_text('wrong: dictionary has no append')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('empty-stack-best');expect(trace).to_contain_text('stack = []; best = 0')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('no-sentinel')
+            expect(trace).to_contain_text('wrong: final tall rectangles remain open')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('sentinel-copy');expect(trace).to_contain_text('scan (0,2),(1,4),(2,4),(3,0); input unchanged')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('start-zero')
+            expect(trace).to_contain_text('wrong: start = 0')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('start-right');expect(trace).to_contain_text('start = 2')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('pop-once')
+            expect(trace).to_contain_text('wrong: height 5 remains open')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('pop-taller');expect(trace).to_contain_text('pop 6, then 5; stop at height 1')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('discard-start')
+            expect(trace).to_contain_text('wrong: start stays 4')
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+            expect(trace).to_contain_text('wrong: start stays 4')
+            expect(panel.get_by_role('status')).to_contain_text('can miss the answer')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('inherit-start');expect(trace).to_contain_text('start = 3; top = 6')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('inclusive-width')
+            expect(trace).to_contain_text('wrong: area 15')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('exclusive-width');expect(trace).to_contain_text('best = max(6, 5*2) = 10')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('push-right')
+            expect(trace).to_contain_text('wrong: pair (1,1) loses index 0')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('push-pair');expect(trace).to_contain_text('stack = [(0,1)]')
+            panel.get_by_role('button',name='Next operation',exact=True).tap()
+            expect(choices).to_have_count(0); reveal.tap(); choose('return-top-height')
+            expect(trace).to_contain_text('wrong: last popped height, not area')
+            panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            choose('return-best');expect(trace).to_contain_text('returns 10; empty returns 0')
+            expect(panel.get_by_role('status')).to_contain_text('O(n) time and O(n) extra space')
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'largest-rectangle-{width}-trace.png'))
+            assert progress(page)==before,'Largest Rectangle in Histogram operations must not edit coding progress or the draft'
+            assert boundary()==ledger,'Largest Rectangle in Histogram operations must not change current job, resources, hint or scratch/dispatch unlocks'
+            panel.get_by_role('button',name='Assemble',exact=True).tap()
+            expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            board.get_by_role('button',name='Write Python',exact=True).tap()
+            expect(editor).to_have_value(draft)
+            assert progress(page)==before and boundary()==ledger
+            print(f'{width}x{height}: Largest Rectangle in Histogram eight optional monotonic stack operations, trusted sentinel, repeated pops, inherited start and exclusive-width correction and reload, both draft modes and no rewards: OK',flush=True)
+
+
+
 def verify_last_stone_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -5528,6 +5650,7 @@ if __name__ == '__main__':
     cli.add_argument('--only-window', action='store_true')
     cli.add_argument('--only-min-window', action='store_true')
     cli.add_argument('--only-replacement', action='store_true')
+    cli.add_argument('--only-histogram', action='store_true')
     cli.add_argument('--only-last-stone', action='store_true')
     cli.add_argument('--only-middle-list', action='store_true')
     cli.add_argument('--only-reverse-list', action='store_true')
@@ -5564,7 +5687,9 @@ if __name__ == '__main__':
     args = cli.parse_args()
     with sync_playwright() as p:
         browser = getattr(p, args.engine).launch(executable_path=args.executable)
-        if args.only_last_stone:
+        if args.only_histogram:
+            verify_histogram_operations(browser,args)
+        elif args.only_last_stone:
             verify_last_stone_operations(browser,args)
         elif args.only_middle_list:
             verify_middle_list_operations(browser,args)
@@ -5728,3 +5853,4 @@ if __name__ == '__main__':
                 verify_reverse_list_operations(browser, args)
                 verify_middle_list_operations(browser, args)
                 verify_last_stone_operations(browser, args)
+                verify_histogram_operations(browser, args)
