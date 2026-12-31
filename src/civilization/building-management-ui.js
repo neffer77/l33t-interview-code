@@ -637,7 +637,7 @@
       }
       this.el.querySelector('.p1-plot-details')?.prepend(pane);
     }
-    supplyStateLabel(supply){return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
+    supplyStateLabel(supply){if(supply?.state==='construction')return supply.constructionStatus==='queued'?'Waiting for builder · No production until complete':'Under construction · No production until complete';return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
       disconnected:'No logistics road',budget:'Operating budget short',shortage:'Needs operating supplies'}[supply?.state]}
     updatePlotOperation(){
       const row=this.el?.querySelector('[data-plot-operation]'),b=this.selected();
@@ -645,7 +645,7 @@
       const op=this.world.buildingOperationStatus?.(b.x,b.y);
       row.hidden=!op;if(!op)return;
       const label=op.operating===false
-        ? `${op.constructionStatus==='queued'?'Waiting for a builder':'Under construction'} · No upkeep or operating wear until complete.`
+        ? `${op.constructionStatus==='queued'?'Waiting for a builder':'Under construction'} · No upkeep or operating wear until complete.${C.CitySupplyModel?.recipeFor?.(b.tile.buildingId)?' No supply production until complete.':''}`
         : `Condition ${Math.round(op.health)}% · ${op.upkeep.money} ${op.upkeep.money===1?'Coin':'Coins'} upkeep/min${op.status==='outage'?' · Outage':op.needsAttention?' · Maintenance available':''}.`;
       if(row.textContent!==label)row.textContent=label;
       row.dataset.operationState=op.operating===false?op.constructionStatus:'operating';

@@ -429,6 +429,20 @@ def check_crew_queue(page,paid,out,mode):
     close_manager(page)
     active_art=construction_art(page,first,'active');queued_art=construction_art(page,second,'queued')
     print('Distinct actually drawn construction states',page.viewport_size,mode,active_art,queued_art,flush=True)
+    # Both actual paid same-name plots exist but neither is commissioned.
+    # Advance one real supply cycle deterministically in the isolated earned
+    # browser fixture; never change funding/road/queue or mock a production.
+    supply=page.evaluate("""lots=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,read=()=>({money:state.money,resources:C.ConceptResources.balances(state),solves:state.codingRewards?.solves||0,solved:[...state.solved],owned:[...state.buildings],attempts:{...state.attempts}}),
+      before=read(),rows=lots.map(p=>{const b=w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y),at=b.tile.placedAt,st=w.buildingSupplyStatus(p.x,p.y),start=read(),row=R.runBuilding(state,w,b,{cycle:C.CitySupplyModel.ensure(state).cycle+1});return {at,st,row,unchanged:JSON.stringify(start)===JSON.stringify(read()),receipt:R.latestProduction(state,w,p.x,p.y)||null,offer:C.InterviewCityCampaign.plotSupplyOffer(state,w,{id:b.id,x:b.x,y:b.y,placedAt:at})}}),
+      cycle=R.cycle(state,w),after=read();
+      return {before,after,rows,cycle:cycle.rows.filter(r=>r.id==='solar'),shortages:cycle.entry.shortages.filter(r=>r.id==='solar'),summary:cycle.summary.construction};}""",[first,second])
+    assert supply['summary']==2 and len(supply['cycle'])==2 and not supply['shortages'],supply
+    for row,kind in zip(supply['rows'],('active','queued')):
+        assert row['st']['state']=='construction' and row['st']['constructionStatus']==kind and row['st']['due'] is False and row['st']['missing']=={},row
+        assert row['row']['ran'] is False and row['unchanged'] and row['receipt'] is None and row['offer'] is None,row
+    assert all(r['ran'] is False and r['state']=='construction' for r in supply['cycle']),supply
+    for k in ('solves','solved','owned','attempts','resources'):assert supply['before'][k]==supply['after'][k],(k,supply)
+    print('Actual paid queued and active Wind Farms: genuine recipe call + isolated deterministic cycle, no operating shortage/credit/debit/output/receipt',page.viewport_size,supply,flush=True)
     snap(page,out,f'crew-map-{page.viewport_size["width"]}-{mode}.png')
     panel=open_crew(page)
     def row(site):
@@ -465,8 +479,16 @@ def check_crew_queue(page,paid,out,mode):
       return {selected:C.game.world.world.selected,inspector:C.phaserCity.manager.selected(),trace:window.__crewReview,
         camera:[cam.scrollX,cam.scrollY,cam.zoom],current:state.current,solved:[...state.solved],owned:[...state.buildings]}}""")
     assert proof['selected']=={'x':second['x'],'y':second['y']} and proof['inspector']['tile']['placedAt']==second_at,proof
+    # Unfinished sites deliberately do not expose the completed plot
+    # service panel. Keep the commissioning boundary in its existing
+    # operation line, adjacent to the upkeep/wear promise.
+    expect(manager.locator('[data-plot-service]')).not_to_be_visible()
+    expect(manager.locator('[data-plot-repair-action]')).not_to_be_visible()
+    expect(manager.locator('[data-production-cycle]')).not_to_be_visible()
+    expect(manager.locator('[data-upgrade-funding]')).not_to_be_visible()
     operation=manager.locator('[data-plot-operation]');expect(operation).to_have_attribute('data-operation-state','queued')
     expect(operation).to_contain_text('No upkeep or operating wear until complete.')
+    expect(operation).to_contain_text('No supply production until complete.')
     operation.scroll_into_view_if_needed();expect(operation).to_be_in_viewport(ratio=1)
     press=proof['trace']['trusted'];assert press['trusted'] and press['type']=='touch' and not proof['trace']['debits']
     for k in ('camera','current','solved','owned'):assert proof[k]==press[k],(k,proof)
@@ -487,6 +509,24 @@ def check_crew_queue(page,paid,out,mode):
     assert page.evaluate('()=>window.__crewInspectorClose')=={'trusted':True,'type':'touch'}
     resource=page.locator('#p2ResourceHud');expect(resource).to_be_visible()
     assert resource.evaluate("""h=>{const r=h.getBoundingClientRect();return h.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""),'Resource HUD reclaims actual hit ownership after Close'
+    # Open the real Economy sheet (not a forced DOM state) while the exact
+    # second paid site is still queued/active. Its row describes the builder
+    # rather than presenting a premature operational or funding problem.
+    fab=page.locator('.r9ef')
+    if not fab.is_visible():
+        page.locator('.hud-dock-more').tap()
+    expect(fab).to_be_visible();fab.tap()
+    economy=page.locator('#r9Economy');expect(economy).to_be_visible()
+    erow=economy.locator(f'[data-r9-plot="solar:{second["x"]}:{second["y"]}:{second_at}"]')
+    expect(erow).to_have_attribute('data-r9-supply-state','construction')
+    expect(erow.locator('.r9status')).to_contain_text('Production starts after completion')
+    erow.locator('.r9status').scroll_into_view_if_needed();expect(erow.locator('.r9status')).to_be_in_viewport(ratio=1)
+    expect(erow.locator('[data-r9-earn],[data-r9-inspect]')).to_have_count(0)
+    done=economy.get_by_role('button',name='Done',exact=True)
+    hit=done.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+    assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+    snap(page,out,f'crew-production-{page.viewport_size["width"]}-{mode}.png')
+    page.touchscreen.tap(hit['x'],hit['y']);expect(economy).not_to_be_visible()
     panel=open_crew(page);b=row(second)
     # Wait for actual elapsed construction time to release a builder. There
     # must never be a guessed queue finish timestamp.
@@ -517,6 +557,10 @@ def check_crew_queue(page,paid,out,mode):
     assert final['owned']==second_paid['owned'] and final['solved']==second_paid['solved'] and final['tech']==second_paid['tech']
     assert len(final['placed'])==len(paid['placed'])+2
     assert page.evaluate('()=>window.Codeopolis.game.world.world.construction.queue.length')==0
+    completed_supply=page.evaluate("""lot=>{const C=Codeopolis,w=C.game.world,t=w.tile(lot.x,lot.y),st=w.buildingSupplyStatus(lot.x,lot.y);return {at:t.placedAt,st,receipt:C.CitySupplyRuntime.latestProduction(state,w,lot.x,lot.y)||null}}""",second)
+    assert completed_supply['at']==second_at and completed_supply['st']['state']!='construction',completed_supply
+    assert completed_supply['receipt'] is None,'Completion without an actual eligible cycle must not fabricate production'
+    print('Paid same-site commissioned recipe now reports actual operating constraint:',completed_supply,flush=True)
     print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, no premature upkeep/wear or repair, cold identity and commissioned upkeep: OK',flush=True)
 
 def check_dry_paid_preview(page,paid,mode,out):
