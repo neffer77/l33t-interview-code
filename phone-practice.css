@@ -275,3 +275,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .pp-accept-confetti { display: none; } }
 .reduced-motion .pp-accept-confetti { display: none; }
+
+/* One compact optional delayed-recall list, never overlaid on Code or City. */
+.pp-missed-card { border-top: 1px solid #38516b; padding: .55rem 0; }
+.pp-missed-card .pp-button { min-height: 44px; width: 100%; }
