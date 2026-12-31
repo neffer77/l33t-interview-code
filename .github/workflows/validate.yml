@@ -213,7 +213,7 @@ jobs:
           python scripts/pwa-install-acceptance.py --url http://127.0.0.1:4174/l33t-interview-code/ --out artifacts/r14-clean-local/home-screen
       - name: Verify worker-only Python boot
         if: ${{ matrix.shard == 'b' }}
-        run: python scripts/p0-debloat-acceptance.py --url http://127.0.0.1:4173/
+        run: python scripts/p0-debloat-acceptance.py --site-directory _site
       - name: Find the completed original plot after a cold reload on short phones
         if: ${{ matrix.shard == 'a' }}
         run: |

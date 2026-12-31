@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
-import re
+from pathlib import Path
+from desktop_boot_hold_server import DesktopBootHoldServer, WORKER, RENDERER
 from urllib.parse import urljoin, urlparse
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError, expect
 
@@ -10,7 +11,6 @@ def fail(message):
 
 
 CORE_FILES = {'pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'}
-PHASER = re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$')
 
 
 def finish_real_welcome(page, blocked_run):
@@ -47,14 +47,15 @@ def owned_editor(editor):
     assert editor.evaluate("""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}"""),'Code editor must be directly reachable before typing'
 
 
-def release_renderer(page, renderer):
-    # Wait for the exact actual request, not a guessed timeout or injected
-    # renderer fixture. The original bytes must continue normally.
-    for _ in range(100):
-        if renderer:break
-        page.wait_for_timeout(100)
-    assert len(renderer)==1,'expected genuine held Phaser entry'
-    renderer.pop().continue_()
+def release_asset(gate, path):
+    assert gate.wait_held(path,5),gate.snapshot()
+    assert gate.snapshot()[path]=={'stage':'held','heldCount':1},gate.snapshot()
+    gate.release(path)
+
+
+def assert_asset_finished(gate,path):
+    assert gate.wait_finished(path,5),gate.snapshot()
+    assert gate.snapshot()[path]=={'stage':'finished','heldCount':1},gate.snapshot()
 
 
 def track_core(context, url):
@@ -78,33 +79,27 @@ def track_core(context, url):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--url', required=True)
+    ap.add_argument('--site-directory',required=True,type=Path)
     args = ap.parse_args()
 
-    with sync_playwright() as p:
+    with sync_playwright() as p, \
+         DesktopBootHoldServer(args.site_directory,(WORKER,RENDERER)) as gate, \
+         DesktopBootHoldServer(args.site_directory,(RENDERER,)) as fallback_gate:
         browser = p.chromium.launch()
         context = browser.new_context(
             viewport={'width': 1440, 'height': 1000},
             device_scale_factor=1,
             service_workers='block',
         )
-        verify_core = track_core(context, args.url)
+        verify_core = track_core(context, gate.url)
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         # Hold the genuine local worker entry request for a cold-start probe.
         # Do not replace its code, simulate readiness, or inject a result.
-        held=[];renderer=[]
-        context.route('**/python-worker.js',lambda route:held.append(route),times=1)
-        # Deterministic reproduction: hold the real optional City renderer
-        # until the actual legacy Welcome has appeared. No fake resources.
-        context.route(PHASER,lambda route:renderer.append(route),times=1)
-        page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
+        page.goto(gate.url, wait_until='domcontentloaded', timeout=90000)
         page.wait_for_selector('#challengeTab textarea', state='visible', timeout=20000)
-        for _ in range(100):
-            if held: break
-            page.wait_for_timeout(100)
-        assert len(held)==1,'expected one real worker entry request'
+        assert gate.wait_held(WORKER,5) and gate.wait_held(RENDERER,5),gate.snapshot()
         feedback=page.locator('#challengeTab #feedback')
         expect(feedback).to_contain_text('Python runtime is loading')
         cold_run=page.get_by_role('button',name='Run tests').first
@@ -117,8 +112,9 @@ def main():
         # Wait for the exact real renderer request (not a guessed delay)
         # before release, and still prove the Worker is independently held.
         expect(cold_run).to_be_disabled()
-        release_renderer(page,renderer)
-        held.pop().continue_()
+        release_asset(gate,RENDERER)
+        assert gate.snapshot()[WORKER]=={'stage':'held','heldCount':1},gate.snapshot()
+        release_asset(gate,WORKER)
 
         try:
             page.wait_for_function(
@@ -131,6 +127,8 @@ def main():
         except PlaywrightTimeoutError:
             fail('Python worker did not become ready')
 
+        assert_asset_finished(gate,WORKER)
+        assert_asset_finished(gate,RENDERER)
         expect(feedback).to_contain_text('Ready. ')
         expect(cold_run).to_be_enabled()
         expect(editor).to_have_value(draft)
@@ -228,17 +226,16 @@ def main():
         # constructor and require real Python results from the same local core.
         fallback = browser.new_context(viewport={'width': 1440, 'height': 1000}, service_workers='block')
         fallback.add_init_script("Object.defineProperty(window, 'Worker', {value: undefined, configurable: true})")
-        verify_fallback_core = track_core(fallback, args.url)
-        fallback_renderer=[]
-        fallback.route(PHASER,lambda route:fallback_renderer.append(route),times=1)
+        verify_fallback_core = track_core(fallback, fallback_gate.url)
         fallback_page = fallback.new_page()
-        fallback_page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
+        fallback_page.goto(fallback_gate.url, wait_until='domcontentloaded', timeout=90000)
         fallback_editor = fallback_page.locator('#challengeTab textarea').first
         expect(fallback_editor).to_be_visible(timeout=20000)
         fallback_run = fallback_page.get_by_role('button', name='Run tests').first
         finish_real_welcome(fallback_page,fallback_run)
-        release_renderer(fallback_page,fallback_renderer)
+        release_asset(fallback_gate,RENDERER)
         fallback_page.wait_for_function("window.Codeopolis?.phase43P0?.fallbackEnabled === true && window.CodeopolisPythonRuntimeGate?.hasBooted() && window.judgeWorkerStatus === 'ready'", timeout=60000)
+        assert_asset_finished(fallback_gate,RENDERER)
         owned_editor(fallback_editor)
         fallback_editor.fill('def two_sum(nums, target):\n    return []\n')
         expect(fallback_run).to_be_enabled()
