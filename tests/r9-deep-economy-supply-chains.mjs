@@ -106,6 +106,39 @@ plot.tile.placedAt=124;assert.equal(latest(),undefined,'same-id replacement must
 C.CitySupplyRuntime.cycle(productionState,productionWorld);assert.equal(Object.keys(productionState.citySupplyChain.lastProduction).length,0,'remove stale plots even during paused cycles');
 console.log('R9 exact actual production receipt: ok');
 
+// Paid sites must not run or create a shortage until the authoritative
+// builder queue commissions them, even when roads, stock and Coins permit it.
+{
+ const s={money:50,population:0,solved:['two-sum'],attempts:{'two-sum':'draft'},buildings:['market','market','foundry']};
+ const w=new W(s,['market','market','foundry']);w.items.forEach((b,i)=>b.tile.placedAt=900+i);
+ const jobs=new Map([[0,{status:'active'}],[2,{status:'queued'}],[4,{status:'active'}]]);
+ w.constructionJobAt=(x,y)=>jobs.get(x)||null;
+ C.ConceptResources.ensure(s);C.CitySupplyModel.grant(s,{materials:12},'fixture:stock');
+ const locked=()=>JSON.stringify({money:s.money,resources:C.ConceptResources.balances(s),solved:s.solved,attempts:s.attempts,owned:s.buildings});
+ const initial=locked(),previousEvents=ev.length,first=C.CitySupplyRuntime.cycle(s,w);
+ assert.equal(first.rows[0].state,'construction','Road-connected funded active Foundry must not produce before commissioned');
+ assert.equal(first.summary.construction,3);assert.equal(first.entry.running,0);assert.equal(first.entry.cost,0);assert.equal(first.entry.revenue,0);
+ assert.equal(first.entry.shortages.length,0);assert.equal(locked(),initial);
+ assert.equal(ev.slice(previousEvents).filter(([e])=>e==='economy:building-produced').length,0);
+ for(const b of w.items){const r=C.CitySupplyModel.status(s,w,b.x,b.y);assert.equal(r.state,'construction');assert.equal(r.constructionStatus,jobs.get(b.x).status);assert.equal(r.due,false);assert.deepEqual(Object.keys(r.missing),[]);assert.equal(r.budgetShort,0);assert.equal(C.CitySupplyRuntime.latestProduction(s,w,b.x,b.y),undefined)}
+ // Real commission promotes the first and keeps the second gated.
+ jobs.delete(0);jobs.get(2).status='active';
+ const after=C.CitySupplyRuntime.cycle(s,w);assert.equal(after.entry.running,1);
+ const receipt=C.CitySupplyRuntime.latestProduction(s,w,0,1);
+ assert.equal(receipt.outputs.trade,3);assert.equal(receipt.inputs.materials,2);assert.equal(receipt.placedAt,900);
+ assert.equal(C.ConceptResources.balances(s).materials,10);assert.equal(C.ConceptResources.balances(s).trade,3);assert.equal(s.money,52);
+ assert.equal(C.CitySupplyRuntime.latestProduction(s,w,2,1),undefined);assert.equal(C.CitySupplyRuntime.latestProduction(s,w,4,1),undefined);
+ // Commissioning is not itself an immediate production payout; it just
+ // changes eligibility at the next real cycle. Queue status outranks pause,
+ // missing inputs and disconnected road, and no fake production receipt is saved.
+ C.CitySupplyRuntime.setEnabled(s,false);w.roads=[];
+ assert.equal(C.CitySupplyModel.status(s,w,2,1).state,'construction');
+ assert.equal(C.CitySupplyModel.status(s,w,0,1).state,'paused');
+ const saved=JSON.parse(JSON.stringify(s));assert.equal(C.CitySupplyModel.status(saved,w,2,1).constructionStatus,'active');
+ assert.deepEqual(JSON.parse(JSON.stringify(C.CitySupplyRuntime.latestProduction(saved,w,0,1))),JSON.parse(JSON.stringify(receipt)));
+ console.log('R9 commissioning: actual funded recipes deferred active/queued, no cost, output, shortage or receipt; exact completed Market runs once');
+}
+
 // Real capacity-limited output is a bounded map cue, not a forecast. A scene
 // redraw destroys Phaser children, but must not restart the cue's lifetime.
 const cueState={money:100,population:0};C.ConceptResources.ensure(cueState);

@@ -880,8 +880,28 @@ def check_supply(page, _placed, editor, out):
         }"""), 'physical action must own a reachable 44px target'
     before = reward_count()
     assert not road()
+    # This callback follows the genuine paid first placement immediately.
+    # Household supplies are a real consumer recipe, not an operating
+    # shortage until the actual builder finishes. Keep the real campaign
+    # panel open through commissioning and prove the exact same residence
+    # becomes eligible, rather than assuming placement == completion.
+    page.wait_for_function("()=>!!Codeopolis.game?.world?.buildingSupplyStatus&&!!Codeopolis.InterviewCityCampaign",timeout=30000)
+    initial = page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),j=w.constructionJobAt(p.x,p.y),st=w.buildingSupplyStatus(p.x,p.y);
+      window.__residenceCommission=[];C.events.on('world:construction-complete',e=>{if(e.x===p.x&&e.y===p.y)window.__residenceCommission.push(e)});
+      return {id:t.buildingId,at:t.placedAt,job:j,status:st.state,consumer:st.recipe?.consumer,owned:[...state.buildings],solves:state.codingRewards.solves};}""",plot)
+    assert initial['id']=='house' and initial['consumer'] is True and initial['solves']==before,initial
     open_campaign()
     job = panel.locator('.r13-mission').filter(has_text='Earn supplies for Housing Block')
+    pending=page.evaluate("""p=>{const w=Codeopolis.game.world,r=w.buildingSupplyStatus(p.x,p.y),j=w.constructionJobAt(p.x,p.y);
+      return {job:j,state:r.state,offers:[...document.querySelectorAll('.r13-campaign-panel.show .r13-mission')].filter(n=>n.textContent.includes('Earn supplies for Housing Block')).length};}""",plot)
+    if pending['job']:
+        assert pending['state']=='construction' and pending['offers']==0,pending
+    page.wait_for_function("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return t?.buildingId==='house'&&t.placedAt===p.at&&!w.constructionJobAt(p.x,p.y)&&w.buildingSupplyStatus(p.x,p.y).state==='disconnected'}""",arg={**plot,'at':initial['at']},timeout=30000)
+    commissioned=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return {at:t.placedAt,status:t.constructionStatus,events:window.__residenceCommission,owned:[...state.buildings],solves:state.codingRewards.solves}}""",plot)
+    if initial['job']:
+        assert commissioned['status']=='complete' and len(commissioned['events'])==1 and commissioned['events'][0]['placedAt']==initial['at'],(initial,commissioned)
+    assert commissioned['at']==initial['at'] and commissioned['owned']==initial['owned'] and commissioned['solves']==before and not road(),commissioned
+    print('Actual paid residence commissioning: no premature supply job, same identity and normal disconnected residence after genuine completion',initial,pending,commissioned,flush=True)
     expect(job).to_contain_text('Housing Block is a residence with no road connection.', timeout=4000)
     coding = job.get_by_role('button', name='Start supply practice', exact=True)
     preview=job.locator('[data-campaign-preview]')

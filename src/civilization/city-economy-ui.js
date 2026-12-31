@@ -171,7 +171,7 @@
       const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
         placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
       const offers=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.supplyOffer(r)]));
-      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.recipe,r.missing,r.budgetShort,
+      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.constructionStatus,r.recipe,r.missing,r.budgetShort,
         offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]})]);
       const chain=this.panel.querySelector('.r9chain');
       if(key!==this._rowKey){
@@ -182,11 +182,12 @@
           const row=document.createElement('div'),title=document.createElement('strong'),recipe=document.createElement('div'),status=document.createElement('div');
           const alert=ALERTS.has(r.state);
           row.className='r9row'+(alert?' bad':'');title.textContent=r.name;
-          row.dataset.r9Plot=this.issueKey(r);
+          row.dataset.r9Plot=this.issueKey(r);row.dataset.r9SupplyState=r.state;
           if(this.reviewKey===row.dataset.r9Plot){row.dataset.r9Review='';title.tabIndex=-1}
           recipe.className='r9recipe';recipe.textContent='Inputs: '+this.fmt(r.recipe.inputs)+' → Produces: '+this.fmt(r.recipe.outputs);
           status.className='r9status';status.textContent=r.state==='shortage'?'Needs '+this.fmt(r.missing)
             :r.state==='disconnected'?'No road connection':r.state==='budget'?'Needs '+r.budgetShort+' Coins'
+            :r.state==='construction'?(r.constructionStatus==='queued'?'Waiting for builder · Production starts after completion':'Under construction · Production starts after completion')
             :r.state==='paused'?'Paused':r.state==='waiting'?'Waiting for next cycle':'Flowing';
           row.append(title,recipe,status);
           const actions=document.createElement('div');actions.className='r9actions';

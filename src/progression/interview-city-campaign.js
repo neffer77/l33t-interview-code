@@ -235,7 +235,9 @@
       if(current?.powerDemand&&typeof current.powerConnected==='boolean')
         status+=current.powerConnected?' Connected to powered roads.':' No powered road connection yet.';
       supplyOutcome='unknown';
-      if(connected===false||row?.state==='disconnected'){
+      if(row?.state==='construction'){
+        supplyOutcome='construction';next='Production starts after construction is complete.';
+      }else if(connected===false||row?.state==='disconnected'){
         supplyOutcome='disconnected';next='Add a road next to the building in City; passing Python does not add one.';
       }else if(row?.state==='shortage'){
         supplyOutcome='shortage';next='Still needed: '+(supplyLabel(row.missing)||'supplies')+'.';
