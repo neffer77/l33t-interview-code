@@ -515,6 +515,17 @@ function selectChallenge(id,origin){
     else{if(state.buildingOperations)state.buildingOperations.pendingRepair=null;
       if(state.worldOriginMissions?.active?.source==='repair'||state.worldOriginMissions?.active?.missionType==='repair')state.worldOriginMissions.active=null;}
   }
+  // An ordinary mission selection, even of that same problem, is not an
+  // upgrade funding job. Preserve its draft, but retire the exact origin.
+  if(origin!=='campaign-upgrade'&&state.interviewCityCampaign?.active?.need?.kind==='upgrade'){
+    const cancel=window.Codeopolis?.InterviewCityCampaign?.cancelUpgradeFunding;
+    if(cancel)cancel(state);
+    else{
+      const a=state.interviewCityCampaign.active,j=state.worldOriginMissions?.active;
+      if(j?.source==='campaign'&&j.challengeId===a.challengeId)state.worldOriginMissions.active=null;
+      state.interviewCityCampaign.active=null;
+    }
+  }
   // A deliberate regular selection is not an implicit city/crisis response,
   // even when the same problem happens to be selected.
   if(origin!=='crisis-response'){
