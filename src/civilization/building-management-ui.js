@@ -175,6 +175,7 @@
       };
       C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
       for(const event of ['population:updated','economy:cycle','economy:enabled'])C.events.on(event,()=>this.updatePlotServiceText());
+      for(const event of ['building:operations-updated','building:repaired','world:construction-started','building:operations-ready'])C.events.on(event,()=>this.updatePlotOperation());
       C.events.on('economy:building-produced',e=>{
         const b=this.selected();
         if(this.isOpen()&&b?.x===e.x&&b?.y===e.y&&b.tile.placedAt===e.placedAt)this.updateProductionReceipt();
@@ -636,6 +637,17 @@
     }
     supplyStateLabel(supply){return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
       disconnected:'No logistics road',budget:'Operating budget short',shortage:'Needs operating supplies'}[supply?.state]}
+    updatePlotOperation(){
+      const row=this.el?.querySelector('[data-plot-operation]'),b=this.selected();
+      if(!row||!b)return;
+      const op=this.world.buildingOperationStatus?.(b.x,b.y);
+      row.hidden=!op;if(!op)return;
+      const label=op.operating===false
+        ? `${op.constructionStatus==='queued'?'Waiting for a builder':'Under construction'} · No upkeep or operating wear until complete.`
+        : `Condition ${Math.round(op.health)}% · ${op.upkeep.money} ${op.upkeep.money===1?'Coin':'Coins'} upkeep/min${op.status==='outage'?' · Outage':op.needsAttention?' · Maintenance available':''}.`;
+      if(row.textContent!==label)row.textContent=label;
+      row.dataset.operationState=op.operating===false?op.constructionStatus:'operating';
+    }
     updatePlotServiceText(){
       const pane=this.el?.querySelector('[data-plot-service]'),b=this.selected();
       if(!this.isOpen()||!pane||pane.hidden||!b)return;
@@ -709,7 +721,7 @@
       this.el.classList.toggle('p1-plot-peek',peek);
       const expanded=this.el.classList.contains('p1-plot-expanded');
       const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId),fx=this.world.buildingEffects(b.x,b.y),adj=this.world.adjacencyStatus?.(b.x,b.y),svc=this.world.buildingServiceStatus?.(b.x,b.y),legacyCost=this.world.upgradeCost(b.x,b.y),economyCost=this.world.multiResourceUpgradeCost?.(b.x,b.y),costText=economyCost?C.MultiResourceEconomy.format(economyCost):`💰 ${legacyCost}`,missing=economyCost?C.MultiResourceEconomy.formatMissing(this.state,economyCost):'',affordable=economyCost?C.MultiResourceEconomy.canAfford(this.state,economyCost):(this.state.money||0)>=legacyCost,complete=this.world.constructionProgress(b.tile)>=1,max=fx.level>=fx.maxLevel;const effects=[[def.id==='house'?'🏠 Housing capacity':'👥 Population',def.id==='house'?(svc?.housingCapacity??fx.population):fx.population],['⚡ Energy',fx.energy],['😊 Happiness',fx.happiness],['💰 /min',fx.moneyRate],['🔬 /min',fx.researchRate]].filter(x=>x[1]);
-      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}</div><section class="p1-plot-service" data-plot-service hidden aria-label="Plot services"></section><div class="p1-manager-upgrade" data-upgrade-status>${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
+      this.el.innerHTML=`<div class="p1-manager-head"><div><div class="p1-manager-title">${def.icon} ${def.name}</div><div class="p1-level-row">${Array.from({length:fx.maxLevel},(_,i)=>`<span class="p1-level-pip ${i<fx.level?'on':''}"></span>`).join('')}<b>Level ${fx.level}</b></div></div><div class="p1-plot-actions"><button type="button" class="p1-plot-details-toggle" aria-expanded="${expanded}" aria-controls="p1PlotDetails">${expanded?'Less':'Details'}</button><button class="p1-manager-close" aria-label="Close">×</button></div></div><div class="p1-plot-details" id="p1PlotDetails"><section class="p1-production-receipt" aria-label="Last production" hidden><strong data-production-cycle></strong><p data-production-output></p><p data-production-input></p></section><div class="p1-manager-effects">${effects.length?effects.map(e=>`<div class="p1-effect"><b>${e[0]}</b><div>${e[1]>0?'+':''}${e[1]}</div></div>`).join(''):'<div class="p1-effect">Civic utility structure</div>'}</div><div class="p1-adjacency-row"><span class="p1-adj-chip ${adj?.sameDistrict?'on':''}">🏙️ ${adj?.sameDistrict?`+${Math.round(adj.districtBonus*100)}% district`:'No district cluster'}</span>${adj?`<span class="p1-adj-chip on">×${adj.multiplier.toFixed(2)} planning</span>`:''}</div><section class="p1-plot-service" data-plot-service hidden aria-label="Plot services"></section><div class="p1-manager-upgrade" data-upgrade-status>${!complete?'🏗️ Construction in progress':max?'⭐ Maximum tier reached':'Next tier'}</div>${(!max&&complete)?`<div class="p2-upgrade-cost">Cost: ${costText}${!affordable&&missing?`<br>Missing: ${missing}`:''}</div>`:''}<p class="p1-manager-note" data-plot-operation hidden aria-label="Operating condition and upkeep"></p><div class="p1-manager-actions"><button class="p1-upgrade" ${(!complete||max||!affordable)?'disabled':''}>⬆️ ${max?'Max level':`Upgrade · ${costText}`}</button><button class="p1-move" ${!complete?'disabled':''}>↔️ Move</button><button class="p1-remove ${this.removeArmed?'armed':''}" ${b.tile.buildingId==='camp'?'disabled':''}>${this.removeArmed?'⚠️ Confirm demolition':'🚧 Demolish'}</button></div><div class="p1-manager-note">${def.footprint.w}×${def.footprint.h} footprint · ${def.district} district · moving is reversible until placed, and recent edits can be undone.</div></div>`;
       const toggle=this.el.querySelector('.p1-plot-details-toggle');
       if(comparing){
         this.el.classList.remove('p1-manager-has-preview');
@@ -718,7 +730,7 @@
         toggle.onclick=()=>{this.earnedCompare=null;this.render();this.el.querySelector('.p1-earned-compare')?.focus({preventScroll:true})};
       }else{
         this.describeUpgradeArt(plot,fx,complete);this.describeNextJob(b);this.describeCompletedJobs(jobs,offer,plot);
-        this.describeSupplyShortage(plot);this.updateProductionReceipt();this.describePlotService(plot);
+        this.describeSupplyShortage(plot);this.updateProductionReceipt();this.describePlotService(plot);this.updatePlotOperation();
         toggle.onclick=()=>this.togglePlotDetails();
       }
       if(keepHeadingFocus&&document.activeElement===document.body){
