@@ -45,7 +45,7 @@
       const fab=document.createElement('button');fab.id='p1ServicesFab';fab.className='p1-services-fab';fab.onclick=()=>this.toggle();fab.setAttribute('aria-expanded','false');fab.setAttribute('aria-controls','p1ServicesPanel');this.host.appendChild(fab);this.fab=fab;
       const panel=document.createElement('section');panel.className='p1-services hidden';panel.id='p1ServicesPanel';panel.setAttribute('aria-label','City Services');this.host.appendChild(panel);this.panel=panel;
     }
-    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated','city-crisis:resolved','city-crisis:triggered'])C.events.on(e,()=>this.render())}
+    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated','city-crisis:resolved','city-crisis:triggered','planning:overlay-changed'])C.events.on(e,()=>this.render())}
     toggle(){if(this.panel?.classList.contains('hidden')){this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');this.render();this.panel.scrollTop=0;this.panel.querySelector('.p1-services-close')?.focus({preventScroll:true})}else this.close(true)}
     close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore)this.fab?.focus({preventScroll:true})}
     collapseDock(){const more=this.host.querySelector('.hud-dock-open .hud-dock-more');if(more)more.click()}
@@ -123,9 +123,16 @@
         C.get?.('Phase44MobileCamera')?.focusSelection?.();
       }
     }
+    powerMapActive(){return C.phaserCity?.planning?.mode==='power'}
+    powerMapAction(){
+      const planning=C.phaserCity?.planning;
+      if(!planning||this.world.world.tool?.mode!=='inspect')return;
+      planning.setMode(this.powerMapActive()?'none':'power',{openPanel:false});
+      this.close();this.collapseDock();
+    }
     render(){
       const s=this.world.cityServiceSummary?.();if(!s)return;
-      if(this.fab){this.fab.textContent=s.healthy?'⚡ Services':'⚠️ Services';this.fab.classList.toggle('warn',!s.healthy)}
+      if(this.fab){const label=this.powerMapActive()?'⚡ Power map':s.healthy?'⚡ Services':'⚠️ Services';if(this.fab.textContent!==label)this.fab.textContent=label;this.fab.classList.toggle('warn',!s.healthy);this.fab.setAttribute('aria-label',this.powerMapActive()?'City services · Power map active':'City services')}
       if(!this.panel||this.panel.classList.contains('hidden'))return;
       const road=C.phaserCity?.roads,inspect=this.world.world.tool?.mode==='inspect';
       const lots=s.disconnectedBuildings||[],housing=s.housingRatio<.999&&!!C.phaserCity?.catalog,
@@ -139,7 +146,7 @@
           this.card('housing','🏠','Housing',s.population,s.housingCapacity,s.housingRatio,'Residents','Capacity'),
         power=this.powerGuidance(s),migration=this.migration(s),receipt=C.CityCrisisSystem?.lastResolution?.(this.world.state||C.game?.state),
         receiptMarkup=this.resolution(s,receipt),
-        layoutKey=JSON.stringify([power.action?.kind||null,power.action?.target?.id,power.action?.target?.x,power.action?.target?.y,power.action?.target?.placedAt,receipt?.crisisId||null,inspect,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,!!(build?.reduction>0),upgrade?.reduction>0&&[upgrade.x,upgrade.y,upgrade.placedAt,upgrade.level],s.healthy]);
+        layoutKey=JSON.stringify([power.action?.kind||null,power.action?.target?.id,power.action?.target?.x,power.action?.target?.y,power.action?.target?.placedAt,receipt?.crisisId||null,inspect,this.powerMapActive(),!!C.phaserCity?.planning,s.roadRequiredTotal,lots.map(b=>[b.x,b.y,b.id,b.name,b.placedAt,!!road?.canStartServiceLot?.(b)]),housing,!!(build?.reduction>0),upgrade?.reduction>0&&[upgrade.x,upgrade.y,upgrade.placedAt,upgrade.level],s.healthy]);
       // Population and economy ticks must not remove a button while a player
       // scrolls, taps, or uses the keyboard. Update only the numeric cards
       // unless the actual actionable lot identities/capabilities change.
@@ -171,11 +178,12 @@
         ${lots.map(b=>{const plan=!!road?.canStartServiceLot?.(b);return `<div class="p1-services-lot" data-service-lot="${b.x},${b.y}" data-service-instance="${esc(b.id)}:${esc(b.placedAt)}"><div id="p1-service-lot-${b.x}-${b.y}"><b>${esc(b.name)}</b><small>Tile ${b.x}, ${b.y} · No road access</small></div><button type="button" aria-describedby="p1-service-lot-${b.x}-${b.y}" ${plan?'data-service-plan':'data-service-locate'} ${inspect?'':'disabled'}>${plan?'Locate &amp; plan road':'Locate building'}</button></div>`}).join('')}
         </div>
         <div class="p1-services-grid">${cards}</div><section class="p1-service-migration" data-service-power>${power.html}</section>
+        ${C.phaserCity?.planning?`<section class="p1-service-migration" data-service-power-map><h3>Local power map</h3><p>Green: connected · red: no powered road · amber: limited or isolated · blue: connected generator · gray: no demand · purple: construction. This shows grid access, not guaranteed building output.</p><button type="button" data-power-map-toggle aria-pressed="${this.powerMapActive()}" ${inspect?'':'disabled'}>${this.powerMapActive()?'Close power map':'Show power map'}</button></section>`:''}
         <div class="p1-services-issues">
         ${housing?`<div class="p1-service-housing-action"><span data-service-housing-gap>${gap}</span><span data-service-housing-preview>${esc(buildText)}</span><small>Buying alone adds no residents or housing. Finish construction; service, supply, crises and migration can change the estimate.</small>${build?.reduction>0?`<button type="button" data-service-housing ${inspect?'':'disabled'}>Review Housing Block</button>`:'<small>Do not buy a home just to fix this shortage until a useful plot is available.</small>'}${upgrade?.reduction>0?`<span data-service-housing-upgrade-preview>${esc(upgradeText)}</span><button type="button" data-service-housing-upgrade ${inspect?'':'disabled'}>Review house upgrade</button>`:''}</div>`:''}
         ${s.healthy?'<p>✅ All city services are healthy.</p>':''}</div><section class="p1-service-migration" data-service-migration><h3>Population &amp; migration</h3><div data-service-migration-body>${migration}</div></section>`;
       const active=document.activeElement,row=active?.closest?.('[data-service-lot]'),lotKey=row?.dataset.serviceLot;
-      const focusPower=active?.hasAttribute?.('data-service-power-action'),focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing'),focusUpgrade=active?.hasAttribute?.('data-service-housing-upgrade');
+      const focusMap=active?.hasAttribute?.('data-power-map-toggle'),focusPower=active?.hasAttribute?.('data-service-power-action'),focusClose=active?.classList?.contains('p1-services-close'),focusHousing=active?.hasAttribute?.('data-service-housing'),focusUpgrade=active?.hasAttribute?.('data-service-housing-upgrade');
       const scroll=this.panel.scrollTop;
       // The migration heading is also the player's scroll destination.
       // Keep that section physically attached when a real road/housing
@@ -197,6 +205,7 @@
         const lot=lots.find(b=>row.dataset.serviceLot===b.x+','+b.y),button=row.querySelector('button');
         button.onclick=e=>this.locate(lot,button.hasAttribute('data-service-plan'),e.detail===0);
       }
+      const mapButton=this.panel.querySelector('[data-power-map-toggle]');if(mapButton)mapButton.onclick=()=>this.powerMapAction();
       const powerButton=this.panel.querySelector('[data-service-power-action]');if(powerButton)powerButton.onclick=()=>this.powerAction(power.action);
       const house=this.panel.querySelector('[data-service-housing]');
       if(house)house.onclick=()=>{if(this.world.world.tool?.mode!=='inspect'||!(C.MultiResourceEconomy?.previewHousing?.(this.world)?.build?.reduction>0)){this.render();return}this.close();this.collapseDock();C.phaserCity.catalog.open(null,{reviewId:'house',opener:this.fab})};
@@ -209,7 +218,7 @@
         const manager=C.phaserCity?.manager;
         if(manager?.hasOpenPeek?.())manager.togglePlotDetails?.(true);
       };
-      const nextFocus=focusPower?powerButton:focusClose?this.panel.querySelector('.p1-services-close'):focusHousing?house:focusUpgrade?upgradeButton:lotKey?[...this.panel.querySelectorAll('[data-service-lot]')].find(el=>el.dataset.serviceLot===lotKey)?.querySelector('button'):null;
+      const nextFocus=focusMap?mapButton:focusPower?powerButton:focusClose?this.panel.querySelector('.p1-services-close'):focusHousing?house:focusUpgrade?upgradeButton:lotKey?[...this.panel.querySelectorAll('[data-service-lot]')].find(el=>el.dataset.serviceLot===lotKey)?.querySelector('button'):null;
       nextFocus?.focus({preventScroll:true});
     }
   }
