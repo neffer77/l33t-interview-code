@@ -14,6 +14,7 @@
     set: { id: 'contains-duplicate', label: 'Set operations', choices: 'setChoice', trace: 'setTrace', model: A?.setOps, codingNav: true },
     queue: { id: 'level-order', label: 'Queue operations', choices: 'queueChoice', trace: 'queueTrace', model: A?.queueOps, codingNav: true },
     recursion: { id: 'max-depth-tree', label: 'Recursive calls', choices: 'recursionChoice', trace: 'recursionTrace', model: A?.recursionOps, codingNav: true },
+    shelf: { id: 'binary-search', label: 'Inclusive shelf binary search operations', practiceLabel: 'Practice shelf binary search operations', choices: 'shelfChoice', trace: 'shelfTrace', model: A?.shelfOps, codingNav: true, leadRetry: true, revealFirst: true },
     stock: { id: 'max-profit', label: 'Earlier-price running minimum operations', practiceLabel: 'Practice running minimum operations', choices: 'stockChoice', trace: 'stockTrace', model: A?.stockOps, codingNav: true, leadRetry: true, revealFirst: true },
     minimum: { id: 'find-min-rotated', label: 'Minimum-boundary binary search operations', practiceLabel: 'Practice minimum-boundary binary search operations', choices: 'minimumChoice', trace: 'minimumTrace', model: A?.minimumOps, codingNav: true, leadRetry: true, revealFirst: true },
     histogram: { id: 'largest-rectangle', label: 'Monotonic histogram stack operations', practiceLabel: 'Practice monotonic histogram stack operations', choices: 'histogramChoice', trace: 'histogramTrace', model: A?.histogramOps, codingNav: true, leadRetry: true, revealFirst: true },
@@ -917,9 +918,9 @@
 
   function restorePrep(view, prep, moreApproachesOpen = false) {
     // A cold Code card may mount before the real City/catalog origin is
-    // resolved. Preserve the saved stock operation route, but never reveal
+    // resolved. Preserve the saved city-only operation route, but never reveal
     // it until the exact existing origin gate validates the current job.
-    if (prep.mode === 'stock' && !approachFor(view.parent.id)) return;
+    if (['stock','shelf'].includes(prep.mode) && !approachFor(view.parent.id)) return;
     view.prep = prep;
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
     if (prep.mode === 'dispatch-transfer') return showDispatchTransfer(view, prep.revealed, false);
@@ -1615,10 +1616,10 @@
     if (!card || !parent) return;
     if (pendingBoardUndo && pendingBoardUndo.parent !== parent.id) pendingBoardUndo = null;
     if (active?.editor === editor && active.parent.id === parent.id && active.panel.isConnected) {
-      if (active.prep?.mode === 'stock' && (active.prepContext !== prepContext(parent.id) || !approachFor(parent.id))) closeApproach(active, false);
+      if (['stock','shelf'].includes(active.prep?.mode) && (active.prepContext !== prepContext(parent.id) || !approachFor(parent.id))) closeApproach(active, false);
       if (!active.prep && !active.exercise) {
         const route = readRoute();
-        if (route?.parent === parent.id && route.prep?.mode === 'stock'
+        if (route?.parent === parent.id && ['stock','shelf'].includes(route.prep?.mode)
             && route.context === prepContext(parent.id) && approachFor(parent.id)) restorePrep(active, route.prep);
       }
       addScratchEntry(active);
