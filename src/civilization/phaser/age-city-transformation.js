@@ -33,8 +33,48 @@
   function installCapabilities(stateValue,world){if(!world)return false;const p=world.constructor?.prototype||Object.getPrototypeOf(world);if(!p||p.__r10AgeCapabilities)return true;p.__r10AgeCapabilities=true;const effects=p.buildingEffects,service=p.serviceProfile;p.buildingAgeCapability=function(x,y){return buildingCapability(this.previewEffectState||C.game?.state||this.state||stateValue,this,x,y)};if(typeof effects==='function')p.buildingEffects=function(x,y){const fx=effects.call(this,x,y);if(!fx)return fx;const cap=this.buildingAgeCapability(x,y),m=cap.multiplier;return{...fx,ageCapability:cap,ageCapabilityMultiplier:m,population:Math.round((Number(fx.population)||0)*m),energy:Math.round((Number(fx.energy)||0)*m),happiness:Math.round((Number(fx.happiness)||0)*Math.min(1.12,m)),moneyRate:Number(((Number(fx.moneyRate)||0)*m).toFixed(1)),researchRate:Number(((Number(fx.researchRate)||0)*m).toFixed(1))}};if(typeof service==='function')p.serviceProfile=function(x,y){const s=service.call(this,x,y);if(!s)return s;const cap=this.buildingAgeCapability(x,y),m=cap.multiplier;return{...s,ageCapability:cap,ageCapabilityMultiplier:m,powerSupply:Math.round((Number(s.powerSupply)||0)*m),housingCapacity:Math.round((Number(s.housingCapacity)||0)*m)}};return true}
   function keep(scene,obj){if(!obj)return obj;(scene.__r10AgeObjects||(scene.__r10AgeObjects=[])).push(obj);return obj}
   function clear(scene){for(const o of scene?.__r10AgeObjects||[])try{o?.destroy?.()}catch{}if(scene)scene.__r10AgeObjects=[]}
-  function roadSegments(mask){const out=[];if(mask&1)out.push([0,-16]);if(mask&2)out.push([32,0]);if(mask&4)out.push([0,16]);if(mask&8)out.push([-32,0]);return out}
-  function drawRoadOverlay(scene,r,p,lvl){const age=PROFILES[lvl],g=keep(scene,scene.add.graphics().setDepth(scene.iso.depth(r.x,r.y,6.5))),segs=roadSegments(r.mask||0);if(lvl===1){g.lineStyle(2,age.roadAccent,.42);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx,p.y+dy);g.strokePath()}for(let i=-2;i<=2;i++){g.fillStyle(age.roadAccent,.45);g.fillRect(p.x+i*6-1,p.y-1,2,2)}}else if(lvl===2){g.fillStyle(age.roadAccent,.42);for(let i=0;i<5;i++)g.fillCircle(p.x-12+i*6,p.y+((i%2)*2-1),1.3)}else if(lvl===3){g.lineStyle(1,age.roadAccent,.65);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.78,p.y+dy*.78);g.strokePath()}}else if(lvl===4){g.lineStyle(2,age.roadAccent,.72);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.72,p.y+dy*.72);g.strokePath()}g.fillStyle(0xbcc3c8,.55);g.fillRect(p.x-2,p.y-2,4,4)}else if(lvl===5){g.lineStyle(2,age.roadAccent,.72);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.82,p.y+dy*.82);g.strokePath()}g.fillStyle(age.roadAccent,.92);g.fillCircle(p.x,p.y,2)}else{g.lineStyle(3,age.roadAccent,.82);for(const [dx,dy] of segs){g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+dx*.88,p.y+dy*.88);g.strokePath()}g.lineStyle(1,0xb5f4ef,.9);g.strokeCircle(p.x,p.y,4)}if((r.x+r.y)%3===0&&lvl>=2)drawRoadFixture(scene,r,p,lvl)}
+  // The committed road mask is in grid order, not screen compass order.
+  // Match the cobble atlas/fallback ribbon at the midpoint of each shared
+  // diamond edge. The preceding overlay aimed at the diamond vertices,
+  // drawing apparent branches into grass even on an isolated road.
+  const ROAD_DIRECTIONS=[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]];
+  function drawRoadOverlay(scene,r,p,lvl){
+    const age=PROFILES[lvl],mask=r.mask||0,
+      arms=ROAD_DIRECTIONS.filter(([bit])=>mask&bit).map(([,x,y])=>{
+        const q=scene.toWorld(r.x+x,r.y+y);
+        return [(q.x-p.x)/2,(q.y-p.y)/2];
+      });
+    const count=arms.length,kind=count===0?'isolated':count===1?'endpoint':
+      count===2?(mask===5||mask===10?'straight':'corner'):'junction';
+    // Reuse the existing static per-road graphics object; no frame loop,
+    // new sprite, hit area, or inferred connection. Real stroke/Undo refresh
+    // the snapshot and replace this art through the existing renderer path.
+    const g=keep(scene,scene.add.graphics().setDepth(scene.iso.depth(r.x,r.y,6.5)).setName('age-road-surface'));
+    g.roadTopology={x:r.x,y:r.y,mask,kind};
+    const line=(x1,y1,x2,y2)=>{g.beginPath();g.moveTo(p.x+x1,p.y+y1);g.lineTo(p.x+x2,p.y+y2);g.strokePath()};
+    if(lvl===2){
+      g.fillStyle(age.roadAccent,.76);
+      for(const [dx,dy] of arms)for(const t of [.4,.8])g.fillCircle(p.x+dx*t,p.y+dy*t,1.4);
+    }else{
+      const width=[0,2,0,1,2,2,3][lvl],reach=[0,.88,0,.78,.72,.82,.88][lvl];
+      g.lineStyle(width,age.roadAccent,lvl===1?.64:lvl===3?.65:.82);
+      for(const [dx,dy] of arms)line(0,0,dx*reach,dy*reach);
+    }
+    // A short transverse finish indicates a street ending, not a new
+    // branch. On a through street or corner let the actual joined accents
+    // read continuously; a junction gets a compact cobbled center.
+    if(kind==='endpoint'){
+      const [dx,dy]=arms[0],a=-dy/4,b=dx/4;
+      g.lineStyle(2,age.roadAccent,.88);line(-a,-b,a,b);
+    }else if(kind==='isolated'){
+      // Two tiny cobbles on the turning pad, well inside the tile; no
+      // centerline or arm is painted for a disconnected street.
+      g.fillStyle(age.roadAccent,.72);g.fillRect(p.x-5,p.y+1,3,2);g.fillRect(p.x+2,p.y-1,3,2);
+    }else if(kind==='junction'){
+      g.fillStyle(age.roadAccent,.88);g.fillRect(p.x-2,p.y-1,4,3);
+    }
+    if((r.x+r.y)%3===0&&lvl>=2)drawRoadFixture(scene,r,p,lvl);
+  }
   // One pixel recipe for the static road prop and its Town Center preview.
   // x,y is the existing curb anchor, never a new tile or hit area.
   const ALGORITHM_WAYFINDER=[
