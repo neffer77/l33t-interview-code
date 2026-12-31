@@ -970,7 +970,18 @@ def held_out(browser,args):
                 shell.locator('ion-tab-button[data-tab="challenge"]').tap(timeout=12000)
                 expect(shell).to_have_attribute('data-view','challenge')
                 expect(page.locator('#challengeTab #editor')).to_be_visible(timeout=20000)
-            def touch(button,action):
+            def progress_tab():
+                tab=shell.locator('ion-tab-button[data-tab="stats"]')
+                expect(tab).to_be_visible()
+                hit=tab.evaluate("""b=>{const icon=b.querySelector('ion-icon'),r=(icon||b).getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  return {x,y,owned:b.contains(document.elementFromPoint(x,y))}}""")
+                assert hit['owned'],hit
+                page.touchscreen.tap(hit['x'],hit['y'])
+                expect(shell).to_have_attribute('data-view','stats')
+                progress=page.locator('#heldOutTransferProgress')
+                expect(progress).to_be_visible(timeout=25000)
+                return progress
+            def touch(button,action,redraw=False):
                 button.scroll_into_view_if_needed()
                 hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
                   return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
@@ -978,12 +989,29 @@ def held_out(browser,args):
                 page.evaluate("""()=>{window.__heldTouch=null;document.addEventListener('click',e=>{
                   window.__heldTouch={trusted:e.isTrusted,action:e.target.closest('[data-pp-action]')?.dataset.ppAction};
                 },{once:true,capture:true})}""")
-                page.touchscreen.tap(hit['x'],hit['y'])
+                if redraw and args.engine=='chromium':
+                    # Actual native press, original control preserved through a
+                    # real stats render between down/up; no synthetic DOM click.
+                    cdp=ctx.new_cdp_session(page)
+                    page.evaluate("""()=>window.__heldProgressNode=document.querySelector('#heldOutTransferProgress button')""")
+                    cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':hit['x'],'y':hit['y']}]})
+                    redraw_proof=page.evaluate("""p=>{renderStats();const b=document.querySelector('#heldOutTransferProgress button');
+                      return {same:b===window.__heldProgressNode,connected:b.isConnected,owns:b.contains(document.elementFromPoint(p.x,p.y))}} """,hit)
+                    assert redraw_proof=={'same':True,'connected':True,'owns':True},redraw_proof
+                    cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});cdp.detach()
+                    page.wait_for_function('()=>!!window.__heldTouch')
+                else:page.touchscreen.tap(hit['x'],hit['y'])
                 assert page.evaluate('()=>window.__heldTouch')=={'trusted':True,'action':action}
             code_tab()
             expect(page.locator('[data-held-out-wait]')).to_contain_text('Unseen interview challenge opens')
             expect(page.get_by_role('button',name='Start unseen Python challenge')).to_have_count(0)
             expect(page.get_by_text('Cancel neighboring pairs',exact=True)).to_have_count(0)
+            progress=progress_tab()
+            expect(progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
+            expect(progress.locator('[data-transfer-source]')).to_contain_text('independent first Valid Parentheses acceptance')
+            expect(progress.locator('button')).not_to_be_visible()
+            expect(progress).not_to_contain_text('Cancel neighboring pairs')
+            code_tab()
             # Exact two-day boundary after real source receipt, not a seeded
             # save or an injected eligibility/accepted-result marker.
             due=datetime.fromtimestamp(source['gate']['deadline']/1000,tz=timezone.utc)
@@ -991,6 +1019,10 @@ def held_out(browser,args):
             expect(page.locator('[data-held-out-wait]')).to_be_visible()
             expect(page.get_by_role('button',name='Start unseen Python challenge')).to_have_count(0)
             expect(page.get_by_text('Cancel neighboring pairs',exact=True)).to_have_count(0)
+            assert page.evaluate('k=>localStorage.getItem(k)',key) is None
+            progress=progress_tab()
+            expect(progress.locator('[data-transfer-phase]')).to_have_text('Waiting 48 hours')
+            expect(progress.locator('button')).not_to_be_visible()
             assert page.evaluate('k=>localStorage.getItem(k)',key) is None
             page.clock.set_fixed_time(due);page.reload(wait_until='domcontentloaded');code_tab()
             expect(page.locator('[data-held-out-wait]')).to_have_count(0)
@@ -1019,9 +1051,21 @@ def held_out(browser,args):
                   placed:Codeopolis.game.world.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),
                   boards:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.phonePractice.')).map(k=>[k,localStorage.getItem(k)]))})""")
             before=ledger();assert before['boards'],before
-            touch(entry,'held-out-open')
+            # Direct Progress resume also works when a distinct Assemble
+            # board is still active (the saved typed draft must not be replaced).
+            if width==320:
+                page.get_by_role('button',name='Assemble',exact=True).tap()
+                expect(board.locator('[data-pp-piece]')).to_have_count(1)
+            progress=progress_tab()
+            expect(progress.locator('[data-transfer-phase]')).to_have_text('Ready now')
+            expect(progress.get_by_role('button',name='Start delayed Python')).to_be_visible()
+            expect(progress.locator('[data-transfer-first]')).not_to_be_visible()
+            assert page.evaluate('k=>localStorage.getItem(k)',key) is None
+            touch(progress.get_by_role('button',name='Start delayed Python'),'held-out-progress',redraw=True)
+            expect(shell).to_have_attribute('data-view','challenge')
             panel=page.locator('[data-approach-practice][data-pp-section="held-out"]')
             expect(panel.get_by_role('heading',name='Cancel neighboring pairs')).to_be_visible()
+            expect(panel.get_by_role('heading',name='Cancel neighboring pairs')).to_be_focused()
             expect(panel.locator('[data-pp-action="scratch-select"]')).to_have_count(0)
             expect(panel.get_by_role('button',name='Assemble')).to_have_count(0)
             expect(panel.get_by_role('button',name='Hint')).to_have_count(0)
@@ -1034,30 +1078,61 @@ def held_out(browser,args):
             assert first=={'at':source['gate']['deadline'],'outcome':'additional'},first
             assert page.evaluate('()=>window.__heldRewards')==0
             assert ledger()==before,'Measured held-out failure modified ordinary mission/ledger'
+            progress=progress_tab()
+            expect(progress.locator('[data-transfer-first]')).to_contain_text('First completed check: Additional tests did not pass')
+            expect(progress.locator('[data-transfer-latest]')).to_contain_text('Latest completed check: Additional tests did not pass')
+            touch(progress.get_by_role('button',name='Review and retry delayed Python'),'held-out-progress')
+            expect(field).to_have_value(shortcut)
             panel.locator('[data-pp-action="approach-close"]').tap()
             expect(editor).to_have_value(typed)
             page.reload(wait_until='domcontentloaded');code_tab()
             review=page.get_by_role('button',name='Review unseen challenge result',exact=True)
-            touch(review,'held-out-open')
+            expect(review).to_be_visible()
+            progress=progress_tab()
+            expect(progress.locator('[data-transfer-phase]')).to_have_text('Result recorded')
+            expect(progress.locator('[data-transfer-first]')).to_contain_text('Additional tests did not pass')
+            expect(progress.locator('[data-transfer-latest]')).to_contain_text('Additional tests did not pass')
+            touch(progress.get_by_role('button',name='Review and retry delayed Python'),'held-out-progress',redraw=True)
             expect(field).to_have_value(shortcut)
             expect(panel).to_contain_text('First completed check: additional tests did not pass.')
             page.evaluate("()=>{window.__heldRewards=0;Codeopolis.events.on('coding:rewarded',()=>window.__heldRewards++)}")
+            page.clock.set_fixed_time(due+timedelta(milliseconds=1))
             field.fill(solution);field.blur();expect(submit).to_be_enabled(timeout=60000);touch(submit,'scratch-check')
             expect(panel.get_by_role('status')).to_contain_text('All Python tests passed.',timeout=30000)
             expect(panel).to_contain_text('First completed check: additional tests did not pass.')
             result=page.evaluate('k=>JSON.parse(localStorage.getItem(k))',key)
             assert result['passedDraft']==solution and result['first']==first,result
+            assert result['latest']=={'at':source['gate']['deadline']+1,'outcome':'passed'},result
             assert page.evaluate('()=>window.__heldRewards')==0
             assert ledger()==before,'Measured held-out retry modified ordinary mission/ledger'
             if args.out:
                 args.out.mkdir(parents=True,exist_ok=True);page.screenshot(path=str(args.out/f'held-out-{width}.png'))
             panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
-            page.reload(wait_until='domcontentloaded');code_tab();touch(review,'held-out-open')
+            page.reload(wait_until='domcontentloaded');code_tab()
+            progress=progress_tab()
+            expect(progress.locator('[data-transfer-first]')).to_contain_text('First completed check: Additional tests did not pass')
+            expect(progress.locator('[data-transfer-latest]')).to_contain_text('Latest completed check: All Python tests passed')
+            expect(progress.locator('[data-transfer-draft]')).to_contain_text('Current saved draft passed all Python tests')
+            if args.out:page.screenshot(path=str(args.out/f'held-out-progress-{width}.png'))
+            review_progress=progress.get_by_role('button',name='Review and retry delayed Python')
+            if width==390:
+                review_progress.focus();expect(review_progress).to_be_focused()
+                page.evaluate("""()=>{window.__transferKeyboard=null;document.addEventListener('click',e=>{
+                   window.__transferKeyboard={trusted:e.isTrusted,action:e.target.closest('[data-pp-action]')?.dataset.ppAction};
+                },{once:true,capture:true})}""")
+                page.keyboard.press('Enter')
+                assert page.evaluate('()=>window.__transferKeyboard')=={'trusted':True,'action':'held-out-progress'}
+                expect(panel.get_by_role('heading',name='Cancel neighboring pairs')).to_be_focused()
+            else:touch(review_progress,'held-out-progress')
+
+            expect(field).to_have_value(solution)
+            panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
+            touch(review,'held-out-open')
             expect(field).to_have_value(solution)
             expect(panel.get_by_role('status')).to_contain_text('Current saved draft passed all Python tests.')
             expect(panel).to_contain_text('First completed check: additional tests did not pass.')
             assert ledger()==before,'Cold measured result changed ordinary mission/ledger'
-            print(f'{width}x{height}: actual paid Park and first independent Python Valid Parentheses; clock-only exact 48h gate; trusted hidden fail, cold retry pass, immutable first check, separate drafts/ledger: OK',flush=True)
+            print(f'{width}x{height}: actual paid Park and first independent Python Valid Parentheses; clock-only exact 48h gate; trusted Progress start/resume across real redraw, hidden fail, cold latest retry pass, immutable first check, separate drafts/ledger: OK',flush=True)
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
