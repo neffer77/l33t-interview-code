@@ -30,7 +30,7 @@ class Phase26UI{
     if(!host||!root?.summary)return;
     const current=typeof state!=='undefined'?state:this.game.state;
     let store=null;try{store=window.localStorage}catch{}
-    const models=[root,root.hash].filter(Boolean);
+    const models=root.tracks||[root,root.hash].filter(Boolean);
     for(const U of models)this.refreshTransferTrack(host,U,store,current);
     const waiting=models.map(U=>U.summary(store,current)).filter(m=>m.phase==='waiting').map(m=>m.deadline).sort((a,b)=>a-b)[0]??null;
     if(waiting!==this.transferWakeAt){
@@ -39,13 +39,13 @@ class Phase26UI{
     }
   }
   refreshTransferTrack(host,U,store,current){
-    const isHash=U.trackId==='hash',suffix=isHash?'Hash':'',id='heldOutTransferProgress'+suffix,titleId='heldOutTransferTitle'+suffix;
+    const isStack=U.trackId==='stack',suffix=isStack?'':U.trackId[0].toUpperCase()+U.trackId.slice(1),id='heldOutTransferProgress'+suffix,titleId='heldOutTransferTitle'+suffix;
     let panel=host.querySelector('#'+id);
     if(!panel){
       panel=document.createElement('section');panel.id=id;panel.className='shop-item p26-transfer';
       panel.setAttribute('aria-labelledby',titleId);
       // All controls are retained while their actual evidence changes.
-      panel.innerHTML='<h3 id="'+titleId+'">Independent transfer'+(isHash?' · Two Sum':'')+'</h3><p class="muted">A delayed, different Python problem without hints or code pieces. Practice evidence only; no City reward, mastery or readiness score.</p><div data-transfer-phase role="status" class="p26-transfer-phase"></div><p data-transfer-source class="muted"></p><p data-transfer-detail></p><div data-transfer-first></div><div data-transfer-latest></div><p data-transfer-draft class="muted"></p><button type="button" class="btn primary p26-transfer-start" data-pp-action="'+(isHash?'held-out-hash-progress':'held-out-progress')+'" hidden>Start delayed Python</button><p data-transfer-error role="status" class="muted"></p>';
+      panel.innerHTML='<h3 id="'+titleId+'">Independent transfer'+(isStack?'':' · '+U.sourceName)+'</h3>'+(isStack?'<p class="muted">A delayed, different Python problem without hints or code pieces. Practice evidence only; no City reward, mastery or readiness score.</p>':'')+'<div data-transfer-phase role="status" class="p26-transfer-phase"></div><p data-transfer-source class="muted"></p><p data-transfer-detail></p><div data-transfer-first></div><div data-transfer-latest></div><p data-transfer-draft class="muted"></p><button type="button" class="btn primary p26-transfer-start" data-pp-action="'+(isStack?'held-out-progress':'held-out-'+U.trackId+'-progress')+'" hidden>Start delayed Python</button><p data-transfer-error role="status" class="muted"></p>';
       host.insertBefore(panel,host.querySelector(':scope > h3')||null);
       panel.querySelector('button').onclick=()=>{
         const current=typeof state!=='undefined'?state:this.game.state;

@@ -489,29 +489,33 @@
 
   let heldOutWake=null,heldOutWakeAt=null,heldOutRun=null;
   const timedMockActive=()=>typeof currentMock==='function'&&!!currentMock();
-  const transferTrack=id=>id==='hash'?U?.hash:U;
-  const transferAction=id=>id==='hash'?'held-out-hash-open':'held-out-open';
+  const transferTracks=()=>U?.tracks||[U,U?.hash].filter(Boolean);
+  const transferTrack=id=>transferTracks().find(track=>track.trackId===id);
+  const transferAction=id=>id==='stack'?'held-out-open':'held-out-'+id+'-open';
   function addHeldOutEntry(view) {
     const deadlines=[];
-    for(const track of [U,U?.hash].filter(Boolean)){
-      const isHash=track.trackId==='hash',action=transferAction(track.trackId);
-      const waitAttr=isHash?'data-held-out-hash-wait':'data-held-out-wait';
+    let waits=view.switcher.querySelector('.pp-held-out-waits');
+    for(const track of transferTracks()){
+      const isStack=track.trackId==='stack',action=transferAction(track.trackId);
+      const waitAttr=isStack?'data-held-out-wait':'data-held-out-'+track.trackId+'-wait';
       const entry=view.switcher.querySelector('[data-pp-action="'+action+'"]');
       let note=view.switcher.querySelector('['+waitAttr+']');
       const gate=timedMockActive()?null:track.gate(state);
       const waiting=gate&&!gate.ready?gate.deadline:null;
       if(waiting!=null){
         deadlines.push(waiting);
-        if(!note){note=el('p','pp-subtle pp-held-out-wait');note.setAttribute(waitAttr,'');view.switcher.prepend(note)}
-        text(note,(isHash?'Two Sum transfer opens ':'Unseen interview challenge opens ')+new Date(waiting).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'2-digit'}));
+        if(!waits){waits=el('div','pp-subtle pp-held-out-waits');waits.setAttribute('aria-label','Delayed practice availability');view.switcher.prepend(waits)}
+        if(!note){note=el('p','pp-held-out-wait');note.setAttribute(waitAttr,'');waits.append(note)}
+        text(note,(isStack?'Unseen interview challenge opens ':track.sourceName+' transfer opens ')+new Date(waiting).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'2-digit'}));
       }else note?.remove();
       if(!gate?.ready){entry?.remove();continue}
       const data=track.load(storage('localStorage'),state);
-      const label=isHash?(data?.first?'Review Two Sum transfer result':data?'Resume Two Sum transfer':'Start Two Sum transfer')
-        :(data?.first?'Review unseen challenge result':data?'Resume unseen Python challenge':'Start unseen Python challenge');
+      const label=isStack?(data?.first?'Review unseen challenge result':data?'Resume unseen Python challenge':'Start unseen Python challenge')
+        :(data?.first?'Review '+track.sourceName+' transfer result':data?'Resume '+track.sourceName+' transfer':'Start '+track.sourceName+' transfer');
       if(entry)text(entry,label);
       else view.switcher.insertBefore(button(label,action),view.switcher.querySelector('.pp-subtle'));
     }
+    if(waits&&!deadlines.length)waits.remove();
     const waiting=deadlines.sort((a,b)=>a-b)[0]??null;
     if(heldOutWakeAt!==waiting){
       clearTimeout(heldOutWake);heldOutWakeAt=waiting;
@@ -1480,7 +1484,10 @@
     }
     if (action === 'think-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
-    if (action === 'held-out-open'||action==='held-out-hash-open') return openHeldOut(view,action==='held-out-hash-open'?'hash':'stack');
+    if(action==='held-out-open'||/^held-out-[a-z]+-open$/.test(action)){
+      const heldTrack=transferTracks().find(t=>transferAction(t.trackId)===action);
+      if(heldTrack)return openHeldOut(view,heldTrack.trackId);
+    }
     if (action === 'scratch-open') return openScratchProblem(view);
     if (action === 'scratch-resume') {
       const problem = H?.resume(storage('localStorage'));
