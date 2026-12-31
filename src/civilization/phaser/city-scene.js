@@ -170,7 +170,7 @@
       for(const cue of this.connectionCues.values())if(cue.label)this.tweens.killTweensOf(cue.label);
       for(const ref of this.buildingRefs.values())C.BuildingTierVisuals?.clearConstructionMark?.(ref);
       C.ExistingSystemWorldVenues?.destroy?.(this);C.ExistingSystemWorldVenues?.clearEffects?.(this);
-      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor();C.ExistingSystemWorldVenues?.render?.(this)}
+      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor();C.ExistingSystemWorldVenues?.render?.(this);C.LivingCityCitizens?.restoreNeighborhood?.(this,this.snapshot)}
     /* The playable grid is a wide, short diamond and no viewport shares that
        shape, so framing it always leaves empty space around it. Fill that with
        the same grass lattice, behind everything, so the city sits in a

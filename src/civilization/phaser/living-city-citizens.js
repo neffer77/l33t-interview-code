@@ -107,7 +107,61 @@ function key(p){return`${p.x},${p.y}`}function roadSet(s){return new Set((s?.roa
   }function destinations(s){return(s?.buildings||[]).filter(b=>Number(b.progress)>=1).map(b=>({x:b.x,y:b.y,id:b.id,name:b.name||b.id,district:b.district||'core'}))}function populationFor(s){const pop=Math.max(0,Number(s?.populationSummary?.population)||0);if(!pop)return 0;const d=destinations(s).length,r=(s?.roads||[]).length,physical=Math.max(1,Math.floor(d+r/8));/* A few people out for a walk, not a crowd.
      It was one figure per two residents and two per building, which put thirteen
      on the road in a five-building town; a stroll reads as a stroll only when
-     there is room around each walker. */return Math.max(1,Math.min(MAX_CITIZENS,Math.ceil(pop/5),physical))}function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/(24*60)}function plan(s,index=0,clock=clockNow()){const ds=destinations(s);if(ds.length<2)return null;const home=ds[index%ds.length],seed=index*3+1,workDistrict=ds[seed%ds.length]?.district||home.district,base={home,from:home,indexSeed:index,workDistrict},sched=C.CitizenSchedules?.schedule?.(s,base,clock),to=sched?.destination||ds[seed%ds.length],person=C.CitizenIdentities?.identity?.(index,home,workDistrict)||{id:`citizen-${index}`,name:`Citizen ${index+1}`,role:'Engineer',workDistrict};return{from:home,to,path:route(s,home,to),home,activity:sched?.activity||'walking',period:sched?.period||'workday',workDistrict,person}}function clear(scene){C.CitizenDialogueMentorship?.close?.(scene);for(const c of scene?.livingCitizens||[]){scene.tweens?.killTweensOf?.([c.sprite,c.shadow,c.badge,c.nameplate,c.step].filter(Boolean));c.sprite?.destroy?.();c.shadow?.destroy?.();c.badge?.destroy?.();c.nameplate?.destroy?.()}/* Bump the generation so walks already queued on a setTimeout do not wake up
+     there is room around each walker. */return Math.max(1,Math.min(MAX_CITIZENS,Math.ceil(pop/5),physical))}/* Road-front residents share the existing decorative population budget.
+   A home is a real commissioned housing profile, not a fictional work site.
+   Reserve one distinct doorway, then at most one connected street segment:
+   a deliberately small local stroll, never a claim of per-lot occupancy. */
+function neighborhoodPlans(s){
+  const budget=populationFor(s),roads=roadSet(s),used=new Set(),out=[];
+  const homes=(s?.buildings||[]).filter(b=>b.id!=='camp'&&b.progress>=1&&!b.construction&&b.service?.housingCapacity>0&&b.service.roadConnected===true)
+    .sort((a,b)=>a.y-b.y||a.x-b.x);
+  for(const b of homes){
+    if(out.length>=budget)break;
+    const doors=new Map();
+    for(let y=b.y;y<b.y+(b.footprint?.h||1);y++)for(let x=b.x;x<b.x+(b.footprint?.w||1);x++)
+      for(const r of neighbors({x,y},roads))if(!used.has(key(r)))doors.set(key(r),r);
+    // Prefer the visible foreground side of the isometric building.
+    const ordered=[...doors.values()].sort((a,b)=>b.x+b.y-a.x-a.y||a.x-b.x);
+    const door=ordered[0];if(!door)continue;
+    used.add(key(door));
+    const next=neighbors(door,roads).filter(r=>!used.has(key(r))).sort((a,b)=>b.x+b.y-a.x-a.y||a.x-b.x)[0];
+    if(next)used.add(key(next));
+    out.push({home:{id:b.id,x:b.x,y:b.y,placedAt:b.placedAt},path:next?[door,next]:[door]});
+  }
+  return out;
+}
+function reducedMotion(){return C.CityPayoff?.reducedMotion?.()??!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
+function spawnNeighborhood(scene,plan,i){
+  const [a,b]=plan.path,at=point(scene,a),depth=t=>C.PixelWorldProjection?.depth?.(t.x,t.y,60)||900;
+  const fr=citizenArt(scene,i),sprite=fr?scene.add.image(at.x,at.y-5,ATLAS,fr).setOrigin(.5,1).setDepth(depth(a)):
+      scene.add.circle(at.x,at.y-5,3,0x8ee3c1,1).setDepth(depth(a));
+  // Always outdoors. Use the same actual city-energy presentation as the
+  // deferred legacy projector, so a redraw doesn't flash at unit opacity/scale
+  // before living-city:citizens-rendered applies its quiet/energetic style.
+  const projection=C.CityVisualStateProjection;
+  const style=projection?.citizenPresentation?.(projection.profile(C.game?.state||window.state||{}))||{alpha:.72,scale:.9};
+  sprite.setVisible(true).setAlpha(style.alpha).setScale(style.scale);
+  const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth(a)-1)||null;
+  const c={id:'neighborhood:'+key(plan.home)+':'+plan.home.placedAt,neighborhood:true,home:plan.home,route:plan.path,sprite,shadow,activity:'walking',gen:scene.citizenGen};
+  // Never steal a map/road/placement touch. Unlike the legacy NPC dialogue
+  // figures these are visual neighborhood details, not actionable entities.
+  sprite.setName?.(c.id);
+  if(!b||reducedMotion())return c;
+  const end=point(scene,b),step={t:0};c.step=step;
+  let last=0;
+  scene.tweens.add({targets:step,t:1,duration:2400,yoyo:true,repeat:-1,hold:850,repeatDelay:1300,ease:'Sine.easeInOut',
+    onUpdate:()=>{
+      if(!sprite.active||c.gen!==scene.citizenGen)return;
+      const forward=step.t>=last;
+      const dx=(end.x-at.x)*(forward?1:-1),dy=(end.y-at.y)*(forward?1:-1),frames=walkFrames(scene,i,dy<0?'b':'f');
+      sprite.setFlipX?.(dx<0);
+      const frame=frames?.[Math.floor(step.t*FRAMES_PER_TILE)%WALK_FRAMES];if(frame&&frame!==sprite.frame?.name)sprite.setFrame?.(frame);
+      const x=at.x+(end.x-at.x)*step.t,y=at.y-5+(end.y-at.y)*step.t,d=step.t===0?depth(a):step.t===1?depth(b):Math.max(depth(a),depth(b));
+      sprite.setPosition(x,y).setDepth(d);shadow?.setPosition(x,y).setDepth(d-1);last=step.t;
+    }});
+  return c;
+}
+function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/(24*60)}function plan(s,index=0,clock=clockNow()){const ds=destinations(s);if(ds.length<2)return null;const home=ds[index%ds.length],seed=index*3+1,workDistrict=ds[seed%ds.length]?.district||home.district,base={home,from:home,indexSeed:index,workDistrict},sched=C.CitizenSchedules?.schedule?.(s,base,clock),to=sched?.destination||ds[seed%ds.length],person=C.CitizenIdentities?.identity?.(index,home,workDistrict)||{id:`citizen-${index}`,name:`Citizen ${index+1}`,role:'Engineer',workDistrict};return{from:home,to,path:route(s,home,to),home,activity:sched?.activity||'walking',period:sched?.period||'workday',workDistrict,person}}function clear(scene){C.CitizenDialogueMentorship?.close?.(scene);for(const c of scene?.livingCitizens||[]){scene.tweens?.killTweensOf?.([c.sprite,c.shadow,c.badge,c.nameplate,c.step].filter(Boolean));c.sprite?.destroy?.();c.shadow?.destroy?.();c.badge?.destroy?.();c.nameplate?.destroy?.()}/* Bump the generation so walks already queued on a setTimeout do not wake up
      and start tweening sprites this call just destroyed. refresh() runs on seven
      different world events, so several generations can otherwise overlap. */
   if(scene){scene.livingCitizens=[];scene.citizenGen=(scene.citizenGen||0)+1}}function activityGlyph(a){return({resting:'·',commuting:'→',socializing:'☻',work:'⚒',craft:'⚒',market:'¤',study:'?',research:'?',compute:'⌘',maintain:'⚙',operate:'⚙',inspect:'!',respond:'!'})[a]||'•'}function point(scene,p){return scene?.toWorld?scene.toWorld(p.x,p.y):{x:p.x*32+16,y:p.y*32+16}}function updateSchedule(scene,c,s,clock=clockNow()){const sched=C.CitizenSchedules?.schedule?.(s,c,clock);if(!sched?.destination)return false;c.activity=sched.activity;c.period=sched.period;c.to=sched.destination;const iso=scene.fromWorld?.(c.sprite.x,c.sprite.y+5)||{x:c.to.x,y:c.to.y};setRoute(scene,c,s,route(s,{x:Math.round(iso.x),y:Math.round(iso.y)},c.to));updateBadge(scene,c.badge,c.activity);C.events?.emit?.('living-city:citizen-activity',{id:c.id,name:c.name,role:c.role,activity:c.activity,period:c.period,destination:c.to?.id});return true}function spawn(scene,s){if(!scene||!s)return[];
@@ -115,7 +169,7 @@ function key(p){return`${p.x},${p.y}`}function roadSet(s){return new Set((s?.roa
      on their own doorstep, so any world change teleported the whole population home
      mid-errand — the single most visible thing wrong with how people moved. */
   const resume=new Map();for(const c of scene.livingCitizens||[]){if(c?.id&&c.sprite?.active)resume.set(c.id,{x:c.sprite.x,y:c.sprite.y})}
-  clear(scene);const n=populationFor(s),out=[];for(let i=0;i<n;i++){const p=plan(s,i);if(!p||p.path.length<2)continue;
+  clear(scene);const n=populationFor(s),local=neighborhoodPlans(s),out=local.map((p,i)=>spawnNeighborhood(scene,p,i));for(let i=local.length;i<n;i++){const p=plan(s,i);if(!p||p.path.length<2)continue;
   let startTile=p.path[0],routePath=p.path,held=null;const back=resume.get(p.person?.id);
   if(back){const iso=scene.fromWorld?.(back.x,back.y+5);
     if(iso){const at={x:Math.round(iso.x),y:Math.round(iso.y)},rp=route(s,at,p.to);
@@ -126,7 +180,7 @@ function key(p){return`${p.x},${p.y}`}function roadSet(s){return new Set((s?.roa
   const first=held?{x:held.x,y:held.y+5}:point(scene,startTile),depth=C.PixelWorldProjection?.depth?.(startTile.x,startTile.y,60)||900,art=citizenArt(scene,i),sprite=art?scene.add.image(first.x,first.y-5,ATLAS,art).setOrigin(.5,1).setDepth(depth):scene.add.circle(first.x,first.y-5,3,i%3===0?0xffd166:i%3===1?0x8ee3c1:0x9ab8ff,1).setDepth(depth);if(!art)sprite.setStrokeStyle?.(1,0x142129,.9);/* A soft contact shadow. Without one the figures had no ground contact and,
      drawn in the same tans and greys as the cobbles, dissolved into the road. The
      shadow stays put while the body bobs, which also sells the footfalls. */
-  const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth-1)||null;if(indoors){sprite.setAlpha?.(0);shadow?.setAlpha?.(0)}const badge=makeBadge(scene,sprite.x,labelY(sprite).top,p.activity,sprite.depth+1).setVisible(false),nameplate=scene.add.text(sprite.x,labelY(sprite).bot,p.person.name,{fontFamily:'system-ui',fontSize:'7px',color:'#dcecff',backgroundColor:'#0b151fcc',padding:{x:2,y:1}}).setOrigin(.5,0).setDepth(sprite.depth+1).setVisible(false),citizen={...p.person,indexSeed:i,gen:scene.citizenGen,sprite,shadow,artFront:art,artBack:art?citizenArt(scene,i,'back'):null,walk:{f:walkFrames(scene,i,'f'),b:walkFrames(scene,i,'b')},view:'f',stride:0,badge,nameplate,route:toDoor(s,routePath).path,enters:toDoor(s,routePath).enters,index:0,from:p.from,home:p.home,to:p.to,activity:p.activity,period:p.period};sprite.setInteractive?.({useHandCursor:true});sprite.on?.('pointerover',()=>{nameplate.setText?.(`${citizen.name} · ${citizen.role}`);nameplate.setVisible?.(true);badge.setVisible?.(true)});sprite.on?.('pointerout',()=>{nameplate.setText?.(citizen.name);nameplate.setVisible?.(false);badge.setVisible?.(false)});sprite.on?.('pointerdown',()=>C.CitizenDialogueMentorship?.open?.(scene,citizen,C.game?.state||window.state,C.game?.world));out.push(citizen);walk(scene,citizen)}C.CitizenIdentities?.apply?.(out);scene.livingCitizens=out;C.events?.emit?.('living-city:citizens-rendered',{count:out.length,population:s?.populationSummary?.population||0,period:C.CitizenSchedules?.phase?.(clockNow())?.id||'workday',named:out.filter(c=>c.name).length,projection:'iso-pixel-v1'});return out}function wander(scene,c,s){
+  const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth-1)||null;if(indoors){sprite.setAlpha?.(0);shadow?.setAlpha?.(0)}const badge=makeBadge(scene,sprite.x,labelY(sprite).top,p.activity,sprite.depth+1).setVisible(false),nameplate=scene.add.text(sprite.x,labelY(sprite).bot,p.person.name,{fontFamily:'system-ui',fontSize:'7px',color:'#dcecff',backgroundColor:'#0b151fcc',padding:{x:2,y:1}}).setOrigin(.5,0).setDepth(sprite.depth+1).setVisible(false),citizen={...p.person,indexSeed:i,gen:scene.citizenGen,sprite,shadow,artFront:art,artBack:art?citizenArt(scene,i,'back'):null,walk:{f:walkFrames(scene,i,'f'),b:walkFrames(scene,i,'b')},view:'f',stride:0,badge,nameplate,route:toDoor(s,routePath).path,enters:toDoor(s,routePath).enters,index:0,from:p.from,home:p.home,to:p.to,activity:p.activity,period:p.period};sprite.setInteractive?.({useHandCursor:true});sprite.on?.('pointerover',()=>{nameplate.setText?.(`${citizen.name} · ${citizen.role}`);nameplate.setVisible?.(true);badge.setVisible?.(true)});sprite.on?.('pointerout',()=>{nameplate.setText?.(citizen.name);nameplate.setVisible?.(false);badge.setVisible?.(false)});sprite.on?.('pointerdown',()=>C.CitizenDialogueMentorship?.open?.(scene,citizen,C.game?.state||window.state,C.game?.world));out.push(citizen);walk(scene,citizen)}C.CitizenIdentities?.apply?.(out.filter(c=>!c.neighborhood));scene.livingCitizens=out;C.events?.emit?.('living-city:citizens-rendered',{count:out.length,population:s?.populationSummary?.population||0,period:C.CitizenSchedules?.phase?.(clockNow())?.id||'workday',named:out.filter(c=>c.name).length,projection:'iso-pixel-v1'});return out}function wander(scene,c,s){
   /* Strolls, not shuttles. Most trips are a walk along the roads to somewhere this
      citizen has not just been and nobody else is already heading, routed with a
      shuffled tie-break — so two people between the same corners take different
@@ -193,4 +247,4 @@ function key(p){return`${p.x},${p.y}`}function roadSet(s){return new Set((s?.roa
   function populationChanged(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene)return false;
     const want=populationFor(scene.adapter?.snapshot?.()||scene.snapshot),have=(scene.livingCitizens||[]).length;
     if(want===have)return false;queueRefresh();return true}
-  function refresh(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene)return false;spawn(scene,withScenery(scene,scene.adapter?.snapshot?.()||scene.snapshot));C.AmbientCityActivity?.render?.(scene,scene.adapter?.snapshot?.()||scene.snapshot);return true}function install(){ensureSchedules();ensureAmbient();ensureReactions();ensureIdentities();ensureDialogue();if(install._done)return true;install._done=true;for(const evt of['world:building-placed','world:building-unplaced','world:road-changed','world:building-upgraded','age:advanced','civilization:phaser-ready'])C.events?.on?.(evt,queueRefresh);C.events?.on?.('population:migrated',populationChanged);setTimeout(refresh,120);return true}C.LivingCityCitizens={VERSION,MAX_CITIZENS,SCHEDULE_URL,AMBIENT_URL,REACTION_URL,IDENTITY_URL,DIALOGUE_URL,ensureSchedules,ensureAmbient,ensureReactions,ensureIdentities,ensureDialogue,roadSet,neighbors,nearestRoad,route,destinations,populationFor,clockNow,plan,activityGlyph,point,updateSchedule,spawn,refresh,populationChanged,install};})(window.Codeopolis);
+  function refresh(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene||C.phaserCity?.active===false)return false;spawn(scene,withScenery(scene,scene.adapter?.snapshot?.()||scene.snapshot));C.AmbientCityActivity?.render?.(scene,scene.adapter?.snapshot?.()||scene.snapshot);return true}function install(){ensureSchedules();ensureAmbient();ensureReactions();ensureIdentities();ensureDialogue();if(install._done)return true;install._done=true;for(const evt of['world:building-placed','world:building-unplaced','world:road-changed','world:building-upgraded','world:construction-complete','age:advanced','civilization:phaser-ready'])C.events?.on?.(evt,queueRefresh);C.events?.on?.('population:migrated',populationChanged);C.events?.on?.('quality:preference',e=>{if(e.key==='reducedMotion')queueRefresh()});window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',queueRefresh);setTimeout(refresh,120);return true}function restoreNeighborhood(scene,s){if(C.phaserCity?.active===false)return;const has=scene?.livingCitizens?.some(c=>c.neighborhood)||neighborhoodPlans(s).length;if(has)spawn(scene,withScenery(scene,s))}C.LivingCityCitizens={VERSION,neighborhoodPlans,restoreNeighborhood,MAX_CITIZENS,SCHEDULE_URL,AMBIENT_URL,REACTION_URL,IDENTITY_URL,DIALOGUE_URL,ensureSchedules,ensureAmbient,ensureReactions,ensureIdentities,ensureDialogue,roadSet,neighbors,nearestRoad,route,destinations,populationFor,clockNow,plan,activityGlyph,point,updateSchedule,spawn,refresh,populationChanged,install};})(window.Codeopolis);

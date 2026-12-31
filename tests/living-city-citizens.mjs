@@ -10,3 +10,57 @@ const k=p=>`${p.x},${p.y}`;
 const big={populationSummary:{population:12},roads:[],buildings:[{id:'lab',name:'Lab',x:1,y:0,progress:1,footprint:{w:2,h:2}}]};const overBig=L.route(big,{x:0,y:0},{x:4,y:0});assert.ok(!overBig.some(p=>['1,0','2,0','1,1','2,1'].includes(k(p))),'overland legs walk round every cell of a 2x2 building, not just its anchor');
 const dressed={populationSummary:{population:12},roads:[],buildings:[],scenery:new Set(['1,0','1,1'])};const overBed=L.route(dressed,{x:0,y:0},{x:3,y:0});assert.ok(!overBed.some(p=>dressed.scenery.has(k(p))),'overland legs walk round flower beds, rocks and trees');assert.equal(k(overBed.at(-1)),'3,0');
 console.log('P5-A living city citizens and NPC pathing: ok');
+// A connected completed home earns a real, bounded street detail. It is an
+// illustration of population and access, not simulated occupancy of a lot.
+const home=(x,y,placedAt=42,progress=1,roadConnected=true,footprint={w:1,h:1})=>({x,y,id:'house',placedAt,progress,footprint,service:{housingCapacity:24,roadConnected}});
+const streets={populationSummary:{population:12},roads:[{x:2,y:1},{x:3,y:1},{x:9,y:9}],buildings:[home(1,1)]};
+const plans=L.neighborhoodPlans(streets);
+assert.equal(plans.length,1);
+assert.deepEqual(JSON.parse(JSON.stringify(plans[0].path)),[{x:2,y:1},{x:3,y:1}]);
+assert.equal(plans[0].home.placedAt,42);
+assert.equal(L.neighborhoodPlans({...streets,roads:[{x:9,y:9}]}).length,0);
+assert.equal(L.neighborhoodPlans({...streets,buildings:[home(1,1,42,0.99)]}).length,0);
+assert.equal(L.neighborhoodPlans({...streets,buildings:[{...home(1,1),construction:{status:'queued'}}]}).length,0);
+assert.equal(L.neighborhoodPlans({...streets,buildings:[home(1,1,42,1,false)]}).length,0);
+assert.equal(L.neighborhoodPlans({...streets,populationSummary:{population:0}}).length,0);
+const doorway=L.neighborhoodPlans({...streets,roads:[{x:2,y:1} ]});
+assert.equal(doorway[0].path.length,1,'Single connected road still gets a stationary neighbor');
+const multi=L.neighborhoodPlans({...streets,buildings:[home(0,0,42,1,true,{w:2,h:2})]});
+assert.equal(multi[0].path[0].x,2,'A multi-cell facade can access its outer road');
+const crowded={...streets,buildings:[home(1,1),home(2,0,43),home(3,0,44)]};
+const assigned=L.neighborhoodPlans(crowded);
+assert.equal(new Set(assigned.flatMap(p=>p.path.map(k))).size,assigned.reduce((n,p)=>n+p.path.length,0),'No shared road cells between decorative residents');
+assert.ok(assigned.length<=L.populationFor(crowded));
+assert.equal(JSON.stringify(L.neighborhoodPlans(crowded)),JSON.stringify(L.neighborhoodPlans(crowded)));
+console.log('Connected housing: actual road-only resident plans: ok');
+// No new animation loop at rest: one-cell roads and both Comfort sources
+// are still visible. Existing sprite budget/cleanup and real map input own
+// the street, with no badge click or reward handler on these illustrations.
+let reduced=false,created=0,tweens=[],removed=0;
+C.CityPayoff={reducedMotion:()=>reduced};
+function sprite(x,y){created++;return{x,y,active:true,alpha:0,visible:false,scaleX:0,scaleY:0,
+  setVisible(v){this.visible=v;return this},setAlpha(v){this.alpha=v;return this},setScale(v){this.scaleX=this.scaleY=v;return this},
+  setOrigin(){return this},setDepth(d){this.depth=d;return this},setName(n){this.name=n;return this},
+  setPosition(x,y){this.x=x;this.y=y;return this},setFlipX(){return this},
+  destroy(){this.active=false;removed++}}}
+const scene={add:{circle:sprite,ellipse:sprite},toWorld:(x,y)=>({x:x*32,y:y*16}),
+  tweens:{add(t){tweens.push(t)},killTweensOf(targets){tweens=tweens.filter(t=>!targets.includes(t.targets))}}};
+let locals=L.spawn(scene,streets);
+assert.equal(locals.length,1);assert.ok(locals[0].neighborhood);
+assert.equal(tweens.length,1);assert.equal(tweens[0].repeat,-1);
+tweens[0].targets.t=.5;tweens[0].onUpdate();assert.equal(locals[0].sprite.x,80);
+assert.equal(locals[0].sprite.input,undefined);
+assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);assert.equal(locals[0].sprite.scaleX,.9);
+const old=locals[0].sprite;reduced=true;
+locals=L.spawn(scene,streets);
+assert.ok(!old.active);assert.equal(tweens.length,0);assert.equal(locals[0].sprite.x,64);
+assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);
+// Use the actual projector, including its energetic palette, at initial spawn.
+vm.runInContext(fs.readFileSync('src/integration/city-visual-state-projection.js','utf8'),ctx);
+C.game={state:{companyCity:{alignment:100},socialTeamCity:{synergy:100}}};
+reduced=false;locals=L.spawn(scene,{...streets,roads:[{x:2,y:1}]});
+assert.equal(locals[0].sprite.alpha,1);assert.equal(locals[0].sprite.scaleX,1.3);
+assert.equal(tweens.length,0);assert.equal(locals.length,1);
+L.spawn(scene,{...streets,roads:[]});assert.equal(scene.livingCitizens.length,0);
+assert.equal(created,removed,'No stale decorative resident or shadow after erase');
+console.log('Connected housing: bounded rendering, stationary Comfort/single tile, and cleanup: ok');
