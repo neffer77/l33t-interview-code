@@ -327,6 +327,53 @@ def assert_supplies_guide(page, earned=False, keyboard=False):
        selected:structuredClone(Codeopolis.game.world.world.selected)})"""
     before=page.evaluate(observe)
     if earned:assert before['solved'] and any(before['wallet'].values()),before
+    if earned and page.viewport_size['width']<900:
+        # Actual map-first compact wallet: at 320px one named resource is
+        # visible; 390px also fits the secondary. No horizontal scroll,
+        # no guessed coins or earned balance, and a real 44px guide action.
+        quick=page.locator('#p2ResourceHud .p2-compact-open')
+        expect(quick).to_be_visible(timeout=15000)
+        inspect_wallet='''()=>{
+          const h=document.querySelector('#p2ResourceHud'),compact=h.querySelector('.p2-resource-compact'),quick=compact.querySelector('button'),r=h.getBoundingClientRect(),
+            cells=[...compact.querySelectorAll('[data-compact-supply]')].filter(n=>n.getClientRects().length);
+          const state=Codeopolis.game.state,w=state.learningResources,ids=Object.keys(Codeopolis.ConceptResources.RESOURCE_DEFS),defs=Codeopolis.ConceptResources.RESOURCE_DEFS;
+          const recent=w.history.slice().reverse().find(x=>ids.includes(x.id)&&x.amount>0);
+          const first=recent?.id||ids.find(x=>w.balances[x]>0)||ids[0],second=ids.find(x=>x!==first&&w.balances[x]>0)||ids.find(x=>x!==first);
+          const expected=[first,second].slice(0,innerWidth<370?1:2).map(id=>({id,name:defs[id].name,balance:Math.floor(w.balances[id])}));
+          const actual=cells.map(n=>({id:n.dataset.compactResource,name:n.querySelector('span').textContent,balance:Number(n.querySelector('strong').textContent)}));
+          const num=compact.querySelector('[data-compact-coins]'),q=quick.getBoundingClientRect();
+          const owner=[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>quick.contains(document.elementFromPoint(q.x+q.width*x,q.y+q.height*y))));
+          const all=[num,...cells.flatMap(c=>[c.querySelector('span'),c.querySelector('strong')])];
+          return {coins:Number(num.textContent),expectedCoins:Math.floor(state.money),actual,expected,
+            visible:all.every(n=>{const a=n.getBoundingClientRect();return a.width>0&&a.height>0&&a.left>=r.left&&a.right<=r.right&&a.top>=r.top&&a.bottom<=r.bottom&&n.scrollWidth<=n.clientWidth+1}),
+            font:all.every(n=>parseFloat(getComputedStyle(n).fontSize)>=12),noScroll:h.scrollWidth<=h.clientWidth+1,
+            button:{x:q.x+q.width/2,y:q.y+q.height/2,w:q.width,h:q.height,owner}};
+        }'''
+        page.wait_for_function('''()=>Number(document.querySelector('[data-compact-coins]')?.textContent)===Math.floor(Codeopolis.game.state.money)''',timeout=6000)
+        proof=page.evaluate(inspect_wallet)
+        assert proof['coins']==proof['expectedCoins'] and proof['actual']==proof['expected'] and proof['visible'] and proof['font'] and proof['noScroll'],proof
+        assert proof['button']['owner'] and min(proof['button']['w'],proof['button']['h'])>=44,proof
+        # Same model read must not destroy an interactive button or its text
+        # nodes. This is the actual live renderer, not a stubbed balance.
+        assert page.evaluate('''()=>{
+          const u=Codeopolis.phaserCity.resources,el=u.compact,b=el.querySelector('button'),n=el.querySelector('[data-compact-coins]').firstChild;
+          const monitor=new MutationObserver(()=>{});monitor.observe(el,{subtree:true,childList:true,characterData:true,attributes:true});
+          u.syncWallet();u.syncWallet();const changes=monitor.takeRecords();monitor.disconnect();
+          return b===el.querySelector('button')&&n===el.querySelector('[data-compact-coins]').firstChild&&changes.length===0;
+        }'''),'Unchanged compact wallet must retain nodes with zero DOM writes'
+        page.evaluate('''()=>{window.__walletTouch=null;document.addEventListener('pointerdown',e=>{
+          if(e.target.closest('.p2-compact-open'))window.__walletTouch={trusted:e.isTrusted,type:e.pointerType};
+        },{once:true,capture:true})}''')
+        page.touchscreen.tap(proof['button']['x'],proof['button']['y'])
+        assert page.evaluate('()=>window.__walletTouch')=={'trusted':True,'type':'touch'}
+        expect(panel).to_be_visible();expect(close).to_be_focused()
+        assert page.evaluate('''()=>document.querySelector('[data-supplies-coins]').textContent===Math.floor(Codeopolis.game.state.money)+' Coins' ''')
+        expect(panel.locator('[data-supply-row]')).to_have_count(6)
+        target=close.evaluate('''b=>{const r=b.getBoundingClientRect();return {w:r.width,h:r.height,owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}''')
+        assert target['owned'] and min(target['w'],target['h'])>=44,target
+        close.tap();expect(panel).to_be_hidden();expect(quick).to_be_focused()
+        assert page.evaluate(observe)==before,'The direct map wallet must not change earned supplies, current job or plot'
+        print('Actual earned city compact wallet, true named stock/Coins and stable no-scroll direct guide',page.viewport_size,proof,flush=True)
     hit="""b=>{const r=b.getBoundingClientRect(),owner=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {width:r.width,height:r.height,owned:b.contains(owner),owner:owner?.outerHTML.slice(0,220),rect:r.toJSON()}}"""
     reveal_supplies()
     target=open_button.evaluate(hit);assert target['width']>=44 and target['height']>=44 and target['owned'],target
@@ -335,6 +382,7 @@ def assert_supplies_guide(page, earned=False, keyboard=False):
     expect(panel).to_be_visible()
     expect(close).to_be_focused()
     expect(panel).to_contain_text('Research points')
+    expect(panel.locator('[data-supplies-coins]')).to_contain_text('Coins')
     expect(panel).to_contain_text('separate from spendable Research supplies')
     expect(panel).to_contain_text('Different eligible jobs')
     rows=panel.locator('[data-supply-row]')
