@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const phaser=fs.readFileSync('src/civilization/phaser/phaser-bootstrap.js','utf8');
 const ionic=fs.readFileSync('src/platform/ionic-shell.js','utf8');
-const modules=['R1ProductionAudit','ManualConstructionLoop','Phase44Diagnostics','BuildingRegistry','BuildingCatalogUI','ConceptResources','CodingRewardPipeline','MultiResourceEconomy','CurriculumDistricts','ResourceGatedBuildings','BuildingManagementUI','CityEditingUI','BuildingSpecializationUI','ConstructionQueueUI','CityServicesUI','PlanningOverlayUI','Phase1GuideUI','ConceptResourceUI','CurriculumDistrictUI','Phase44Assets','BuildingAssetSystem','PhaserCityScene','LivingCityCitizens','BuildingTierVisuals','AdjacencyVisuals','ServiceVisuals','SpecializationVisuals','CurriculumDistrictVisuals','PlacementController','RoadPlannerUI'];
+const modules=['R1ProductionAudit','ManualConstructionLoop','Phase44Diagnostics','BuildingRegistry','BuildingCatalogUI','ConceptResources','CodingRewardPipeline','MultiResourceEconomy','CurriculumDistricts','ResourceGatedBuildings','BuildingManagementUI','CityBuildingsUI','CityEditingUI','BuildingSpecializationUI','ConstructionQueueUI','CityServicesUI','PlanningOverlayUI','Phase1GuideUI','ConceptResourceUI','CurriculumDistrictUI','Phase44Assets','BuildingAssetSystem','PhaserCityScene','LivingCityCitizens','BuildingTierVisuals','AdjacencyVisuals','ServiceVisuals','SpecializationVisuals','CurriculumDistrictVisuals','PlacementController','RoadPlannerUI'];
 function setup({permanent=false,kind='phaser'}={}){
   const nodes=[],requests=[],events=[],handlers={};
   const C={events:{emit:(name,data)=>events.push({event:name,...data}),on(){}},register(_,m){this.boot=m},get(){return {install(){}}}};

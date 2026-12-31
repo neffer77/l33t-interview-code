@@ -44,7 +44,7 @@
   // (primary actions first so they stay visible before the dock scrolls).
   const DOCK_ORDER = [
     'p1-build-fab', 'p1-road-fab', 'r4-last-job-fab', 'phase44-town-fab', 'phase44-tech-fab', 'p2-district-fab', 'r8-zoning-fab',
-    'r13-campaign-fab', 'p2-supplies-fab', 'r9ef', 'p1-services-fab', 'p1-construction-fab',
+    'r13-campaign-fab', 'p2-supplies-fab', 'r9ef', 'p1-services-fab', 'city-buildings-fab', 'p1-construction-fab',
     'p1f-spec-fab', 'p1-undo-fab', 'r11-crisis-fab',
     'phase44-diagnostics-button',
   ];
@@ -55,7 +55,7 @@
   // take a slot, so a hidden FAB (crisis, specialization) leaves no gap.
   const COLUMNS = [
     { side: 'right', edge: 'bottom', base: 62, step: 52,
-      order: ['p1-build-fab', 'p1-road-fab', 'r8-zoning-fab', 'p1-services-fab', 'r9ef'] },
+      order: ['p1-build-fab', 'p1-road-fab', 'r8-zoning-fab', 'p1-services-fab', 'r9ef', 'city-buildings-fab'] },
     { side: 'left', edge: 'bottom', base: 62, step: 52,
       order: ['p2-district-fab', 'p1-undo-fab', 'r13-campaign-fab', 'r4-last-job-fab'] },
     { side: 'right', edge: 'top', base: 56, row: true,
