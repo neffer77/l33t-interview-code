@@ -107,12 +107,37 @@ def exact_plot_service(page,site,out,label):
     hud.get_by_role('button',name='Done').tap()
     print(label,'actual exact disconnected and unpowered earned plot, 9 owned points, voluntary road planner no pan or ledger change',flush=True)
 
+def power_map(page,site,out,label):
+    panel=open_services(page)
+    control=panel.locator('[data-service-power-map]')
+    expect(control).to_contain_text('red: no powered road')
+    btn=control.get_by_role('button',name='Show power map',exact=True)
+    btn.scroll_into_view_if_needed();expect(btn).to_be_in_viewport(ratio=1)
+    points=btn.evaluate("""b=>{const r=b.getBoundingClientRect();return {height:r.height,owned:[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+    assert points['height']>=44 and all(points['owned']),points
+    # Capture real click boundary rather than confusing passive income with a debit.
+    page.evaluate("""()=>{const p=Codeopolis.phaserCity.planning,old=p.setMode;const snapshot=()=>{const g=Codeopolis.game,w=g.world,c=Codeopolis.phaserCity.roads.scene.cameras.main;return JSON.stringify([g.state.money,g.state.buildings,Codeopolis.ConceptResources.balances(g.state),w.roadTiles(),w.placedBuildings().map(b=>[b.x,b.y,b.id,b.tile.placedAt]),w.world.selected,w.world.tool,c.scrollX,c.scrollY,c.zoom])};p.setMode=function(...args){const before=snapshot();try{return old.apply(this,args)}finally{window.__powerMapBoundary={before,after:snapshot()};p.setMode=old}}}""")
+    btn.tap();expect(panel).to_be_hidden()
+    proof=page.wait_for_function("""lot=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.roads.scene,st=w.buildingServiceStatus(lot.x,lot.y),group=s.planningOverlayGroup;
+      const cell=s.children.getByName('planning:power:'+lot.x+','+lot.y+':bad');
+      return C.phaserCity.planning.mode==='power'&&st.city.powerRatio>=.999&&!st.powerConnected&&cell?.active&&group?.contains(cell)?{name:cell.name,fill:cell.fillColor,depth:cell.depth,alpha:cell.fillAlpha}:null;}""",arg=site,timeout=15000).json_value()
+    assert proof['fill']==0xe65f6e and proof['alpha']>0,proof
+    boundary=page.evaluate('()=>window.__powerMapBoundary');assert boundary['before']==boundary['after'],boundary
+    capture(page,out,label)
+    panel=open_services(page)
+    close=panel.get_by_role('button',name='Close power map',exact=True);close.scroll_into_view_if_needed()
+    expect(close).to_have_attribute('aria-pressed','true');expect(close).to_be_in_viewport(ratio=1);close.tap()
+    expect(panel).to_be_hidden();page.wait_for_function("()=>Codeopolis.phaserCity.planning.mode==='none'&&!Codeopolis.phaserCity.roads.scene.planningOverlayGroup")
+    print(label,'actual local unpowered Park red with adequate nominal capacity; owned 44px touch, no synchronous camera/model/ledger change, explicit clear',proof,flush=True)
+
 def route(browser,args):
     with browser.new_context(viewport={'width':390,'height':500},has_touch=True,is_mobile=True,service_workers='block',reduced_motion='reduce') as ctx:
         p=ctx.new_page();site=move.build_actual_park(p,args.url)
         exact_plot_service(p,site,args.out,'plot-services-390.png')
+        power_map(p,site,args.out,'local-power-map-390.png')
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
         exact_plot_service(p,site,args.out,'plot-services-320.png')
+        power_map(p,site,args.out,'local-power-map-320.png')
         p.set_viewport_size({'width':390,'height':500});move.starter.R14.wait_city(p)
         panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
         capture(p,args.out,'services-initial.png')
