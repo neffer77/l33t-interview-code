@@ -153,8 +153,14 @@
   }
   #challengeTab .code-action-row > button { flex: 1 1 0; min-height: 44px; min-width: 0; }
   #challengeTab { scroll-padding-top: 58px; }
-  /* Keep the regular Code actions above the sticky symbol keys while the unlock date adds a row. */
-  #challengeTab .pp-switch--scratch-wait { position: relative; z-index: 11; background: inherit; }
+  /* The sticky editor symbol keys can overlap an earlier Code switcher on
+     short phones, especially while independent transfer adds extra rows.
+     Keep both existing scratch and held-out controls above editor keys
+     without covering the actual sticky Run/Submit row (z-index 12). */
+  #challengeTab .pp-switch--scratch-wait,
+  #challengeTab .pp-switch:has(.pp-held-out-waits,[data-pp-action^="held-out-"]) {
+    position: relative; z-index: 11; background: inherit;
+  }
 
 }
 

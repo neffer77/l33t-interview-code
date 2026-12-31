@@ -1026,8 +1026,17 @@ def held_out(browser,args):
             def touch(button,action,redraw=False):
                 button.scroll_into_view_if_needed()
                 hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y))}}""")
-                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                  const points=[.12,.5,.88].flatMap(a=>[.15,.5,.85].map(c=>{
+                    const px=r.left+r.width*a,py=r.top+r.height*c,top=document.elementFromPoint(px,py);
+                    return {x:px,y:py,owned:b.contains(top),top:top?.outerHTML?.slice(0,160),
+                      layers:document.elementsFromPoint(px,py).slice(0,6).map(n=>({id:n.id,cls:String(n.className||''),z:getComputedStyle(n).zIndex}))};
+                  }));
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(x,y)),points}}""")
+                code_entry=action in ('held-out-open','held-out-hash-open','held-out-boundary-open')
+                if not hit['owned'] or code_entry and not all(p['owned'] for p in hit['points']):
+                    if args.out:page.screenshot(path=str(args.out/f'held-out-touch-blocked-{width}-{action}.png'))
+                    print('Exact held-out touch ownership:',action,hit,flush=True)
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44 and (not code_entry or all(p['owned'] for p in hit['points'])),hit
                 page.evaluate("""()=>{window.__heldTouch=null;document.addEventListener('click',e=>{
                   window.__heldTouch={trusted:e.isTrusted,action:e.target.closest('[data-pp-action]')?.dataset.ppAction};
                 },{once:true,capture:true})}""")
@@ -1242,7 +1251,47 @@ def held_out(browser,args):
             if args.out:page.screenshot(path=str(args.out/f'held-out-hash-{width}.png'))
             panel.locator('[data-pp-action="approach-close"]').tap();expect(editor).to_have_value(typed)
             page.reload(wait_until='domcontentloaded');code_tab()
-            touch(page.get_by_role('button',name='Review Two Sum transfer result',exact=True),'held-out-hash-open')
+            hash_review=page.get_by_role('button',name='Review Two Sum transfer result',exact=True)
+            if width==320:
+                # Reproduce the actual short-phone sticky-symbol obstruction,
+                # not a guessed delay. The legacy style is a counterfactual
+                # read-only hit probe, restored before any real player tap.
+                # Try bounded actual scroll positions around the observed
+                # cold Code target; never click while legacy CSS is active.
+                hash_review.scroll_into_view_if_needed()
+                expect(page.locator('#challengeTab #editor[data-phase43-editor]')).to_be_attached()
+                layering=hash_review.evaluate("""b=>{
+                  const tab=document.getElementById('challengeTab'),sw=b.closest('.pp-switch');
+                  const originalStyle=sw.style.cssText,originalScroll=tab.scrollTop,rect=tab.getBoundingClientRect();
+                  const sample=()=>{const r=b.getBoundingClientRect(),points=[.12,.5,.88].flatMap(a=>[.15,.5,.85].map(c=>{
+                      const x=r.left+r.width*a,y=r.top+r.height*c,n=document.elementFromPoint(x,y);
+                      return {owned:b.contains(n),toolbar:!!n?.closest('.phase43-editor-toolbar'),top:n?.outerHTML?.slice(0,160)};
+                    }));return {rect:[r.x,r.y,r.width,r.height],center:points[4],points,z:getComputedStyle(sw).zIndex};};
+                  const tried=[];
+                  let found=null;
+                  try{
+                    for(const offset of [0,-16,16,-32,32,-48,48,-72,72,-96,96,-120,120,-144,144]){
+                      tab.scrollTop=Math.max(0,originalScroll+offset);
+                      const r=b.getBoundingClientRect();
+                      if(r.top<rect.top+3||r.bottom>rect.bottom-3)continue;
+                      // Relative with no offsets and z=auto preserves layout
+                      // while removing only the added ownership priority.
+                      sw.style.zIndex='auto';
+                      const old=sample();
+                      sw.style.cssText=originalStyle;
+                      const current=sample();
+                      tried.push({scroll:tab.scrollTop,old,current});
+                      if(old.points.some(p=>p.toolbar)&&current.points.every(p=>p.owned)){
+                        found={scroll:tab.scrollTop,old,current};break;
+                      }
+                    }
+                  }finally{sw.style.cssText=originalStyle;tab.scrollTop=originalScroll}
+                  return {found,tried,restored:getComputedStyle(sw).zIndex,scratchWait:sw.classList.contains('pp-switch--scratch-wait')};
+                }""")
+                print('Actual short-phone Code sticky-key counterfactual:',layering,flush=True)
+                assert layering['found'] and layering['restored']=='11',layering
+                assert layering['found']['old']['rect']==layering['found']['current']['rect'],layering
+            touch(hash_review,'held-out-hash-open')
             expect(field).to_have_value(hash_solution)
             expect(panel.get_by_role('status')).to_contain_text('Current saved draft passed all Python tests.')
             assert page.evaluate('k=>localStorage.getItem(k)',key)==stack_raw and ledger()==before
