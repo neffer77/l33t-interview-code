@@ -384,17 +384,21 @@ def construction_art(page,site,kind,placed_at=None):
     page.wait_for_function("""v=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),r=s.buildingRefs.get(v.site.x+','+v.site.y);
       return r&&(v.kind==='complete'?r.stage==='complete'&&!r.constructionMarker:r.constructionMark?.kind===v.kind&&r.constructionMarker?.active);}""",
       arg={'site':site,'kind':kind},timeout=5000)
+    page.wait_for_function('()=>!!Codeopolis.game.world.buildingOperationStatus',timeout=10000)
     proof=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),t=w.tile(p.x,p.y),
       r=s.buildingRefs.get(p.x+','+p.y),m=r.constructionMark,g=r.constructionMarker,j=w.constructionJobAt(p.x,p.y);
       return {id:t.buildingId,at:t.placedAt,status:t.constructionStatus,job:j?.status||null,stage:r.stage,frame:r.image.frame.name,
         texture:r.image.texture.key,alpha:r.image.alpha,visible:r.image.visible,mark:m?{kind:m.kind,bucket:m.bucket,points:m.points}:null,
         actual:s.tilePolygon(p.x,p.y),markerActive:!!g?.active,markerPainted:!!g&&s.children.exists(g)&&g.visible&&g.commandBuffer.length>0,
-        tween:!!g&&s.tweens.isTweening(g),dust:!!r.dust,footprint:r.footprint};}""",site)
+        tween:!!g&&s.tweens.isTweening(g),dust:!!r.dust,footprint:r.footprint,operation:w.buildingOperationStatus(p.x,p.y)};}""",site)
     assert proof['id']=='solar' and proof['status']==kind and proof['texture']=='city' and proof['visible'] and proof['alpha']==1 and not proof['dust'],proof
     if placed_at is not None:assert proof['at']==placed_at,proof
+    op=proof['operation'];assert op['id']=='solar' and op['x']==site['x'] and op['y']==site['y'],proof
     if kind=='complete':
+        assert op['operating'] and op['constructionStatus'] is None and op['upkeep']['money']>0,proof
         assert proof['stage']=='complete' and proof['frame']=='bld-solar-1' and not proof['mark'] and not proof['markerActive'],proof
     else:
+        assert not op['operating'] and op['constructionStatus']==kind and op['upkeep']=={'money':0,'wear':0} and op['cycles']==0 and op['health']==100 and not op['needsAttention'],proof
         assert proof['job']==kind and proof['mark']['kind']==kind and proof['markerActive'] and proof['markerPainted'] and not proof['tween'],proof
         assert proof['mark']['points']==proof['actual'] and proof['footprint']=={'w':1,'h':1},proof
         if kind=='queued':assert proof['stage']=='queued' and proof['frame']=='prop-timber' and proof['mark']['bucket']==0,proof
@@ -461,6 +465,9 @@ def check_crew_queue(page,paid,out,mode):
       return {selected:C.game.world.world.selected,inspector:C.phaserCity.manager.selected(),trace:window.__crewReview,
         camera:[cam.scrollX,cam.scrollY,cam.zoom],current:state.current,solved:[...state.solved],owned:[...state.buildings]}}""")
     assert proof['selected']=={'x':second['x'],'y':second['y']} and proof['inspector']['tile']['placedAt']==second_at,proof
+    operation=manager.locator('[data-plot-operation]');expect(operation).to_have_attribute('data-operation-state','queued')
+    expect(operation).to_contain_text('No upkeep or operating wear until complete.')
+    operation.scroll_into_view_if_needed();expect(operation).to_be_in_viewport(ratio=1)
     press=proof['trace']['trusted'];assert press['trusted'] and press['type']=='touch' and not proof['trace']['debits']
     for k in ('camera','current','solved','owned'):assert proof[k]==press[k],(k,proof)
     # This handoff used to leave More expanded, forcing the ordinary
@@ -510,7 +517,7 @@ def check_crew_queue(page,paid,out,mode):
     assert final['owned']==second_paid['owned'] and final['solved']==second_paid['solved'] and final['tech']==second_paid['tech']
     assert len(final['placed'])==len(paid['placed'])+2
     assert page.evaluate('()=>window.Codeopolis.game.world.world.construction.queue.length')==0
-    print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, cold identity and completion: OK',flush=True)
+    print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, no premature upkeep/wear or repair, cold identity and commissioned upkeep: OK',flush=True)
 
 def check_dry_paid_preview(page,paid,mode,out):
     hud=page.locator('.p1-placement-hud')

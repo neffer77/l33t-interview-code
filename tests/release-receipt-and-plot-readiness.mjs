@@ -225,3 +225,27 @@ console.log('Earned reward dismissal and visible plot comparison: passed');
   assert.deepEqual(fixed,[actions],'purchase and edit controls stay fixed');
   doc.createElement=previous;C.InterviewCityCampaign=previousCampaign;C.ConceptResources=previousResources;
 }
+
+// Exercise the actual manager renderer for a completed 2×2 landmark.
+// Footprint/edit guidance has one established selector; condition/upkeep
+// is a separate readable row, not another matching footprint note.
+{
+  const m=Object.create(C.BuildingManagementUI.prototype),oldRegistry=C.BuildingRegistry;
+  C.BuildingRegistry={definition:()=>({id:'lab',name:'Research Lab',icon:'🔬',district:'research',footprint:{w:2,h:2}})};
+  const lot={x:2,y:3,tile:{buildingId:'lab',placedAt:42}},controls=new Map();
+  const operation={dataset:{},hidden:true,textContent:''};
+  m.el={innerHTML:'',classList:{toggle(){},contains:()=>false,remove(){}},querySelector(s){
+    if(s==='[data-plot-operation]')return operation;
+    if(!controls.has(s))controls.set(s,{});return controls.get(s);
+  }};
+  m.state={money:100};m.world={buildingEffects:()=>({level:1,maxLevel:2,researchRate:5}),upgradeCost:()=>50,
+    constructionProgress:()=>1,buildingOperationStatus:()=>({operating:true,health:96,status:'healthy',upkeep:{money:3}})};
+  m.selected=()=>lot;m.compareSamePlot=()=>false;m.isOpen=()=>true;
+  for(const name of ['describeUpgradeArt','describeNextJob','describeCompletedJobs','describeSupplyShortage','updateProductionReceipt','describePlotService','fitPeek'])m[name]=()=>{};
+  m.render();
+  assert.equal((m.el.innerHTML.match(/class="p1-manager-note"/g)||[]).length,1,'actual 2×2 manager must have exactly one footprint note');
+  assert.match(m.el.innerHTML,/class="p1-manager-note">2×2 footprint/);
+  assert.match(m.el.innerHTML,/class="p1-plot-operation" data-plot-operation/);
+  assert.equal(operation.hidden,false);assert.equal(operation.textContent,'Condition 96% · 3 Coins upkeep/min.');assert.equal(operation.dataset.operationState,'operating');
+  C.BuildingRegistry=oldRegistry;
+}
