@@ -6,6 +6,7 @@
   const A = window.CodeopolisApproachPractice;
   const H = A?.scratch;
   const T = A?.dispatchTransfer;
+  const U = A?.heldOutTransfer;
   const drills = {
     stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps, leadRetry: true, singleRetry: true },
     finalStack: { id: 'valid-parens', label: 'Final stack check', practiceLabel: 'Predict the final stack check',
@@ -486,7 +487,48 @@
     }));
   }
 
+  let heldOutWake=null,heldOutWakeAt=null,heldOutRun=null;
+  const timedMockActive=()=>typeof currentMock==='function'&&!!currentMock();
+  function addHeldOutEntry(view) {
+    const entry=view.switcher.querySelector('[data-pp-action="held-out-open"]');
+    let note=view.switcher.querySelector('[data-held-out-wait]');
+    const gate=timedMockActive()?null:U?.gate(state);
+    const waiting=gate&&!gate.ready?gate.deadline:null;
+    if(heldOutWakeAt!==waiting){
+      clearTimeout(heldOutWake);heldOutWakeAt=waiting;
+      if(waiting!=null)heldOutWake=setTimeout(()=>{heldOutWakeAt=null;schedule()},Math.min(Math.max(1,waiting-Date.now()),2147483647));
+    }
+    if(waiting!=null){
+      if(!note){note=el('p','pp-subtle pp-held-out-wait');note.dataset.heldOutWait='';view.switcher.prepend(note)}
+      text(note,'Unseen interview challenge opens '+new Date(waiting).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));
+    }else note?.remove();
+    if(!gate?.ready){entry?.remove();return}
+    const data=U.load(storage('localStorage'),state);
+    const label=data?.first?'Review unseen challenge result':data?'Resume unseen Python challenge':'Start unseen Python challenge';
+    if(entry)text(entry,label);
+    else view.switcher.insertBefore(button(label,'held-out-open'),view.switcher.querySelector('.pp-subtle'));
+  }
+
+  function openHeldOut(view){
+    if(timedMockActive())return;
+    const gate=U?.gate(state);if(!gate?.ready)return;
+    if(heldOutRun?.owner===state&&heldOutRun.trial.sourceAt===gate.sourceAt){
+      return showScratch(view,heldOutRun.trial);
+    }
+    const data=U.open(storage('localStorage'),state);
+    if(!data){
+      let status=view.switcher.querySelector('[data-held-out-error]');
+      if(!status){status=el('p','pp-notice');status.dataset.heldOutError='';status.setAttribute('role','status');view.switcher.append(status)}
+      text(status,'Cannot open this saved challenge yet. Check your device clock or storage.');
+      return;
+    }
+    view.switcher.querySelector('[data-held-out-error]')?.remove();
+    const passed=data.passedDraft!=null&&data.draft===data.passedDraft;
+    showScratch(view,{...data,heldOut:true,problem:U.problem,notice:passed?'Current saved draft passed all Python tests.':'',tone:passed?'pass':''});
+  }
+
   function addScratchEntry(view) {
+    addHeldOutEntry(view);
     const entry = view.switcher.querySelector('[data-pp-action="scratch-open"]');
     const resume = view.switcher.querySelector('[data-pp-action="scratch-resume"]');
     const store = storage('localStorage');
@@ -516,7 +558,8 @@
     if (!scratch) return;
     const status = runtimeStatus();
     view.scratchCheck.disabled = scratch.busy === true || status !== 'ready'
-      || !scratch.draft.trim() || scratch.draft.trim() === scratch.problem.starter.trim();
+      || !scratch.draft.trim() || scratch.draft.trim() === scratch.problem.starter.trim()
+      || (scratch.heldOut&&(scratch.saveBlocked===true||!U?.gate(state)?.ready||timedMockActive()));
     view.scratchField.readOnly = scratch.busy === true;
     for (const key of view.approach.querySelectorAll('.phase43-editor-toolbar button, [data-pp-action="scratch-select"]')) {
       key.disabled = scratch.busy === true;
@@ -525,7 +568,7 @@
       : status !== 'ready' ? 'Python is loading. You can write while you wait.' : '');
     text(view.scratchFeedback, scratch.notice ?? '');
     view.scratchFeedback.className = 'pp-notice' + (scratch.tone ? ' pp-notice--' + scratch.tone : '');
-    text(view.scratchFirst, scratch.first ? 'First check: ' + firstCheckText[scratch.first.outcome] : '');
+    text(view.scratchFirst, scratch.first ? (scratch.heldOut?'First completed check: ':'First check: ') + firstCheckText[scratch.first.outcome] : '');
     text(view.scratchSaveNote, scratch.saveBlocked ? 'This device could not save the current draft.' : '');
     const badge = view.scratchBadges.get(scratch.problem);
     if (badge) paintScratchBadge(badge, scratch.problem, scratch);
@@ -537,19 +580,19 @@
   }
 
   function showScratch(view, scratch, focus = true) {
-    if (!H?.ready(storage('localStorage'))) return;
+    if (scratch.heldOut ? (!U?.gate(state)?.ready||U.gate(state).sourceAt!==scratch.sourceAt||timedMockActive()) : !H?.ready(storage('localStorage'))) return;
     view.prep = null;
     view.scratchRound = scratch;
-    view.approach.dataset.ppSection = 'scratch';
+    view.approach.dataset.ppSection = scratch.heldOut?'held-out':'scratch';
     writeRoute(null);
     const { problem } = scratch;
     openApproachPanel(view);
-    const { top, heading } = approachHeader(view, 'Try it from scratch', problem.title);
+    const { top, heading } = approachHeader(view, scratch.heldOut?'Unseen interview challenge':'Try it from scratch', problem.title);
     const choices = el('div', 'pp-scratch-picker');
     choices.setAttribute('role', 'group');
     choices.setAttribute('aria-label', 'Practice problem');
     view.scratchBadges = new Map();
-    for (const option of H.problems) {
+    for (const option of (scratch.heldOut?[]:H.problems)) {
       const card = button(option.title, 'scratch-select', {
         id: option.id, pressed: option === problem, label: option.title,
       });
@@ -569,13 +612,12 @@
     field.setAttribute('autocomplete', 'off');
     field.setAttribute('autocapitalize', 'off');
     field.setAttribute('autocorrect', 'off');
-    field.maxLength = H.draftLimit;
+    field.maxLength = scratch.heldOut?U.draftLimit:H.draftLimit;
     field.value = view.scratchRound.draft;
     field.addEventListener('input', () => {
       scratch.draft = field.value;
-      scratch.saveBlocked = !H.saveDraft(storage('localStorage'), problem, field.value);
-      if (scratch.saveBlocked) unsavedScratch.set(problem, scratch);
-      else unsavedScratch.delete(problem);
+      scratch.saveBlocked = scratch.heldOut?!U.saveDraft(storage('localStorage'),state,field.value):!H.saveDraft(storage('localStorage'), problem, field.value);
+      if(!scratch.heldOut){if (scratch.saveBlocked) unsavedScratch.set(problem, scratch);else unsavedScratch.delete(problem)}
       updateScratch(view);
     });
     // Bound the sticky Python shortcut row to its own editor, not the
@@ -592,14 +634,45 @@
     view.scratchFeedback = el('p', 'pp-notice');
     view.scratchFeedback.setAttribute('role', 'status');
     view.scratchFeedback.tabIndex = -1;
-    view.approach.replaceChildren(top, choices, el('p', 'pp-prompt', problem.prompt), el('h4', null, 'Examples'), examples,
+    view.approach.replaceChildren(top, ...(scratch.heldOut?[]:[choices]), el('p', 'pp-prompt', problem.prompt), el('h4', null, 'Examples'), examples,
       tools, view.scratchRuntime, workspace, view.scratchFeedback, view.scratchFirst, view.scratchSaveNote,
-      el('p', 'pp-think', 'Practice only. This does not change your city or interview score.'));
+      el('p', 'pp-think', scratch.heldOut?'Write your own Python. No hints or code pieces in this challenge. First completed check is kept even when you try again. This is a separate practice result, not City rewards, mastery or an interview score.':'Practice only. This does not change your city or interview score.'));
     updateScratch(view);
     if (focus) heading.focus();
   }
 
+  async function checkHeldOut(view){
+    const trial=view.scratchRound,owner=state,gate=U?.gate(owner),store=storage('localStorage');
+    const saved=U?.load(store,owner);
+    if(!trial?.heldOut||view.scratchCheck.disabled||heldOutRun||timedMockActive()||!gate?.ready
+      ||saved?.sourceAt!==trial.sourceAt||saved.draft!==trial.draft||typeof judge!=='function')return;
+    const run={owner,trial,source:trial.draft};heldOutRun=run;
+    const live=()=>active?.scratchRound===trial?active:null;
+    trial.busy=true;trial.notice='Running Python…';trial.tone='';updateScratch(view);
+    try{
+      const problem=trial.problem,examples=M.verdict(await judge(problem,run.source,problem.public),problem.public.length,false);
+      let outcome=null;
+      if(examples.kind==='fail')outcome='examples';
+      else if(examples.kind==='pass'){
+        const extra=M.verdict(await judge(problem,run.source,problem.hidden),problem.hidden.length,true);
+        if(extra.kind==='pass')outcome='passed';else if(extra.kind==='fail')outcome='additional';
+      }
+      if(!outcome){trial.notice='Python did not finish the checks. No result recorded. Try again.';return}
+      const result=state===owner&&heldOutRun===run?U.finishCheck(store,owner,outcome,run.source):null;
+      if(!result){trial.notice='The saved challenge changed or could not save. No result recorded.';return}
+      trial.first=result.first;trial.passedDraft=result.passedDraft;
+      trial.notice=outcome==='passed'?'All Python tests passed.':outcome==='examples'?'Examples did not pass.':'Examples passed, but another test failed.';
+      trial.tone=outcome==='passed'?'pass':'fail';
+    }catch{trial.notice='Python could not finish the checks. No result recorded. Try again.'}
+    finally{
+      if(heldOutRun===run)heldOutRun=null;
+      trial.busy=false;if(!trial.tone)trial.tone='fail';
+      const current=live();if(current){updateScratch(current);current.scratchFeedback.focus()}
+    }
+  }
+
   async function checkScratch(view) {
+    if(view.scratchRound?.heldOut)return checkHeldOut(view);
     const trial = view.scratchRound;
     if (!trial || view.scratchCheck.disabled || typeof judge !== 'function') return;
     const source = trial.draft;
@@ -936,7 +1009,7 @@
   }
 
   function closeApproach(view, restoreFocus = true) {
-    const entry = view.scratchRound ? 'scratch-open' : 'think-open';
+    const entry = view.scratchRound?.heldOut?'held-out-open':view.scratchRound ? 'scratch-open' : 'think-open';
     view.scratchRound = null;
     view.prep = null;
     writeRoute(null);
@@ -1369,6 +1442,7 @@
     }
     if (action === 'think-open') return showApproach(view, view.parent.id);
     if (action === 'approach-close') return closeApproach(view);
+    if (action === 'held-out-open') return openHeldOut(view);
     if (action === 'scratch-open') return openScratchProblem(view);
     if (action === 'scratch-resume') {
       const problem = H?.resume(storage('localStorage'));
@@ -1377,7 +1451,7 @@
     }
     if (action === 'scratch-select') {
       const problem = H?.problems.find(option => option.id === id);
-      if (problem && view.scratchRound) return openScratchProblem(view, problem);
+      if (problem && view.scratchRound&&!view.scratchRound.heldOut) return openScratchProblem(view, problem);
     }
     if (action === 'scratch-check') return void checkScratch(view);
     const prep = view.prep;
@@ -1618,6 +1692,10 @@
     if (!card || !parent) return;
     if (pendingBoardUndo && pendingBoardUndo.parent !== parent.id) pendingBoardUndo = null;
     if (active?.editor === editor && active.parent.id === parent.id && active.panel.isConnected) {
+      if(active.scratchRound?.heldOut){
+        const gate=U?.gate(state);
+        if(!gate?.ready||gate.sourceAt!==active.scratchRound.sourceAt||timedMockActive())closeApproach(active,false);
+      }
       if (['stock','shelf'].includes(active.prep?.mode) && (active.prepContext !== prepContext(parent.id) || !approachFor(parent.id))) closeApproach(active, false);
       if (!active.prep && !active.exercise) {
         const route = readRoute();

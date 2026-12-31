@@ -39,7 +39,7 @@
 .pp-prompt { margin: .75rem 0 .3rem; color: var(--pp-text); line-height: 1.45; }
 .pp-think { margin: 0 0 .7rem; color: var(--pp-muted); font-size: .85rem; line-height: 1.44; }
 .pp-subtle { margin: 0; color: var(--pp-muted); font-size: .83rem; line-height: 1.38; }
-.pp-switch .pp-scratch-unlock { flex: 0 0 100%; }
+.pp-switch .pp-scratch-unlock, .pp-switch .pp-held-out-wait { flex: 0 0 100%; }
 .pp-button {
   appearance: none;
   -webkit-appearance: none;

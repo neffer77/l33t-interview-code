@@ -284,7 +284,7 @@ def move_checks(page,site,out,*,resumed=False):
     print('1280×800 desktop Chromium mouse: reload+Cancel and relocation+reload preserve exact Level 3 Park and all receipts: OK',flush=True)
     desktop.close()
 
-def build_actual_park(page,url):
+def build_actual_park(page,url,*,through_shelf=True):
     page.goto(url,wait_until='domcontentloaded')
     shell=page.locator('#codeopolisIonicShell')
     try:
@@ -373,6 +373,7 @@ def build_actual_park(page,url):
     solve_and_return(starter.SECOND_SOLUTION,'valid-parens')
     manager=page.locator('#p1BuildingManager')
     expect(manager).to_contain_text('Park route signs checked')
+    if not through_shelf:return site
     manager.get_by_role('button',name=re.compile('^Start: Best Time to Buy and Sell Stock')).tap()
     solve_and_return("""def max_profit(prices):
     low, best = float("inf"), 0
