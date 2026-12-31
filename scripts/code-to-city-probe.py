@@ -3400,7 +3400,9 @@ def check_road_planner(page, plot, out, reduced):
       return (s.livingCitizens||[]).filter(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite)).map(c=>{
         const spr=c.sprite,cam=s.cameras.main,box=s.game.canvas.getBoundingClientRect(),v=cam.worldView;
         const px=box.left+(spr.x-v.x)/v.width*box.width,py=box.top+(spr.y-v.y)/v.height*box.height;
-        return {home:c.home,path:c.route,frame:spr.frame?.name,visible:spr.visible&&spr.alpha===1&&spr.renderFlags===15,
+        return {home:c.home,path:c.route,frame:spr.frame?.name,visible:spr.visible,alpha:spr.alpha,
+          flags:spr.renderFlags,mask:Phaser.GameObjects.GameObject.RENDER_MASK,willRender:spr.willRender(cam),
+          submitted:cam.renderList.includes(spr),depth:spr.depth,scale:[spr.scaleX,spr.scaleY],size:[spr.displayWidth,spr.displayHeight],
           owned:!spr.input,step:!!c.step&&s.tweens.isTweening(c.step),
           x:spr.x,y:spr.y,screen:[px,py],canvasOwn:document.elementFromPoint(px,py)===s.game.canvas,
           trueRoad:c.route.every(r=>w.tile(r.x,r.y)?.road),count:s.livingCitizens.length,
@@ -3412,14 +3414,67 @@ def check_road_planner(page, plot, out, reduced):
           const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
           return s.livingCitizens?.some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite));
         }''',timeout=6000)
+        if visible:
+            try:
+                page.wait_for_function('''()=>{
+                  const s=Codeopolis.phaserCity.roads.scene,cam=s.cameras.main;
+                  return (s.livingCitizens||[]).some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite)&&cam.renderList.includes(c.sprite));
+                }''',timeout=6000)
+            except Exception:
+                print('Real resident render-list failure:',page.evaluate(residents),flush=True)
+                raise
         rows=page.evaluate(residents)
         assert len(rows)==1,rows
         r=rows[0]
         assert r['home']['id']=='house' and r['home']['x']==plot['x'] and r['home']['y']==plot['y'] and r['home']['placedAt']==page.evaluate('p=>Codeopolis.game.world.tile(p.x,p.y).placedAt',plot),r
-        assert r['visible'] and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
+        assert r['visible'] and r['alpha']==1 and r['flags']==r['mask']==15 and r['willRender'] and r['scale']==[1,1] and min(r['size'])>0 and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
         assert len(r['path'])==path_len and r['step']==(path_len>1 and not reduced),r
-        if visible:assert r['canvasOwn'],r
+        if visible:assert r['canvasOwn'] and r['submitted'],r
         return r
+    def proof_actual_pixels():
+        # Phone City uses the real Canvas renderer. Confirm that a submitted
+        # resident actually changes final canvas pixels (e.g. not hidden behind
+        # an opaque roof). This diagnostic toggles only its renderer visibility,
+        # never a save, model, event, input, depth, animation or screen position.
+        # A true shown → hidden → restored pixel triplet rules out most other
+        # moving details. Repeat only if a legitimate map rebuild invalidated
+        # the sampled sprite between real frames; never retry a zero contribution.
+        proof=page.evaluate('''async()=>{
+          const s=Codeopolis.phaserCity.roads.scene,canvas=s.game.canvas,cam=s.cameras.main;
+          const context=canvas.getContext('2d');
+          if(!context)throw Error('Expected actual phone Canvas renderer');
+          const frame=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+          const current=()=>s.livingCitizens.find(c=>c.neighborhood)?.sprite;
+          for(let pass=0;pass<4;pass++){
+            await frame();
+            const spr=current();if(!spr?.active||!spr.visible||!cam.renderList.includes(spr))continue;
+            const b=spr.getBounds(),v=cam.worldView;
+            const x=Math.max(0,Math.floor((b.left-v.x)*canvas.width/v.width)),
+              y=Math.max(0,Math.floor((b.top-v.y)*canvas.height/v.height)),
+              right=Math.min(canvas.width,Math.ceil((b.right-v.x)*canvas.width/v.width)),
+              bottom=Math.min(canvas.height,Math.ceil((b.bottom-v.y)*canvas.height/v.height)),
+              w=right-x,h=bottom-y;
+            if(w<=0||h<=0)throw Error('Actual resident has no sampleable canvas rectangle');
+            const pixels=()=>context.getImageData(x,y,w,h).data,shown=pixels();
+            let hidden,hiddenSubmitted;
+            try{spr.setVisible(false);await frame();hidden=pixels();hiddenSubmitted=cam.renderList.includes(spr);}
+            finally{if(spr.active)spr.setVisible(true)}
+            await frame();
+            if(current()!==spr||!spr.active)continue;
+            const restored=pixels(),renderedAgain=cam.renderList.includes(spr);
+            let changed=0;
+            for(let i=0;i<shown.length;i+=4){
+              let diff=0,rest=0;
+              for(let j=0;j<3;j++){diff+=Math.abs(shown[i+j]-hidden[i+j]);rest+=Math.abs(shown[i+j]-restored[i+j])}
+              if(diff>24&&rest<4)changed++;
+            }
+            return {changed,rect:[x,y,w,h],hiddenSubmitted,renderedAgain,depth:spr.depth,frame:spr.frame?.name,
+              visible:spr.visible,alpha:spr.alpha,flags:spr.renderFlags};
+          }
+          return {invalidated:true};
+        }''')
+        assert proof.get('changed',0)>=6 and not proof['hiddenSubmitted'] and proof['renderedAgain'] and proof['visible'] and proof['alpha']==1 and proof['flags']==15,proof
+        return proof
     def no_resident():
         page.wait_for_function('''() => {
           const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
@@ -3438,6 +3493,8 @@ def check_road_planner(page, plot, out, reduced):
     r=resident_ready()
     assert r['path']==[{'x':hint['x'],'y':hint['y']}],r
     assert page.evaluate(road_state)['resources']==baseline['resources'] and page.evaluate(road_state)['solved']==baseline['solved']
+    if page.viewport_size in ({'width':320,'height':390},{'width':390,'height':500}):
+        print('Actual resident final canvas pixel contribution',page.viewport_size,proof_actual_pixels(),flush=True)
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-connected-neighbor.png')))
     print('Actual commissioned House street neighbor',page.viewport_size,r,flush=True)
     assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)

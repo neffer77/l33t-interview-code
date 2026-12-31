@@ -38,7 +38,8 @@ console.log('Connected housing: actual road-only resident plans: ok');
 // the street, with no badge click or reward handler on these illustrations.
 let reduced=false,created=0,tweens=[],removed=0;
 C.CityPayoff={reducedMotion:()=>reduced};
-function sprite(x,y){created++;return{x,y,active:true,alpha:1,visible:true,
+function sprite(x,y){created++;return{x,y,active:true,alpha:0,visible:false,scaleX:0,scaleY:0,
+  setVisible(v){this.visible=v;return this},setAlpha(v){this.alpha=v;return this},setScale(v){this.scaleX=this.scaleY=v;return this},
   setOrigin(){return this},setDepth(d){this.depth=d;return this},setName(n){this.name=n;return this},
   setPosition(x,y){this.x=x;this.y=y;return this},setFlipX(){return this},
   destroy(){this.active=false;removed++}}}
@@ -49,10 +50,11 @@ assert.equal(locals.length,1);assert.ok(locals[0].neighborhood);
 assert.equal(tweens.length,1);assert.equal(tweens[0].repeat,-1);
 tweens[0].targets.t=.5;tweens[0].onUpdate();assert.equal(locals[0].sprite.x,80);
 assert.equal(locals[0].sprite.input,undefined);
+assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,1);assert.equal(locals[0].sprite.scaleX,1);
 const old=locals[0].sprite;reduced=true;
 locals=L.spawn(scene,streets);
 assert.ok(!old.active);assert.equal(tweens.length,0);assert.equal(locals[0].sprite.x,64);
-assert.equal(locals[0].step,undefined);
+assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,1);
 reduced=false;locals=L.spawn(scene,{...streets,roads:[{x:2,y:1}]});
 assert.equal(tweens.length,0);assert.equal(locals.length,1);
 L.spawn(scene,{...streets,roads:[]});assert.equal(scene.livingCitizens.length,0);
