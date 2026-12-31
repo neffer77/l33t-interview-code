@@ -3073,3 +3073,51 @@ print(f'Held-out inclusive sorted range: {checks} brute count comparisons; dupli
 `,JSON.stringify(B.problem)],{encoding:'utf8'});
  assert.equal(probe.status,0,probe.stderr);console.log(probe.stdout.trim());
 }
+
+// Targeted operation recall is separate from the mission and mixed/scratch
+// evidence; an immediate retry cannot erase its genuine earlier miss.
+const missed=window.CodeopolisApproachPractice.missedOperations;
+assert.ok(missed,'missed concrete operations need durable delayed practice');
+const operationStorage=new Map([['unrelated','untouched']]);
+const os={getItem:k=>operationStorage.get(k)??null,setItem:(k,v)=>operationStorage.set(k,v)};
+const missedAt=1789876500000,reviewAt=missedAt+86400000;
+assert.equal(missed.noteMiss(os,'dictionary','order','check-first',missedAt),false);
+assert.equal(missed.noteMiss(os,'dictionary','order','not-a-choice',missedAt),false);
+assert.equal(missed.noteMiss(os,'not-a-drill','order','store-first',missedAt),false);
+assert.equal(missed.noteMiss(os,'dictionary','order','store-first',missedAt),true);
+const card=missed.cards.find(c=>c.mode==='dictionary'&&c.step==='order');
+assert.ok(card);
+assert.equal(missed.noteMiss(os,'dictionary','order','store-first',missedAt+100),false);
+assert.equal(missed.noteMiss(os,'dictionary','order','check-first',missedAt+200),false);
+assert.equal(missed.load(os,card.id).sourceAt,missedAt);
+assert.equal(missed.rows(os,reviewAt-1)[0].status,'waiting');
+assert.equal(missed.choose(os,card.id,card.correct,false,reviewAt-1),false);
+assert.equal(missed.rows(os,reviewAt)[0].status,'ready');
+const wrongRecall=card.choices.find(c=>c[0]!==card.correct)[0];
+assert.equal(missed.choose(os,card.id,wrongRecall,false,reviewAt),true);
+const firstRecall=plain(missed.load(os,card.id).first);
+assert.equal(missed.choose(os,card.id,card.correct,false,reviewAt+1),false);
+assert.equal(missed.choose(os,card.id,card.correct,true,reviewAt+1),true);
+assert.deepEqual(plain(missed.load(os,card.id).first),firstRecall);
+assert.equal(missed.load(os,card.id).latest.answer,card.correct);
+assert.equal(missed.rows(os,reviewAt+1)[0].status,'reviewed');
+assert.equal(missed.choose(os,card.id,wrongRecall,true,reviewAt-1),false,'clock rollback cannot invent evidence');
+assert.equal(operationStorage.get('unrelated'),'untouched');
+const firstRaw=operationStorage.get(missed.keyFor(card.id));
+assert.equal(missed.noteMiss(os,'stack','pop','oldest',missedAt+123),true);
+assert.equal(operationStorage.get(missed.keyFor(card.id)),firstRaw,'distinct card preserves earlier record bytes');
+assert.equal(missed.choose(os,card.id,'invalid',true,reviewAt+2),false);
+assert.equal(missed.noteMiss(brokenStorage,'stack','push','push',missedAt),false);
+const badCard=missed.cards.find(c=>c.mode==='stack'&&c.step==='push');
+operationStorage.set(missed.keyFor(badCard.id),'unreadable');
+assert.equal(missed.load(os,badCard.id),null);
+assert.equal(missed.noteMiss(os,'stack','push','push',missedAt),false,'Do not silently replace an unreadable prior record');
+assert.equal(operationStorage.get(missed.keyFor(badCard.id)),'unreadable');
+
+for(const c of missed.cards){
+  const result=spawnSync('python',['-c',c.before],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(result.stdout.trim(),c.choices.find(q=>q[0]===c.correct)[1],c.id);
+  assert.equal(new Set(c.choices.map(q=>q[1])).size,c.choices.length);
+}
+console.log('Missed Python operation recall: exact day gate, genuine wrong-only trigger, immutable first/latest, isolated card bytes and executable prediction snippets: OK');

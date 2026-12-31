@@ -7,6 +7,7 @@
   const H = A?.scratch;
   const T = A?.dispatchTransfer;
   const U = A?.heldOutTransfer;
+  const R = A?.missedOperations;
   const drills = {
     stack: { id: 'valid-parens', label: 'Stack operations', choices: 'stackChoice', trace: 'stackTrace', model: A?.stackOps, leadRetry: true, singleRetry: true },
     finalStack: { id: 'valid-parens', label: 'Final stack check', practiceLabel: 'Predict the final stack check',
@@ -782,6 +783,10 @@
     if ((mode === 'job' || mode === 'mixed') && T?.ready(storage('localStorage'))) {
       nav.append(button('Review stack and queue', 'dispatch-open'));
     }
+    if ((mode === 'job' || mode === 'mixed') && !timedMockActive() && R?.rows(storage('localStorage')).length) {
+      const due = R.rows(storage('localStorage')).filter(row=>row.status==='ready').length;
+      nav.append(button('Missed operations' + (due ? ' · '+due+' due' : ''), 'missed-open'));
+    }
     if (mode !== 'job' && approachFor(view.parent.id)) nav.append(button('This job', 'prep-job'));
     nav.append(button('Write Python', 'approach-write'));
     if (drills[mode]?.codingNav) nav.append(button('Assemble', 'approach-assemble'));
@@ -914,6 +919,74 @@
     if (focus) target.focus();
   }
 
+  function recallDueTime(at) {
+    const date=new Date(at);
+    const time=el('time',null,new Intl.DateTimeFormat(undefined,{
+      weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'
+    }).format(date));
+    time.dateTime=date.toISOString();
+    return time;
+  }
+  const recallOutcome=(card,result)=>result?.answer===card.correct?'Correct':'Not yet correct';
+  function showMissedList(view, focus='heading') {
+    if(timedMockActive())return showApproach(view,view.parent.id,focus);
+    paintPrep(view,{mode:'missed-list'});
+    const {top,heading}=approachHeader(view,'Optional 24-hour recall','Missed operations');
+    const children=[top,prepNav(view,'missed-list'),el('p','pp-prompt','A short new Python prediction follows a missed operation after one day. An immediate correction does not restart its clock.')];
+    for(const row of R?.rows(storage('localStorage'))||[]){
+      const section=el('section','pp-missed-card');
+      section.dataset.missedCard=row.card.id;
+      section.append(el('p','pp-eyebrow',row.card.title));
+      if(row.status==='waiting'){
+        const line=el('p','pp-think');line.append('Opens ',recallDueTime(row.due));
+        section.append(line);
+      }else{
+        const reviewed=row.status==='reviewed';
+        if(reviewed)section.append(el('p','pp-think','First delayed answer: '+recallOutcome(row.card,row.first)+'. Latest: '+recallOutcome(row.card,row.latest)+'.'));
+        section.append(button(reviewed?'Review result':'Recall operation','missed-card',{id:row.card.id,style:'pp-button pp-primary'}));
+      }
+      children.push(section);
+    }
+    children.push(el('p','pp-think','Optional recognition practice only. No city rewards, mastery or independent coding credit.'));
+    view.approach.replaceChildren(...children);
+    if(focus)heading.focus({preventScroll:true});
+  }
+  function showMissedCard(view,id,revealed=false,retry=false,focus='heading') {
+    if(timedMockActive())return showApproach(view,view.parent.id,focus);
+    const store=storage('localStorage'),row=R?.rows(store).find(r=>r.card.id===id);
+    if(!row||row.status==='waiting')return showMissedList(view,focus);
+    const card=row.card;
+    retry=!!row.first&&retry===true;
+    const answer=retry?null:row.latest?.answer;
+    revealed=revealed||answer!=null;
+    paintPrep(view,{mode:'missed-card',id,revealed,retry});
+    const {top,heading}=approachHeader(view,retry?'Practice retry · after feedback':'Optional delayed operation',card.title);
+    const nav=prepNav(view,'missed-card');
+    nav.prepend(button('Back to missed operations','missed-open'));
+    const source=el('pre','pp-stack-before');
+    source.dataset.missedSource='';
+    source.append(el('code',null,card.before));
+    const children=[top,nav,el('p','pp-prompt','What does this Python print?'),source];
+    let target=heading;
+    if(!revealed)children.push(el('p','pp-think','Predict the output before revealing the choices.'),button('Show choices','missed-reveal',{style:'pp-button pp-primary'}));
+    else{
+      const choices=optionButtons(card,answer,'missed-answer','missedChoice');
+      const status=approachFeedback(card,answer);
+      children.push(choices,status);
+      if(focus==='choices')target=choices.firstElementChild;
+      if(answer!=null){
+        const result=el('p','pp-think','First delayed answer: '+recallOutcome(card,row.first)+'. Latest: '+recallOutcome(card,row.latest)+'.');
+        result.dataset.missedResult='';
+        const expected=el('pre','pp-stack-result');expected.append(el('code',null,card.choices.find(c=>c[0]===card.correct)[1]));
+        children.push(el('p','pp-subtle','Actual output'),expected,result,
+          button('Try again for practice','missed-retry'),el('p','pp-think','Retries follow feedback. Neither answer earns city rewards or mastery.'));
+        if(focus==='feedback')target=status;
+      }
+    }
+    view.approach.replaceChildren(...children);
+    if(focus)target.focus();
+  }
+
   function showApproach(view, id, focus = 'heading') {
     const prompt = approachFor(id);
     if (!prompt) return showThinkFirst(view, view.prep?.round, focus);
@@ -1022,6 +1095,16 @@
         if (canRetry) actions.append(button('Try this step again', 'operation-retry'));
         children.push(status, resultTitle, trace, actions);
       }
+      if(picked!==step.correct){
+        const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
+        if(row){
+          const note=el('p','pp-think');
+          note.append('A separate recall is saved in Think first → Missed operations.');
+          if(Date.now()<row.sourceAt+86400000)note.append(' Opens ',recallDueTime(row.sourceAt+86400000),'.');
+          else note.append(' Available to review.');
+          children.push(note);
+        }
+      }
       if (focus === 'feedback') target = status;
     }
     view.approach.replaceChildren(...children);
@@ -1039,6 +1122,8 @@
     // it until the exact existing origin gate validates the current job.
     if (['stock','shelf'].includes(prep.mode) && !approachFor(view.parent.id)) return;
     view.prep = prep;
+    if (prep.mode === 'missed-list') return showMissedList(view,false);
+    if (prep.mode === 'missed-card') return showMissedCard(view,prep.id,prep.revealed,prep.retry,false);
     if (prep.mode === 'mixed') return showThinkFirst(view, prep.round, false);
     if (prep.mode === 'dispatch-transfer') return showDispatchTransfer(view, prep.revealed, false);
     if (Object.hasOwn(drills, prep.mode)) return showOperations(view, prep.mode, prep.answers, prep.index, false, prep.retryUsed, prep.revealed);
@@ -1503,6 +1588,13 @@
     const atJob = prep?.mode === 'job';
     const round = prep?.mode === 'mixed' ? prep.round : null;
     if (action === 'prep-job') return showApproach(view, view.parent.id);
+    if(action==='missed-open'&&prep&&R?.rows(storage('localStorage')).length)return showMissedList(view);
+    if(action==='missed-card'&&prep?.mode==='missed-list')return showMissedCard(view,id);
+    if(prep?.mode==='missed-card'&&!timedMockActive()){
+      if(action==='missed-reveal'&&!prep.revealed)return showMissedCard(view,prep.id,true,prep.retry,'choices');
+      if(action==='missed-retry'&&!prep.retry&&R.load(storage('localStorage'),prep.id)?.first)return showMissedCard(view,prep.id,false,true);
+      if(action==='missed-answer'&&prep.revealed&&R.choose(storage('localStorage'),prep.id,id,prep.retry))return showMissedCard(view,prep.id,true,false,'feedback');
+    }
     if (action === 'mixed-open') return showThinkFirst(view, prep?.round);
     if (action === 'mixed-again') return showThinkFirst(view);
     if (action === 'dispatch-open' && (round || atJob)) return showDispatchTransfer(view, false, 'heading', atJob);
@@ -1569,8 +1661,13 @@
         return;
       }
       if (action === 'operation-answer' && prep.revealed) {
-        const answers = drills[prep.mode].model.record(prep.answers, prep.index, id);
-        if (answers) showOperations(view, prep.mode, answers, prep.index, 'feedback', prep.retryUsed);
+        const model=drills[prep.mode].model;
+        const answers = model.record(prep.answers, prep.index, id);
+        if (answers) {
+          const missed=A?.missedOperations,step=model.steps[prep.index];
+          if(missed?.sourceCard(prep.mode,step.id)&&!timedMockActive())missed.noteMiss(storage('localStorage'),prep.mode,step.id,id);
+          showOperations(view, prep.mode, answers, prep.index, 'feedback', prep.retryUsed);
+        }
         return;
       }
     }
@@ -1741,6 +1838,7 @@
         const gate=transferTrack(active.scratchRound.trackId)?.gate(state);
         if(!gate?.ready||gate.sourceAt!==active.scratchRound.sourceAt||timedMockActive())closeApproach(active,false);
       }
+      if (['missed-list','missed-card'].includes(active.prep?.mode)&&timedMockActive())closeApproach(active,false);
       if (['stock','shelf'].includes(active.prep?.mode) && (active.prepContext !== prepContext(parent.id) || !approachFor(parent.id))) closeApproach(active, false);
       if (!active.prep && !active.exercise) {
         const route = readRoute();

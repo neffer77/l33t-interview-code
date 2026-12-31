@@ -402,6 +402,123 @@ def verify_dispatch(browser, args):
 def verify_dictionary_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         verify_dictionary_layout(browser,args,width,height)
+        verify_missed_operation_recall(browser,args,width,height)
+
+
+def verify_missed_operation_recall(browser,args,width,height):
+    # No synthetic miss, no game unlock or balance fixture: actual Two Sum
+    # Think first and native wrong dictionary-order answer. Advance only clock.
+    with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
+        page=ctx.new_page()
+        page.add_init_script('''if(!localStorage.getItem('codeopolis-save'))
+          localStorage.setItem('codeopolis-save',JSON.stringify({quality:{onboardingDone:true}}));''')
+        boot(page,args.url)
+        editor=page.locator('#challengeTab #editor')
+        panel=page.locator('[data-approach-practice]')
+        board=page.locator('[data-phone-practice]')
+        key='codeopolis.missedOperation.v1.dictionary-order'
+        def touch(button):
+            expect(button).to_be_visible(timeout=10000)
+            expect(button).to_be_enabled()
+            button.scroll_into_view_if_needed()
+            hit=button.evaluate('''b=>{
+              const r=b.getBoundingClientRect();
+              return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+                owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))};
+            }''')
+            assert min(hit['w'],hit['h'])>=44 and hit['owned'],(width,button.inner_text(),hit)
+            page.touchscreen.tap(hit['x'],hit['y'])
+        def record():
+            return page.evaluate('k=>JSON.parse(localStorage.getItem(k))',key)
+        def ledger():
+            page.wait_for_function('''()=>!!Codeopolis.ConceptResources?.balances&&!!Codeopolis.CodingRewardPipeline&&!!Codeopolis.KnowledgeRetention''',timeout=30000)
+            return page.evaluate('''()=>({
+              xp:state.xp,money:state.money,research:state.research,solved:state.solved,
+              attempts:state.attempts,history:state.history,mastery:state.mastery,
+              resources:Codeopolis.ConceptResources.balances(state),
+              reward:state.codingRewards||null,retention:state.knowledgeRetention||null,
+              approach:state.approachPractice,assembly:state.assemblyEditorSources||null,
+              scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),
+              mixed:localStorage.getItem('codeopolis.dispatchTransfer.v1'),
+              held: ['codeopolis.heldOutPython.v1','codeopolis.heldOutPython.twoSum.v1','codeopolis.heldOutPython.binarySearch.v1'].map(k=>localStorage.getItem(k))
+            })''')
+        def reopen():
+            page.reload(wait_until='domcontentloaded')
+            page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
+            PHONE.show_challenge(page)
+        name=lambda label:panel.get_by_role('button',name=label,exact=True)
+        editor.fill(DRAFT);editor.blur()
+        touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
+        touch(board.locator('[data-pp-tile]').first)
+        touch(board.get_by_role('button',name='Add to end',exact=True))
+        piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
+        touch(board.get_by_role('button',name='Write Python',exact=True))
+        expect(editor).to_have_value(DRAFT)
+        touch(page.get_by_role('button',name='Think first',exact=True))
+        expect(name('Missed operations')).to_have_count(0)
+        touch(name('Show choices'));touch(panel.locator('[data-approach-choice="map"]'))
+        touch(name('Practice dictionary operations'))
+        before=ledger()
+        touch(panel.locator('[data-dictionary-choice="dict"]'));touch(name('Next operation'))
+        touch(panel.locator('[data-dictionary-choice="earlier-index"]'));touch(name('Next operation'))
+        assert record() is None
+        touch(panel.locator('[data-dictionary-choice="store-first"]'))
+        expect(panel.get_by_role('status')).to_contain_text('same item')
+        source=record()
+        assert source and source['sourceAnswer']=='store-first' and source['first'] is None and source['latest'] is None,source
+        due=source['sourceAt']+86400000
+        touch(name('Try this step again'))
+        touch(panel.locator('[data-dictionary-choice="check-first"]'))
+        assert record()==source,'Immediate correction must not erase or move an earlier miss'
+        touch(name('Done with practice'))
+        touch(name('Missed operations'))
+        row=panel.locator('[data-missed-card="dictionary-order"]')
+        expect(row).to_contain_text('Opens')
+        expect(row.locator('button')).to_have_count(0)
+        expect(panel.locator('[data-missed-source]')).to_have_count(0)
+        page.clock.set_fixed_time((due-1000)/1000)
+        reopen()
+        expect(row).to_contain_text('Opens')
+        expect(row.locator('button')).to_have_count(0)
+        assert record()==source
+        page.clock.set_fixed_time(due/1000)
+        assert page.evaluate('()=>Date.now()')==due
+        reopen()
+        touch(row.get_by_role('button',name='Recall operation',exact=True))
+        expect(panel.locator('[data-missed-source]')).to_contain_text('old = prior[n]')
+        expect(panel.locator('[data-missed-choice]')).to_have_count(0)
+        touch(name('Show choices'))
+        touch(panel.locator('[data-missed-choice="two-two"]'))
+        expect(panel.get_by_role('status')).to_contain_text('old integer 0')
+        expect(panel.locator('[data-missed-result]')).to_contain_text('First delayed answer: Not yet correct')
+        failed=record()
+        assert failed['first']==failed['latest']=={'at':due,'answer':'two-two'},failed
+        assert ledger()==before,(before,ledger())
+        reopen()
+        expect(panel.locator('[data-missed-result]')).to_contain_text('First delayed answer: Not yet correct')
+        assert record()==failed
+        touch(name('Try again for practice'))
+        expect(panel.locator('[data-missed-choice]')).to_have_count(0)
+        touch(name('Show choices'))
+        touch(panel.locator('[data-missed-choice="zero-two"]'))
+        expect(panel.get_by_role('status')).to_contain_text('Read index 0')
+        expect(panel.locator('[data-missed-result]')).to_contain_text('Latest: Correct')
+        final=record()
+        assert final['first']==failed['first'] and final['latest']['answer']=='zero-two' and final['sourceAt']==source['sourceAt'],final
+        if args.out:
+            args.out.mkdir(parents=True,exist_ok=True)
+            page.screenshot(path=str(args.out/f'missed-dictionary-recall-{width}x{height}.png'))
+        reopen()
+        expect(panel.locator('[data-missed-result]')).to_contain_text('Latest: Correct')
+        assert record()==final
+        touch(name('Write Python'))
+        expect(editor).to_have_value(DRAFT)
+        touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
+        expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+        touch(board.get_by_role('button',name='Write Python',exact=True))
+        expect(editor).to_have_value(DRAFT)
+        assert ledger()==before and record()==final,(before,ledger(),final,record())
+        print(f'{width}x{height} actual missed dictionary operation: immediate retry retained first miss, one-day clock-only gate, distinct prediction, immutable first and correct retry after reload, exact drafts/ledger: OK',flush=True)
 
 
 def verify_dictionary_layout(browser,args,width,height):

@@ -4435,6 +4435,101 @@
     return true;
   }
 
+  // Optional delayed retrieval of *specific concrete operations* missed in
+  // same-job Think first. Never infer an old miss from a saved approach answer,
+  // or persist one from merely opening a card. Each record is isolated from
+  // mission, mastery, scratch, mixed and held-out evidence.
+  const missedOperations = (() => {
+    const delay = 24 * 60 * 60 * 1000;
+    const make = (mode, step, model, title, before, correct, choices) =>
+      ({id:mode+'-'+step,mode,step,model,title,before,correct,choices});
+    const cards = [
+      make('stack','push',stackOps,'List append and return value',
+        'items = [8, 3]\nprint(items.append(5), len(items))','none-three',[
+          ['list-three','[8, 3, 5] 3','append changes the list in place; its return value is None, not the changed list.'],
+          ['none-three','None 3','Right. append(5) adds a third item and returns None.'],
+          ['none-two','None 2','append modifies the list, so len(items) is now 3.']]),
+      make('stack','pop',stackOps,'List pop and the new top',
+        'items = [8, 3, 5]\nremoved = items.pop()\nprint(removed, items[-1])','five-three',[
+          ['eight-five','8 5','pop() with no index removes the last item, not the first.'],
+          ['five-five','5 5','pop removes 5 as well as returning it. The new last item is 3.'],
+          ['five-three','5 3','Right. pop takes 5 from the end; the remaining top is 3.']]),
+      make('dictionary','lookup',dictionaryOps,'Dictionary key lookup vs membership',
+        "positions = {'Gate': 0, 'Docks': 4}\nprint(positions['Gate'], 'Gate' in positions)",'zero-true',[
+          ['zero-true','0 True','Right. Brackets retrieve the stored index 0; in checks whether the key exists.'],
+          ['true-true','True True','Only the membership test produces a boolean. The bracket lookup retrieves 0.'],
+          ['zero-false','0 False','The key Gate exists even though its stored value is 0. Membership tests keys, not value truthiness.']]),
+      make('dictionary','order',dictionaryOps,'Read an old index before updating',
+        'prior = {7: 0}\nn, i = 7, 2\nold = prior[n]\nprior[n] = i\nprint(old, prior[n])','zero-two',[
+          ['two-two','2 2','Reading before the assignment stores the old integer 0; the later dictionary update does not change it.'],
+          ['zero-two','0 2','Right. Read index 0 before replacing it with 2. Overwriting first would lose the earlier index.'],
+          ['zero-zero','0 0','The lookup preserves old as 0, but the assignment changes the dictionary entry to 2.']]),
+      make('set','remember',setOps,'Set membership before inserting',
+        'seen = {2}\nn = 9\nold = n in seen\nseen.add(n)\nprint(old, n in seen)','false-true',[
+          ['true-true','True True','The first test happens before add(9), so 9 is not in the set yet.'],
+          ['false-true','False True','Right. The membership test is False before add and True afterward.'],
+          ['false-false','False False','add modifies the set, so the second membership test is True.']]),
+      make('queue','dequeue',queueOps,'Deque removal and remaining front',
+        'from collections import deque\nq = deque([7, 4])\nq.append(9)\nfirst = q.popleft()\nprint(first, q[0])','seven-four',[
+          ['nine-seven','9 7','That would describe pop() at the back. popleft() removes the oldest item, 7.'],
+          ['seven-seven','7 7','popleft removes the item as well as returning it; the next front is 4.'],
+          ['seven-four','7 4','Right. popleft returns 7, leaving 4 at the front.']]),
+      make('recursion','base',recursionOps,'Recursive base case and zero',
+        'def depth(n):\n    if n is None:\n        return 0\n    return 1 + depth(None)\nprint(depth(None), depth(0))','zero-one',[
+          ['zero-one','0 1','Right. None stops with 0; integer 0 is not None, so its call counts one node.'],
+          ['zero-zero','0 0','The guard checks None identity, not truthiness. Integer 0 still reaches the recursive expression.'],
+          ['one-two','1 2','The base case explicitly returns 0, not 1.']]),
+      make('recursion','combine',recursionOps,'Combine recursive branch depths',
+        'def combine(left, right):\n    return 1 + max(left, right)\nprint(combine(2, 4))','five',[
+          ['four','4','max gives 4, but the current node contributes one more.'],
+          ['seven','7','Adding both depths joins branches instead of measuring one longest path.'],
+          ['five','5','Right. The deeper path has 4 nodes, plus one for the current node.']]),
+    ];
+    const keyFor = id => 'codeopolis.missedOperation.v1.' + id;
+    const find = id => cards.find(c=>c.id===id);
+    const sourceCard = (mode,step) => cards.find(c=>c.mode===mode&&c.step===step);
+    const wrongSource = (card,answer) => {
+      const source=card?.model.steps.find(s=>s.id===card.step);
+      return !!source&&answer!==source.correct&&source.choices.some(c=>c[0]===answer);
+    };
+    const validAt = n => Number.isSafeInteger(n)&&n>0&&Number.isFinite(new Date(n).getTime());
+    const validAnswer = (card,a) => card.choices.some(c=>c[0]===a);
+    function load(storage,id){
+      const card=find(id);if(!card)return null;
+      try{
+        const row=JSON.parse(storage?.getItem(keyFor(id))||'null');
+        if(!row||!validAt(row.sourceAt)||!validAt(row.sourceAt+delay)||!wrongSource(card,row.sourceAnswer))return null;
+        const validResult=r=>r&&validAt(r.at)&&r.at>=row.sourceAt+delay&&validAnswer(card,r.answer);
+        if(row.first!=null&&(!validResult(row.first)||!validResult(row.latest)||row.latest.at<row.first.at))return null;
+        if(row.first==null&&row.latest!=null)return null;
+        return {sourceAt:row.sourceAt,sourceAnswer:row.sourceAnswer,first:row.first?{at:row.first.at,answer:row.first.answer}:null,
+          latest:row.latest?{at:row.latest.at,answer:row.latest.answer}:null};
+      }catch{return null}
+    }
+    function write(storage,id,row){try{storage?.setItem(keyFor(id),JSON.stringify(row));return !!storage}catch{return false}}
+    function noteMiss(storage,mode,step,answer,now=Date.now()){
+      const card=sourceCard(mode,step);
+      if(!wrongSource(card,answer)||!validAt(now)||!validAt(now+delay))return false;
+      try{if(storage?.getItem(keyFor(card.id))!=null)return false}catch{return false}
+      return write(storage,card.id,{sourceAt:now,sourceAnswer:answer,first:null,latest:null});
+    }
+    function rows(storage,now=Date.now()){
+      return cards.flatMap(card=>{
+        const row=load(storage,card.id);if(!row)return [];
+        const due=row.sourceAt+delay;
+        return [{card,...row,due,status:now<due?'waiting':row.first?'reviewed':'ready'}];
+      }).sort((a,b)=>a.due-b.due||a.card.id.localeCompare(b.card.id));
+    }
+    function choose(storage,id,answer,retry=false,now=Date.now()){
+      const card=find(id),row=load(storage,id);
+      if(!card||!row||!validAnswer(card,answer)||!validAt(now)||now<row.sourceAt+delay
+        ||now<(row.latest?.at||0)||!!row.first!==!!retry)return false;
+      const result={at:now,answer};
+      return write(storage,id,{...row,first:row.first||result,latest:result});
+    }
+    return {cards,keyFor,sourceCard,load,noteMiss,rows,choose};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -4810,5 +4905,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, scratch, dispatchTransfer, heldOutTransfer };
 })();
