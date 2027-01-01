@@ -1,4 +1,4 @@
-(function(C){'use strict';const VERSION=6,ATLAS='city';function position(scene,b){return scene.iso.footprintCenter({footprint:b.footprint||{w:1,h:1}},b.x,b.y,scene.layout)}
+(function(C){'use strict';const VERSION=7,ATLAS='city';function position(scene,b){return scene.iso.footprintCenter({footprint:b.footprint||{w:1,h:1}},b.x,b.y,scene.layout)}
   /* The hand-drawn sheet holds one finished structure per district and nothing
      for a half-built one or a footprint bigger than a single cell, so it is used
      where it applies and the generated asset still covers the rest. Naming
@@ -119,6 +119,54 @@
     }
     ref.constructionMark=m;
   }
+  // Light masks are small pixel clusters on the actual finished atlas
+  // (House side windows, Park path lanterns), not an overlay or service claim.
+  const windowPixels=(x,y)=>[[x-1,y-1,5,6,0xb68046,.45],[x,y,3,4,0xeeb15f,1],[x+1,y,2,2,0xffdc80,1]];
+  const pathLamp=(x,y)=>[[x-3,y+2,7,2,0xffcf80,.3],[x,y,1,4,0x755c3f,1],[x-1,y-2,3,3,0xeeb15f,1],[x,y-2,1,2,0xffe0a0,1]];
+  const NEIGHBORHOOD_LIGHT_PIXELS=Object.freeze({
+    'bld-house-1':windowPixels(42,34),'bld-house-2':windowPixels(45,36),'bld-house-3':windowPixels(45,31),
+    'bld-park-1':[...pathLamp(29,28),...pathLamp(43,23)],
+    'bld-park-2':[...pathLamp(33,27),...pathLamp(42,20)],
+    'bld-park-3':[...pathLamp(26,27),...pathLamp(44,25)]
+  });
+  const commissioned=b=>b?.progress>=1&&!b.construction&&b.operation?.operating===true&&['healthy','maintenance','degraded'].includes(b.operation.status);
+  const component=b=>b?.infrastructure?.component;
+  function poweredSourceComponents(snapshot){
+    // Nominal supply and even an unfinished generator are not a rendered
+    // night light. Require an actual commissioned positive-output source
+    // in the target's real road component.
+    return new Set((snapshot?.buildings||[]).filter(b=>commissioned(b)&&b.service?.powerSupply>0&&Number.isFinite(component(b))).map(component));
+  }
+  function neighborhoodLightPlan(scene,b,ref,snapshot,sources=poweredSourceComponents(snapshot),previous=null){
+    const image=ref?.image,frame=ref?.assetKey,mask=NEIGHBORHOOD_LIGHT_PIXELS[frame],tile=mask?scene.world?.tile?.(b.x,b.y):null;
+    const wanted='bld-'+b.id+'-'+Math.max(1,Math.min(3,Number(b.level)||1));
+    if(!mask||frame!==wanted||image?.frame?.name!==frame||!image.active||!image.visible||ref.stage!=='complete'
+      ||!commissioned(b)||!Number.isFinite(b.placedAt)||ref.id!==b.id||tile?.buildingId!==b.id||tile.placedAt!==b.placedAt
+      ||b.service?.roadConnected!==true||b.service?.powerConnected!==true||!(b.service.powerDemand>0)
+      ||!(b.infrastructure?.powerRatio>=.999)||!sources.has(component(b)))return null;
+    const sx=image.scaleX||1,sy=image.scaleY||1,left=image.x-image.displayOriginX*sx,top=image.y-image.displayOriginY*sy;
+    if(!Number.isFinite(left)||!Number.isFinite(top)||sx<=0||sy<=0)return null;
+    // Match the existing CitySimulation midnight=.0/noon=.5 clock. Two
+    // stable brightness levels, no frame animation/tween or motion in Comfort.
+    const phase=Number(snapshot?.dayPhase),night=Number.isFinite(phase)&&(1-Math.cos(phase*Math.PI*2))/2<.35;
+    const alpha=night?.96:.68,stamp=[frame,b.placedAt,night,left,top,sx,sy,image.depth].join(':');
+    if(previous?.stamp===stamp)return previous;
+    return {plot:{id:b.id,x:b.x,y:b.y,placedAt:b.placedAt},frame,night,alpha,stamp,
+      pixels:mask.map(([x,y,w,h,color,opacity])=>({x:left+x*sx,y:top+y*sy,w:w*sx,h:h*sy,color,alpha:opacity*alpha}))};
+  }
+  function clearNeighborhoodLight(ref){
+    ref.powerLight?.destroy?.();ref.powerLight=null;ref.powerLightPlan=null;
+  }
+  function syncNeighborhoodLight(scene,b,ref,snapshot,sources){
+    if(!ref)return null;
+    const p=neighborhoodLightPlan(scene,b,ref,snapshot,sources,ref.powerLightPlan);
+    if(!p){if(ref.powerLight)clearNeighborhoodLight(ref);return null}
+    if(ref.powerLight?.active&&ref.powerLightPlan?.stamp===p.stamp)return ref.powerLight;
+    const g=ref.powerLight?.active?ref.powerLight:(ref.powerLight=scene.add.graphics());
+    g.clear().setName('neighborhood-power:'+b.x+','+b.y).setDepth(ref.image.depth+.1);
+    for(const q of p.pixels){g.fillStyle(q.color,q.alpha);g.fillRect(q.x,q.y,q.w,q.h)}
+    ref.powerLightPlan=p;return g;
+  }
   function apply(scene,b,ref){if(!ref?.image||!C.BuildingAssetSystem)return null;const ageLevel=b.ageLevel||scene.snapshot?.age?.level||C.BuildingAssetSystem.currentAge?.(),
     stage=stageFor(b),own=ownFrame(scene,b,stage),frame=stage==='queued'?(scene.hasArt?.('prop-timber')?'prop-timber':null):own||sheetFrame(scene,b,stage),
     /* Only generate when the drawing is what gets shown; otherwise this made a
@@ -154,4 +202,4 @@
     if(ref.dust){scene.tweens?.killTweensOf?.(ref.dust);ref.dust.destroy?.();ref.dust=null}
     syncConstructionMark(scene,b,ref,stage);
     C.SupplyChainVisuals?.invalidateShortageLayout?.(scene);
-    return asset||{key:ref.assetKey,stage,recipe:{age:ref.age},sheet:true}}function render(scene){for(const b of scene.snapshot?.buildings||[]){const ref=scene.buildingRefs?.get?.(`${b.x},${b.y}`);apply(scene,b,ref)}return scene.buildingRefs}function install(){const Scene=C.PhaserCityScene;if(!Scene?.prototype)return false;if(Scene.prototype.__p1cTierVisuals)return true;Scene.prototype.__p1cTierVisuals=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);render(this);return out};const originalUpdate=Scene.prototype.update;Scene.prototype.update=function(time,delta){const out=originalUpdate?.call(this,time,delta);if(time-(this.__r3AssetTick||0)<150)return out;this.__r3AssetTick=time;const snap=this.adapter?.snapshot?.()||this.snapshot,age=snap?.age?.level||C.BuildingAssetSystem?.currentAge?.();for(const b of snap?.buildings||[]){const ref=this.buildingRefs?.get?.(`${b.x},${b.y}`);if(!ref)continue;const stage=stageFor(b);const own=ownFrame(this,b,stage);if(stage!==ref.stage||Number(b.level||1)!==Number(ref.level||1)||Number(age||1)!==Number(ref.age||1)||(own&&own!==ref.assetKey))apply(this,{...b,ageLevel:age},ref);else if(stage!=='complete')syncConstructionMark(this,b,ref,stage)}return out};const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)render(scene);C.events?.emit?.('r3:building-assets-ready',{version:VERSION,...(C.BuildingAssetSystem?.audit?.()||{})});return true}C.BuildingTierVisuals={VERSION,BASE_PAD,position,ownFrame,atlasPreview,stageFor,markModel,syncConstructionMark,clearConstructionMark,apply,render,install};})(window.Codeopolis);
+    return asset||{key:ref.assetKey,stage,recipe:{age:ref.age},sheet:true}}function render(scene){const snap=scene.snapshot,sources=poweredSourceComponents(snap);for(const b of snap?.buildings||[]){const ref=scene.buildingRefs?.get?.(`${b.x},${b.y}`);apply(scene,b,ref);syncNeighborhoodLight(scene,b,ref,snap,sources)}return scene.buildingRefs}function install(){const Scene=C.PhaserCityScene;if(!Scene?.prototype)return false;if(Scene.prototype.__p1cTierVisuals)return true;Scene.prototype.__p1cTierVisuals=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);render(this);return out};const originalUpdate=Scene.prototype.update;Scene.prototype.update=function(time,delta){const out=originalUpdate?.call(this,time,delta);if(time-(this.__r3AssetTick||0)<150)return out;this.__r3AssetTick=time;const snap=this.adapter?.snapshot?.()||this.snapshot,age=snap?.age?.level||C.BuildingAssetSystem?.currentAge?.(),sources=poweredSourceComponents(snap);for(const b of snap?.buildings||[]){const ref=this.buildingRefs?.get?.(`${b.x},${b.y}`);if(!ref)continue;const stage=stageFor(b);const own=ownFrame(this,b,stage);if(stage!==ref.stage||Number(b.level||1)!==Number(ref.level||1)||Number(age||1)!==Number(ref.age||1)||(own&&own!==ref.assetKey))apply(this,{...b,ageLevel:age},ref);else if(stage!=='complete')syncConstructionMark(this,b,ref,stage);syncNeighborhoodLight(this,b,ref,snap,sources)}return out};const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)render(scene);C.events?.emit?.('r3:building-assets-ready',{version:VERSION,...(C.BuildingAssetSystem?.audit?.()||{})});return true}C.BuildingTierVisuals={VERSION,BASE_PAD,position,ownFrame,atlasPreview,stageFor,markModel,syncConstructionMark,clearConstructionMark,poweredSourceComponents,neighborhoodLightPlan,syncNeighborhoodLight,clearNeighborhoodLight,apply,render,install};})(window.Codeopolis);
