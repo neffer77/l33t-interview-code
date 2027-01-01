@@ -32,6 +32,62 @@ ok(promoted.jobs.length===1&&promoted.jobs[0].status==='active'&&promoted.jobs[0
 ok(!ui.matchesJob(initial.jobs[0],'active'),'completed job cannot spend a stale boost');
 const snap=new Adapter(world,state).snapshot();ok(snap.version>=7,'renderer snapshot should retain construction metadata at v7 or newer');ok(snap.constructionSummary?.total===1,'renderer should expose construction queue summary');ok(snap.buildings.find(v=>v.id==='transit')?.construction?.status==='active','renderer should expose per-building construction status');
 const serialized=JSON.parse(JSON.stringify(state)),reloaded=new World(serialized);const rs=reloaded.constructionSummary();ok(rs.total===1,'construction queue should survive save/load');ok(reloaded.constructionJobAt(4,1)?.id==='transit','reloaded queue should remain anchored to the building');
+// A real offscreen finish must be retained across save/load, never inferred
+// from old placed buildings or from a production/upgrade event.
+ok(typeof world.recentConstructionCompletions==='function'&&typeof Queue.prototype.lookAtCompletion==='function','Missing durable recent construction completions');
+if(typeof world.recentConstructionCompletions!=='function'){console.error(failures);process.exit(1)}
+const finished=world.recentConstructionCompletions();
+ok(finished.length===1&&finished[0].id==='house'&&finished[0].x===1&&finished[0].y===1&&finished[0].placedAt===active.enqueuedAt&&!finished[0].seen,'one actual completion, exact original identity');
+const completedModel=Queue.model(world,s,Date.now());
+ok(completedModel.completed.length===1&&completedModel.completed[0].name==='Housing Block'&&completedModel.unseen===1,'readable live completion and true unseen count');
+ok(JSON.stringify(reloaded.recentConstructionCompletions())===JSON.stringify(finished),'completion survives cold reload');
+ok(!reloaded.markConstructionCompletionSeen({...finished[0],placedAt:finished[0].placedAt+1}),'stale completion cannot acknowledge another plot');
+ok(reloaded.markConstructionCompletionSeen(finished[0])&&!reloaded.markConstructionCompletionSeen(finished[0]),'only one explicit matching acknowledgement');
+ok(reloaded.recentConstructionCompletions()[0].seen&&Queue.model(reloaded,reloaded.constructionSummary(),Date.now()).unseen===0,'seen record remains readable without new badge');
+const oldSave=JSON.parse(JSON.stringify(state));delete oldSave.world.construction.recentCompletions;
+delete oldSave.world.construction.queue[0].enqueuedAt;
+const oldWorld=new World(oldSave);ok(oldWorld.recentConstructionCompletions().length===0,'do not invent history for legacy complete houses');
+const restoredPending=oldWorld.constructionJobAt(4,1);ok(restoredPending?.enqueuedAt===oldWorld.tile(4,1).placedAt,'missing legacy pending timestamp restored only from exact matching saved anchor');
+oldWorld.updateConstruction(restoredPending.startedAt+restoredPending.durationMs);
+ok(oldWorld.recentConstructionCompletions().length===1&&oldWorld.recentConstructionCompletions()[0].id==='transit','legacy pending exact job becomes a genuine new completion on its own clock');
+const boundedState={money:5000,buildings:Array(7).fill('house'),world:{version:3,width:8,height:6,migrated:true,tiles:{},camera:{},stats:{}}},bounded=new World(boundedState);
+const stableWallet=boundedState.money,stableOwned=JSON.stringify(boundedState.buildings);
+const saves=[];context.persist=render=>saves.push({render,state:JSON.parse(JSON.stringify(boundedState))});Codeopolis.game={world:bounded,state:boundedState};
+ok(bounded.placeBuilding('house',0,0,{construction:false}).ok&&bounded.recentConstructionCompletions().length===0,'non-construction placement is not a new completion');
+for(let x=1;x<=6;x++){
+  ok(bounded.placeBuilding('house',x,0).ok,'paid inventory places exact queued fixture');
+  const j=bounded.constructionJobAt(x,0);bounded.updateConstruction(j.startedAt+j.durationMs);
+}
+let recent=bounded.recentConstructionCompletions();
+ok(saves.length===6&&saves.every(r=>r.render===false)&&saves.at(-1).state.world.construction.recentCompletions.length===4,'actual live completions synchronously saved exactly once each, no render');
+ok(JSON.stringify(saves.at(-1).state.world.construction.recentCompletions)===JSON.stringify(recent),'cold persisted journal includes final exact completed record');
+delete Codeopolis.game;delete context.persist;
+ok(recent.length===4&&recent.map(r=>r.x).join(',')==='6,5,4,3','bounded newest four complete jobs, same-name rows remain distinct');
+ok(boundedState.money===stableWallet&&JSON.stringify(boundedState.buildings)===stableOwned,'completion/observation never spends or grants ownership');
+const stale=recent[0];ok(bounded.unplaceBuilding(stale.x,stale.y).ok,'remove real completed plot');
+ok(!bounded.recentConstructionCompletions().some(r=>r.x===stale.x)&&!bounded.markConstructionCompletionSeen(stale),'removed completion cannot be acknowledged');
+ok(bounded.placeBuilding('house',stale.x,stale.y,{construction:false}).ok,'place replacement');
+ok(!bounded.recentConstructionCompletions().some(r=>r.x===stale.x)&&!bounded.markConstructionCompletionSeen(stale),'replacement is not the old completed job even if same name');
+const staleState={money:1000,buildings:['house'],world:{version:3,width:8,height:6,migrated:true,tiles:{},camera:{},stats:{}}};
+const staleWorld=new World(staleState);ok(staleWorld.placeBuilding('house',2,2).ok,'actual stale-job fixture place');
+const oldJob={...staleWorld.constructionJobAt(2,2)};ok(staleWorld.cancelConstruction(2,2).ok&&staleWorld.placeBuilding('house',2,2).ok,'genuinely cancel and replace exact same-name site');
+const liveJob=staleWorld.constructionJobAt(2,2);oldJob.enqueuedAt=liveJob.enqueuedAt-1;oldJob.startedAt=liveJob.startedAt-1000;
+staleWorld.ensureConstructionState().queue.unshift(oldJob); // labeled stale legacy queue fixture
+const staleEvents=emitted.length;
+staleWorld.updateConstruction(oldJob.startedAt+oldJob.durationMs);
+ok(staleWorld.tile(2,2).constructionStatus==='active'&&staleWorld.constructionJobAt(2,2)===liveJob
+  &&staleWorld.ensureConstructionState().queue.length===1&&staleWorld.recentConstructionCompletions().length===0
+  &&!emitted.slice(staleEvents).some(r=>r.name==='world:construction-complete'),'stale legacy same-name queue cannot commission or publish receipt/event for replacement or occupy its builder');
+staleWorld.updateConstruction(liveJob.startedAt+liveJob.durationMs);
+ok(staleWorld.recentConstructionCompletions().length===1&&staleWorld.recentConstructionCompletions()[0].placedAt===liveJob.enqueuedAt
+  &&staleWorld.tile(2,2).constructionStatus==='complete'&&!staleWorld.constructionJobAt(2,2),'exact replacement still genuinely finishes on its own schedule');
+
+const completeUI=Object.create(Queue.prototype);completeUI.world=bounded;completeUI.host={querySelector:()=>null};let looked=0;
+completeUI.review=()=>{looked++;return true};completeUI.render=()=>{};
+ok(!completeUI.lookAtCompletion(stale)&&looked===0,'stale completion cannot navigate');
+const live=bounded.recentConstructionCompletions()[0];
+ok(completeUI.lookAtCompletion(live)&&looked===1&&!bounded.recentConstructionCompletions()[0].seen,'deliberate look only exact live plot, not implicit mark seen');
+console.log('Durable exact construction history: actual completed-only, bounded four, migration, cold, explicit acknowledgement, stale and no debit/reward');
 // The directory is read-only and identity-bound, including pending sites.
 run('src/civilization/city-buildings-ui.js');
 const Directory=Codeopolis.CityBuildingsUI;

@@ -11,9 +11,12 @@
           x:j.x,y:j.y,placedAt:j.enqueuedAt,status:j.status,position:active?null:i-s.active.length+1,
           remainingMs:active?Math.max(0,j.durationMs-elapsed):null,progress:active?Math.max(0,Math.min(1,elapsed/j.durationMs)):0};
       });
-      return {builders:s.builders,busy:s.active.length,waiting:s.queued.length,boostBankMs:s.boostBankMs,jobs};
+      const completed=(s.completed||[]).map(r=>({...r,key:'completed:'+r.id+':'+r.x+','+r.y+':'+r.placedAt,
+        name:world.buildingDef(r.id)?.name||r.id}));
+      return {builders:s.builders,busy:s.active.length,waiting:s.queued.length,boostBankMs:s.boostBankMs,jobs,
+        completed,unseen:completed.filter(r=>!r.seen).length};
     }
-    constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.opened=false;this.rows=new Map();this.install();this.bind();this.timer=setInterval(()=>this.render(),500);this.render()}
+    constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.opened=false;this.rows=new Map();this.completionRows=new Map();this.install();this.bind();this.timer=setInterval(()=>this.render(),500);this.render()}
     install(){
       if(document.getElementById('p1ConstructionFab'))return;
       const style=document.createElement('style');style.textContent=`
@@ -38,6 +41,14 @@
         .p1-construction-actions .p1-boost{background:#70c98d;color:#102219;border-color:#70c98d}
         .p1-construction-actions .p1-boost:disabled{background:#344752;color:#bdcbce;border-color:#536976}
         .p1-construction-actions button[hidden],.p1-construction-bar[hidden],.p1-construction-empty[hidden]{display:none}
+        .p1-construction-fab[data-completed-unseen]:not([data-completed-unseen="0"]){border-color:#83d49a;color:#dbf8df}
+        .p1-construction-recent{margin-top:10px;padding-top:8px;border-top:1px solid #344a54}
+        .p1-construction-recent[hidden]{display:none}
+        .p1-construction-recent h4{margin:0 0 3px;font:800 14px/1.3 system-ui;color:#d5f1dc}
+        .p1-construction-completion{margin-top:7px;padding:8px;background:#183329;border:1px solid #548a6a;border-radius:10px}
+        .p1-construction-completion[data-seen="true"]{background:#182731;border-color:#344a54}
+        .p1-construction-completion .p1-construction-row span{color:#b9e9c8}
+        .p1-construction-completion [data-completion-seen]:disabled{opacity:.6}
         .p1-construction-empty,.p1-construction-note{padding:8px 2px;color:#c6d4d3;font:13px/1.35 system-ui}
         .p1-construction-panel button:focus-visible,.p1-construction-fab:focus-visible{outline:2px solid #ffe5a1;outline-offset:-2px}
         @media(max-width:899px){
@@ -55,7 +66,10 @@
       const close=el('button','','Close');close.type='button';close.onclick=()=>this.close({focus:true});head.append(info,close);
       const body=el('div','p1-construction-body'),list=el('div','p1-construction-list'),empty=el('p','p1-construction-empty','No active or queued projects. Place a building to start construction.');
       const note=el('p','p1-construction-note','Queued sites reserve their footprint. They start in order as builders become available. Solving coding challenges earns optional build boosts.');
-      body.append(list,empty,note);panel.append(head,body);this.host.appendChild(panel);
+      const recent=el('section','p1-construction-recent'),recentTitle=el('h4','','Recent completions'),recentList=el('div');
+      recentTitle.id='p1ConstructionRecentHeading';recent.setAttribute('aria-labelledby',recentTitle.id);recent.hidden=true;
+      recent.append(recentTitle,recentList);this.recent=recent;this.recentList=recentList;
+      body.append(list,empty,recent,note);panel.append(head,body);this.host.appendChild(panel);
       this.panel=panel;this.summary=summary;this.list=list;this.empty=empty;this.closeButton=close;
       panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close({focus:true})}});
       const fit=()=>this.fit();window.addEventListener('resize',fit,{passive:true});
@@ -73,7 +87,7 @@
       this.panel.style.setProperty('--construction-visible-height',Math.max(0,Math.floor(bottom-top))+'px');
     }
     bind(){
-      for(const evt of ['world:construction-queued','world:construction-started','world:construction-complete','world:construction-boost-earned','world:construction-boost-applied','world:construction-cancelled','world:building-unplaced'])C.events.on?.(evt,()=>this.render());
+      for(const evt of ['world:construction-queued','world:construction-started','world:construction-complete','world:construction-boost-earned','world:construction-boost-applied','world:construction-cancelled','world:building-unplaced','world:building-demolished','world:relocation-finished','world:city-restored'])C.events.on?.(evt,()=>this.render());
       C.events.on?.('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect'&&this.opened)this.close()});
       C.events.on?.('world:selected',()=>{if(this.opened)this.close()});
     }
@@ -93,6 +107,39 @@
       // through the existing dock toggle before opening the exact inspector.
       this.host?.querySelector?.('.hud-dock-open .hud-dock-more')?.click();
       this.world.select(mark.x,mark.y);return true;
+    }
+    liveCompletion(mark){
+      return this.world.recentConstructionCompletions?.().find(r=>r.id===mark?.id&&r.x===mark.x&&r.y===mark.y
+        &&r.placedAt===mark.placedAt&&r.completedAt===mark.completedAt)||null;
+    }
+    lookAtCompletion(mark){
+      const row=this.liveCompletion(mark);
+      if(!row||!this.review(row)){this.render();return false}
+      C.get?.('Phase44MobileCamera')?.focusSelection?.();return true;
+    }
+    seeCompletion(mark){
+      if(this.world.world.tool?.mode!=='inspect'||!this.liveCompletion(mark))return false;
+      const changed=this.world.markConstructionCompletionSeen?.(mark)||false;this.render();return changed;
+    }
+    makeCompletion(row){
+      const root=el('article','p1-construction-completion'),line=el('div','p1-construction-row'),
+        name=el('b'),status=el('span'),detail=el('div','p1-construction-detail'),actions=el('div','p1-construction-actions'),
+        look=el('button','','Look at building'),seen=el('button','','Mark seen');
+      look.type=seen.type='button';look.dataset.completionLook='';seen.dataset.completionSeen='';
+      const item={root,name,status,detail,look,seen,mark:row};
+      // Immutable plot and completion key: replacing/moving the model between
+      // pointerdown and click may remove the card; it cannot retarget it.
+      look.onclick=()=>this.lookAtCompletion(item.mark);seen.onclick=()=>this.seeCompletion(item.mark);
+      line.append(name,status);actions.append(look,seen);root.append(line,detail,actions);return item;
+    }
+    updateCompletion(item,row){
+      item.mark=row;const {root,name,status,detail,look,seen}=item;
+      root.dataset.completedProject=row.id;root.dataset.completionX=row.x;root.dataset.completionY=row.y;
+      root.dataset.completionPlacedAt=row.placedAt;root.dataset.completedAt=row.completedAt;root.dataset.seen=String(row.seen);
+      text(name,row.name);text(status,row.seen?'Complete':'✓ New');text(detail,'Construction complete · Plot '+row.x+', '+row.y);
+      look.setAttribute('aria-label',`Look at ${row.name} at plot ${row.x}, ${row.y}`);
+      seen.setAttribute('aria-label',row.seen?`Seen completion at plot ${row.x}, ${row.y}`:`Mark ${row.name} at plot ${row.x}, ${row.y} seen`);
+      text(seen,row.seen?'Seen':'Mark seen');seen.disabled=row.seen;
     }
     boost(mark){
       // A completed/replaced job may disappear between a press and click.
@@ -127,8 +174,9 @@
       this.rendering=true;
       try{
         const now=Date.now(),s=this.world.constructionSummary?.(now)||{builders:1,active:[],queued:[],total:0,boostBankMs:0},m=ConstructionQueueUI.model(this.world,s,now);
-        text(this.fab,`🏗️ Crew ${m.busy}/${m.builders}${m.waiting?` · +${m.waiting}`:''}`);
-        this.fab.setAttribute('aria-label',`Construction crew: ${m.busy} of ${m.builders} builders busy, ${m.waiting} waiting`);
+        text(this.fab,`🏗️ Crew ${m.busy}/${m.builders}${m.waiting?` · +${m.waiting}`:''}${m.unseen?` · ✓ ${m.unseen}`:''}`);
+        const unseen=String(m.unseen);if(this.fab.dataset.completedUnseen!==unseen)this.fab.dataset.completedUnseen=unseen;
+        this.fab.setAttribute('aria-label',`Construction crew: ${m.busy} of ${m.builders} builders busy, ${m.waiting} waiting${m.unseen?', '+m.unseen+' new construction completion'+(m.unseen===1?'':'s'):''}`);
         this.fab.setAttribute('aria-expanded',String(this.opened));this.panel.classList.toggle('hidden',!this.opened);
         if(!this.opened)return;
         text(this.summary,`${m.busy} of ${m.builders} builders busy · ${m.waiting} waiting · ${fmt(m.boostBankMs)} boost bank`);
@@ -143,6 +191,16 @@
           // and queued→active transitions. Reorder only when needed.
           if(this.list.children[index]!==r.root)this.list.insertBefore(r.root,this.list.children[index]||null);
         }
+        const completionKeys=new Set(m.completed.map(r=>r.key));
+        for(const [k,r] of this.completionRows)if(!completionKeys.has(k)){
+          lostFocus ||= r.root.contains(document.activeElement);r.root.remove();this.completionRows.delete(k);
+        }
+        for(const [index,row] of m.completed.entries()){
+          let item=this.completionRows.get(row.key);if(!item){item=this.makeCompletion(row);this.completionRows.set(row.key,item)}
+          this.updateCompletion(item,row);
+          if(this.recentList.children[index]!==item.root)this.recentList.insertBefore(item.root,this.recentList.children[index]||null);
+        }
+        this.recent.hidden=!m.completed.length;
         this.empty.hidden=m.jobs.length>0;if(lostFocus)this.closeButton.focus({preventScroll:true});
         if(this.world.updateConstruction?.(now)){try{typeof persist==='function'&&persist(false)}catch{}}
       }finally{this.rendering=false}

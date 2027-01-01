@@ -223,9 +223,11 @@
       .hud-dock.hud-dock-open{scroll-padding-bottom:49px}
       .hud-dock.hud-dock-open>.hud-dock-more{flex:0 0 100%;box-sizing:border-box;min-height:44px;
         position:sticky!important;bottom:0!important;z-index:3;margin:0!important;justify-content:center;background:#1d2c38}
-      .hud-dock-more{min-width:40px;min-height:40px;padding:8px 12px;border:1px solid #35566a;
+      .hud-dock-more{min-width:44px;min-height:44px;padding:8px 12px;border:1px solid #35566a;
         border-radius:999px;background:#1d2c38;color:#cfe7d8;font:800 12px system-ui;cursor:pointer}
       .hud-dock-more.attention{background:#5a3a22;border-color:#8a6231;color:#ffdca8}
+      .hud-dock-more.completion-ready{box-shadow:inset 0 -3px #83d49a!important}
+      .hud-dock-more.completion-ready:not(.attention){border-color:#83d49a;color:#dbf8df}
       /* Narrow phones: the primary row is the same five controls, but at 360px
          and below their horizontal padding is what pushes it to a third row —
          "Campaign 0%" alone is 167px. Trim the sides only. min-height is left
@@ -349,7 +351,7 @@
       // Mark the row that survives collapsing. classList.toggle with a force
       // argument is a no-op when the class is already right, so this adds no
       // mutation on a settled dock.
-      let overflow = false, attention = false;
+      let overflow = false, attention = false, completed = 0;
       for (const el of s.dock.children) {
         if (el.classList.contains('hud-dock-more')||el.classList.contains('hud-map-clear-control')) continue;
         const primary = [...DOCK_PRIMARY].some(c => el.classList.contains(c));
@@ -359,8 +361,9 @@
         // Each feature already marks its own urgency; reuse those classes rather
         // than inventing a second source of truth for "needs attention".
         if (el.classList.contains('alert') || el.classList.contains('warn')) attention = true;
+        if(el.classList.contains('p1-construction-fab'))completed=Math.max(0,Number(el.dataset.completedUnseen)||0);
       }
-      ensureMore(s, overflow, attention);
+      ensureMore(s, overflow, attention, completed);
     }
     ensureMapClear(h, s);
     ensureToggle(h, s);
@@ -372,7 +375,7 @@
   // is not remembered, because an overflow tray that stays open is just the old
   // four-row bar again.
   let more = null;
-  function ensureMore(s, overflow, attention) {
+  function ensureMore(s, overflow, attention, completed) {
     if (!overflow) { more?.remove(); return; }
     if (!more) {
       more = document.createElement('button');
@@ -390,9 +393,14 @@
     // warning. Guarded: an unconditional textContent write would feed the
     // observer that schedules this pass.
     const open = s.dock.classList.contains('hud-dock-open');
-    const label = open ? '✕ Less' : attention ? '⚠ More' : '⋯ More';
+    const label = open ? '✕ Less' : attention ? '⚠ More' : completed ? '✓ More' : '⋯ More';
     if (more.textContent !== label) more.textContent = label;
     more.classList.toggle('attention', !!attention && !open);
+    more.classList.toggle('completion-ready', !!completed && !open);
+    const count=String(completed);if(more.dataset.completedUnseen!==count)more.dataset.completedUnseen=count;
+    const description=!open&&completed?'More City tools · '+(attention?'Attention · ':'')+completed+' new construction completion'+(completed===1?'':'s'):null;
+    if(description&&more.getAttribute('aria-label')!==description)more.setAttribute('aria-label',description);
+    else if(!description&&more.hasAttribute('aria-label'))more.removeAttribute('aria-label');
     if (more.parentNode !== s.dock || more !== s.dock.lastElementChild) s.dock.appendChild(more);
   }
 

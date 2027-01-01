@@ -621,6 +621,137 @@ def check_park_visitor(page,out,mode):
     assert now==stable,(stable,now)
     print('Actual earned commissioned Park, native road connection/erase/Undo, cold and moved/restored exact visitor, real population and visible pixels (existing farm fixture disclosed):',page.viewport_size,mode,entered,pixels,saved,flush=True)
 
+def check_offscreen_completion_journal(page,paid,out,mode):
+    # Actual earned paid inventory, no timer manipulation, synthetic
+    # completion, or fabricated resources. Place and leave City immediately.
+    no_charge(page,paid);resume(page);R14.wait_city(page)
+    points=R14.aimed_map_points(page);assert points
+    site=points[0];page.touchscreen.tap(site['px'],site['py'])
+    expect(page.locator('.p1-placement-hud')).to_be_hidden();close_manager(page)
+    target=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y),j=w.constructionJobAt(p.x,p.y);
+      return {id:t?.buildingId,x:p.x,y:p.y,placedAt:t?.placedAt,duration:j?.durationMs,job:j?.status}}""",site)
+    assert target['id']=='solar' and target['job']=='active' and target['duration'],target
+    page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,shell=document.querySelector('#codeopolisIonicShell');
+      window.__recentBuildTrace={actual:[],debits:[],tab:null};
+      C.events.on('world:construction-complete',e=>{
+        if(e.id===p.id&&e.x===p.x&&e.y===p.y&&e.placedAt===p.placedAt)
+          window.__recentBuildTrace.actual.push({event:structuredClone(e),view:shell.dataset.view,
+            row:w.recentConstructionCompletions().find(r=>r.placedAt===p.placedAt&&r.x===p.x&&r.y===p.y),
+            status:w.tile(p.x,p.y).constructionStatus,job:w.constructionJobAt(p.x,p.y),
+            production:C.CitySupplyRuntime.latestProduction(state,w,p.x,p.y)||null});
+      });
+      C.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__recentBuildTrace.debits.push(e)});
+      document.addEventListener('pointerdown',e=>{if(e.composedPath().some(n=>n?.dataset?.tab==='challenge'))
+        window.__recentBuildTrace.tab={trusted:e.isTrusted,type:e.pointerType};},true);
+    }""",target)
+    tab(page,'challenge')
+    code=page.locator('#challengeTab');editor=code.locator('#editor');expect(editor).to_be_visible()
+    draft=editor.input_value()+'\n# Keep this exact draft during construction'
+    editor.fill(draft);editor.blur();expect(editor).to_have_value(draft)
+    def stable():
+        return page.evaluate("""()=>{const w=Codeopolis.game.world;return {current:state.current,attempts:state.attempts,
+          assembly:state.assemblyEditorSources||null,solved:state.solved,mastery:state.mastery,xp:state.xp,
+          history:state.history,reward:state.codingRewards,earned:state.learningResources?.earned,
+          active:state.learningCity?.active||null,pending:state.learningCity?.pending||null,goal:state.learningCity?.purchaseGoal||null,
+          worldJob:state.worldOriginMissions?.active||null,neighborhood:state.r4Construction?.neighborhoodJob||null,
+          owned:state.buildings,plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt,w.buildingLevel(b.x,b.y)]).sort((a,b)=>a[2]-b[2]||a[1]-b[1])}}""")
+    before=stable()
+    assert before['attempts'][before['current']]==draft
+    expect(page.locator('#codeopolisIonicTitle')).to_have_text('Code')
+    # Timer progresses while the Code editor remains visible. The real
+    # completion event must already own the journal row; immediately saved.
+    page.wait_for_function("""p=>{const tr=window.__recentBuildTrace,s=JSON.parse(localStorage.getItem('codeopolis-save')||'{}');
+      return tr.actual.length===1&&s.world?.construction?.recentCompletions?.some(r=>r.id===p.id&&r.x===p.x&&r.y===p.y&&r.placedAt===p.placedAt&&!r.seen)}""",
+      arg=target,timeout=target['duration']+18000)
+    trace=page.evaluate('()=>window.__recentBuildTrace')
+    assert trace['tab']=={'trusted':True,'type':'touch'} and not trace['debits'] and len(trace['actual'])==1,trace
+    actual=trace['actual'][0];row=actual['row']
+    assert actual['view']=='challenge' and actual['status']=='complete' and actual['job'] is None and actual['production'] is None and not row['seen'],actual
+    assert [row[k] for k in ('id','x','y','placedAt')]==[target[k] for k in ('id','x','y','placedAt')],actual
+    assert row['completedAt']>=row['placedAt']
+    expect(page.locator('#codeopolisIonicShell')).to_have_attribute('data-view','challenge')
+    expect(editor).to_have_value(draft);expect(page.locator('.city-completion-cue')).to_have_count(0)
+    expect(page.locator('#rewardOverlay.show')).to_have_count(0);assert stable()==before
+    # Reload directly from Code after persisted completion. The City's
+    # in-memory cue must not replay; the exact recent row remains available.
+    page.reload(wait_until='domcontentloaded')
+    shell=page.locator('#codeopolisIonicShell');expect(shell).to_be_visible(timeout=30000)
+    expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+    if shell.get_attribute('data-view')!='city':tab(page,'city')
+    R14.wait_city(page);close_manager(page)
+    expect(page.locator('.city-completion-cue')).to_have_count(0)
+    expect(page.locator('#rewardOverlay.show')).to_have_count(0)
+    assert stable()==before
+    current=page.evaluate("""()=>Codeopolis.game.world.recentConstructionCompletions()""")
+    assert row in current and len(current)<=4,current
+    unseen=sum(not r['seen'] for r in current)
+    more=page.locator('.hud-dock-more')
+    expect(more).to_have_attribute('data-completed-unseen',str(unseen))
+    expect(more).to_have_class(re.compile(r'completion-ready'))
+    assert more.inner_text()==('⚠ More' if ' attention' in ' '+(more.get_attribute('class') or '') else '✓ More')
+    directory_touch(page,more)
+    crew=page.locator('#p1ConstructionFab')
+    expect(crew).to_have_attribute('data-completed-unseen',str(unseen));expect(crew).to_contain_text('✓ '+str(unseen))
+    directory_touch(page,crew)
+    panel=page.locator('#p1ConstructionPanel:not(.hidden)');expect(panel.get_by_role('heading',name='Recent completions')).to_be_visible()
+    selector=f'[data-completed-project="solar"][data-completion-x="{target["x"]}"][data-completion-y="{target["y"]}"][data-completion-placed-at="{target["placedAt"]}"]'
+    notice=panel.locator(selector);expect(notice).to_be_visible();expect(notice).to_contain_text('Wind Farm')
+    expect(notice).to_contain_text('Construction complete');expect(notice).to_have_attribute('data-seen','false')
+    expect(notice).to_have_attribute('data-completed-at',str(row['completedAt']))
+    assert notice.evaluate("""b=>{const effects=[b,...b.querySelectorAll('*')];return effects.every(n=>getComputedStyle(n).animationName==='none')}""")
+    look=notice.locator('[data-completion-look]')
+    look.scroll_into_view_if_needed();snap(page,out,f'recent-completion-{page.viewport_size["width"]}-{mode}.png')
+    page.evaluate("""()=>{window.__recentLook=null;document.addEventListener('pointerdown',e=>{
+      if(e.target.closest('[data-completion-look]'))window.__recentLook={trusted:e.isTrusted,type:e.pointerType};
+    },true)}""")
+    page.evaluate(RECIPE_TOUCH_TRACE,'[data-completion-look]')
+    try:directory_touch(page,look)
+    finally:page.evaluate('()=>window.__recipeTouchCleanup()')
+    charge=page.evaluate('()=>window.__recipeTouch')
+    assert charge.get('trusted') and charge.get('before')==charge.get('after') and charge.get('after'),charge
+    expect(panel).to_be_hidden()
+    manager=page.locator('#p1BuildingManager');expect(manager).to_be_visible()
+    selected=page.evaluate("""()=>{const b=Codeopolis.phaserCity.manager.selected();
+      return {id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt}}""")
+    assert selected=={k:target[k] for k in ('id','x','y','placedAt')} and page.evaluate('()=>window.__recentLook')=={'trusted':True,'type':'touch'},selected
+    assert stable()==before
+    assert page.evaluate("p=>Codeopolis.game.world.recentConstructionCompletions().find(r=>r.placedAt===p.placedAt&&r.x===p.x&&r.y===p.y).seen",target) is False
+    directory_touch(page,manager.get_by_role('button',name='Close',exact=True))
+    panel=open_crew(page);notice=panel.locator(selector)
+    mark=notice.locator('[data-completion-seen]');expect(mark).to_be_enabled()
+    page.evaluate(RECIPE_TOUCH_TRACE,'[data-completion-seen]')
+    try:directory_touch(page,mark)
+    finally:page.evaluate('()=>window.__recipeTouchCleanup()')
+    charge=page.evaluate('()=>window.__recipeTouch')
+    assert charge.get('trusted') and charge.get('before')==charge.get('after') and charge.get('after'),charge
+    expect(notice).to_have_attribute('data-seen','true')
+    expect(mark).to_be_disabled();expect(crew).to_have_attribute('data-completed-unseen',str(unseen-1))
+    assert stable()==before
+    persisted=page.evaluate("p=>JSON.parse(localStorage.getItem('codeopolis-save')).world.construction.recentCompletions.find(r=>r.placedAt===p.placedAt&&r.x===p.x&&r.y===p.y)",target)
+    assert persisted=={**row,'seen':True},persisted
+    directory_touch(page,panel.get_by_role('button',name='Close',exact=True));cold(page)
+    assert stable()==before;expect(page.locator('.city-completion-cue')).to_have_count(0)
+    panel=open_crew(page);notice=panel.locator(selector);expect(notice).to_have_attribute('data-seen','true')
+    directory_touch(page,notice.locator('[data-completion-look]'));expect(manager).to_be_visible()
+    # Real native relocation preserves identity and tier, but the journal
+    # must not leave an actionable stale row behind at the old anchor.
+    page.wait_for_function("""()=>{const cam=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+      return !cam.panEffect.isRunning&&!cam.zoomEffect.isRunning}""")
+    move_button=manager.locator('.p1-move');directory_touch(page,move_button)
+    expect(page.locator('.p1-placement-hud')).to_be_visible()
+    spots=R14.aimed_map_points(page);destination=next((p for p in spots if (p['x'],p['y'])!=(target['x'],target['y'])),None);assert destination,spots
+    page.touchscreen.tap(destination['px'],destination['py'])
+    expect(page.locator('.p1-placement-hud')).to_be_hidden()
+    page.wait_for_function("""p=>{const w=Codeopolis.game.world,t=w.tile(p.to.x,p.to.y);
+      return t?.buildingId===p.target.id&&t.placedAt===p.target.placedAt&&!w.tile(p.target.x,p.target.y)?.buildingId}""",arg={'target':target,'to':destination},timeout=6000)
+    close_manager(page);panel=open_crew(page);expect(panel.locator(selector)).to_have_count(0)
+    after=stable()
+    assert {k:v for k,v in after.items() if k!='plots'}=={k:v for k,v in before.items() if k!='plots'},(after,before)
+    expected=[p if p[:4]!=[target['id'],target['x'],target['y'],target['placedAt']] else [target['id'],destination['x'],destination['y'],target['placedAt'],p[4]] for p in before['plots']]
+    assert after['plots']==sorted(expected,key=lambda p:(p[2],p[1])),(after,expected)
+    print('Actual offscreen construction completion journal:',page.viewport_size,mode,actual,'one exact persisted row, no replay, native Look/Mark seen, stale moved row gone, exact drafts/ledger/ownership and plot identity intact',flush=True)
+
+
 def check_crew_queue(page,paid,out,mode):
     # Both sites come from actual earned money/materials and genuine catalog
     # purchases in the cloned earned save; no fabricated queue/timing.
@@ -1110,6 +1241,15 @@ def main(browser,args):
                 page.wait_for_function("()=>!!Codeopolis.game?.phase11?.ui")
                 page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
             no_charge(page,paid);check_crew_queue(page,paid,args.out,mode)
+    for width,height,mode in [(320,390,'reduce'),(390,500,'normal')]:
+        with browser.new_context(viewport={'width':width,'height':height},is_mobile=True,has_touch=True,
+                                 storage_state=saved,reduced_motion='reduce' if mode=='reduce' else 'no-preference',
+                                 service_workers='block') as recent:
+            page=recent.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page);close_manager(page)
+            if mode=='normal':
+                page.wait_for_function("()=>!!Codeopolis.game?.phase11?.ui")
+                page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
+            check_offscreen_completion_journal(page,paid,args.out,mode)
     with browser.new_context(viewport={'width':1280,'height':800},storage_state=saved,reduced_motion='reduce',service_workers='block') as desk:
         page=desk.new_page();page.goto(args.url,wait_until='domcontentloaded');R14.wait_city(page);close_manager(page)
         no_charge(page,paid);resume(page);cancel_touch(page,page.locator('.p1-placement-hud'),args.out,'desktop-paid.png',mouse=True);no_charge(page,paid)
