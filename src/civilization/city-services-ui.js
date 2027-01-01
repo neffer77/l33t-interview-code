@@ -91,8 +91,10 @@
         .p1-service-housing-action{display:grid;gap:4px;margin-top:8px;color:#ffd2a8}
         .phaser-city-host:has(>.p1-services:not(.hidden))>.hud-dock,.phaser-city-host:has(>.p1-services:not(.hidden))>.r12-custom-fab{visibility:hidden}
         /* Use the existing mobile title lane, never another map overlay or
-           extra toolbar row. Other header controls own their original boxes. */
-        #codeopolisIonicShell>ion-header>.citizen-needs{display:none;position:absolute;z-index:3;box-sizing:border-box;
+           extra toolbar row. Other header controls own their original boxes.
+           Ionic's pinned toolbar host is z10, so this measured sibling
+           title lane must be above it. Existing completion cue z90 wins. */
+        #codeopolisIonicShell>ion-header>.citizen-needs{display:none;position:absolute;z-index:11;box-sizing:border-box;
           border:1px solid #5a785e;border-radius:8px;background:#152d2a;color:#e7f6e8;
           padding:2px 3px;min-width:44px;min-height:44px;line-height:1.12;text-align:center;cursor:pointer;touch-action:manipulation}
         #codeopolisIonicShell[data-view="city"]>ion-header>.citizen-needs[data-ready="1"]:not([hidden]){display:flex;flex-direction:column;justify-content:center}

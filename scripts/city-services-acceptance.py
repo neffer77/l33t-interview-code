@@ -76,6 +76,23 @@ def primary_need(page,kind,output,label):
     need=page.locator('.citizen-needs')
     expect(need).to_be_visible(timeout=15000)
     expect(need).to_have_attribute('data-need-kind',kind)
+    # Real Ionic toolbar host declares z-index:10. Recreate only the former
+    # z-index:3 on this exact live button, proving the old toolbar hit theft,
+    # then restore the production style before the actual trusted press.
+    # This changes neither geometry nor any gameplay state.
+    layering=need.evaluate("""b=>{const toolbar=b.closest('ion-header').querySelector('ion-toolbar'),
+      r=b.getBoundingClientRect(),old=b.style.zIndex,samples=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>[r.x+r.width*x,r.y+r.height*y])),
+      owners=()=>samples.map(([x,y])=>{const hit=document.elementFromPoint(x,y);return {own:b.contains(hit),toolbar:toolbar.contains(hit),tag:hit?.tagName,cls:hit?.className?.toString()}});
+      const z=getComputedStyle(b).zIndex,toolbarZ=getComputedStyle(toolbar).zIndex;
+      let previous;
+      try{b.style.zIndex='3';previous=owners()}finally{b.style.zIndex=old}
+      const now=owners(),after=b.getBoundingClientRect();
+      return {z,toolbarZ,previous,now,unchanged:[r.x,r.y,r.width,r.height].every((v,i)=>v===[after.x,after.y,after.width,after.height][i])};}""")
+    capture(page,output,label)
+    assert int(layering['toolbarZ'])==10 and int(layering['z'])>10 and layering['unchanged'],layering
+    assert any(not x['own'] and x['toolbar'] for x in layering['previous']),layering
+    assert all(x['own'] for x in layering['now']),layering
+    print('Exact same-lane Ionic old layer RED / current layer GREEN:',page.viewport_size,layering,flush=True)
     evidence=need.evaluate("""b=>{const C=Codeopolis,g=C.game,w=g.world,m=C.PopulationSimulation.summary(g.state,w),r=b.getBoundingClientRect(),
       h=b.closest('ion-header'),hr=h.getBoundingClientRect(),home=h.querySelector('[data-codeopolis-home]'),more=h.querySelector('#codeopolisMoreButton'),
       a=home.getBoundingClientRect(),z=more.getBoundingClientRect(),q=C.CitizenNeeds.snapshot(g.state,w),
