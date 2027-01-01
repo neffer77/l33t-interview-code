@@ -4756,6 +4756,59 @@
     return {topics,variants,round,check};
   })();
 
+  // Requirement-to-structure transfer: no code or answer shown before
+  // the learner commits. Accepted aliases are bounded names, never executed.
+  const structureOperations=(()=>{
+    const topics=[{id:'exists',title:'Exists'},{id:'count',title:'Count'},{id:'location',title:'Location'},
+      {id:'order',title:'Order'},{id:'priority',title:'Priority'},{id:'relationships',title:'Relationships'}];
+    const card=(source,topic,title,goal,accepted,before,output,explanation,choices)=>({source,topic,title,goal,accepted,before,output,explanation,choices});
+    const variants=[
+      card('need-exists','exists','Visitor permits','A park checks thousands of permit IDs repeatedly. You only need to know whether each ID was already seen; duplicates, order and counts do not matter.',
+        ['set','hash set'],'seen = {"P4", "P9", "P4"}\nprint("P9" in seen, len(seen))','True 2',
+        'Choose a set: unique values and typical constant-time membership, not a stored count or position. Use value in seen.',
+        [['list','A list can test membership but must typically scan its values, and preserves unneeded duplicates.'],['set','Choose a set: unique values and typical constant-time membership.'],['Counter','A Counter stores per-value counts, which the problem explicitly does not need.']]),
+      card('need-count','count','Building-material tally','A supply shipment can repeat material names. Keep the number of occurrences for each name in its original case; later return a count for a name that may be absent.',
+        ['dict','dictionary','hash map','hashmap','counter','collections.counter'],'from collections import Counter\nstock = Counter(["wood", "stone", "wood"])\nprint(stock["wood"], stock["glass"])','2 0',
+        'Use a dictionary of counts or Counter. Counter increments each matching key and returns zero for missing keys; a plain dict can use get(name, 0).',
+        [['set','A set collapses duplicate names and loses their counts.'],['counter','Counter counts occurrences and gives zero for missing keys. A dictionary also works.'],['heap','A heap exposes priority, not the count for an arbitrary name.']]),
+      card('need-index','location','Ordered delivery slots','The delivery slots have contiguous positions starting at zero. Given position 2, return its label directly; preserve duplicate labels and input order.',
+        ['list','array','python list'],'slots = ["stone", "wood", "stone"]\nprint(slots[2], slots[0])','stone stone',
+        'A list keeps ordered values and direct zero-based index lookup. A dictionary is unnecessary for dense positions; set loses order and duplicates.',
+        [['list','Use a list: slots[index] retrieves the value in constant time.'],['set','A set has no positional indexing and collapses the repeated label.'],['Counter','A Counter tells how often a label occurred, not which label is at a position.']]),
+      card('need-reverse-index','location','Find a parcel by code','Each unique parcel code occupies one slot. You repeatedly get a code, not a position, and must return its numeric slot efficiently even if the slot is zero.',
+        ['dict','dictionary','hash map','hashmap'],'positions = {code: i for i, code in enumerate(["x7", "p2", "a8"])}\nprint(positions["x7"], positions["a8"])','0 2',
+        'Map value to index in a dictionary. Typical constant-time key lookup retrieves the actual stored index, including zero.',
+        [['set','A set can answer whether a code exists, but cannot store its corresponding slot.'],['list','A list maps an index to a value; reverse search typically scans it.'],['dict','Build a dictionary mapping each unique code to its index.']]),
+      card('need-lifo','order','Undo city edits','The newest edit must be undone first, older edits later. Add and remove at the same end efficiently.',
+        ['stack','list','lifo','list stack'],'undo = ["road", "park"]\nundo.append("house")\nprint(undo.pop(), undo.pop())','house park',
+        'Use a LIFO stack, implemented by list.append and list.pop. The newest edit is removed first.',
+        [['queue','FIFO reverses the required order by taking the oldest edit first.'],['stack','The last appended value is the first removed.'],['heap','A heap selects by numeric priority rather than recency.']]),
+      card('need-fifo','order','Permit processing','Process applications in arrival order. New applications join the back; remove the oldest from the front in constant time without shifting all others.',
+        ['queue','deque','fifo','collections.deque'],'from collections import deque\nq = deque(["permit A", "permit B"])\nq.append("permit C")\nprint(q.popleft())','permit A',
+        'Use a FIFO queue backed by collections.deque. append joins the back and popleft removes the oldest efficiently.',
+        [['stack','A stack removes the newest application instead of the oldest.'],['deque','deque supports efficient operations at both ends; use append and popleft.'],['heap','Heap order is based on priority and can reorder arrivals.']]),
+      card('need-priority','priority','Repair triage','Repair requests arrive with distinct urgency numbers; lower means more urgent. Repeatedly insert and take the smallest urgency without sorting every request again.',
+        ['heap','min heap','min-heap','priority queue','heapq'],'import heapq\nrepairs = [8, 3, 6]\nheapq.heapify(repairs)\nheapq.heappush(repairs, 2)\nprint(heapq.heappop(repairs), repairs[0])','2 3',
+        'Use a min-heap / priority queue: heapq.heappush and heappop cost logarithmic time, and the smallest item is at index zero.',
+        [['heap','A min-heap retrieves urgency 2 first, with 3 now at its root.'],['queue','FIFO serves arrival order, not urgency.'],['set','A set has no efficient maintained smallest-priority removal.']]),
+      card('need-tree','relationships','Department hierarchy','Each department except the root has exactly one parent. There are no cycles; child departments form a hierarchy and whole subtrees can be visited.',
+        ['tree','rooted tree'],'children = {"city": ["parks", "roads"], "parks": ["gardens"]}\nprint(children["city"], children["parks"])',"['parks', 'roads'] ['gardens']",
+        'Model a rooted tree. Its edges represent parent-to-child relationships; use nodes with child lists or an adjacency dictionary and traverse from the root.',
+        [['stack','A stack can assist depth-first traversal but cannot by itself encode parent-child edges.'],['tree','A rooted tree models the unique-parent, acyclic hierarchy.'],['set','A set stores unique departments but loses the parent-child links.']]),
+      card('need-graph','relationships','Road connections','Road intersections can connect to several others in both directions. Cycles and alternate routes are allowed; you need to traverse neighbor links.',
+        ['graph','adjacency list','adjacency dictionary','adjacency map'],'roads = {"A": ["B", "C"], "B": ["A", "C"], "C": ["A", "B"]}\nprint(roads["B"], "A" in roads["C"])',"['A', 'C'] True",
+        'Use a graph, represented here by an adjacency dictionary. Multiple neighbors and cycles are natural; use a visited set during traversal.',
+        [['tree','A tree cannot represent the allowed cycles and multiple alternate connections.'],['queue','A queue helps breadth-first traversal but does not store the network edges.'],['graph','A graph keeps neighbor lists and allows cycles.']])
+    ];
+    function round(id){return id==='mixed'?variants.slice():variants.filter(c=>c.topic===id);}
+    function check(card,value){
+      const input=typeof value==='string'&&value.length<=80?value.trim().toLowerCase():'';
+      const correct=card.accepted.includes(input),choice=card.choices.find(c=>c[0].toLowerCase()===input);
+      return {correct,feedback:correct?card.explanation:choice?.[1]||'Not a recognized structure for this requirement. Compare the reference and the stated access pattern.'};
+    }
+    return {topics,variants,round,check};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -5131,5 +5184,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, scratch, dispatchTransfer, heldOutTransfer };
 })();
