@@ -471,8 +471,18 @@ def check_park_visitor(page,out,mode):
         directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
         close_manager(page)
     locate_park()
-    stable=page.evaluate("""()=>({solved:state.solved,drafts:state.attempts,owned:state.buildings,current:state.current,
-      history:state.codingRewards.history,plots:Codeopolis.game.world.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])})""")
+    # World tiles are keyed by coordinates. Move/Undo intentionally delete
+    # and reinsert anchors, so object enumeration order is not identity.
+    # Retain exact placed multiset (including tiers and immutable attributes)
+    # and prove uniqueness rather than silently dropping duplicate rows.
+    def stable_state():
+        snapshot=page.evaluate("""()=>{const w=Codeopolis.game.world;return {solved:state.solved,drafts:state.attempts,owned:state.buildings,current:state.current,
+          history:state.codingRewards.history,plots:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt,
+            level:w.buildingLevel(b.x,b.y),footprint:b.tile.footprint||{w:1,h:1},specialization:b.tile.specialization||null,
+            recipePausedAt:b.tile.recipePausedAt||null})).sort((a,b)=>a.y-b.y||a.x-b.x)}}""")
+        assert len({(b['x'],b['y']) for b in snapshot['plots']})==len(snapshot['plots']),snapshot['plots']
+        return snapshot
+    stable=stable_state()
     road=page.locator('#p1RoadFab');directory_touch(page,road)
     hud=page.locator('.p1-road-hud');expect(hud).to_be_visible()
     aim="""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.roads.scene,cam=s.cameras.main,canvas=s.game.canvas,r=canvas.getBoundingClientRect(),scale=s.scale,
@@ -592,8 +602,7 @@ def check_park_visitor(page,out,mode):
     no_visitor()
     directory_touch(page,page.locator('#p1UndoFab'));close_manager(page);locate_park();restored=ready()
     assert restored['park']==park
-    now=page.evaluate("""()=>({solved:state.solved,drafts:state.attempts,owned:state.buildings,current:state.current,
-      history:state.codingRewards.history,plots:Codeopolis.game.world.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])})""")
+    now=stable_state()
     assert now==stable,(stable,now)
     print('Actual earned commissioned Park, native road connection/erase/Undo, cold and moved/restored exact visitor, real population and visible pixels (existing farm fixture disclosed):',page.viewport_size,mode,entered,pixels,saved,flush=True)
 
