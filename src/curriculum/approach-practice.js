@@ -4928,6 +4928,56 @@
     return {topics,variants,round};
   })();
 
+  // Count a named operation on small inputs, then reason about its growth.
+  // Fixed Python examples are verified offline; no timing or learner code runs
+  // here. Complexity answers describe the algorithm, not a speed benchmark.
+  const scalingOperations=(()=>{
+    const topics=[{id:'passes',title:'One or more passes'},{id:'pairs',title:'Nested and triangular pairs'},{id:'halves-lookup',title:'Halving and lookup'}];
+    const count=(prompt,correct,choices)=>({marker:'Count',prompt,correct,choices});
+    const growth=(prompt,correct,choices)=>({marker:'Growth',prompt,correct,choices});
+    const card=(source,topic,title,before,checkpoints)=>({source,topic,title,before,checkpoints});
+    const variants=[
+      card('scale-scan','passes','Inspect every delivery',
+        'def work(n):\n    checks = 0\n    for i in range(n):\n        checks += 1\n    return checks\n\nprint(work(4), work(8))',[
+          count('If the number of deliveries doubles from 4 to 8, how many checks does the code print?','four-eight',[
+            ['four-eight','4 8','One check per delivery. Doubling the input doubles the count from four to eight.'],['four-four','4 4','The loop uses n as its stop; a larger input is not capped at four checks.'],['sixteen-sixtyfour','16 64','There is one loop, not every possible pair.']]),
+          growth('As n grows, what is the time complexity of this single pass?','linear',[
+            ['constant','O(1)','The counter has constant space, but visits n deliveries. Space does not make time constant.'],['linear','O(n)','The count is exactly n: twice the deliveries, twice the work. The counter uses O(1) extra space.'],['quadratic','O(n²)','One visit per item is not n visits for every item.']])]),
+      card('scale-sequential','passes','Two separate checks',
+        'def work(n):\n    checks = 0\n    for i in range(n):\n        checks += 1\n    for i in range(n):\n        checks += 1\n    return checks\n\nprint(work(4), work(8))',[
+          count('There are two loops, one after the other. What exact counts print for 4 and 8 deliveries?','eight-sixteen',[
+            ['four-eight','4 8','That counts a single pass and ignores the second loop.'],['sixteen-sixtyfour','16 64','The second loop runs after the first, not inside every iteration.'],['eight-sixteen','8 16','Add the two loop counts: n + n = 2n. Doubling n doubles the total.']]),
+          growth('What is the time complexity when the two passes remain separate?','linear',[
+            ['quadratic','O(n²)','Separate passes add; two nested full passes multiply.'],['linear','O(n)','2n grows linearly, so constant factor 2 is omitted. Extra counter space stays O(1).'],['logarithmic','O(log n)','Neither loop halves the remaining items. Each visits all n.']])]),
+      card('scale-nested','pairs','Compare every pair of routes',
+        'def work(n):\n    checks = 0\n    for i in range(n):\n        for j in range(n):\n            checks += 1\n    return checks\n\nprint(work(4), work(8))',[
+          count('The inner loop runs in every outer iteration. What counts print at n=4 and n=8?','sixteen-sixtyfour',[
+            ['eight-sixteen','8 16','Adding counts is for consecutive loops. Here the inner scan repeats n times.'],['sixteen-sixtyfour','16 64','There are n outer iterations and n inner checks each: 4×4 and 8×8.'],['ten-thirtysix','10 36','This is not triangular: j always scans the whole range.']]),
+          growth('How does the work scale as the number of routes increases?','quadratic',[
+            ['linear','O(n)','A single pass doubles work; these two nested dimensions both double.'],['logarithmic','O(log n)','There is no halving or narrowing step.'],['quadratic','O(n²)','Doubling both dimensions quadruples the count. Only the counters/indices are stored, O(1) extra space.']])]),
+      card('scale-triangular','pairs','Compare only earlier stops',
+        'def work(n):\n    checks = 0\n    for i in range(n):\n        for j in range(i + 1):\n            checks += 1\n    return checks\n\nprint(work(4), work(8))',[
+          count('The inner bound depends on i. What counts print for n=4 and n=8?','ten-thirtysix',[
+            ['ten-thirtysix','10 36','The totals are 1+2+3+4=10 and 1+…+8=36; the loop is triangular.'],['sixteen-sixtyfour','16 64','The inner loop does not run n times on every outer iteration.'],['six-twentyeight','6 28','That omits the self comparison; range(i + 1) includes j=i.']]),
+          growth('Even with the shorter inner range, what is the time complexity as n grows?','quadratic',[
+            ['constant','O(1)','The inner loop is shorter early, but the total still grows with n.'],['quadratic','O(n²)','n(n+1)/2 still has a dominant n² term. Doubling n approaches four times the work; it is not exactly four for small n.'],['linear','O(n)','The number of inner checks averages about n/2, not a fixed constant.']])]),
+      card('scale-halving','halves-lookup','Halve the remaining range',
+        'def work(n):\n    steps = 0\n    while n > 1:\n        n //= 2\n        steps += 1\n    return steps\n\nprint(work(4), work(8))',[
+          count('Each step halves the remaining size with floor division. What counts print for sizes 4 and 8?','two-three',[
+            ['four-eight','4 8','This is not a one-item-at-a-time scan. Half the range disappears each step.'],['two-three','2 3','4→2→1 takes 2 steps; 8→4→2→1 takes 3. Doubling adds one halving.'],['three-four','3 4','The loop stops at 1; it does not take an extra step from 1 to 0.']]),
+          growth('For positive n, what time complexity follows from halving until one remains?','logarithmic',[
+            ['linear','O(n)','Doubling n adds one iteration instead of doubling the total.'],['logarithmic','O(log n)','A base-two logarithm counts halvings. The loop uses O(1) extra space; this is a model of binary-search narrowing.'],['constant','O(1)','The number of iterations is small, but it is not bounded by a fixed constant as n grows.']])]),
+      card('scale-dictionary','halves-lookup','Build once, then find a permit',
+        'def work(n):\n    table = {}\n    inserts = 0\n    for i in range(n):\n        table[i] = True\n        inserts += 1\n    found = -1 in table\n    lookups = 1\n    return inserts, lookups\n\nprint(work(4), work(8))',[
+          count('The counter reports (insertions, membership calls), not hash-table probes or milliseconds. What prints?','four-one-eight-one',[
+            ['five-nine','5 9','Those totals combine insertions and lookups; the code returns a tuple of both counts.'],['four-one-eight-one','(4, 1) (8, 1)','Building inserts each key once; membership is called once even when the key is absent.'],['four-four-eight-eight','(4, 4) (8, 8)','There is one membership operation after the loop, not one lookup per key.']]),
+          growth('Assume ordinary integer keys and normal Python hashing. What are the average lookup cost after building, and the average total build cost?','average-lookup-linear-build',[
+            ['constant-both','O(1) lookup; O(1) build','A typical lookup is constant time, but inserting n keys still takes n operations.'],['linear-both','O(n) lookup; O(n) build','A list scan may be linear; typical hash-table membership is not a scan of every stored key.'],['average-lookup-linear-build','O(1) average lookup; O(n) average build','The existing dictionary lookup is average O(1), while n insertions cost O(n) on average and store O(n) keys. Collisions can worsen lookup; the count is not a timing guarantee.']])])
+    ];
+    function round(id){return id==='mixed'?variants.slice():variants.filter(c=>c.topic===id);}
+    return {topics,variants,round};
+  })();
+
   // A bounded sampler alternates retrieval modes and concepts. Reuse the
   // exact independently verified exercises; no new answer or grading path.
   const practiceSampler=(()=>{
@@ -5336,5 +5386,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, traceOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, traceOperations, scalingOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
 })();

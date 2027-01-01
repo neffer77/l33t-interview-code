@@ -3304,6 +3304,39 @@ for(const c of tracing.variants){
 assert.deepEqual(operationStorage,practiceBytes,'Tracing must never mutate scheduled evidence');
 console.log('Code tracing: six novel snippets, 18 independently executed intermediate checkpoints and precise distinct distractors: OK');
 
+// Scale counted Python work first, then generalize. Execute the fixed
+// snippets independently; the oracle does not read the answer choices.
+const scaling=window.CodeopolisApproachPractice.scalingOperations;
+assert.ok(scaling,'Learn needs concrete counted-work scaling practice');
+const workOracle={
+  'scale-scan':n=>n,
+  'scale-sequential':n=>2*n,
+  'scale-nested':n=>n*n,
+  'scale-triangular':n=>n*(n+1)/2,
+  'scale-halving':n=>n<=1?0:Math.floor(Math.log2(n)),
+  'scale-dictionary':n=>[n,1]
+};
+const bounds={'scale-scan':'linear','scale-sequential':'linear','scale-nested':'quadratic',
+  'scale-triangular':'quadratic','scale-halving':'logarithmic','scale-dictionary':'average-lookup-linear-build'};
+assert.deepEqual(plain(scaling.variants.map(c=>c.source)),Object.keys(workOracle));
+assert.equal(scaling.topics.length,3);
+assert.deepEqual(plain(scaling.topics.flatMap(t=>scaling.round(t.id).map(c=>c.source)).sort()),Object.keys(workOracle).sort());
+assert.equal(scaling.round('mixed').length,6);assert.equal(scaling.round('unknown').length,0);
+const samples=[0,1,2,3,4,7,8,15,16,17,32,63,64,65,129];
+for(const c of scaling.variants){
+  assert.equal(c.checkpoints.length,2);assert.equal(c.checkpoints[0].marker,'Count');assert.equal(c.checkpoints[1].marker,'Growth');
+  for(const q of c.checkpoints){assert.equal(q.choices.length,3);assert.equal(new Set(q.choices.map(x=>x[0])).size,3);
+    assert.equal(new Set(q.choices.map(x=>x[1])).size,3);assert.ok(q.prompt.length>20&&q.choices.every(x=>x[2].length>18));}
+  const actual=spawnSync('python',['-c',c.before],{encoding:'utf8'});
+  assert.equal(actual.status,0,actual.stderr);assert.equal(actual.stdout.trim(),c.checkpoints[0].choices.find(x=>x[0]===c.checkpoints[0].correct)[1]);
+  assert.equal(c.checkpoints[1].correct,bounds[c.source]);
+  const observed=spawnSync('python',['-c',c.before+'\nimport json\nprint(json.dumps([work(n) for n in '+JSON.stringify(samples)+']))'],{encoding:'utf8'});
+  assert.equal(observed.status,0,observed.stderr);
+  assert.deepEqual(JSON.parse(observed.stdout.trim().split('\n').at(-1)),samples.map(workOracle[c.source]),c.source);
+}
+assert.deepEqual(operationStorage,practiceBytes,'Scaling practice never writes scheduled evidence');
+console.log('Scale the code: six two-step counted work drills; 90 independent executable count cases including zero/power/nonpower, exact asymptotic classification and distinct distractors: OK');
+
 // Five cards switch between the existing independently verified models.
 // Three trace checkpoints stay explicit, rather than counting a trace as
 // only one response or awarding unearned first-attempt credit.

@@ -667,6 +667,68 @@ def verify_anytime_python_practice(browser,args):
                 touch(button('Back to Learn'));expect(grid).to_be_visible()
             tracing_practice()
             assert ordinary()==fresh and missed_bytes()==[],'Tracing on fresh city changed progress or due evidence'
+            def scaling_practice():
+                page.evaluate("""()=>{window.__scaleNative=null;document.addEventListener('click',e=>{
+                  const b=e.target.closest('[data-free-python-action]');if(b)window.__scaleNative={trusted:e.isTrusted,action:b.dataset.freePythonAction};
+                },{once:true,capture:true})}""")
+                touch(button('Scale the code'))
+                assert page.evaluate('()=>window.__scaleNative')=={'trusted':True,'action':'scaling'}
+                expect(card).to_have_attribute('data-practice-mode','scaling')
+                touch(button('Mixed scaling · 6 cards'))
+                source=card.locator('[data-free-python-source]');marker=card.locator('[data-free-python-checkpoint]')
+                expect(source).to_have_attribute('data-free-python-source','scale-scan')
+                expect(marker).to_have_text('Checkpoint 1 of 2 · Count')
+                expect(source).to_contain_text('print(work(4), work(8))')
+                expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="sixteen-sixtyfour"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('one loop')
+                expect(card.locator('pre').last).to_have_text('4 8')
+                next_node=button('Next checkpoint').element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                touch(button('Retry'));expect(marker).to_have_text('Checkpoint 1 of 2 · Count')
+                expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="four-eight"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Next checkpoint'))
+                expect(marker).to_have_text('Checkpoint 2 of 2 · Growth')
+                expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                expect(card).to_contain_text('counts are not milliseconds')
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="constant"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('constant space')
+                expect(card.locator('pre').last).to_have_text('O(n)')
+                touch(button('Retry'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="linear"]'))
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','scale-sequential')
+                # Same loop counts add; a nested loop's exact pairs multiply.
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="sixteen-sixtyfour"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(card.locator('pre').last).to_have_text('8 16')
+                touch(button('Next checkpoint'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="linear"]'))
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','scale-nested')
+                touch(button('Choose a topic'));touch(button('Halving and lookup · 2 cards'))
+                expect(source).to_have_attribute('data-free-python-source','scale-halving')
+                for choice,result in [('two-three','2 3'),('logarithmic','O(log n)')]:
+                    touch(button('Show choices'));touch(card.locator(f'[data-free-python-choice="{choice}"]'))
+                    expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                    expect(card.locator('pre').last).to_have_text(result)
+                    if choice=='two-three':touch(button('Next checkpoint'))
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','scale-dictionary')
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="four-one-eight-one"]'))
+                expect(card.locator('pre').last).to_have_text('(4, 1) (8, 1)')
+                touch(button('Next checkpoint'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="constant-both"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('inserting n keys')
+                expect(card.locator('pre').last).to_have_text('O(1) average lookup; O(n) average build')
+                touch(button('Retry'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="average-lookup-linear-build"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                expect(feedback).to_contain_text('Collisions can worsen lookup')
+                if args.out:page.screenshot(path=str(args.out/f'anytime-scaling-{width}x{height}.png'))
+                touch(button('Finish round'));expect(card).to_contain_text('2 scaling cards')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            scaling_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'Scaling changed fresh city progress or due evidence'
             def sampler_practice():
                 touch(button('Practice sampler · 5 cards'))
                 expect(card).to_have_attribute('data-practice-session','sampler')
@@ -789,6 +851,7 @@ def verify_anytime_python_practice(browser,args):
             expect(button('Match a data structure')).to_be_visible()
             expect(button('Debug the code')).to_be_visible()
             expect(button('Trace the code')).to_be_visible()
+            expect(button('Scale the code')).to_be_visible()
             expect(button('Practice sampler · 5 cards')).to_be_visible()
             expect(card.locator('[data-free-python-sample-summary]')).to_have_count(0)
             assert missed_bytes()==saved
@@ -851,6 +914,22 @@ def verify_anytime_python_practice(browser,args):
             expect(card.locator('[data-free-python-checkpoint]')).to_have_text('Checkpoint 2 of 3 · B')
             touch(button('Back to Learn'))
             assert missed_bytes()==saved and ordinary()==baseline
+            # Cold due boundary: a distinct growth answer cannot consume
+            # the exact scheduled operation or mutate the two saved drafts.
+            touch(button('Scale the code'));touch(button('Nested and triangular pairs · 2 cards'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','scale-nested')
+            touch(button('Show choices'));touch(card.locator('[data-free-python-choice="sixteen-sixtyfour"]'))
+            touch(button('Next checkpoint'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="quadratic"]'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Next'));expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','scale-triangular')
+            touch(button('Show choices'));touch(card.locator('[data-free-python-choice="ten-thirtysix"]'))
+            touch(button('Next checkpoint'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="linear"]'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+            expect(card.locator('pre').last).to_have_text('O(n²)')
+            touch(button('Retry'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="quadratic"]'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Finish round'));touch(button('Back to Learn'))
+            assert missed_bytes()==saved and ordinary()==baseline
             # At the due boundary even the sampler's exact family remains
             # independent. Open fresh after cold reload and use no due API.
             touch(button('Practice sampler · 5 cards'))
@@ -876,7 +955,7 @@ def verify_anytime_python_practice(browser,args):
                 tab('learning');touch(button('Mixed practice · 15 cards'))
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
-            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching, debugging, sequential checkpoint tracing and interleaved sampler, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching, debugging, sequential checkpoint tracing, concrete Count/Growth scaling and interleaved sampler, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
 
 
 def verify_dictionary_operations(browser,args):
