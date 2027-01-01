@@ -64,3 +64,42 @@ assert.equal(tweens.length,0);assert.equal(locals.length,1);
 L.spawn(scene,{...streets,roads:[]});assert.equal(scene.livingCitizens.length,0);
 assert.equal(created,removed,'No stale decorative resident or shadow after erase');
 console.log('Connected housing: bounded rendering, stationary Comfort/single tile, and cleanup: ok');
+
+// A connected commissioned Recovery Park gets a calm visitor, not a
+// second home or extra person beyond the existing decorative budget.
+assert.equal(typeof L.parkVisitorPlans,'function','Recovery Park visitor model must be explicit');
+const park=(x,y,placedAt=73,progress=1,roadConnected=true,happiness=8)=>({x,y,id:'park',placedAt,progress,footprint:{w:1,h:1},service:{roadConnected},effects:{happiness}});
+const parkCity={populationSummary:{population:12},roads:[{x:3,y:2},{x:4,y:2},{x:9,y:9}],buildings:[park(2,2)]};
+const parkRaw=JSON.stringify(parkCity);
+const visits=L.parkVisitorPlans(parkCity);
+assert.equal(visits.length,1);assert.equal(visits[0].park.placedAt,73);
+assert.deepEqual(JSON.parse(JSON.stringify(visits[0].path)),[{x:3,y:2}]);
+assert.equal(JSON.stringify(parkCity),parkRaw,'presentation must not mutate model');
+for(const invalid of [
+ {...parkCity,roads:[{x:9,y:9}]},
+ {...parkCity,buildings:[park(2,2,73,.9)]},
+ {...parkCity,buildings:[{...park(2,2),construction:{status:'queued'}}]},
+ {...parkCity,buildings:[park(2,2,73,1,false)]},
+ {...parkCity,buildings:[park(2,2,73,1,true,0)]},
+ {...parkCity,buildings:[{...park(2,2),operation:{status:'outage'}}]},
+ {...parkCity,populationSummary:{population:0}}
+])assert.equal(L.parkVisitorPlans(invalid).length,0);
+const shared={populationSummary:{population:12},roads:[{x:3,y:2},{x:4,y:2},{x:7,y:2}],buildings:[home(2,2,1),park(3,1,2),park(6,2,3)]};
+const homePlans=L.neighborhoodPlans(shared),parkPlans=L.parkVisitorPlans(shared);
+assert.ok(homePlans.length+parkPlans.length<=L.populationFor(shared));
+assert.equal(new Set([...homePlans,...parkPlans].flatMap(r=>r.path.map(k))).size,[...homePlans,...parkPlans].reduce((n,r)=>n+r.path.length,0));
+assert.equal(parkPlans.length,1);assert.equal(parkPlans[0].park.placedAt,3);
+assert.equal(JSON.stringify(L.parkVisitorPlans(shared)),JSON.stringify(parkPlans));
+let parkLocals=L.spawn(scene,parkCity);
+assert.equal(parkLocals.length,1);assert.ok(parkLocals[0].parkVisitor&&!parkLocals[0].neighborhood);
+assert.equal(parkLocals[0].activity,'resting');assert.equal(parkLocals[0].step,undefined);
+assert.equal(parkLocals[0].sprite.input,undefined);assert.equal(tweens.length,0);
+const one={...shared,populationSummary:{population:1}};
+const onePlan=L.localPlans(one);assert.equal(onePlan.length,1);assert.equal(onePlan[0].park.placedAt,2,'A single real decorative visitor may spend the day at accessible recreation rather than display a second person');
+const moved={...parkCity,buildings:[park(5,2,73)]};
+assert.equal(L.parkVisitorPlans(moved)[0].park.x,5);assert.equal(L.parkVisitorPlans(moved)[0].park.placedAt,73);assert.equal(L.parkVisitorPlans({...moved,roads:[{x:3,y:2}]}).length,0);
+const oldVisitor=parkLocals[0].sprite;
+reduced=true;parkLocals=L.spawn(scene,parkCity);
+assert.ok(!oldVisitor.active);assert.equal(parkLocals[0].sprite.visible,true);assert.equal(tweens.length,0);
+L.spawn(scene,{...parkCity,roads:[]});assert.equal(scene.livingCitizens.length,0);assert.equal(created,removed,'No stale visitor or shadow after road erase');
+console.log('Connected Recovery Park: real completion/access/happiness, shared disjoint budget, calm visitor and cleanup: OK');
