@@ -103,3 +103,12 @@ body:has(.reward-local-return.show) .game-toast{opacity:0}
 .city-placement-highlight{position:absolute;z-index:29;box-sizing:border-box;border:2px solid #f4d37a;border-radius:8px;box-shadow:0 0 9px #ffd16677;pointer-events:none}
 .city-placement-highlight[data-motion="subtle"]{animation:paid-upgrade-glow .45s ease-out both}
 @media(prefers-reduced-motion:reduce){.city-placement-highlight{animation:none!important}}
+
+/* A chosen build goal reports the real quote, not an additional reward. */
+.reward-goal-progress{display:grid;gap:5px;min-width:0;text-align:left;overflow-wrap:anywhere}
+.reward-goal-progress small{font-size:12px;color:#ded6be;line-height:1.35}
+.reward-goal-progress strong[data-build-goal-shortfall]{font-size:15px;color:#f9e8bb}
+.reward-goal-progress[data-goal-ready="true"] strong[data-build-goal-shortfall]{color:#b6f4cf}
+[data-purchase-funding-receipt] .reward-goal-progress{border-top:1px solid #c8ad6860;margin-top:6px;padding-top:8px}
+.reward-goal-progress .reward-goal-action{min-height:44px;width:100%;white-space:normal;line-height:1.25;margin-top:2px;text-align:center}
+[data-build-goal-review-status]:empty{display:none}

@@ -86,6 +86,40 @@ if (process.argv[2] !== 'camera') {
   C.phaserCity.catalog.reviewId='market';
   ui.hideReward();
   assert.equal(focused,1,'another reviewed card must not get farm focus');
+  // Optional Build goal review belongs to the receipt's exact live goal
+  // and current mission, never to the latest unrelated catalog intent.
+  const goalOwner={buildingId:'house'},goalState={current:'goal-job',learningCity:{purchaseGoal:goalOwner,pending:{buildingId:'solar',returnPending:true}},attempts:{'goal-job':'draft'},buildings:[]};
+  const goal={owner:goalOwner,id:'house',name:'Housing Block',challengeId:'goal-job',beforeMissing:'1 Trade',afterMissing:'Nothing missing',beforeStatus:'Need supplies',afterStatus:'Ready',newlyReady:true,payoutText:'3 Trade'};
+  const calls=[];C.game={state:goalState};C.BuildingCatalogUI={currentGoalReceipt(s,w,r){return s.learningCity.purchaseGoal===r?.owner?{id:r.id}:null}};
+  C.ionicShell={go(view){calls.push(['go',view]);activeView=view}};
+  C.phaserCity.catalog={open(tile,opts){calls.push(['open',tile,opts.reviewId])}};
+  window.requestAnimationFrame=fn=>frames.push(fn);
+  const drain=()=>{while(frames.length)frames.shift()()};
+  ui.showReward({...reward,challenge:{id:'goal-job',title:'Goal Job'},goalProgress:goal});
+  assert.match(card.innerHTML,/data-build-goal-progress="house"/);
+  assert.match(card.innerHTML,/1 Trade.*Nothing missing/);
+  assert.match(card.innerHTML,/data-reward-build-goal="house"/);
+  const exactState=JSON.stringify(goalState);
+  assert.equal(ui.reviewGoalReward('house'),true);drain();
+  assert.equal(JSON.stringify(calls),JSON.stringify([['go','city'],['open',null,'house']]));
+  assert.equal(JSON.stringify(goalState),exactState,'review must not consume pending funding, drafts, goal or inventory');
+  calls.length=0;
+  ui.showReward({...reward,challenge:{id:'goal-job',title:'Goal Job'},goalProgress:goal});
+  goalState.learningCity.purchaseGoal={buildingId:'house'};
+  assert.equal(ui.reviewGoalReward('house'),false);drain();
+  assert.equal(calls.length,0,'same ID replacement is stale, not a new catalog destination');
+  goalState.learningCity.purchaseGoal=goalOwner;
+  ui.showReward({...reward,challenge:{id:'goal-job',title:'Goal Job'},goalProgress:goal});
+  assert.equal(ui.reviewGoalReward('house'),true);
+  goalState.learningCity.purchaseGoal={buildingId:'house'};drain();
+  assert.equal(JSON.stringify(calls),JSON.stringify([['go','city']]),'a replaced target during real navigation cannot open the stale card');
+  goalState.learningCity.purchaseGoal=goalOwner;
+  ui.showReward({...reward,challenge:{id:'goal-job',title:'Goal Job'},goalProgress:goal,catalogCompletion:{buildingId:'house',building:{name:'Housing Block'},returnPending:true,challengeId:'goal-job',purchaseFunding:true}});
+  assert.match(card.innerHTML,/data-purchase-funding-receipt/);
+  assert.match(card.innerHTML,/data-build-goal-progress="house"/);
+  assert.doesNotMatch(card.innerHTML,/data-reward-build-goal=/,'existing exact funding review is reused, not duplicate CTA');
+  ui.hideReward();
+  delete C.BuildingCatalogUI;delete C.ionicShell;delete window.requestAnimationFrame;
   delete C.phaserCity.catalog;
   delete C.game;
 }

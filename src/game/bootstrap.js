@@ -28,7 +28,7 @@
           if(!challenge)return legacySubmit.apply(this,arguments);
           const fromAssemble=request?.kind==='assemble';
           const before=rewards.snapshot(challenge),result=await legacySubmit.apply(this,arguments);
-          const event=result?.recorded?rewards.resolve(before,challenge,{fromAssemble,coinPayout:result.coinPayout}):null;
+          const event=result?.recorded?rewards.resolve(before,challenge,{fromAssemble,coinPayout:result.coinPayout,goalBefore:result.goalBefore}):null;
           if(event){persist(false);render()}
           return result;
         };

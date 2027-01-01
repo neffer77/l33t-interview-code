@@ -37,6 +37,45 @@
       if(!row?.def||row.def.id!==id)return null;
       return {id,name:row.def.name||id,row,quote:BuildingCatalogUI.ordinaryQuote(row)};
     }
+    // A receipt is in-memory evidence for this accepted Python pass only.
+    // It carries the exact goal object, not a saved entitlement or price.
+    static goalQuote(plan){
+      const row=plan.row,missing=row.owned?{}:row.missing||{};
+      return {money:Math.ceil(Math.max(0,Number(missing.money)||0)*100)/100,
+        resources:{...(missing.resources||{})},missingText:plan.quote.missing||'Nothing missing',
+        status:plan.quote.status+(row.locked?' · '+row.locked:''),
+        locked:!!row.locked,ready:BuildingCatalogUI.ready(row)};
+    }
+    static captureGoalProgress(state,world){
+      const plan=BuildingCatalogUI.buildPlan(state,world);
+      if(!plan||plan.row.owned||BuildingCatalogUI.ready(plan.row)||C.ManualConstructionLoop?.starterOffer?.(state,world)||C.ManualConstructionLoop?.unclaimedStarter?.(state,world))return null;
+      return {owner:state.learningCity.purchaseGoal,id:plan.id,name:plan.name,...BuildingCatalogUI.goalQuote(plan)};
+    }
+    static currentGoalReceipt(state,world,receipt){
+      if(!receipt?.owner||state?.learningCity?.purchaseGoal!==receipt.owner||C.ManualConstructionLoop?.starterOffer?.(state,world)||C.ManualConstructionLoop?.unclaimedStarter?.(state,world))return null;
+      const plan=BuildingCatalogUI.buildPlan(state,world);
+      return plan?.id===receipt.id?plan:null;
+    }
+    static goalProgress(state,world,before,payout={}){
+      const plan=BuildingCatalogUI.currentGoalReceipt(state,world,before);
+      if(!plan)return null;
+      const positive=v=>Number.isFinite(v)&&v>0?v:0;
+      const after=BuildingCatalogUI.goalQuote(plan),coins=positive(payout.coins),granted=positive(payout.granted),id=payout.resourceId;
+      const coinProgress=coins>0&&after.money<before.money;
+      const resourceProgress=granted>0&&id&&Number(before.resources[id]||0)>Number(after.resources[id]||0);
+      const unlocked=before.locked&&!after.locked;
+      // Passive wallet drift or a payout of an unrelated resource alone
+      // cannot create a receipt. Genuine lock clearance can still be an
+      // observable result of a judged pass without a direct payment.
+      if(!coinProgress&&!resourceProgress&&!unlocked)return null;
+      const parts=[];
+      if(coinProgress)parts.push(coins+' Coins');
+      if(resourceProgress)parts.push(granted+' '+(C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||id));
+      return {owner:before.owner,id:plan.id,name:plan.name,
+        beforeMissing:before.missingText,afterMissing:after.missingText,
+        beforeStatus:before.status,afterStatus:after.status,newlyReady:!before.ready&&after.ready,
+        payoutText:parts.join(' · ')};
+    }
     static planBuilding(state,world,id){
       if(typeof id!=='string'||C.ManualConstructionLoop?.starterOffer?.(state,world)||C.ManualConstructionLoop?.unclaimedStarter?.(state,world))return false;
       const row=C.BuildingRegistry?.catalog?.(world,state)?.find(r=>r.def.id===id);

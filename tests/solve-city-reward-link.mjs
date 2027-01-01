@@ -101,3 +101,69 @@ const previousCoin=coinEngine.snapshot(coinChallenge);coinPlayer.history.unshift
 seen.length=0;coinPlayer.money+=150;
 coinEngine.resolve(previousCoin,coinChallenge,{coinPayout:{base:0,daily:150,total:150}});
 assert.equal(seen.find(e=>e.n==='coding:rewarded').p.coinPayout.daily,150);
+
+// Only genuine canonical passed history reaches an optional construction
+// goal receipt, using actual same-event pipeline award, never wallet drift.
+const entry=fs.readFileSync('index.html','utf8');
+assert.ok(entry.indexOf('src/civilization/building-catalog-ui.js')>entry.indexOf('src/civilization/building-registry.js'));
+assert.ok(entry.indexOf('src/civilization/building-catalog-ui.js')<entry.indexOf('src/game/bootstrap.js'),'pure goal class must exist before cold Python can pass without Phaser');
+assert.equal(entry.match(/src\/civilization\/building-catalog-ui\.js/g).length,1);
+assert.match(fs.readFileSync('src/civilization/phaser/phaser-bootstrap.js','utf8'),/if\(!C\.BuildingCatalogUI\)await loadScript\(CATALOG_UI_URL\)/);
+run('src/civilization/building-catalog-ui.js');
+const goalPlayer={solved:[],history:[],mastery:{},money:10,research:0,xp:0,districtXP:{},level:1,buildings:[],
+  learningCity:{purchaseGoal:{buildingId:'house'}},current:'goal-proof',attempts:{'goal-proof':'draft'}};
+ctx.window.state=goalPlayer;
+const goalChallenge={...challenge,id:'goal-proof',money:80};
+const goalWorld={...world,buildingDef:id=>id==='house'?{id,name:'Housing Block'}:null};
+C.BuildingRegistry={status(_world,s,id){
+  const money=Math.max(0,50-s.money),resources=C.ConceptResources.missing(s,{trade:1});
+  return {def:goalWorld.buildingDef(id),owned:0,locked:null,missing:{money,resources},
+    affordable:!money&&!Object.keys(resources).length,economyCost:{money:50,resources:{trade:1}}};
+}};
+const goalEngine=new(C.get('RewardEngine'))(goalPlayer,goalWorld,null);
+const beforeJudge=goalEngine.snapshot(goalChallenge);
+const beforeGoal=C.BuildingCatalogUI.captureGoalProgress(goalPlayer,goalWorld);
+goalPlayer.money+=goalChallenge.money;goalPlayer.solved.push(goalChallenge.id);
+goalPlayer.history.unshift({id:goalChallenge.id,passed:true,assemblyAssisted:true});
+const goalResult=goalEngine.resolve(beforeJudge,goalChallenge,{goalBefore:beforeGoal,coinPayout:{base:80,daily:0,total:80}});
+assert.ok(goalResult.goalProgress,'positive actual accepted payout should surface exact named build goal');
+assert.equal(goalResult.goalProgress.beforeMissing,'40 Coins · 1 Trade');
+assert.equal(goalResult.goalProgress.afterMissing,'Nothing missing');
+assert.equal(goalResult.goalProgress.newlyReady,true);
+assert.equal(goalResult.goalProgress.payoutText,'80 Coins · '+goalPlayer.codingRewards.history.at(-1).granted+' Trade');
+assert.equal(goalResult.assisted,true,'receipt must not turn assisted solve into independent mastery');
+assert.equal(goalPlayer.codingRewards.solves,1);assert.equal(goalPlayer.money,90);
+assert.equal(goalPlayer.buildings.length,0);assert.equal(goalPlayer.attempts['goal-proof'],'draft');
+const next=goalEngine.snapshot(goalChallenge);
+goalPlayer.history.unshift({id:goalChallenge.id,passed:true});
+assert.equal(goalEngine.resolve(next,goalChallenge,{goalBefore:C.BuildingCatalogUI.captureGoalProgress(goalPlayer,goalWorld),coinPayout:{base:0,daily:0,total:0}}).goalProgress,undefined,'ready goal does not repeat payoff on review');
+console.log('Actual judged-to-pipeline named goal receipt, same-event grant, assisted provenance, no purchase/draft side effect and no repeated readiness: OK');
+
+// A real anti-grind blocked fourth review on a still-unfunded goal must
+// not turn Coin drift into a goal reward. Prior reviews may legitimately
+// advance the relevant resource; this one has no direct award.
+run('src/progression/anti-grind.js');
+const reviewPlayer={solved:['goal-review'],history:[],mastery:{},money:10,research:0,level:1,
+  learningCity:{purchaseGoal:{buildingId:'house'}},buildings:[],current:'goal-review',attempts:{'goal-review':'draft'}};
+ctx.window.state=reviewPlayer;
+const reviewChallenge={...goalChallenge,id:'goal-review'};
+const reviewEngine=new(C.get('RewardEngine'))(reviewPlayer,goalWorld,null);
+C.BuildingRegistry.status=(_w,s,id)=>{
+  const money=Math.max(0,500-s.money),resources=C.ConceptResources.missing(s,{trade:100});
+  return {def:goalWorld.buildingDef(id),owned:0,locked:null,missing:{money,resources},affordable:!money&&!Object.keys(resources).length,economyCost:{money:500,resources:{trade:100}}};
+};
+for(let i=0;i<4;i++){
+  const before=reviewEngine.snapshot(reviewChallenge),goalBefore=C.BuildingCatalogUI.captureGoalProgress(reviewPlayer,goalWorld);
+  reviewPlayer.history.unshift({id:reviewChallenge.id,passed:true});
+  if(i===3)reviewPlayer.money+=2.5; // unrelated accrued Coins, not a judge grant
+  const result=reviewEngine.resolve(before,reviewChallenge,{goalBefore,coinPayout:{base:0,daily:0,total:0}});
+  const award=reviewPlayer.codingRewards.history.at(-1);
+  if(i<3)assert.ok(award.granted>0&&result.goalProgress,'eligible review can genuinely fund the same goal');
+  else{
+    assert.equal(award.granted,0);assert.equal(award.progressionBlocked,true);
+    assert.equal(result.goalProgress,undefined,'blocked no-pay review must not create a goal receipt from incidental Coin change');
+  }
+}
+assert.equal(reviewPlayer.codingRewards.solves,4);assert.equal(reviewPlayer.buildings.length,0);
+assert.equal(reviewPlayer.attempts['goal-review'],'draft');
+console.log('True anti-grind blocked replay: no direct reward, no false goal progress from concurrent passive income.');

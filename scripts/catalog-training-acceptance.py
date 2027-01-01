@@ -2,6 +2,7 @@
 """Earn a real city and exercise eligible exact catalog jobs, with and without a crisis."""
 import argparse, importlib.util, re, copy, json
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 spec=importlib.util.spec_from_file_location('crisis',Path(__file__).with_name('crisis-response-acceptance.py'))
 crisis=importlib.util.module_from_spec(spec);spec.loader.exec_module(crisis)
@@ -198,6 +199,231 @@ def early_trade(p,_receipt,_editor,out):
     complete(p,name,id,'Hash Market',before,out,'First paid House 390×500','trade',allow_bonus='park')
 
 
+def assert_ordinary_growth(before,after,growth,id):
+    # Plot identities include exact coordinates, placedAt and tier, not just
+    # counts. An unrelated automatic bonus is an existing game entitlement;
+    # it must be the *only* allowed plot/ownership delta and independently
+    # documented in the actual award ledger. No matcher is based on the UI.
+    diagnostic={'mission':id,'growth':growth,'owned_before':before['owned'],'owned_after':after['owned'],
+                'placed_before':before['placed'],'placed_after':after['placed'],
+                'growth_before':before['growthLedger'],'growth_after':after['growthLedger']}
+    if not growth:
+        assert before['owned']==after['owned'] and before['placed']==after['placed'] and before['growthLedger']==after['growthLedger'],diagnostic
+        return
+    assert len(growth)==1 and id not in before['solved'] and id in after['solved'],diagnostic
+    row=growth[0];e=row['event'];plot=row['plot']
+    assert e['ok'] is True and e['kind'] in ('build','upgrade') and plot[:3]==[e['id'],e['x'],e['y']] and plot[3] is not None and plot[4]==e['level'],diagnostic
+    old=before['growthLedger'] or {'total':0,'builds':0,'upgrades':0,'history':[]}
+    ledger=after['growthLedger']
+    assert ledger['total']==old['total']+1 and ledger['builds']==old['builds']+(e['kind']=='build') and ledger['upgrades']==old['upgrades']+(e['kind']=='upgrade'),diagnostic
+    last=ledger['history'][-1]
+    assert {k:v for k,v in last.items() if k!='at'}==e and ledger['history'][:-1]==old['history'][-29:],diagnostic
+    if e['kind']=='build':
+        assert plot[4]==1 and not any(b[1:3]==plot[1:3] for b in before['placed']),diagnostic
+        assert after['owned']==before['owned']+[e['id']] and [b for b in after['placed'] if b!=plot]==before['placed'] and after['placed'].count(plot)==1,diagnostic
+    else:
+        previous=[*plot[:4],plot[4]-1]
+        assert plot[4] in (2,3) and before['placed'].count(previous)==1 and after['owned']==before['owned'] and after['placed']==[plot if b==previous else b for b in before['placed']],diagnostic
+
+
+def ordinary_goal_progress(b,args,storage,quote):
+    # Clone only the earned city; lower one spendable balance to make the
+    # real goal meaningful. No solved challenge, reward or placement seeded.
+    fixture=copy.deepcopy(storage)
+    raw=next(item for origin in fixture['origins'] for item in origin['localStorage'] if item['name']=='codeopolis-save')
+    saved=json.loads(raw['value']);cost=quote['economyCost'];need=cost['resources']['trade']
+    old=saved['learningResources']['balances']['trade'];assert old>=need>0
+    saved['learningResources']['balances']['trade']=need-1;raw['value']=json.dumps(saved)
+    print('Ordinary goal receipt labeled downward-only earned fixture: Trade',old,'→',need-1,flush=True)
+    for width,height in [(320,390),(390,500)]:
+        with b.new_context(viewport={'width':width,'height':height},storage_state=fixture,
+                           is_mobile=True,has_touch=True,reduced_motion='reduce',service_workers='block') as ctx:
+            p=ctx.new_page();p.goto(args.url,wait_until='domcontentloaded');R14.wait_city(p)
+            def touch(btn):
+                expect(btn).to_be_visible();expect(btn).to_be_enabled();btn.scroll_into_view_if_needed()
+                hit=btn.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+                  owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                p.evaluate("""()=>{window.__goalNative=null;document.addEventListener('click',e=>{
+                  window.__goalNative={trusted:e.isTrusted,label:e.target.closest('button')?.getAttribute('data-reward-build-goal')||null};
+                },{once:true,capture:true})}""")
+                p.touchscreen.tap(hit['x'],hit['y'])
+                assert p.evaluate('()=>window.__goalNative?.trusted') is True
+            def quote_now():return p.evaluate("()=>Codeopolis.BuildingRegistry.status(Codeopolis.game.world,state,'house')")
+            def invariant():
+                return p.evaluate("""()=>({current:state.current,drafts:state.attempts,assembly:state.assemblyEditorSources||null,
+                  goal:state.learningCity?.purchaseGoal||null,active:state.learningCity?.active||null,pending:state.learningCity?.pending||null,
+                  worldJob:state.worldOriginMissions?.active||null,owned:state.buildings,solved:state.solved,
+                  mastery:state.mastery,xp:state.xp,history:state.history,rewards:state.codingRewards,earned:state.learningResources?.earned,
+                  placed:Codeopolis.game.world.placedBuildings().map(v=>[v.id,v.x,v.y,v.tile.placedAt,v.tile.level||1]),
+                  growthLedger:state.simCityGrowth||null,selected:Codeopolis.game.world.world.selected,tool:Codeopolis.game.world.world.tool})""")
+            catalog=open_catalog(p);card=card_for(catalog,'house')
+            assert quote_now()['missing']['resources']=={'trade':1}
+            touch(card.locator('[data-plan-building="house"]'))
+            expect(card.locator('[data-build-plan-status="house"]')).to_contain_text('Still needed: 1 Trade')
+            # Learn can practice these exact real eligible challenges with no
+            # build-specific origin. Derive candidates from the existing
+            # catalog, but use actual visible ordinary Learn entry, not train.
+            candidates={}
+            for action in card.locator('[data-training-challenge]').all():
+                id=action.get_attribute('data-training-challenge')
+                row=p.evaluate("id=>{const c=CHALLENGES.find(x=>x.id===id);return {id:c.id,title:c.title,starter:c.starter}}",id)
+                if row['title'] in crisis.SOLUTIONS:candidates[id]=row
+            assert candidates
+            touch(catalog.get_by_role('button',name='Close building catalog'))
+            tab(p,'learning');learn=p.locator('#learningTab')
+            ordinary=None
+            for row in candidates.values():
+                buttons=learn.get_by_role('button',name=row['title'],exact=True).or_(learn.get_by_role('button',name='Practice: '+row['title'],exact=True))
+                ordinary=buttons if ordinary is None else ordinary.or_(buttons)
+            chosen=ordinary.filter(visible=True).first;expect(chosen).to_be_visible(timeout=15000)
+            touch(chosen)
+            id=p.evaluate('()=>state.current');assert id in candidates,(id,candidates)
+            row=candidates[id];code=p.locator('#challengeTab');ed=code.locator('#editor')
+            expect(code.get_by_role('heading',name=row['title'],exact=True)).to_be_visible()
+            expect(p.locator('#worldMissionContext')).to_be_hidden()
+            assert not p.evaluate("()=>state.learningCity?.active?.catalogReturn&&!state.learningCity.active.paused")
+            submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
+            expect(submit).to_be_enabled(timeout=60000)
+            def observe():
+                p.evaluate("""()=>{window.__goalReceiptEvents=[];window.__goalDebits=[];window.__goalGrowth=[];
+                  const w=Codeopolis.game.world;
+                  Codeopolis.events.on('city-growth:applied',e=>window.__goalGrowth.push({
+                    event:structuredClone(e),plot:[e.id,e.x,e.y,w.tile(e.x,e.y)?.placedAt,w.tile(e.x,e.y)?.level||1]}));
+                  Codeopolis.events.on('reward:celebration',e=>window.__goalReceiptEvents.push({id:e.challenge.id,goal:e.goalProgress?{id:e.goalProgress.id,before:e.goalProgress.beforeMissing,after:e.goalProgress.afterMissing,ready:e.goalProgress.newlyReady,payout:e.goalProgress.payoutText}:null}));
+                  Codeopolis.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__goalDebits.push(e)});
+                }""")
+            observe()
+            initial=snap(p);ed.fill(row['starter']);ed.blur();touch(submit)
+            expect(code.locator('#feedback')).to_contain_text(re.compile('Visible tests failed|hidden test'),timeout=25000)
+            expect(p.locator('#rewardOverlay.show')).to_have_count(0)
+            assert p.evaluate('()=>[window.__goalReceiptEvents,window.__goalGrowth,window.__goalDebits]')==[[],[],[]] and snap(p)['reward']==initial['reward']
+            assert quote_now()['missing']['resources']=={'trade':1}
+            draft=crisis.SOLUTIONS[row['title']]+'\n# ordinary planned-building practice\n'
+            ed.fill(draft);ed.blur()
+            held=[];module_requests=[]
+            def remember_module_request(request):
+                path=urlsplit(request.url).path
+                if path.endswith(('/codeopolis-runtime.js','/src/civilization/building-catalog-ui.js')):
+                    module_requests.append({'path':path,'type':request.resource_type})
+            if width==320:
+                # A real cold Code resume with the renderer request held:
+                # the pure catalog definition must provide the receipt before
+                # Phaser publishes any catalog DOM. Do not fake a ready map.
+                p.on("request",remember_module_request)
+                ctx.route(re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$'),lambda route:held.append(route),times=1)
+                p.reload(wait_until='domcontentloaded')
+                expect(code.get_by_role('heading',name=row['title'],exact=True)).to_be_visible(timeout=35000)
+                expect(ed).to_have_value(draft)
+                expect(submit).to_be_enabled(timeout=60000)
+                assert len(held)==1 and p.evaluate("()=>!!Codeopolis.BuildingCatalogUI&&!Codeopolis.phaserCity&&!document.getElementById('p1BuildingCatalog')"),'Real renderer entry is still held, but goal snapshot must be usable'
+                # Capture the actual eager constructor before the renderer
+                # runs; the compiled bundle must not be fetched twice or
+                # fall back to a separately deleted source asset.
+                p.evaluate("()=>{window.__heldCatalogClass=Codeopolis.BuildingCatalogUI}")
+                observe()
+            expect(ed).to_have_value(draft)
+            before=invariant()
+            assert before['drafts'].get(id)==draft,(id,before['drafts'].get(id),draft)
+            print(f'{width}×{height} goal before actual pass: mission={id}, first={id not in before["solved"]}, owned={before["owned"]}, placed={before["placed"]}, goal={before["goal"]}',flush=True)
+            touch(submit)
+            reward=p.locator('#rewardOverlay.show');discovery=p.locator('#discoveryOverlay.show')
+            expect(reward.or_(discovery).first).to_be_visible(timeout=35000)
+            while discovery.is_visible():touch(discovery.locator('button.btn.primary'))
+            expect(reward).to_be_visible(timeout=35000)
+            progress=reward.locator('[data-build-goal-progress="house"]')
+            expect(progress).to_have_attribute('data-goal-ready','true')
+            expect(progress.locator('[data-build-goal-shortfall]')).to_have_text('1 Trade → Nothing missing')
+            expect(progress.locator('[data-build-goal-status]')).to_have_text('Need supplies → Ready')
+            expect(progress).to_contain_text('No purchase made.')
+            expect(reward.locator('[data-purchase-funding-receipt]')).to_have_count(0)
+            after=invariant();granted=after['rewards']['history'][-1]['granted']
+            assert granted>0 and after['rewards']['history'][-1]['resourceId']=='trade'
+            assert p.evaluate('()=>window.__goalReceiptEvents')==[{'id':id,'goal':{'id':'house','before':'1 Trade','after':'Nothing missing','ready':True,'payout':str(granted)+' Trade'}}]
+            assert after['rewards']['solves']==before['rewards']['solves']+1 and after['earned']['trade']==before['earned']['trade']+granted
+            growth=p.evaluate('()=>window.__goalGrowth')
+            spends=p.evaluate('()=>window.__goalDebits')
+            print(f'{width}×{height} goal after actual pass: owned={after["owned"]}, placed={after["placed"]}, goal={after["goal"]}, growth={growth}, spends={spends}',flush=True)
+            assert after['drafts']==before['drafts'] and after['drafts'][id]==draft and after['assembly']==before['assembly'] and after['goal']==before['goal'],(
+                {'drafts_before':before['drafts'],'drafts_after':after['drafts'],'assembly_before':before['assembly'],'assembly_after':after['assembly'],'goal_before':before['goal'],'goal_after':after['goal']})
+            assert spends==[],spends
+            # Ordinary first accepted solves can separately award the shipped
+            # SimCity free growth bonus (unlike an explicit purchase-funding
+            # job). The held renderer may not yet have installed that system.
+            # Never excuse unknown ownership changes: require the one real
+            # exact growth event, matching authoritative ledger and plot,
+            # distinct free bonus receipt, and no purchase/upgrade debit.
+            assert_ordinary_growth(before,after,growth,id)
+            if growth:
+                e=growth[0]['event']
+                if e['kind']=='build':
+                    expect(reward).to_contain_text('Bonus '+e['name'])
+                    expect(reward).to_contain_text('Free bonus · construction started')
+                else:
+                    expect(reward).to_contain_text(e['name']+' → Level '+str(e['level']))
+                    expect(reward).to_contain_text('Free bonus · upgraded automatically')
+            if args.out:p.screenshot(path=str(args.out/f'ordinary-goal-receipt-{width}.png'))
+            review=progress.get_by_role('button',name='Review build goal · Housing Block',exact=True)
+            if held:
+                assert p.evaluate("()=>!Codeopolis.phaserCity"),'Goal receipt must have appeared before the real renderer ran'
+                touch(review)
+                expect(progress.locator('[data-build-goal-review-status]')).to_contain_text('Your build goal is saved')
+                expect(review).to_be_enabled();expect(reward).to_be_visible()
+                assert invariant()==after and p.evaluate('()=>window.__goalDebits')==[]
+                held.pop().continue_()
+                p.wait_for_function("()=>!!Codeopolis.phaserCity?.catalog?.open",timeout=45000)
+                registration=p.evaluate("""()=>({
+                  scripts:[...document.scripts].filter(s=>s.src).map(s=>new URL(s.src,document.baseURI).pathname).filter(s=>s.endsWith('/codeopolis-runtime.js')||s.endsWith('/src/civilization/building-catalog-ui.js')),
+                  sameClass:Codeopolis.BuildingCatalogUI===window.__heldCatalogClass,
+                  exactInstance:Codeopolis.phaserCity.catalog.constructor===window.__heldCatalogClass
+                })""")
+                bundle=[path for path in registration['scripts'] if path.endswith('/codeopolis-runtime.js')]
+                source=[path for path in registration['scripts'] if path.endswith('/src/civilization/building-catalog-ui.js')]
+                # Production bundler deliberately embeds the class once in
+                # codeopolis-runtime.js and removes its standalone source.
+                # Source-server runs instead deliver exactly one source tag.
+                assert ((len(bundle),len(source)) in ((1,0),(0,1))
+                        and registration['sameClass'] and registration['exactInstance']
+                        and module_requests==[{'path':registration['scripts'][0],'type':'script'}]), (registration,module_requests)
+                p.remove_listener("request",remember_module_request)
+                print('Held Code catalog registration proof:',registration,'actual requests:',module_requests,flush=True)
+                hydrated=invariant()
+                assert all(hydrated[k]==after[k] for k in ('current','drafts','assembly','goal','owned','solved','mastery','xp','history','rewards','earned','placed')), (after,hydrated)
+                after=hydrated
+                print('320×390 held real Phaser: goal receipt precedes renderer, loading review harmless; genuine renderer release and exact saved receipt review',flush=True)
+            touch(review)
+            assert p.evaluate('()=>window.__goalNative')=={'trusted':True,'label':'house'}
+            catalog=p.locator('#p1BuildingCatalog:not(.hidden)');card=catalog.locator('[data-review-card="house"]')
+            expect(card).to_be_visible(timeout=15000);expect(card.locator('[data-build-plan-status="house"]')).to_have_text('Your build goal · Ready')
+            expect(card.locator('[data-build-id="house"]')).to_be_enabled()
+            assert invariant()==after,'Review goal must not alter mission, drafts, pending, reward, plot, selection or ownership'
+            assert p.evaluate('()=>window.__goalDebits')==[] and quote_now()['affordable']
+            touch(catalog.get_by_role('button',name='Close building catalog'))
+            p.reload(wait_until='domcontentloaded');R14.wait_city(p)
+            expect(p.locator('#rewardOverlay.show')).to_have_count(0)
+            expect(p.locator('#p1BuildFab')).to_have_attribute('data-plan-ready','true')
+            cold=invariant()
+            # A cold City camera/selection is allowed to rehydrate its own
+            # view. The actual review above retained exact selection/tool.
+            assert {k:v for k,v in cold.items() if k not in ('selected','tool')}=={k:v for k,v in after.items() if k not in ('selected','tool')}
+            tab(p,'challenge');expect(ed).to_have_value(draft)
+            p.evaluate("""()=>{window.__goalReplay=[];Codeopolis.events.on('challenge:solved',e=>window.__goalReplay.push({id:e.challenge.id,coins:e.coinPayout,repeat:e.repeat}));}""")
+            expect(submit).to_be_enabled(timeout=60000);touch(submit)
+            expect(reward.or_(discovery).first).to_be_visible(timeout=35000)
+            while discovery.is_visible():touch(discovery.locator('button.btn.primary'))
+            expect(reward).to_be_visible(timeout=35000)
+            expect(reward.locator('[data-build-goal-progress]')).to_have_count(0)
+            # A new ordinary repeat may still earn eligible concept
+            # practice; the existing daily was claimed and no direct Coin
+            # entitlement or goal readiness can be repeated.
+            replay=p.evaluate('()=>window.__goalReplay')
+            assert replay==[{'id':id,'coins':{'base':0,'daily':0,'total':0},'repeat':True}],replay
+            again=invariant()
+            assert again['goal']==after['goal'] and again['owned']==after['owned'] and again['placed']==after['placed'] and again['growthLedger']==after['growthLedger'] and again['drafts'][id]==draft,(again,after)
+            touch(reward.get_by_role('button',name='Close',exact=True))
+            print(f'{width}x{height} actual ordinary failed then accepted Python: exact named goal shortfall 1 Trade → none, direct receipt review/cold restore and no repeated readiness or Coin payout, exact mission/drafts/goal/ledger/plots preserved by review: OK',flush=True)
+
+
 def purchase_funding(b,args,storage,quote,resource="trade"):
     # Clone the actually earned city, then create exactly one spendable
     # shortfall by LOWERING a single wallet value only. Earned lifetime
@@ -338,6 +564,13 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
             funded=snap(p);result=funded['pending']['purchaseFunding']
             assert funded['pending']['buildingId']=='house' and funded['pending']['returnPending'] and not funded['pending']['unlocked'],funded['pending']
             assert result['resourceId']==resource and result['granted']>0 and result['ready'],result
+            if not coins:
+                # Same named project already owns the return. Its goal
+                # progress augments that exact receipt without another button.
+                goal=reward.locator('[data-purchase-funding-receipt] [data-build-goal-progress="house"]')
+                expect(goal).to_have_attribute('data-goal-ready','true')
+                expect(goal.locator('[data-build-goal-shortfall]')).to_have_text('1 Trade → Nothing missing')
+                expect(reward.locator('[data-reward-build-goal]')).to_have_count(0)
             if coins:
                 assert result['granted']==result['base']==job['money'] and result['daily']==0,result
                 assert p.evaluate('()=>window.__directCoinReceipts')==[{'id':id,'coins':{'base':job['money'],'daily':0,'total':job['money']}}]
@@ -593,6 +826,7 @@ def main(b,args):
         cat=open_catalog(p);card=card_for(cat,'academy');name,id,before=select_job(p,card,'academy')
         before['goal']='academy';actual_code(p,name,id,check_board=False)
         complete(p,name,id,'Interview Academy',before,args.out,'1280×800')
+    ordinary_goal_progress(b,args,storage,ordinary_quote)
     purchase_funding(b,args,storage,ordinary_quote)
     purchase_funding(b,args,storage,ordinary_quote,'coins')
     upgrade_coin_funding(b,args,storage,ordinary_quote)

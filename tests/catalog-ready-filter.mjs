@@ -208,3 +208,45 @@ assert.equal(B.confirmPlannedPlacement(plannedState,planWorld,exact),false);
 assert.equal(B.buildPlan(plannedState,planWorld),null);
 copy=JSON.parse(JSON.stringify(plannedState));delete copy.learningCity.purchaseGoal;assert.equal(JSON.stringify(copy),stable);
 console.log('Build plan: exact live quote, goal replacement/cancel/persist, unrelated and moving/free/stale placement rejected, actual paid matching placement clears only once.');
+
+// A reward's optional named goal receipt is detached evidence from the
+// accepted transaction, not a payout or a new entitlement. Compare the
+// same in-memory plan object; even removing/re-adding the same ID is stale.
+planRows[0].owned=0;planRows[0].locked=null;planRows[0].affordable=false;
+planRows[0].missing={money:15.125,resources:{trade:2}};
+assert.equal(B.planBuilding(plannedState,planWorld,'house'),true);
+assert.equal(typeof B.captureGoalProgress,'function','accepted pass needs a precise before-quote, not current-only Build label');
+const beforeGoal=B.captureGoalProgress(plannedState,planWorld);
+assert.equal(beforeGoal.missingText,'15.13 Coins · 2 Trade');
+const unchangedGoal=JSON.stringify(plannedState);
+planRows[0].missing={money:12.2,resources:{trade:2}};
+assert.equal(B.goalProgress(plannedState,planWorld,beforeGoal,{coins:0,granted:0}),null,'passive Coin drift is not a mission receipt');
+assert.equal(B.goalProgress(plannedState,planWorld,beforeGoal,{coins:0,resourceId:'materials',granted:4}),null,'unrelated resource payout cannot credit goal');
+assert.equal(B.goalProgress(plannedState,planWorld,beforeGoal,{coins:Infinity,resourceId:'trade',granted:Infinity}),null,'malformed payout cannot claim progress');
+planRows[0].missing={money:0,resources:{trade:1}};
+const partial=B.goalProgress(plannedState,planWorld,beforeGoal,{coins:80,resourceId:'trade',granted:1});
+assert.equal(partial.id,'house');assert.equal(partial.beforeMissing,'15.13 Coins · 2 Trade');assert.equal(partial.afterMissing,'1 Trade');
+assert.equal(partial.afterStatus,'Need supplies');assert.equal(partial.newlyReady,false);
+assert.equal(partial.payoutText,'80 Coins · 1 Trade');
+assert.equal(B.currentGoalReceipt(plannedState,planWorld,partial).id,'house');
+planRows[0].missing={resources:{}};planRows[0].affordable=true;
+const ready=B.goalProgress(plannedState,planWorld,beforeGoal,{coins:80,resourceId:'trade',granted:2});
+assert.equal(ready.newlyReady,true);assert.equal(ready.afterMissing,'Nothing missing');assert.equal(ready.afterStatus,'Ready');
+assert.equal(B.captureGoalProgress(plannedState,planWorld),null,'already-ready goal cannot earn duplicate readiness');
+assert.equal(JSON.stringify(plannedState),unchangedGoal,'snapshot, compare and reveal validation are read-only');
+B.clearBuildPlan(plannedState,'house');B.planBuilding(plannedState,planWorld,'house');
+assert.equal(B.currentGoalReceipt(plannedState,planWorld,ready),null,'same ID re-planned is a different intent');
+assert.equal(B.goalProgress(plannedState,planWorld,beforeGoal,{coins:80,resourceId:'trade',granted:2}),null);
+planRows[0].locked='Research required';planRows[0].affordable=false;
+planRows[0].missing={money:3,resources:{trade:1}};
+const lockedGoal=B.captureGoalProgress(plannedState,planWorld);
+planRows[0].missing={resources:{}};planRows[0].affordable=true;
+const stillLocked=B.goalProgress(plannedState,planWorld,lockedGoal,{coins:5,resourceId:'trade',granted:1});
+assert.equal(stillLocked.newlyReady,false);assert.equal(stillLocked.afterStatus,'Locked · Research required');
+planRows[0].locked=null;
+const unlocked=B.goalProgress(plannedState,planWorld,lockedGoal,{coins:0,granted:0});
+assert.equal(unlocked.newlyReady,true);assert.equal(unlocked.payoutText,'');
+assert.equal(unlocked.beforeStatus,'Locked · Research required');assert.equal(unlocked.afterStatus,'Ready');
+const priorStarter=C.ManualConstructionLoop;C.ManualConstructionLoop={starterOffer:()=>true};
+assert.equal(B.currentGoalReceipt(plannedState,planWorld,unlocked),null,'starter route supersedes any malformed old ordinary goal');C.ManualConstructionLoop=priorStarter;
+console.log('Goal receipt: precise before/current quote, genuine relevant payout vs passive drift, partial/locked/ready and stale same-id replacement; no writes.');
