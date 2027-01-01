@@ -1,13 +1,13 @@
-// Learn-only optional prediction, completion, structure and debugging practice. No mission, timer, unlock, save,
+// Learn-only optional prediction, completion, structure, debugging and tracing practice. No mission, timer, unlock, save,
 // reward, mastery or delayed-recall APIs. The round is local to this page.
 (()=>{
   'use strict';
-  const prediction=window.CodeopolisApproachPractice?.anytimeOperations,completion=window.CodeopolisApproachPractice?.completionOperations,structure=window.CodeopolisApproachPractice?.structureOperations,debugging=window.CodeopolisApproachPractice?.debuggingOperations;
+  const prediction=window.CodeopolisApproachPractice?.anytimeOperations,completion=window.CodeopolisApproachPractice?.completionOperations,structure=window.CodeopolisApproachPractice?.structureOperations,debugging=window.CodeopolisApproachPractice?.debuggingOperations,tracing=window.CodeopolisApproachPractice?.traceOperations;
   let model=prediction,mode='prediction';
   const typedMode=()=>mode==='completion'||mode==='structure';
-  const mixedLabel=()=>mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
+  const mixedLabel=()=>mode==='tracing'?'Mixed tracing · 6 cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
   if(!model)return;
-  let root=null,screen='home',topic='mixed',cards=[],index=0,revealed=false,answer=null,draft='';
+  let root=null,screen='home',topic='mixed',cards=[],index=0,checkpoint=0,revealed=false,answer=null,draft='';
   const el=(tag,cls,text)=>{
     const n=document.createElement(tag);
     if(cls)n.className=cls;
@@ -26,7 +26,7 @@
   }
   function start(id){
     const next=model.round(id);if(!next.length)return;
-    topic=id;cards=next;index=0;revealed=false;answer=null;draft='';screen='question';render(true);
+    topic=id;cards=next;index=0;checkpoint=0;revealed=false;answer=null;draft='';screen='question';render(true);
   }
   function render(focus=false){
     if(!root)return;
@@ -38,12 +38,12 @@
     const nodes=[head,copy];
     let focusTarget=title;
     if(screen==='home'){
-      const lead=el('p','pp-prompt','Predict Python output, complete an operation, match a data structure, or repair a buggy line.');
+      const lead=el('p','pp-prompt','Predict Python output, complete an operation, match a data structure, repair a buggy line, or trace intermediate state.');
       const controls=el('div','free-python-controls');
-      controls.append(button('Mixed practice · 15 cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'));
+      controls.append(button('Mixed practice · 15 cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'),button('Trace the code','tracing'));
       nodes.push(lead,controls);
     }else if(screen==='topics'){
-      const label=el('h4',null,mode==='debugging'?'Debug the code · Choose a topic':mode==='structure'?'Match a data structure · Choose a need':mode==='completion'?'Complete the code · Choose a topic':'Choose a topic');label.tabIndex=-1;
+      const label=el('h4',null,mode==='tracing'?'Trace the code · Choose a topic':mode==='debugging'?'Debug the code · Choose a topic':mode==='structure'?'Match a data structure · Choose a need':mode==='completion'?'Complete the code · Choose a topic':'Choose a topic');label.tabIndex=-1;
       const topics=el('div','free-python-topics');
       for(const t of model.topics){
         const count=model.round(t.id).length;
@@ -53,17 +53,23 @@
       nodes.push(label,topics,button(mixedLabel(),'start',{id:'mixed',primary:true}));
       focusTarget=label;
     }else if(screen==='done'){
-      const done=el('p','pp-prompt','Round complete. You practiced '+cards.length+' '+(mode==='debugging'?(cards.length===1?'bug repair':'bug repairs'):mode==='structure'?(cards.length===1?'structure match':'structure matches'):mode==='completion'?(cards.length===1?'completion':'completions'):(cards.length===1?'prediction':'predictions'))+'.');
+      const done=el('p','pp-prompt','Round complete. You practiced '+cards.length+' '+(mode==='tracing'?(cards.length===1?'trace':'traces'):mode==='debugging'?(cards.length===1?'bug repair':'bug repairs'):mode==='structure'?(cards.length===1?'structure match':'structure matches'):mode==='completion'?(cards.length===1?'completion':'completions'):(cards.length===1?'prediction':'predictions'))+'.');
       done.tabIndex=-1;nodes.push(done,button('Practice this round again','start',{id:topic,primary:true}),button('Choose a topic','topics'));
       focusTarget=done;
     }else{
       const card=cards[index];
-      const name=topic==='mixed'?(mode==='debugging'?'Mixed debugging':mode==='structure'?'Mixed structure match':mode==='completion'?'Mixed code completion':'Mixed practice'):model.topics.find(t=>t.id===topic)?.title;
+      const traceStep=mode==='tracing'?card.checkpoints[checkpoint]:null,question=traceStep||card;
+      const name=topic==='mixed'?(mode==='tracing'?'Mixed tracing':mode==='debugging'?'Mixed debugging':mode==='structure'?'Mixed structure match':mode==='completion'?'Mixed code completion':'Mixed practice'):model.topics.find(t=>t.id===topic)?.title;
       const number=el('p','pp-eyebrow',name+' · '+(index+1)+' of '+cards.length);
       const heading=el('h4','free-python-question',card.title);heading.tabIndex=-1;
       const code=el('pre','pp-stack-before');code.dataset.freePythonSource=card.source;code.append(el('code',null,mode==='debugging'?card.before.split('\n').map((line,i)=>String(i+1).padStart(2,' ')+'  '+line).join('\n'):card.before));
-      nodes.push(number,heading,el('p','pp-prompt',(typedMode()||mode==='debugging')?card.goal:'What does this Python print?'));
+      nodes.push(number,heading,el('p','pp-prompt',traceStep?traceStep.prompt:(typedMode()||mode==='debugging')?card.goal:'What does this Python print?'));
       if(mode==='structure')heading.dataset.freePythonSource=card.source;else nodes.push(code);
+      if(traceStep){
+        const progress=el('p','pp-eyebrow','Checkpoint '+(checkpoint+1)+' of '+card.checkpoints.length+' · '+traceStep.marker);
+        progress.dataset.freePythonCheckpoint=traceStep.marker;
+        nodes.push(progress);
+      }
       focusTarget=heading;
       if(typedMode()){
         const label=el('label','free-python-answer-label',mode==='structure'?'Which data structure fits this need?':'Fill ___ with one Python expression or statement');label.htmlFor='freePythonCompletion';
@@ -88,10 +94,10 @@
           nodes.push(feedback,el('p','pp-think','Reference code:'),reference,el('p','pp-think','Reference output:'),output,actions);focusTarget=feedback;
         }
       }else if(!revealed){
-        nodes.push(el('p','pp-think',mode==='debugging'?'Trace the flawed code first. Which one-line repair meets the requirement?':'Predict the output before looking at the options.'),button('Show choices','reveal',{primary:true}));
+        nodes.push(el('p','pp-think',traceStep?'Follow the code to checkpoint '+traceStep.marker+'. Work out the state before looking at choices.':mode==='debugging'?'Trace the flawed code first. Which one-line repair meets the requirement?':'Predict the output before looking at the options.'),button('Show choices','reveal',{primary:true}));
       }else{
         const choices=el('div','pp-approach-choices');
-        for(const [id,label] of card.choices){
+        for(const [id,label] of question.choices){
           const b=button(null,'answer',{id,disabled:answer!=null});
           b.dataset.freePythonChoice=id;
           b.append(el('code',null,label));
@@ -100,12 +106,12 @@
         }
         nodes.push(choices);
         if(answer!=null){
-          const result=card.choices.find(c=>c[0]===answer),correct=answer===card.correct;
+          const result=question.choices.find(c=>c[0]===answer),correct=answer===question.correct;
           const feedback=el('p','pp-notice pp-notice--'+(correct?'pass':'fail'),(correct?'':'Not quite. ')+result[2]);
           feedback.dataset.freePythonFeedback=correct?'correct':'incorrect';
           feedback.setAttribute('role','status');feedback.tabIndex=-1;
           const actions=el('div','free-python-controls');
-          actions.append(button(index===cards.length-1?'Finish round':'Next','next',{primary:true}),button('Retry','retry'));
+          actions.append(button(traceStep&&checkpoint+1<card.checkpoints.length?'Next checkpoint':index===cards.length-1?'Finish round':'Next','next',{primary:true}),button('Retry','retry'));
           if(mode==='debugging'){
             const broken=el('pre','pp-stack-result');broken.append(el('code',null,card.brokenOutput));
             const fixed=el('pre','pp-stack-result');fixed.append(el('code',null,model.repair(card,card.correct)));
@@ -114,8 +120,10 @@
             if(!correct)nodes.push(el('p','pp-think',card.choices.find(c=>c[0]===card.correct)[2]));
             nodes.push(el('p','pp-think','Corrected code:'),fixed,el('p','pp-think','Corrected output:'),output,actions);
           }else{
-            const output=el('pre','pp-stack-result');output.append(el('code',null,card.choices.find(c=>c[0]===card.correct)[1]));
-            nodes.push(feedback,el('p','pp-think','Actual output:'),output,actions);
+            const output=el('pre','pp-stack-result');output.append(el('code',null,question.choices.find(c=>c[0]===question.correct)[1]));
+            nodes.push(feedback,el('p','pp-think',traceStep?'Actual state at '+traceStep.marker+':':'Actual output:'),output);
+            if(traceStep&&!correct)nodes.push(el('p','pp-think',question.choices.find(c=>c[0]===question.correct)[2]));
+            nodes.push(actions);
           }
           focusTarget=feedback;
         }else focusTarget=choices.firstElementChild;
@@ -135,6 +143,7 @@
     if(action==='predictionTopics'){mode='prediction';model=prediction;screen='topics';render(true);return}
     if(action==='complete'&&completion){mode='completion';model=completion;screen='topics';render(true);return}
     if(action==='structure'&&structure){mode='structure';model=structure;screen='topics';render(true);return}
+    if(action==='tracing'&&tracing){mode='tracing';model=tracing;screen='topics';render(true);return}
     if(action==='debugging'&&debugging){mode='debugging';model=debugging;screen='topics';render(true);return}
     if(action==='topics'){screen='topics';render(true);return}
     if(action==='start'){start(id);return}
@@ -142,13 +151,14 @@
     if(action==='check-code'){submitCompletion(draft);return}
     if(action==='completion-choice'&&typedMode()&&revealed&&answer==null){const choice=cards[index].choices[Number(id)];if(choice)submitCompletion(choice[0]);return}
     if(action==='reveal'&&!revealed){revealed=true;render(true);return}
-    if(action==='answer'&&revealed&&answer==null&&cards[index].choices.some(c=>c[0]===id)){
+    if(action==='answer'&&revealed&&answer==null&&(mode==='tracing'?cards[index].checkpoints[checkpoint]:cards[index]).choices.some(c=>c[0]===id)){
       answer=id;render(true);return;
     }
     if(action==='retry'&&answer!=null){revealed=false;answer=null;draft='';render(true);return}
     if(action==='next'&&answer!=null){
-      if(index+1===cards.length)screen='done';
-      else{index++;revealed=false;answer=null;draft=''}
+      if(mode==='tracing'&&checkpoint+1<cards[index].checkpoints.length){checkpoint++;revealed=false;answer=null;draft=''}
+      else if(index+1===cards.length)screen='done';
+      else{index++;checkpoint=0;revealed=false;answer=null;draft=''}
       render(true);
     }
   }

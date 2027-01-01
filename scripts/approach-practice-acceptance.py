@@ -616,6 +616,56 @@ def verify_anytime_python_practice(browser,args):
                 touch(button('Back to Learn'));expect(grid).to_be_visible()
             debugging_practice()
             assert ordinary()==fresh and missed_bytes()==[],'Debugging on fresh city changed progress or due evidence'
+            def tracing_practice():
+                touch(button('Trace the code'));expect(card).to_have_attribute('data-practice-mode','tracing')
+                touch(button('Mixed tracing · 6 cards'))
+                step=card.locator('[data-free-python-checkpoint]')
+                source=card.locator('[data-free-python-source]')
+                expect(source).to_have_attribute('data-free-python-source','trace-counts')
+                expect(step).to_have_text('Checkpoint 1 of 3 · A')
+                expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="empty"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('already inserted')
+                expect(card.locator('pre').last).to_have_text("{'wood': 1}")
+                next_node=button('Next checkpoint').element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                touch(button('Retry'));expect(step).to_have_text('Checkpoint 1 of 3 · A')
+                expect(card.locator('pre')).to_have_count(1)
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="one"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Next checkpoint'));expect(step).to_have_text('Checkpoint 2 of 3 · B')
+                expect(source).to_have_attribute('data-free-python-source','trace-counts')
+                expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="both"]'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Next checkpoint'));expect(step).to_have_text('Checkpoint 3 of 3 · C')
+                touch(button('Show choices'));touch(card.locator('[data-free-python-choice="increment"]'))
+                expect(card.locator('pre').last).to_have_text("{'wood': 2, 'stone': 1}")
+                touch(button('Next'));expect(step).to_have_text('Checkpoint 1 of 3 · A')
+                expect(source).to_have_attribute('data-free-python-source','trace-stack')
+                touch(button('Choose a topic'));touch(button('Recursion and dynamic programming · 2 cards'))
+                expect(source).to_have_attribute('data-free-python-source','trace-recursion')
+                for marker,choice,result in [('A','base','(0, 0)'),('B','resume','(1, 0, 1)'),('C','return','(2, 1, 3)')]:
+                    expect(step).to_contain_text(marker)
+                    touch(button('Show choices'));touch(card.locator(f'[data-free-python-choice="{choice}"]'))
+                    expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                    expect(card.locator('pre').last).to_have_text(result)
+                    if marker!='C':touch(button('Next checkpoint'))
+                if args.out:
+                    args.out.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(args.out/f'anytime-tracing-{width}x{height}.png'))
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','trace-dp')
+                for marker,choice in [('A','first'),('B','second'),('C','third')]:
+                    expect(step).to_contain_text(marker)
+                    touch(button('Show choices'));touch(card.locator(f'[data-free-python-choice="{choice}"]'))
+                    expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                    if marker!='C':touch(button('Next checkpoint'))
+                touch(button('Finish round'));expect(card).to_contain_text('2 traces')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            tracing_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'Tracing on fresh city changed progress or due evidence'
             # Deliberately create real same-job partial drafts and one genuine
             # old missed operation. Practice must not disturb either record.
             tab('challenge')
@@ -666,6 +716,7 @@ def verify_anytime_python_practice(browser,args):
             expect(button('Mixed practice · 15 cards')).to_be_visible()
             expect(button('Match a data structure')).to_be_visible()
             expect(button('Debug the code')).to_be_visible()
+            expect(button('Trace the code')).to_be_visible()
             assert missed_bytes()==saved
             tab('stats')
             due_card=page.locator('#missedOperationProgress')
@@ -714,6 +765,18 @@ def verify_anytime_python_practice(browser,args):
             touch(button('Show choices'));touch(card.locator('[data-free-python-choice="inclusive"]'))
             expect(feedback).to_have_attribute('data-free-python-feedback','correct');touch(button('Back to Learn'))
             assert missed_bytes()==saved and ordinary()==baseline
+            # Trace a distinct dictionary example at the exact due boundary;
+            # neither a wrong checkpoint nor its correction settles due recall.
+            touch(button('Trace the code'));touch(button('Dictionaries and stacks · 2 cards'))
+            expect(card.locator('[data-free-python-checkpoint]')).to_have_text('Checkpoint 1 of 3 · A')
+            touch(button('Show choices'));touch(card.locator('[data-free-python-choice="zero"]'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+            touch(button('Retry'));touch(button('Show choices'));touch(card.locator('[data-free-python-choice="one"]'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Next checkpoint'))
+            expect(card.locator('[data-free-python-checkpoint]')).to_have_text('Checkpoint 2 of 3 · B')
+            touch(button('Back to Learn'))
+            assert missed_bytes()==saved and ordinary()==baseline
             tab('stats')
             expect(due_card).to_contain_text('1 operation due')
             expect(due_card.locator('[data-missed-progress-open]')).to_have_attribute('data-operation-id','dictionary-order')
@@ -727,7 +790,7 @@ def verify_anytime_python_practice(browser,args):
                 tab('learning');touch(button('Mixed practice · 15 cards'))
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
-            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching and debugging, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching, debugging and sequential checkpoint tracing, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
 
 
 def verify_dictionary_operations(browser,args):
