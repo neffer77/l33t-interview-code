@@ -112,6 +112,14 @@ hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(v
 {
   const format=pctx.window.Codeopolis.PlacementController.impactText;
   assert.equal(typeof format,'function','paid location choice needs a readable model-derived result');
+  assert.equal(format({kind:'move',before:{roadConnected:true,powerConnected:true,powerSupply:20,powerDemand:1},
+    after:{roadConnected:false,powerConnected:false,powerSupply:10,powerDemand:1},gridSupplyDelta:-20,
+    lostPower:[{name:'Housing Block'},{name:'Recovery Park'}],gainedPower:[]}),
+    'Road access lost · Powered road lost · -20 grid power · 2 other plots lose powered-road access');
+  assert.equal(format({kind:'move',before:{roadConnected:false,powerConnected:false,powerDemand:2},
+    after:{roadConnected:true,powerConnected:true,powerDemand:2,powerRatio:.5},gridSupplyDelta:0,
+    lostPower:[],gainedPower:[{name:'Housing Block'}]}),
+    'Road access gained · Powered road gained · Grid constrained · Housing Block gains powered-road access');
   assert.equal(format({id:'solar',dedicatedSupply:9,roadConnected:false,gridSupplyDelta:0,newlyPowered:[]}),
     'No road · 0 grid power');
   assert.equal(format({id:'solar',dedicatedSupply:18,roadConnected:true,gridSupplyDelta:18,newlyPowered:[{},{}],powerRatio:.5,powerDemand:1}),

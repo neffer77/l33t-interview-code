@@ -53,14 +53,20 @@
       }
       return{ok:true,footprint:fp,cells,def};
     }
-    function commitMove(system,move,x,y){
-      const verdict=moveVerdict(system,move,x,y);
-      if(!verdict.ok)return verdict;
+    // Shared exact relocation of tile data and plot-bound references. This
+    // helper deliberately does not select, spend, emit, persist or push Undo.
+    function relocateTiles(system,move,x,y,verdict){
       const source=clone(sourceTile(system,move)),from=move.from,fp=verdict.footprint;
       for(let dy=0;dy<fp.h;dy++)for(let dx=0;dx<fp.w;dx++)delete system.world.tiles[C.util.key(from.x+dx,from.y+dy)];
       const anchor=C.util.key(x,y);
       for(const c of verdict.cells)system.world.tiles[C.util.key(c.x,c.y)]=c.anchor?source:{road:false,occupiedBy:anchor};
       moveReferences(system.state,move,x,y);
+      return source;
+    }
+    function commitMove(system,move,x,y){
+      const verdict=moveVerdict(system,move,x,y);
+      if(!verdict.ok)return verdict;
+      const source=relocateTiles(system,move,x,y,verdict),fp=verdict.footprint;
       system.world.selected={x,y};system.world.relocation=null;
       system.world.stats.buildingsMoved++;
       rawSetTool.call(system,'inspect');
@@ -212,6 +218,48 @@
       if(this.constructionJobAt?.(a.x,a.y))return{ok:false,reason:'Finish construction before moving'};
       const move={id:t.buildingId,from:{x:a.x,y:a.y},placedAt:t.placedAt};
       e.relocation=move;this.setTool('building',move.id);C.events.emit('world:relocation-started',move);return{ok:true,...move};
+    };
+    p.previewRelocationImpact=function(id,x,y){
+      if(!this.state||!this.world.relocation||!this.infrastructureNetwork)return null;
+      const w=Object.create(Object.getPrototypeOf(this));
+      const {state,model}=structuredClone({state:this.state,model:this.world});
+      w.world=state.world=model;w.state=w.previewEffectState=state;
+      // Preview readers can normalize their copy, but construction must
+      // not advance or broadcast a genuine completion from a dry forecast.
+      w.updateConstruction=()=>false;
+      if(C.WorldCustomization?.decorationAt)w.decorationAt=(x,y)=>C.WorldCustomization.decorationAt(state,x,y);
+      const move=model.relocation,source=sourceTile(w,move);
+      if(model.tool?.mode!=='building'||model.tool.buildingId!==id||id!==move.id||!source||!Number.isFinite(move.placedAt)||w.constructionJobAt?.(move.from.x,move.from.y))return null;
+      const verdict=moveVerdict(w,move,x,y);
+      if(!verdict.ok)return null;
+      // A stale repair record contributes no service effect; don't let a
+      // cloned operation normalization render the live repair editor.
+      const repair=state.buildingOperations?.pendingRepair,t=repair&&w.tile(repair.x,repair.y);
+      if(repair&&(!Number.isFinite(repair.placedAt)||t?.buildingId!==repair.buildingId||t?.placedAt!==repair.placedAt||repair.key!==C.util.key(repair.x,repair.y)))state.buildingOperations.pendingRepair=null;
+      const at=(net,a)=>net.buildings.find(b=>b.x===a.x&&b.y===a.y&&b.id===id);
+      const site=b=>({roadConnected:!!b.roadConnected,powerConnected:!!b.powerConnected,powerRatio:b.powerRatio,
+        powerSupply:b.profile?.powerSupply||0,powerDemand:b.profile?.powerDemand||0});
+      const before=w.infrastructureNetwork(),old=at(before,move.from);
+      if(!old?.profile)return null;
+      // Read exact identities before changing anchors. Other consumers are
+      // compared by the same lot; pending sites are not operating consumers.
+      const other=new Map(before.buildings.filter(b=>b!==old&&!w.constructionJobAt?.(b.x,b.y))
+        .map(b=>[C.util.key(b.x,b.y),{...b,placedAt:w.tile(b.x,b.y)?.placedAt}]));
+      relocateTiles(w,move,x,y,verdict);
+      model.relocation=null;
+      const after=w.infrastructureNetwork(),next=at(after,{x,y});
+      if(!next?.profile)return null;
+      const lostPower=[],gainedPower=[];
+      for(const b of after.buildings){
+        if(b===next||!(b.profile?.powerDemand>0))continue;
+        const prior=other.get(C.util.key(b.x,b.y));
+        if(!prior||prior.id!==b.id||prior.placedAt!==w.tile(b.x,b.y)?.placedAt||prior.powerConnected===b.powerConnected)continue;
+        const lot={id:b.id,name:w.buildingDef(b.id)?.name||b.id,x:b.x,y:b.y,placedAt:prior.placedAt};
+        (b.powerConnected?gainedPower:lostPower).push(lot);
+      }
+      return {kind:'move',id,x,y,from:{...move.from},placedAt:move.placedAt,level:source.level||1,specialization:source.specialization||null,
+        cells:verdict.cells.map(c=>({x:c.x,y:c.y})),before:site(old),after:site(next),
+        gridSupplyDelta:after.powerSupply-before.powerSupply,lostPower,gainedPower};
     };
     p.finishRelocation=function(){return false}; // Move commits atomically in placeBuilding.
     p.cancelRelocation=function(){
