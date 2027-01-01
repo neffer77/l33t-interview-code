@@ -78,7 +78,7 @@ def need_visibility(page):
         active:selectors.flatMap(s=>[...host.querySelectorAll(s)].map(n=>({selector:s,...inspect(n)}))),
         headerCue:!!header?.querySelector('.city-completion-cue--header'),button:b&&{...inspect(b),hidden:b.hidden,ready:b.dataset.ready,kind:b.dataset.needKind,aria:b.getAttribute('aria-label')}};}""")
 
-def close_services_to_primary(page,panel):
+def close_services_to_primary(page,panel,out):
     # Services was opened from the real expanded More dock. Close restores
     # that same tray, rather than dismissing two layers at once. The resident
     # button deliberately yields to More; close the tray explicitly.
@@ -89,12 +89,47 @@ def close_services_to_primary(page,panel):
     assert pre['tool']['mode']=='inspect' and any(a['selector']=='.hud-dock-open' for a in pre['active']) and pre['button']['display']=='none',pre
     less=dock.get_by_role('button',name='✕ Less',exact=True)
     expect(less).to_be_visible();less.scroll_into_view_if_needed()
-    hit=less.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
-      owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
-    assert hit['owned'] and min(hit['w'],hit['h'])>=44,(hit,pre)
-    less.evaluate("""b=>{window.__needLess=null;b.addEventListener('pointerdown',e=>window.__needLess={trusted:e.isTrusted,type:e.pointerType,label:b.textContent},{once:true,capture:true})}""")
-    page.touchscreen.tap(hit['x'],hit['y']);expect(dock).to_have_count(0)
-    assert page.evaluate('()=>window.__needLess')=={'trusted':True,'type':'touch','label':'✕ Less'}
+    # Match the established actual Move-route readiness check: do not tap
+    # during layout/scroll settlement. Retain all nine points, and capture the
+    # real receiver/stack and clipping geometry so a persistent obstruction
+    # cannot disappear into a generic timeout.
+    sample="""()=>{const b=document.querySelector('.hud-dock-open>.hud-dock-more'),d=b?.parentElement;
+      if(!b)return null;const r=b.getBoundingClientRect();
+      const describe=e=>{if(!e)return null;const q=e.getBoundingClientRect(),cs=getComputedStyle(e);
+        return {tag:e.tagName,id:e.id,cls:String(e.className),rect:[q.x,q.y,q.width,q.height],
+          z:cs.zIndex,position:cs.position,visibility:cs.visibility,pointer:cs.pointerEvents,overflow:cs.overflow}};
+      const points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>{const px=r.x+r.width*x,py=r.y+r.height*y,
+        stack=document.elementsFromPoint(px,py);return {x:px,y:py,own:b.contains(stack[0]),
+          owner:describe(stack[0]),stack:stack.slice(0,5).map(describe)}}));
+      return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:points.every(a=>a.own),points,
+        dock:describe(d),scroll:[d.scrollTop,d.scrollHeight,d.clientHeight],button:describe(b),
+        host:describe(d.closest('#phaserCityHost')),tab:describe(document.querySelector('ion-tab-bar')),
+        viewport:[innerWidth,innerHeight,visualViewport?.width,visualViewport?.height]};}"""
+    initial=page.evaluate(sample)
+    print('Initial expanded Less exact owners',page.viewport_size,initial,flush=True)
+    if not initial['owned']:capture(page,out,'less-unowned-initial-'+str(page.viewport_size['width'])+'.png')
+    # Require stable physical ownership and geometry across consecutive RAFs
+    # instead of arbitrary sleeping, changing CSS, or force-tapping a blocker.
+    try:
+        hit=page.wait_for_function("""()=>{const b=document.querySelector('.hud-dock-open>.hud-dock-more');
+          if(!b)return false;const r=b.getBoundingClientRect(),p=[r.x,r.y,r.width,r.height];
+          const owned=[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));
+          if(!owned||Math.min(r.width,r.height)<44){window.__lessReady=null;return false}
+          const prev=window.__lessReady;window.__lessReady={b,p};
+          return prev?.b===b&&p.every((v,i)=>Math.abs(prev.p[i]-v)<.25)&&{x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height};
+        }""",timeout=8000).json_value()
+    except Exception:
+        print('Persistent expanded Less exact owners',page.viewport_size,page.evaluate(sample),need_visibility(page),flush=True)
+        capture(page,out,'less-unowned-persistent-'+str(page.viewport_size['width'])+'.png')
+        raise
+    final=page.evaluate(sample)
+    assert final['owned'] and min(final['w'],final['h'])>=44 and abs(hit['x']-final['x'])<.25 and abs(hit['y']-final['y'])<.25,(initial,final,pre)
+    less.evaluate("""b=>{window.__needLess=[];for(const type of ['pointerdown','pointerup','click'])
+      b.addEventListener(type,e=>window.__needLess.push({event:type,trusted:e.isTrusted,label:b.textContent}),{once:true,capture:true})}""")
+    page.touchscreen.tap(final['x'],final['y']);expect(dock).to_have_count(0)
+    events=page.evaluate('()=>window.__needLess')
+    assert [x['event'] for x in events]==['pointerdown','pointerup','click'] and all(x['trusted'] and x['label']=='✕ Less' for x in events[:2]),events
+    print('Settled expanded Less all nine owners/native trace',final,events,flush=True)
     print('Actual Services close leaves More; native Less reveals primary City request',page.viewport_size,pre,need_visibility(page),flush=True)
 
 def primary_need(page,kind,output,label):
@@ -411,7 +446,7 @@ def route(browser,args):
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
         semantics(panel,model(p)['summary'])
         capture(p,args.out,'services-320.png');migration_visible(panel,args.out,'migration-320.png')
-        close_services_to_primary(p,panel)
+        close_services_to_primary(p,panel,args.out)
         primary_need(p,'road',args.out,'citizen-needs-road-320.png')
         panel=open_services(p)
         short_before=model(p);assert short_before['summary']['disconnectedBuildings'],short_before
@@ -437,7 +472,7 @@ def route(browser,args):
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
         panel=open_services(p);semantics(panel,model(p)['summary'])
         assert not model(p)['summary']['disconnectedBuildings']
-        close_services_to_primary(p,panel)
+        close_services_to_primary(p,panel,args.out)
         primary_need(p,'power',args.out,'citizen-needs-power-320.png')
         p.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
         manager=p.locator('#p1BuildingManager')
