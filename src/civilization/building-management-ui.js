@@ -178,14 +178,16 @@
       if(this.isOpen()&&b?.x===e.x&&b?.y===e.y)this.render();
     });C.events.on('learning:resource-earned',()=>this.render());C.events.on('learning:resources-spent',()=>this.render());C.events.on('challenge:solved',()=>this.render());C.events.on('world:building-unplaced',()=>this.close());C.events.on('world:building-demolished',()=>this.close());C.events.on('world:tool',()=>{if(this.world.world.tool?.mode!=='inspect')this.close()});
       // Resource and construction events can redraw the sheet between a
-      // touch's down and click. Keep the pressed Close target alive; all
-      // other controls still revalidate their action normally.
+      // touch's down and click. Preserve ordinary same-plot actions through
+      // the native press; a new selection explicitly invalidates ownership.
       this.el?.addEventListener('pointerdown',e=>{
-        if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action],[data-plot-repair-action],[data-plot-production-toggle]'))this.beginClosePress(e.pointerId);
+        const action=e.target?.closest?.('.p1-upgrade,.p1-move,.p1-remove,.p1-earned-buy');
+        if(action){this.beginPlotPress(action,e.pointerId);this.beginClosePress(e.pointerId)}
+        else if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action],[data-plot-repair-action],[data-plot-production-toggle]'))this.beginClosePress(e.pointerId);
       },true);
       window.addEventListener('pointerup',e=>this.endClosePress(e.pointerId),true);
-      window.addEventListener('pointercancel',e=>this.endClosePress(e.pointerId),true);
-      window.addEventListener('blur',()=>{if(this._closePress)this.endClosePress(this._closePress.id)});
+      window.addEventListener('pointercancel',e=>{this.invalidatePlotPress(e.pointerId);this.endClosePress(e.pointerId)},true);
+      window.addEventListener('blur',()=>{this.invalidatePlotPress();if(this._closePress)this.endClosePress(this._closePress.id)});
       const refreshSupply=()=>{
         const b=this.selected();
         if(this.isOpen()&&b&&(this.el.querySelector('.p1-manager-supply')
@@ -219,16 +221,53 @@
       // Allow a normal touch click to dispatch before resuming the redraw.
       this._closePressTimer=setTimeout(()=>{
         if(this._closePress!==press)return;
-        this.clearClosePress();
+        this.invalidatePlotPress(press.id);this.clearClosePress();
         if(press.pending&&this.isOpen())this.render();
       },250);
     }
     clearClosePress(){clearTimeout(this._closePressTimer);this._closePress=null;this._closePressTimer=null}
+    currentActionPlot(expected){
+      if(!this.isOpen()||this.world.world?.tool?.mode!=='inspect'||!Number.isFinite(expected?.placedAt))return null;
+      const b=this.selected();
+      return b&&b.x===expected.x&&b.y===expected.y&&b.tile.buildingId===expected.id&&b.tile.placedAt===expected.placedAt
+        &&this.world.buildingLevel(b.x,b.y)===expected.level?b:null;
+    }
+    beginPlotPress(button,id){
+      const expected=button?.plotActionOwner;
+      this._plotPress={id,button,expected,invalid:!button?.isConnected||button.disabled||!this.currentActionPlot(expected)};
+    }
+    invalidatePlotPress(id=null){if(this._plotPress&&(id==null||this._plotPress.id===id))this._plotPress.invalid=true}
+    rejectedPlotAction(){
+      this.removeArmed=false;
+      if(this.isOpen()){
+        if(this.world.world?.tool?.mode==='inspect'&&this.selected())this.render();
+        else this.close();
+      }
+      this.notify('⚠️ Building or tier changed. Review the current plot and tap again. No action taken.');
+      return false;
+    }
+    bindPlotAction(button,expected,act){
+      if(!button)return;
+      const owner=Object.freeze({...expected});button.plotActionOwner=owner;
+      if(button.dataset)button.dataset.plotActionOwner=[owner.id,owner.x,owner.y,owner.placedAt,owner.level].join(':');
+      button.onclick=e=>{
+        // Native pointer clicks must finish on the same connected control
+        // and quote that was pressed. A selection change can replace that
+        // DOM with a new building under the same screen coordinate.
+        const physical=!!e?.pointerType||Number(e?.detail)>0,press=this._plotPress;
+        if(physical)this._plotPress=null;
+        this.clearClosePress();
+        if(!button.isConnected||button.disabled||!this.el?.contains(button)||!this.currentActionPlot(owner)
+          ||physical&&(!press||press.invalid||press.button!==button||press.expected!==owner
+            ||Number.isFinite(e?.pointerId)&&e.pointerId>=0&&e.pointerId!==press.id))return this.rejectedPlotAction();
+        this._plotPress=null;return act(owner);
+      };
+    }
     nameAt(x,y){const t=this.world.tile(x,y);return this.world.buildingDef(t?.buildingId)?.name||t?.buildingId||'Building'}
     selected(){const s=this.world.world.selected;if(!s)return null;const a=this.world.anchorFor?.(s.x,s.y)||s,t=this.world.tile(a.x,a.y);return t?.buildingId?{x:a.x,y:a.y,tile:t}:null}
-    onSelection(){this.clearClosePress();this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
+    onSelection(){this.invalidatePlotPress();this.clearClosePress();this.removeArmed=false;const b=this.selected();if(!b||this.world.world.tool?.mode!=='inspect'){this.close();return}C.phaserCity?.catalog?.close?.();C.phaserCity?.services?.close?.();this.open()}
     open(){if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.earnedCompare=null;this.el?.classList.remove('p1-plot-expanded','p1-park-upgrade-details-open');this.render();this.el?.classList.remove('hidden');this.fitPeek()}
-    close(){this.clearClosePress();if(this.stackLessonDialog?.open)this.stackLessonDialog.close();if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded','p1-park-upgrade-details-open')}
+    close(){this.invalidatePlotPress();this.clearClosePress();if(this.stackLessonDialog?.open)this.stackLessonDialog.close();if(this.parkQuoteDialog?.open)this.parkQuoteDialog.close();this.removeArmed=false;this.earnedCompare=null;this.el?.classList.add('hidden');this.el?.classList.remove('p1-plot-expanded','p1-park-upgrade-details-open')}
     isOpen(){return !!this.el&&!this.el.classList.contains('hidden')}
     // Keep the earned plot and its markers visible at either phone height.
     hasOpenPeek(){
@@ -266,9 +305,9 @@
     }
     notify(text){C.phaserCity?.catalog?.notify?.(text)}
     haptic(ms=12){try{navigator.vibrate?.(ms)}catch{}}
-    upgrade(){const b=this.selected();if(!b)return;const r=this.world.upgradeBuilding(b.x,b.y,this.state);if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}try{typeof render==='function'&&render()}catch{}this.render();C.phaserCity?.services?.render?.();C.phaserCity?.resources?.render?.()}
-    move(){const b=this.selected();if(!b)return;const r=this.world.beginRelocation?.(b.x,b.y)||{ok:false,reason:'Move system unavailable'};if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}this.close();this.notify('↔️ Move mode · tap a green footprint or Cancel to restore')}
-    remove(){const b=this.selected();if(!b)return;const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId);if(!this.removeArmed){this.removeArmed=true;this.notify(`⚠️ Tap Demolish again to remove ${def.name}. A resource refund makes this irreversible.`);this.render();return}const r=this.world.demolishBuilding(b.x,b.y);this.removeArmed=false;if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.state.money=(this.state.money||0)+r.refund;this.haptic(20);try{typeof persist==='function'&&persist(false)}catch{}try{typeof render==='function'&&render()}catch{}this.close();this.notify(`🚧 Demolished · refunded 💰 ${r.refund} · ${r.undoAvailable===false?'Refund kept; cannot undo':'Undo available'}`)}
+    upgrade(expected){const b=this.currentActionPlot(expected);if(!b)return this.rejectedPlotAction();const r=this.world.upgradeBuilding(b.x,b.y,this.state);if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}try{typeof render==='function'&&render()}catch{}this.render();C.phaserCity?.services?.render?.();C.phaserCity?.resources?.render?.()}
+    move(expected){const b=this.currentActionPlot(expected);if(!b)return this.rejectedPlotAction();const r=this.world.beginRelocation?.(b.x,b.y)||{ok:false,reason:'Move system unavailable'};if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.haptic();try{typeof persist==='function'&&persist(false)}catch{}this.close();this.notify('↔️ Move mode · tap a green footprint or Cancel to restore')}
+    remove(expected){const b=this.currentActionPlot(expected);if(!b)return this.rejectedPlotAction();const def=C.BuildingRegistry.definition(this.world,b.tile.buildingId);if(!this.removeArmed){this.removeArmed=true;this.notify(`⚠️ Tap Demolish again to remove ${def.name}. A resource refund makes this irreversible.`);this.render();return}const r=this.world.demolishBuilding(b.x,b.y);this.removeArmed=false;if(!r.ok){this.notify(`⚠️ ${r.reason}`);return}this.state.money=(this.state.money||0)+r.refund;this.haptic(20);try{typeof persist==='function'&&persist(false)}catch{}try{typeof render==='function'&&render()}catch{}this.close();this.notify(`🚧 Demolished · refunded 💰 ${r.refund} · ${r.undoAvailable===false?'Refund kept; cannot undo':'Undo available'}`)}
     compareSamePlot(offer,expected){
       return offer&&expected&&['id','x','y','placedAt','level','toLevel'].every(key=>offer[key]===expected[key]);
     }
@@ -281,7 +320,7 @@
       if(!fresh?.cost||!this.compareSamePlot(fresh,expected)||!this.compareSamePlot(fresh,this.earnedCompare))return;
       if(!C.MultiResourceEconomy.canAfford(this.state,fresh.cost)){this.render();return}
       this.earnedCompare=null;
-      this.upgrade();
+      this.upgrade(expected);
     }
     showStackLesson(plot){
       const lesson=C.get?.('GameUI')?.stackGuardLesson;
@@ -600,7 +639,7 @@
       info.append(effect,price);
       const buy=document.createElement('button');
       buy.type='button';buy.className='p1-earned-buy';buy.textContent=`Buy Level ${offer.toLevel}`;buy.disabled=!affordable;
-      buy.onclick=()=>this.buyEarnedUpgrade(offer);
+      this.bindPlotAction(buy,offer,expected=>this.buyEarnedUpgrade(expected));
       totals.append(info,buy);pane.append(totals);
       if(!affordable){
         const hint=document.createElement('p');
@@ -664,6 +703,7 @@
     supplyStateLabel(supply){const warning=C.CitySupplyModel?.outputStorageWarning?.(supply);if(warning)return warning;if(supply?.state==='construction')return supply.constructionStatus==='queued'?'Waiting for builder · No production until complete':'Under construction · No production until complete';if(supply?.state==='plot-paused')return 'Paused at this plot';if(supply?.state==='paused'&&supply.plotPaused)return 'Economy paused · This plot also paused';return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
       disconnected:'No logistics road',budget:'Operating budget short',shortage:'Needs operating supplies'}[supply?.state]}
     updatePlotOperation(){
+      if(this._plotPress&&!this._plotPress.invalid&&this.deferCloseRedraw())return;
       const row=this.el?.querySelector('[data-plot-operation]'),b=this.selected();
       if(!row||!b)return;
       const op=this.world.buildingOperationStatus?.(b.x,b.y);
@@ -685,6 +725,7 @@
         const result=C.BuildingOperations.startRepairMission(this.state,this.world,b.x,b.y,expected);if(result.ok)this.close();else if(result.reason)this.notify(result.reason);};
     }
     updatePlotServiceText(){
+      if(this._plotPress&&!this._plotPress.invalid&&this.deferCloseRedraw())return;
       const pane=this.el?.querySelector('[data-plot-service]'),b=this.selected();
       if(!this.isOpen()||!pane||pane.hidden||!b)return;
       const st=C.PlotServiceStatus?.describe(this.world.buildingServiceStatus?.(b.x,b.y),this.world.constructionProgress(b.tile)>=1);
@@ -794,7 +835,10 @@
         const button=this.el.querySelector('.p1-manager-supply button');
         if(button?.dataset.supplyJob===focusedSupply)button.focus({preventScroll:true});
       }
-      this.fitPeek();if(this.pauseScroll){if(this.pauseScroll.plot===headingPlot)this.el.querySelector('.p1-plot-details').scrollTop=this.pauseScroll.top;this.pauseScroll=null}this.el.querySelector('.p1-manager-close').onclick=()=>this.close();this.el.querySelector('.p1-upgrade').onclick=()=>this.upgrade();this.el.querySelector('.p1-move').onclick=()=>this.move();this.el.querySelector('.p1-remove').onclick=()=>this.remove()}
+      this.fitPeek();if(this.pauseScroll){if(this.pauseScroll.plot===headingPlot)this.el.querySelector('.p1-plot-details').scrollTop=this.pauseScroll.top;this.pauseScroll=null}this.el.querySelector('.p1-manager-close').onclick=()=>this.close();const owner={...plot,level:fx.level};
+      this.bindPlotAction(this.el.querySelector('.p1-upgrade'),owner,expected=>this.upgrade(expected));
+      this.bindPlotAction(this.el.querySelector('.p1-move'),owner,expected=>this.move(expected));
+      this.bindPlotAction(this.el.querySelector('.p1-remove'),owner,expected=>this.remove(expected))}
   }
   C.BuildingManagementUI=BuildingManagementUI;
 })(window.Codeopolis);

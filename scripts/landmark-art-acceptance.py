@@ -147,7 +147,8 @@ def install_tier_probe(page, landmark_id, level):
         const p=C.phaserCity,g=p?.game,s=g?.scene?.getScene?.('CodeopolisCity'),cam=s?.cameras?.main,loop=g?.loop,
           row=w.tile(exact.x,exact.y),cached=s?.snapshot?.buildings?.find(v=>v.x===exact.x&&v.y===exact.y),ref=s?.buildingRefs?.get(key),im=ref?.image,
           saved=JSON.parse(localStorage.getItem('codeopolis-save')||'{}'),saveTile=saved.world?.tiles?.[key],manager=document.querySelector('#p1BuildingManager'),button=manager?.querySelector('.p1-upgrade');
-        return {model:{id:row?.buildingId??null,placedAt:row?.placedAt??null,level:w.buildingLevel(exact.x,exact.y),raw:row?.level??null},
+        return {otherPlots:w.placedBuildings().filter(v=>v.x!==exact.x||v.y!==exact.y).map(v=>[v.id,v.x,v.y,v.tile.placedAt,w.buildingLevel(v.x,v.y)]).sort(),
+          model:{id:row?.buildingId??null,placedAt:row?.placedAt??null,level:w.buildingLevel(exact.x,exact.y),raw:row?.level??null},
           saved:{id:saveTile?.buildingId??null,placedAt:saveTile?.placedAt??null,level:saveTile?.level??(saveTile?.buildingId?1:null)},
           snapshot:cached?{id:cached.id,level:cached.level,placedAt:cached.placedAt,progress:cached.progress}:null,
           ref:ref?{id:ref.id,level:ref.level??null,stage:ref.stage??null,assetKey:ref.assetKey??null,progress:ref.progress,
@@ -160,7 +161,7 @@ def install_tier_probe(page, landmark_id, level):
             canvas:g?.canvas?[g.canvas.width,g.canvas.height]:null},
           selection:w.world.selected,tool:w.world.tool?.mode,view:document.querySelector('#codeopolisIonicShell')?.dataset.view,viewport:[innerWidth,innerHeight],
           manager:{title:manager?.querySelector('.p1-manager-title')?.textContent,level:manager?.querySelector('.p1-level-row b')?.textContent,
-            preview:manager?.querySelector('.p1-upgrade-preview')?.textContent,enabled:button?!button.disabled:null,open:manager?!manager.classList.contains('hidden'):null},
+            preview:manager?.querySelector('.p1-upgrade-preview')?.textContent,owner:button?.dataset.plotActionOwner,enabled:button?!button.disabled:null,open:manager?!manager.classList.contains('hidden'):null},
           funds:{money:C.game.state.money,balances:C.ConceptResources.balances(C.game.state)}};
       };
       const track=(tag,extra={})=>{if(armed&&records.length<45)records.push({tag,t:performance.now(),...extra,state:read()});};
@@ -185,8 +186,10 @@ def install_tier_probe(page, landmark_id, level):
       const listen=(target,event,listener,capture=false)=>{target.addEventListener(event,listener,capture);stops.push(()=>target.removeEventListener(event,listener,capture))};
       for(const event of ['pointerdown','pointerup','pointercancel'])listen(document,event,pointer,true);
       listen(document,'click',captureClick,true);listen(document,'click',finishClick);listen(window,'resize',resized,true);
-      stops.push(C.events.on('world:building-upgraded',r=>{if(r.id===id){receipts.push(structuredClone(r));track('upgrade-event',{receipt:r})}}));
-      stops.push(C.events.on('economy:spent',r=>{if(r.source===('upgrade:'+id+':L'+(level+1))){spends.push(structuredClone(r));track('spent-event',{receipt:r})}}));
+      stops.push(C.events.on('world:building-upgraded',r=>{receipts.push(structuredClone(r));track('upgrade-event',{receipt:r})}));
+      stops.push(C.events.on('economy:spent',r=>{if(r.source?.startsWith('upgrade:')){spends.push(structuredClone(r));track('spent-event',{receipt:r})}}));
+      stops.push(C.events.on('world:selected',selection=>track('selection-event',{selection})));
+      stops.push(C.events.on('city-crisis:triggered',r=>track('crisis-event',{origin:r.crisis?.origin,id:r.crisis?.id})));
       window.__tierVisibilityProbe={exact,level,records,touches,receipts,spends,read,
         stop(){armed=false;for(const stop of stops)stop()}};
       track('armed');
@@ -285,7 +288,8 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1, runtime_err
         assert len(proof['receipts'])==len(proof['spends'])==1,proof
         receipt=proof['receipts'][0]
         assert all(receipt[k]==proof['exact'][k] for k in ('id','x','y','placedAt')) and receipt['fromLevel']==level and receipt['level']==level+1,proof
-        assert proof['spends'][0]['cost']==receipt['economyCost'],proof
+        assert proof['spends'][0]['cost']==receipt['economyCost'] and proof['spends'][0]['source']==f'upgrade:{landmark_id}:L{level+1}',proof
+        assert proof['records'][0]['state']['otherPlots']==proof['now']['otherPlots'],proof
         before=next(r['state'] for r in proof['records'] if r['tag']=='click-before-handler')
         spent=proof['spends'][0]
         assert before['model']['level']==level and before['model']['placedAt']==proof['exact']['placedAt'],proof
@@ -298,6 +302,112 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1, runtime_err
         report_tier_probe(page,landmark_id,level,runtime_errors or [],True,out);raise
     print(f"{name} upgrade preview: exact Level {level} and {level + 1} atlas pixels at "
           "390×500 and 320×390, Upgrade, Move and Close reachable", flush=True)
+
+
+def verify_crisis_does_not_retarget(page, landmark_id, event):
+    # The existing artwork fixture has a real placed landmark and neighboring
+    # House but seeded late-game inventory. Trigger the same production
+    # domain function the pressure scanner calls, not a fabricated crisis state.
+    page.wait_for_function("()=>!!Codeopolis.CityCrisisSystem?.trigger&&!!Codeopolis.phaserCity?.crises",timeout=30000)
+    manager=page.locator("#p1BuildingManager")
+    expect(manager.locator(".p1-manager-title")).to_contain_text(LANDMARKS[landmark_id][0])
+    result=page.evaluate("""p=>{
+      const C=Codeopolis,w=C.game.world,s=C.game.state,sys=C.CityCrisisSystem,m=C.phaserCity.manager;
+      const existing=sys.ensure(s).active,origin=sys.affectedBuildings(s,w,'transit_gridlock')[0];
+      const receipt=()=>({selected:{...w.world.selected},owner:m.selected()?.tile?.buildingId,at:m.selected()?.tile?.placedAt,
+        heading:m.el.querySelector('.p1-manager-title')?.textContent,open:m.isOpen()});
+      const before=receipt(),events=[],stop=C.events.on('city-crisis:triggered',e=>events.push(e.crisis.id));
+      const crisis=existing?null:sys.trigger(s,w,'transit_gridlock',90);
+      stop();
+      return {existing:existing?.id||null,origin,crisis,events,before,after:receipt(),exactAt:w.tile(p.x,p.y)?.placedAt};
+    }""",event)
+    assert result['existing'] is None and result['crisis'] and result['origin']['id']=='house',result
+    assert result['crisis']['origin']['x']==result['origin']['x'] and result['crisis']['origin']['y']==result['origin']['y'],result
+    assert result['events']==[result['crisis']['id']],result
+    assert result['before']==result['after'] and result['after']['owner']==landmark_id and result['after']['at']==result['exactAt'],result
+    expect(page.locator('.r11-crisis-fab')).to_be_visible()
+    print('Deterministic actual crisis origin alerts without retargeting the selected landmark:',json.dumps(result,sort_keys=True),flush=True)
+
+
+def verify_stale_upgrade_press(page, manager, landmark_id):
+    # Deliberate, isolated selection-race injection only. A real held native
+    # touch starts on the exact rendered quote. For the first size change
+    # only the model's selected coord (same DOM); for the second dispatch
+    # the normal world selection event (new DOM under the old pointer).
+    # No plot tier, inventory, funds, paid receipt or reward is injected.
+    for width,height,rerender in ((390,500,False),(320,390,True)):
+        page.set_viewport_size({'width':width,'height':height})
+        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+        upgrade=manager.locator('.p1-upgrade')
+        expect(upgrade).to_be_enabled()
+        hit=upgrade.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+          owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+        assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+        setup=page.evaluate("""id=>{
+          const C=Codeopolis,w=C.game.world,s=C.game.state,m=C.phaserCity.manager,b=m.el.querySelector('.p1-upgrade'),expected=b.plotActionOwner;
+          const other=w.placedBuildings().find(v=>v.id==='house'&&v.id!==id&&w.constructionProgress(v.tile)>=1&&w.buildingLevel(v.x,v.y)<3);
+          const levels=()=>w.placedBuildings().map(v=>[v.id,v.x,v.y,v.tile.placedAt,w.buildingLevel(v.x,v.y)]).sort();
+          const funds=()=>({money:s.money,balances:C.ConceptResources.balances(s),owned:[...s.buildings],solves:s.codingRewards?.solves||0});
+          const p={expected,other:other?{x:other.x,y:other.y,id:other.id}:null,levels:levels(),owned:[...s.buildings],before:funds(),events:[],spends:[],receipts:[],levelsNow:levels};
+          const stops=[],on=(event,fn,capture)=>{document.addEventListener(event,fn,capture);stops.push(()=>document.removeEventListener(event,fn,capture))};
+          const control=e=>e.target?.closest?.('#p1BuildingManager .p1-upgrade');
+          on('pointerdown',e=>{if(control(e)===b)p.events.push({type:e.type,trusted:e.isTrusted,pointerType:e.pointerType,same:true,owner:b.plotActionOwner})},true);
+          for(const t of ['pointerup','pointercancel'])on(t,e=>p.events.push({type:t,trusted:e.isTrusted,same:control(e)===b}),true);
+          on('click',e=>{if(control(e)){p.events.push({type:'click-before',trusted:e.isTrusted,same:control(e)===b,connected:b.isConnected,owner:control(e).plotActionOwner});p.clickBefore=funds()}},true);
+          on('click',e=>{if(control(e)||p.clickBefore)p.clickAfter=funds()},false);
+          stops.push(C.events.on('world:building-upgraded',r=>p.receipts.push(structuredClone(r))));
+          stops.push(C.events.on('economy:spent',r=>{if(r.source?.startsWith('upgrade:'))p.spends.push(structuredClone(r))}));
+          p.stop=()=>stops.forEach(f=>f());window.__staleLandmarkAction=p;return {expected,other:p.other,levels:p.levels};
+        }""",landmark_id)
+        assert setup['expected']['id']==landmark_id and setup['expected']['level']==1 and setup['other'],setup
+        device=page.context.new_cdp_session(page)
+        ended=False
+        try:
+            device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':hit['x'],'y':hit['y']}]})
+            page.wait_for_function("()=>window.__staleLandmarkAction.events.some(e=>e.type==='pointerdown'&&e.trusted)&&!!Codeopolis.phaserCity.manager._plotPress")
+            changed=page.evaluate("""rerender=>{
+              const C=Codeopolis,w=C.game.world,m=C.phaserCity.manager,p=window.__staleLandmarkAction,old=m._plotPress.button;
+              if(rerender)w.select(p.other.x,p.other.y);
+              else w.world.selected={x:p.other.x,y:p.other.y};
+              return {selected:m.selected()?.tile?.buildingId,connected:old.isConnected,invalid:m._plotPress?.invalid,
+                heading:m.el.querySelector('.p1-manager-title')?.textContent};
+            }""",rerender)
+            assert changed['selected']=='house' and changed['connected']==(not rerender),changed
+            if rerender:assert changed['invalid'] and 'Housing Block' in changed['heading'],changed
+            else:assert not changed['invalid'] and LANDMARKS[landmark_id][0] in changed['heading'],changed
+            device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});ended=True
+            if not rerender:
+                page.wait_for_function("()=>!!window.__staleLandmarkAction.clickAfter",timeout=10000)
+            else:
+                page.wait_for_function("()=>window.__staleLandmarkAction.events.some(e=>e.type==='pointerup'||e.type==='pointercancel')",timeout=10000)
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+            proof=page.evaluate("""()=>{
+              const p=window.__staleLandmarkAction,s=Codeopolis.game.state;
+              return {events:p.events,spends:p.spends,receipts:p.receipts,levels:p.levels,now:p.levelsNow(),owned:p.owned,
+                ownedNow:[...s.buildings],before:p.clickBefore||null,after:p.clickAfter||null};
+            }""")
+            assert len(proof['events'])>=2 and proof['events'][0]['type']=='pointerdown' and proof['events'][0]['trusted'] and proof['events'][0]['pointerType']=='touch',proof
+            assert not proof['spends'] and not proof['receipts'] and proof['levels']==proof['now'] and proof['owned']==proof['ownedNow'],proof
+            if not rerender:
+                clicks=[e for e in proof['events'] if e['type']=='click-before']
+                assert len(clicks)==1 and clicks[0]['trusted'] and clicks[0]['same'] and clicks[0]['connected'] and clicks[0]['owner']==setup['expected'],proof
+                assert proof['before']==proof['after'],proof
+            print(f'{width}x{height} genuine stale plot touch: no other tier or upgrade debit; rerender={rerender}',json.dumps(proof,sort_keys=True),flush=True)
+        finally:
+            if not ended:device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+            device.detach()
+            page.evaluate("()=>window.__staleLandmarkAction?.stop()")
+        # Return via the existing artwork camera fixture and genuine map
+        # selection, never by setting the target for the actual paid action.
+        focus_landmark(page,landmark_id,inspect_child=True)
+        wait_for_map_frame(page)
+        child=choose_target(page,landmark_id,anchor=True)
+        assert child['visible'],child
+        page.touchscreen.tap(child['px'],child['py'])
+        expect(manager.locator('.p1-manager-title')).to_contain_text(LANDMARKS[landmark_id][0])
+        expect(upgrade).to_be_enabled()
+    # Existing verify_upgrade_preview performs the actual correct payment,
+    # exact receipt/debit/renderer and immediate viewport resize after this.
 
 
 def run(browser, args):
@@ -365,6 +475,8 @@ def run(browser, args):
         # fall through into a second action on the occupied or neighboring plot.
         print(f"Real map tap rejected: {target} -> {event}", flush=True)
     assert event and event["event"] == "placement:confirmed", (target, event)
+    if landmark_id=='resilience-center' and not args.before:
+        verify_crisis_does_not_retarget(page,landmark_id,event)
     # The real 2×2 build takes longer than the old fixed 28-second wait.
     # Wait for its actual completion receipt, then independently require the renderer to catch up.
     job = page.evaluate("p => Codeopolis.game.world.constructionJobAt(p.x,p.y)", event)
@@ -442,6 +554,8 @@ def run(browser, args):
         expect(op).to_contain_text("upkeep/min")
     upgrade = manager.locator(".p1-upgrade")
     expect(upgrade).to_be_enabled()
+    if landmark_id=='resilience-center' and not args.before:
+        verify_stale_upgrade_press(page,manager,landmark_id)
     if landmark_id in DEDICATED_TIER_II and not args.before:
         page.evaluate("""({x,y,id}) => {
           const C=Codeopolis;
