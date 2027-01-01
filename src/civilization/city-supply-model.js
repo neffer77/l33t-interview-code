@@ -11,6 +11,26 @@
    if(typeof persist==='function')persist(false);
    return true;
  }
+ // A forecast is current storage headroom, not a production receipt.
+ // Do not alter the established recipe policy: the player may explicitly
+ // pause a plot to avoid consuming inputs when output is capacity-limited.
+ function outputStorage(state,recipe){
+   const wallet=state.learningResources||{},rows=[];
+   for(const [id,n0] of Object.entries(recipe?.outputs||{})){
+     const expected=Math.max(0,Math.round(Number(n0)||0));if(!expected)continue;
+     const capacity=Number(wallet.capacity?.[id])||250,stored=Number(wallet.balances?.[id])||0;
+     rows.push({id,expected,stored,capacity,fits:Math.min(expected,Math.max(0,capacity-stored))});
+   }
+   return rows;
+ }
+ function outputStorageWarning(row){
+   if(!['running','waiting'].includes(row?.state))return '';
+   const defs=C.ConceptResources?.RESOURCE_DEFS||{},limited=(row.outputStorage||[]).filter(r=>r.fits<r.expected);
+   if(!limited.length)return '';
+   const details=limited.map(r=>{const name=defs[r.id]?.name||r.id;
+     return r.fits===0?'Storage full: '+name+' ('+r.stored+'/'+r.capacity+')':'Only '+r.fits+' of '+r.expected+' '+name+' fits ('+r.stored+'/'+r.capacity+' stored)'});
+   return details.join(' · ')+'. Recipe may still spend inputs or Coins. Pause this recipe to avoid waste.';
+ }
  function status(state,world,x,y,{cycle,components}={}){const a=world.anchorFor?.(x,y)||{x,y},tile=world.tile?.(a.x,a.y);if(!tile?.buildingId)return null;const b=(world.placedBuildings?.()||[]).find(v=>v.x===a.x&&v.y===a.y)||{x:a.x,y:a.y,id:tile.buildingId,tile,def:world.buildingDef?.(tile.buildingId)},recipe=recipeFor(b.id);if(!recipe)return{version:VERSION,x:a.x,y:a.y,id:b.id,name:b.def?.name||b.id,hasRecipe:false,state:'idle',multiplier:1};const data=ensure(state),n=cycle??data.cycle,component=componentFor(world,b,components||roadComponents(world)),network=b.id==='camp'||component!==null;
   // The builder queue owns commissioning. A paid/placed site is not an
   // operating recipe yet, even with enough inputs, Coins and a road. Keep
@@ -20,4 +40,4 @@
   if(job)return{version:VERSION,x:a.x,y:a.y,id:b.id,name:b.def?.name||b.id,hasRecipe:true,recipe,component,networkConnected:network,missing:{},budgetShort:0,due:false,state:'construction',constructionStatus:job.status,multiplier:1};
   const canPause=Object.values(recipe.outputs||{}).some(n=>n>0)&&Number.isFinite(tile.placedAt),plotPaused=canPause&&tile.recipePausedAt===tile.placedAt;
   // Recipe pause does not turn off services or erase their existing constraints.
-  const short=missing(state,recipe.inputs),budgetShort=Math.max(0,(recipe.moneyCost||0)-(Number(state.money)||0)),due=!recipe.cadence||n%recipe.cadence===0;let mode='running';if(!data.enabled)mode='paused';else if(!network)mode='disconnected';else if(budgetShort)mode='budget';else if(Object.keys(short).length)mode='shortage';else if(!due)mode='waiting';const multiplier=mode==='running'||mode==='waiting'?1:mode==='paused'?.92:mode==='shortage'?.62:mode==='budget'?.68:.5;return{version:VERSION,x:a.x,y:a.y,id:b.id,name:b.def?.name||b.id,hasRecipe:true,recipe,component,networkConnected:network,missing:short,budgetShort,due:plotPaused?false:due,state:data.enabled&&plotPaused?'plot-paused':mode,multiplier,canPause,plotPaused}}function grant(state,items,source){const r=C.ConceptResources?.ensure?.(state)||state.learningResources,out={};if(!r)return out;for(const[id,n0]of Object.entries(items||{})){const n=Math.max(0,Math.round(Number(n0)||0)),cap=Number(r.capacity?.[id])||250,before=Number(r.balances?.[id])||0,g=Math.min(n,Math.max(0,cap-before));if(g){r.balances[id]=before+g;out[id]=g}}if(Object.keys(out).length)C.events?.emit?.('economy:resources-produced',{resources:out,source,balances:{...r.balances}});return out}C.CitySupplyModel={VERSION,CYCLE_SECONDS,RECIPES,ORDER,ensure,balances,recipeFor,roadComponents,componentFor,missing,status,grant,setPlotPaused};})(window.Codeopolis);
+  const short=missing(state,recipe.inputs),budgetShort=Math.max(0,(recipe.moneyCost||0)-(Number(state.money)||0)),due=!recipe.cadence||n%recipe.cadence===0;let mode='running';if(!data.enabled)mode='paused';else if(!network)mode='disconnected';else if(budgetShort)mode='budget';else if(Object.keys(short).length)mode='shortage';else if(!due)mode='waiting';const multiplier=mode==='running'||mode==='waiting'?1:mode==='paused'?.92:mode==='shortage'?.62:mode==='budget'?.68:.5;return{version:VERSION,x:a.x,y:a.y,id:b.id,name:b.def?.name||b.id,hasRecipe:true,recipe,component,networkConnected:network,missing:short,budgetShort,due:plotPaused?false:due,state:data.enabled&&plotPaused?'plot-paused':mode,multiplier,canPause,plotPaused,outputStorage:outputStorage(state,recipe)}}function grant(state,items,source){const r=C.ConceptResources?.ensure?.(state)||state.learningResources,out={};if(!r)return out;for(const[id,n0]of Object.entries(items||{})){const n=Math.max(0,Math.round(Number(n0)||0)),cap=Number(r.capacity?.[id])||250,before=Number(r.balances?.[id])||0,g=Math.min(n,Math.max(0,cap-before));if(g){r.balances[id]=before+g;out[id]=g}}if(Object.keys(out).length)C.events?.emit?.('economy:resources-produced',{resources:out,source,balances:{...r.balances}});return out}C.CitySupplyModel={VERSION,CYCLE_SECONDS,RECIPES,ORDER,ensure,balances,recipeFor,roadComponents,componentFor,missing,status,grant,setPlotPaused,outputStorage,outputStorageWarning};})(window.Codeopolis);

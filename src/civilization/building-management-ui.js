@@ -190,6 +190,7 @@
         const b=this.selected();
         if(this.isOpen()&&b&&(this.el.querySelector('.p1-manager-supply')
           ||this.world.buildingSupplyStatus?.(b.x,b.y)?.state==='shortage'))this.render();
+        else if(this.isOpen()&&b)this.updatePlotServiceText();
       };
       C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
       C.events.on('economy:plot-paused',e=>{const b=this.selected();if(this.isOpen()&&b?.x===e.x&&b?.y===e.y&&b.tile.placedAt===e.placedAt)this.render()});
@@ -660,7 +661,7 @@
       }
       this.el.querySelector('.p1-plot-details')?.prepend(pane);
     }
-    supplyStateLabel(supply){if(supply?.state==='construction')return supply.constructionStatus==='queued'?'Waiting for builder · No production until complete':'Under construction · No production until complete';if(supply?.state==='plot-paused')return 'Paused at this plot';if(supply?.state==='paused'&&supply.plotPaused)return 'Economy paused · This plot also paused';return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
+    supplyStateLabel(supply){const warning=C.CitySupplyModel?.outputStorageWarning?.(supply);if(warning)return warning;if(supply?.state==='construction')return supply.constructionStatus==='queued'?'Waiting for builder · No production until complete':'Under construction · No production until complete';if(supply?.state==='plot-paused')return 'Paused at this plot';if(supply?.state==='paused'&&supply.plotPaused)return 'Economy paused · This plot also paused';return {running:'Ready for recipe cycle',waiting:'Waiting for recipe cycle',paused:'Economy paused',
       disconnected:'No logistics road',budget:'Operating budget short',shortage:'Needs operating supplies'}[supply?.state]}
     updatePlotOperation(){
       const row=this.el?.querySelector('[data-plot-operation]'),b=this.selected();

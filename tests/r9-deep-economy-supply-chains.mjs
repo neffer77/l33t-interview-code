@@ -88,6 +88,10 @@ const productionWorld=new W(productionState,['market']);const plot=productionWor
 const latest=()=>C.CitySupplyRuntime.latestProduction?.(productionState,productionWorld,0,1);
 assert.equal(latest(),undefined,'old save must not invent a production result');
 C.CitySupplyModel.grant(productionState,{materials:4,trade:productionState.learningResources.capacity.trade-1},'fixture');
+const partial=C.CitySupplyModel.status(productionState,productionWorld,0,1);
+assert.equal(partial.state,'running','forecast never modifies operating decision');
+assert.deepEqual(JSON.parse(JSON.stringify(partial.outputStorage)),[{id:'trade',expected:3,stored:productionState.learningResources.capacity.trade-1,capacity:productionState.learningResources.capacity.trade,fits:1}]);
+assert.match(C.CitySupplyModel.outputStorageWarning(partial),/Only 1 of 3 Trade/);
 const actual=C.CitySupplyRuntime.cycle(productionState,productionWorld);
 assert.equal(actual.rows[0].produced.trade,1,'capacity limits the real grant');
 assert.equal(latest()?.outputs.trade,1,'last receipt must report the one actually stored, not recipe three');
@@ -95,6 +99,17 @@ assert.equal(latest().inputs.materials,2);assert.equal(latest().cycle,actual.ent
 assert.equal(latest().placedAt,123);
 const captured=latest(),beforeRead=JSON.stringify(productionState);
 captured.outputs.trade=99;assert.equal(latest().outputs.trade,1);assert.equal(JSON.stringify(productionState),beforeRead,'read does not mutate or credit');
+const fullStatus=C.CitySupplyModel.status(productionState,productionWorld,0,1);
+assert.equal(fullStatus.outputStorage[0].fits,0);
+assert.match(C.CitySupplyModel.outputStorageWarning(fullStatus),/Storage full: Trade/);
+assert.match(C.CitySupplyModel.outputStorageWarning(fullStatus),/Pause/);
+const unchangedFull=JSON.stringify(productionState);
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'plot-paused'}),'');
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'disconnected'}),'');
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'construction'}),'');
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'shortage'}),'');
+assert.equal(JSON.stringify(productionState),unchangedFull,'forecast read cannot spend or award');
+
 const full=C.CitySupplyRuntime.cycle(productionState,productionWorld);
 assert.deepEqual(Object.keys(full.rows[0].produced),[]);
 assert.deepEqual(Object.keys(latest().outputs),[],'full storage is not a new payout');assert.equal(latest().cycle,full.entry.cycle);
@@ -324,3 +339,39 @@ console.log('R9 bounded actual map production cues: ok');
  w.constructionJobAt=()=>({status:'active'});assert.equal(M.setPlotPaused(s,w,{id:'market',x:6,y:1,placedAt:999},true),false);
 }
 console.log('Exact commissioned producer recipe pause: no charge, separate producer, resume, persisted anchor, no stale replacement: OK');
+
+// inspectIssue closes the expanded HUD by a synchronous nested .click().
+// Browser event order is capture(original), capture(nested), bubble(nested),
+// bubble(original). The former once-bubble observer was consumed by nested.
+// Execute the actual acceptance trace with a minimal phase dispatcher.
+{
+ const original={isTrusted:true,target:{closest:s=>s==='[data-r9-inspect]',className:'inspect'}};
+ const nested={isTrusted:false,target:{closest:()=>false,className:'hud-dock-more'}};
+ const makeDoc=()=>{
+   const listeners=[];
+   return {listeners,addEventListener(type,fn,options){listeners.push({type,fn,capture:options===true||!!options?.capture,once:!!options?.once})},
+     removeEventListener(type,fn){const i=listeners.findIndex(l=>l.type===type&&l.fn===fn);if(i>=0)listeners.splice(i,1)},
+     dispatch(e,action=()=>{}){for(const capture of [true,false]){
+       if(!capture)action();
+       for(const l of listeners.slice()){if(l.capture!==capture||!listeners.includes(l))continue;if(l.once)this.removeEventListener(l.type,l.fn);l.fn(e)}
+     }}};
+ };
+ const old=makeDoc(),oldTrace={};
+ old.addEventListener('click',e=>{if(e.target.closest('[data-r9-inspect]'))oldTrace.before=true},{capture:true,once:true});
+ old.addEventListener('click',e=>{if(e.target.closest('[data-r9-inspect]'))oldTrace.after=true},{once:true});
+ old.dispatch(original,()=>old.dispatch(nested));
+ assert.equal(oldTrace.before,true);assert.equal(oldTrace.after,undefined,'RED reproduce consumed once-listener');
+ const source=fs.readFileSync('scripts/nonstarter-placement-acceptance.py','utf8').match(/RECIPE_TOUCH_TRACE = r"""([\s\S]*?)"""/)?.[1];
+ assert.ok(source,'actual acceptance observer must be testable');
+ const doc=makeDoc(),traceWindow={},testState={money:10,solved:['two-sum'],attempts:{},buildings:['solar'],current:'two-sum'};
+ const local=vm.createContext({window:traceWindow,document:doc,state:testState,Codeopolis:{game:{world:{placedBuildings:()=>[{id:'solar',x:1,y:5,tile:{placedAt:42}}]}},ConceptResources:{balances:()=>({compute:1})}}});
+ vm.runInContext('('+source+')("[data-r9-inspect]")',local);
+ doc.dispatch(original,()=>doc.dispatch(nested));
+ assert.equal(traceWindow.__recipeTouch.trusted,true);
+ assert.deepEqual(traceWindow.__recipeTouch.before,traceWindow.__recipeTouch.after);
+ assert.equal(traceWindow.__recipeTouch.nested.length,1);
+ assert.equal(traceWindow.__recipeTouch.nested[0].trusted,false);
+ assert.equal(traceWindow.__recipeTouch.nested[0].target,'hud-dock-more');
+ traceWindow.__recipeTouchCleanup();assert.equal(doc.listeners.length,0);
+ console.log('Exact trusted inspect trace: RED former once-bubble consumed by nested dock click; GREEN actual observer preserves original before/after and cleanup');
+}
