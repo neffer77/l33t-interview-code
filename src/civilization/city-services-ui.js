@@ -21,15 +21,16 @@
     const byHome=(a,b)=>Number(b.housing)-Number(a.housing)||a.y-b.y||a.x-b.x;
     const homes=done.filter(b=>b.housing);
     const pendingHome=lots.find(b=>b.housing&&!b.complete);
-    if(!homes.length){
-      if(pendingHome)return need('housing-wait','Home being built','A Housing Block is under construction. Housing is available after completion.','Review crew',{target:target(pendingHome)});
-      return need('housing','Need a home','No completed Housing Block yet. Review a home to give residents housing.','Review Housing Block',{buildId:'house',count:0});
-    }
+    if(!homes.length&&!pendingHome)return need('housing','Need a home','No completed Housing Block yet. Review a home to give residents housing.','Review Housing Block',{buildId:'house',count:0});
     const disconnected=done.filter(b=>b.profile?.roadRequired!==false&&!b.roadConnected).sort(byHome);
     if(disconnected.length){
       const b=disconnected[0],n=disconnected.length;
-      return need('road',n+' need road'+(n===1?'':'s'),b.name+' needs road access; '+n+' completed building'+(n===1?'':'s')+' disconnected.','Plan road',{target:target(b),count:n});
+      return need('road',n+' need road'+(n===1?'':'s'),b.name+' needs road access; '+n+' completed building'+(n===1?'':'s')+' disconnected.'+(!homes.length&&pendingHome?' Your home is under construction; connect the finished plot while you wait.':''),'Plan road',{target:target(b),count:n});
     }
+    // Do not make a player simply wait while a commissioned site needs a
+    // road. Once those roads are connected, prioritize the first home already
+    // being built; never count or route to it before actual construction.
+    if(!homes.length&&pendingHome)return need('housing-wait','Home being built','A Housing Block is under construction. Housing is available after completion.','Review crew',{target:target(pendingHome)});
     const completedGrid=new Set(done.filter(b=>(b.profile?.powerSupply||0)>0&&b.component!=null).map(b=>b.component));
     const unpowered=done.filter(b=>(b.profile?.powerDemand||0)>0&&(!b.powerConnected||!completedGrid.has(b.component))).sort(byHome);
     if(unpowered.length){

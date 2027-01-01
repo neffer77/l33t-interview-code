@@ -358,9 +358,16 @@ run('src/civilization/population-simulation.js');
   const job=pw.constructionJobAt(3,1);if(!job)throw Error('Expected real active construction');
   const now=Date.now();job.startedAt=now-job.durationMs-10;
   C.PopulationSimulation.summary(pendingState,pw);
+  // A pending home should not tell the player to wait when a completed
+  // Park still has an actual actionable road need; never suggest a route
+  // to the unfinished home or tick its elapsed completion.
+  const beforeParkRoad=JSON.stringify(pendingState),parkNeed=C.CitizenNeeds.snapshot(pendingState,pw);
+  if(parkNeed.kind!=='road'||parkNeed.count!==1||parkNeed.target.id!=='park'||parkNeed.target.placedAt!==pw.tile(1,1).placedAt||JSON.stringify(pendingState)!==beforeParkRoad||!pw.constructionJobAt(3,1))throw Error('Pending House must not mask the finished Park road need');
+  pw.setRoad(1,2,true);C.PopulationSimulation.summary(pendingState,pw);
   const pendingBefore=JSON.stringify(pendingState),pending=C.CitizenNeeds.snapshot(pendingState,pw);
   if(pending.kind!=='housing-wait'||pending.target.placedAt!==pw.tile(3,1).placedAt||JSON.stringify(pendingState)!==pendingBefore||!pw.constructionJobAt(3,1))throw Error('Elapsed pending House must stay waiting until actual completion');
   pw.updateConstruction(now);
-  if(C.CitizenNeeds.snapshot(pendingState,pw).kind!=='road')throw Error('Actual commission changes next request');
+  const afterCommission=C.CitizenNeeds.snapshot(pendingState,pw);
+  if(afterCommission.kind!=='road'||afterCommission.target.id!=='house'||afterCommission.count!==1)throw Error('Actual commission changes next request to finished House');
   console.log('Primary citizen needs: no starter interference, explicit House then actual road/power, exact housing deficit/live resident snapshot, stale ownership and no writes: OK');
 }

@@ -296,6 +296,28 @@ def route(browser,args):
         clear=p.get_by_role('button',name='Clear map controls',exact=True)
         expect(clear).to_be_visible();clear.tap();expect(need).to_be_hidden()
         p.get_by_role('button',name='Show controls',exact=True).tap();expect(need).to_be_visible()
+        # The earned Binary Search return can just have started the bonus
+        # Housing Block. On faster CI it is still genuinely constructing;
+        # on a slower run it is already commissioned. Never seed/fast-
+        # forward it or mistake the modeled capacity for completion.
+        house=p.evaluate("""()=>{const w=Codeopolis.game.world,site=w.placedBuildings().find(b=>b.id==='house');
+          if(!site)return null;const t=w.tile(site.x,site.y),j=w.constructionJobAt(site.x,site.y);
+          return {id:site.id,x:site.x,y:site.y,placedAt:t.placedAt,status:t.constructionStatus,pending:!!j,job:j};}""")
+        assert house and house['placedAt'],house
+        if house['pending']:
+            waiting=p.wait_for_function("""()=>{const C=Codeopolis,w=C.game.world,q=C.CitizenNeeds.snapshot(C.game.state,w),b=document.querySelector('.citizen-needs');
+              if(!q||q.kind!=='road'||b?.dataset.needKind!=='road'||!b.getAttribute('aria-label')?.includes(q.reason))return null;
+              return {target:q.target,reason:q.reason};}""",timeout=15000).json_value()
+            # The first House may legitimately complete while waiting for a paint.
+            # In that case the exact completed House supersedes the Park.
+            assert waiting['target']['id'] in ('park','house'),waiting
+            if waiting['target']['id']=='park':assert 'Your home is under construction' in waiting['reason'],waiting
+            print('Actual earned construction timing, actionable finished plot during wait',house,waiting,flush=True)
+        p.wait_for_function("""lot=>{const w=Codeopolis.game.world,t=w.tile(lot.x,lot.y);
+          const complete=t?.constructionStatus==='complete'||(!lot.pending&&!t?.constructionStatus&&!Number(t?.constructionMs));
+          return t?.buildingId===lot.id&&t.placedAt===lot.placedAt&&complete&&!w.constructionJobAt(lot.x,lot.y);}""",arg=house,timeout=60000)
+        p.wait_for_function("""lot=>{const C=Codeopolis,q=C.CitizenNeeds.snapshot(C.game.state,C.game.world);return q?.kind==='road'&&q.target?.id===lot.id&&q.target.placedAt===lot.placedAt;}""",arg=house,timeout=15000)
+        print('Actual same earned Housing Block commissioned, now exact priority road',house,flush=True)
         primary_need(p,'road',args.out,'citizen-needs-road-390.png')
         panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
         capture(p,args.out,'services-initial.png')
