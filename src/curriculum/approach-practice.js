@@ -4928,6 +4928,39 @@
     return {topics,variants,round};
   })();
 
+  // A bounded sampler alternates retrieval modes and concepts. Reuse the
+  // exact independently verified exercises; no new answer or grading path.
+  const practiceSampler=(()=>{
+    const models={prediction:anytimeOperations,completion:completionOperations,
+      structure:structureOperations,debugging:debuggingOperations,tracing:traceOperations};
+    const sets=[
+      [['prediction','lastStone-heapify'],['completion','dictionary-order'],['structure','need-graph'],['debugging','bug-single-bound'],['tracing','trace-recursion']],
+      [['prediction','set-remember'],['completion','queue-dequeue'],['structure','need-priority'],['debugging','bug-snapshot-alias'],['tracing','trace-dp']]
+    ];
+    function round(index){
+      if(!Number.isInteger(index)||index<0)return [];
+      const entries=sets[index%sets.length].map(([mode,id])=>({mode,card:models[mode].variants.find(c=>c.source===id)}));
+      return entries.every(e=>e.card)?entries:[];
+    }
+    // Only a local session record, not a claim of independent mastery.
+    // Retries cannot replace the first response or conceal choice exposure.
+    function record(log,key,correct,usedChoices){
+      const prev=log[key];
+      return {...log,[key]:{
+        firstCorrect:prev?.firstCorrect??!!correct,firstUsedChoices:prev?.firstUsedChoices??!!usedChoices,
+        attempts:(prev?.attempts||0)+1,lastCorrect:!!correct,usedChoices:!!(prev?.usedChoices||usedChoices)
+      }};
+    }
+    function summary(log){
+      const rows=Object.values(log);
+      return {attempted:rows.length,firstCorrect:rows.filter(r=>r.firstCorrect).length,
+        firstCorrectWithoutChoices:rows.filter(r=>r.firstCorrect&&!r.firstUsedChoices).length,
+        usedChoices:rows.filter(r=>r.usedChoices).length,retried:rows.filter(r=>r.attempts>1).length,
+        latestCorrect:rows.filter(r=>r.lastCorrect).length};
+    }
+    return {round,record,summary};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -5303,5 +5336,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, traceOperations, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, traceOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
 })();
