@@ -3279,9 +3279,11 @@ console.log('Debug the code: eight distinct full faulty Python examples, actual 
 // instruments the listed checkpoints in actual snippets, no runtime user exec.
 const tracing=window.CodeopolisApproachPractice.traceOperations;
 assert.ok(tracing,'Learn needs multi-checkpoint code tracing');
-assert.equal(tracing.variants.length,6);
-assert.equal(tracing.topics.length,3);
-assert.equal(new Set(tracing.round('mixed').map(c=>c.source)).size,6);
+assert.deepEqual(plain(tracing.variants.map(c=>c.source)),['trace-counts','trace-stack','trace-binary','trace-pointers','trace-recursion','trace-dp','trace-bfs','trace-heap']);
+assert.equal(tracing.variants.length,8);
+assert.equal(tracing.topics.length,4);
+assert.deepEqual(plain(tracing.round('frontier-priority').map(c=>c.source)),['trace-bfs','trace-heap']);
+assert.equal(new Set(tracing.round('mixed').map(c=>c.source)).size,8);
 assert.deepEqual(plain(tracing.topics.flatMap(t=>tracing.round(t.id).map(c=>c.source)).sort()),plain(tracing.variants.map(c=>c.source).sort()));
 assert.equal(tracing.round('bogus').length,0);
 for(const c of tracing.variants){
@@ -3301,8 +3303,25 @@ for(const c of tracing.variants){
     assert.equal(actual.stdout.trim(),s.choices.find(x=>x[0]===s.correct)[1],c.source+' '+s.marker);
   }
 }
+// Confirm misconceptions independently using real altered Python, not just
+// a different answer key. Shared neighbor D and unequal heap siblings matter.
+const bfsTrace=tracing.variants.find(c=>c.source==='trace-bfs'),heapTrace=tracing.variants.find(c=>c.source==='trace-heap');
+function traceProbe(card,marker,edit){
+  const q=card.checkpoints.find(s=>s.marker===marker);
+  const source=card.before.replace('# '+marker,'print(repr('+q.expression+'))');
+  const actual=spawnSync('python',['-c',edit(source)],{encoding:'utf8'});
+  assert.equal(actual.status,0,actual.stderr);
+  return actual.stdout.trim();
+}
+assert.equal(traceProbe(bfsTrace,'B',s=>s.replace('q.popleft()','q.pop()')),"('C', ['B', 'D'], True)");
+const lateMark=s=>s.replace('node = q.popleft()','node = q.popleft()\n    seen.add(node)').replace('            seen.add(nxt)\n','');
+assert.equal(traceProbe(bfsTrace,'B',lateMark),"('B', ['C', 'D'], False)");
+assert.equal(traceProbe(bfsTrace,'C',lateMark),"('C', ['D', 'D'])");
+assert.equal(traceProbe(heapTrace,'A',s=>s.replace('heap = [2, 7, 4]','heap = [2, 4, 7]')),'(2, True)');
+assert.equal(traceProbe(heapTrace,'B',s=>s.replace('heapq.heappush(heap, 1)','heapq.heapreplace(heap, 1)')),'(1, 3)');
+assert.equal(traceProbe(heapTrace,'C',s=>s.replace('removed = heapq.heappop(heap)','removed = heap[0]')),'(1, 1, [1, 2, 4, 7])');
 assert.deepEqual(operationStorage,practiceBytes,'Tracing must never mutate scheduled evidence');
-console.log('Code tracing: six novel snippets, 18 independently executed intermediate checkpoints and precise distinct distractors: OK');
+console.log('Code tracing: eight novel snippets, 24 independently executed intermediate checkpoints and six verified misconception counterexamples: OK');
 
 // Scale counted Python work first, then generalize. Execute the fixed
 // snippets independently; the oracle does not read the answer choices.
