@@ -76,6 +76,17 @@ if (fs.existsSync(runtimePath)) {
   if (workerAt < 0) violations.push('codeopolis-runtime.js: worker-bridge.js source is missing');
   if (gateAt >= 0 && appAt >= 0 && gateAt > appAt) violations.push('codeopolis-runtime.js: Python runtime gate must execute before app.js');
   if (appAt >= 0 && workerAt >= 0 && appAt > workerAt) violations.push('codeopolis-runtime.js: app.js must establish judge/render globals before worker-bridge.js overrides them');
+  // The Code-first goal receipt needs only this class definition, not
+  // the Phaser renderer. The artifact must contain exactly one eager
+  // registration before bootstrap, with no standalone duplicate.
+  const catalogRef='src/civilization/building-catalog-ui.js';
+  const catalogMarker='@codeopolis-source '+catalogRef+' */';
+  const catalogAt=runtime.indexOf(catalogMarker);
+  const bootstrapAt=runtime.indexOf('@codeopolis-source src/game/bootstrap.js */');
+  if (runtime.split(catalogMarker).length!==2 || bootstrapAt<0 || catalogAt>=bootstrapAt) {
+    violations.push('codeopolis-runtime.js: expected exactly one eager catalog class before game bootstrap');
+  }
+  if (files.includes(catalogRef)) violations.push(catalogRef+': bundled catalog source must not deploy separately');
   for (const ref of PRUNED_RUNTIME_SCRIPTS) {
     if (runtime.includes(`@codeopolis-source ${ref}`)) {
       violations.push(`codeopolis-runtime.js: retired source still executes in production: ${ref}`);

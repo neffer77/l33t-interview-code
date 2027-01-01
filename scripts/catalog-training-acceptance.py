@@ -2,6 +2,7 @@
 """Earn a real city and exercise eligible exact catalog jobs, with and without a crisis."""
 import argparse, importlib.util, re, copy, json
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 spec=importlib.util.spec_from_file_location('crisis',Path(__file__).with_name('crisis-response-acceptance.py'))
 crisis=importlib.util.module_from_spec(spec);spec.loader.exec_module(crisis)
@@ -270,17 +271,26 @@ def ordinary_goal_progress(b,args,storage,quote):
             assert quote_now()['missing']['resources']=={'trade':1}
             draft=crisis.SOLUTIONS[row['title']]+'\n# ordinary planned-building practice\n'
             ed.fill(draft);ed.blur()
-            held=[]
+            held=[];module_requests=[]
+            def remember_module_request(request):
+                path=urlsplit(request.url).path
+                if path.endswith(('/codeopolis-runtime.js','/src/civilization/building-catalog-ui.js')):
+                    module_requests.append({'path':path,'type':request.resource_type})
             if width==320:
                 # A real cold Code resume with the renderer request held:
                 # the pure catalog definition must provide the receipt before
                 # Phaser publishes any catalog DOM. Do not fake a ready map.
+                p.on("request",remember_module_request)
                 ctx.route(re.compile(r'/phaser(?:@[^/]+)?/dist/phaser\.min\.js(?:\?.*)?$'),lambda route:held.append(route),times=1)
                 p.reload(wait_until='domcontentloaded')
                 expect(code.get_by_role('heading',name=row['title'],exact=True)).to_be_visible(timeout=35000)
                 expect(ed).to_have_value(draft)
                 expect(submit).to_be_enabled(timeout=60000)
                 assert len(held)==1 and p.evaluate("()=>!!Codeopolis.BuildingCatalogUI&&!Codeopolis.phaserCity&&!document.getElementById('p1BuildingCatalog')"),'Real renderer entry is still held, but goal snapshot must be usable'
+                # Capture the actual eager constructor before the renderer
+                # runs; the compiled bundle must not be fetched twice or
+                # fall back to a separately deleted source asset.
+                p.evaluate("()=>{window.__heldCatalogClass=Codeopolis.BuildingCatalogUI}")
                 observe()
             before=invariant();touch(submit)
             reward=p.locator('#rewardOverlay.show');discovery=p.locator('#discoveryOverlay.show')
@@ -309,7 +319,21 @@ def ordinary_goal_progress(b,args,storage,quote):
                 assert invariant()==after and p.evaluate('()=>window.__goalDebits')==[]
                 held.pop().continue_()
                 p.wait_for_function("()=>!!Codeopolis.phaserCity?.catalog?.open",timeout=45000)
-                assert p.evaluate("()=>document.querySelectorAll('script[src$=\"src/civilization/building-catalog-ui.js\"]').length")==1
+                registration=p.evaluate("""()=>({
+                  scripts:[...document.scripts].filter(s=>s.src).map(s=>new URL(s.src,document.baseURI).pathname).filter(s=>s.endsWith('/codeopolis-runtime.js')||s.endsWith('/src/civilization/building-catalog-ui.js')),
+                  sameClass:Codeopolis.BuildingCatalogUI===window.__heldCatalogClass,
+                  exactInstance:Codeopolis.phaserCity.catalog.constructor===window.__heldCatalogClass
+                })""")
+                bundle=[path for path in registration['scripts'] if path.endswith('/codeopolis-runtime.js')]
+                source=[path for path in registration['scripts'] if path.endswith('/src/civilization/building-catalog-ui.js')]
+                # Production bundler deliberately embeds the class once in
+                # codeopolis-runtime.js and removes its standalone source.
+                # Source-server runs instead deliver exactly one source tag.
+                assert ((len(bundle),len(source)) in ((1,0),(0,1))
+                        and registration['sameClass'] and registration['exactInstance']
+                        and module_requests==[{'path':registration['scripts'][0],'type':'script'}]), (registration,module_requests)
+                p.remove_listener("request",remember_module_request)
+                print('Held Code catalog registration proof:',registration,'actual requests:',module_requests,flush=True)
                 hydrated=invariant()
                 assert all(hydrated[k]==after[k] for k in ('current','drafts','assembly','goal','owned','solved','mastery','xp','history','rewards','earned','placed')), (after,hydrated)
                 after=hydrated
