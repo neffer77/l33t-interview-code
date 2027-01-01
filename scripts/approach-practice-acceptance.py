@@ -1031,19 +1031,48 @@ def verify_missed_operation_recall(browser,args,width,height):
         # actual native return across one deliberate real same-route redraw,
         # while keeping the same pointer location and exact due evidence.
         write=name('Write Python');write.scroll_into_view_if_needed()
-        trace=write.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-          window.__missedWriteTrace=[];window.__missedWriteNode=b;
+        device=ctx.new_cdp_session(page)
+        # Cold reload can still lay out the real flex/scroll navigation after
+        # a one-frame hit check. Establish settled live identity and all nine
+        # physical hit points, then observe the actual trusted down BEFORE
+        # deliberately replacing the card. No touch retry or target switching.
+        page.evaluate("""()=>{
+          window.__missedWriteTrace=[];window.__missedWriteFrames={key:null,count:0,recent:[]};
           for(const type of ['pointerdown','pointerup','pointercancel','click'])document.addEventListener(type,e=>{
+            const nav=document.querySelector('[data-approach-practice] .pp-prep-nav'),b=document.querySelector('[data-approach-practice] [data-pp-action="approach-write"]');
             window.__missedWriteTrace.push({type,trusted:e.isTrusted,pointer:e.pointerType,
               target:e.target.closest?.('button')?.dataset.ppAction||null,x:e.clientX,y:e.clientY,
+              same:e.target.closest?.('button')===window.__missedWriteNode,
+              targetBox:e.target.closest?.('button')?.getBoundingClientRect().toJSON()||null,
+              writeBox:b?.getBoundingClientRect().toJSON()||null,navBox:nav?.getBoundingClientRect().toJSON()||null,
               hit:document.elementFromPoint(e.clientX,e.clientY)?.closest?.('button')?.dataset.ppAction||null});},true);
-          return {x,y,w:r.width,h:r.height,owned:[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))))};
+        }""")
+        page.wait_for_function("""()=>{
+          const section=document.querySelector('[data-approach-practice][data-pp-section="missed-card"]'),
+            b=section?.querySelector('button[data-pp-action="approach-write"]');
+          if(!b||!b.isConnected||b.disabled||document.fonts?.status==='loading')return false;
+          const r=b.getBoundingClientRect(),scroll=[];
+          for(let p=b.parentElement;p;p=p.parentElement)if(p.scrollHeight>p.clientHeight||p.scrollWidth>p.clientWidth)scroll.push([p.tagName,p.id,p.scrollTop,p.scrollLeft,p.clientWidth,p.clientHeight]);
+          const targets=[...section.querySelectorAll('.pp-prep-nav button')].map(n=>[n.dataset.ppAction,...['x','y','width','height'].map(k=>n.getBoundingClientRect()[k])]);
+          const owned=r.width>=44&&r.height>=44&&[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))));
+          const frame=window.__missedWriteFrames,key=JSON.stringify([targets,scroll,visualViewport?.width,visualViewport?.height]);
+          frame.count=owned&&key===frame.key&&frame.node===b?frame.count+1:0;
+          frame.key=key;frame.node=b;frame.recent.push({owned,targets,scroll});if(frame.recent.length>12)frame.recent.shift();
+          return frame.count>=6;
+        }""",timeout=8000)
+        trace=page.evaluate("""()=>{const b=window.__missedWriteFrames.node,r=b.getBoundingClientRect();
+          window.__missedWriteNode=b;
+          return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+            owned:b.isConnected&&[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height)))),
+            geometry:window.__missedWriteFrames.recent.at(-1)};
         }""")
         assert trace['owned'] and min(trace['w'],trace['h'])>=44,trace
-        device=ctx.new_cdp_session(page)
-        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':trace['x'],'y':trace['y']}]})
         changed=None;ended=False
         try:
+            device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':trace['x'],'y':trace['y']}]})
+            page.wait_for_function("()=>window.__missedWriteTrace.some(e=>e.type==='pointerdown')",timeout=5000)
+            down=page.evaluate("()=>window.__missedWriteTrace.find(e=>e.type==='pointerdown')")
+            assert down['trusted'] and down['pointer']=='touch' and down['same'] and down['target']==down['hit']=='approach-write', (trace,down)
             page.evaluate('()=>renderChallenge()')
             page.wait_for_function("""()=>!window.__missedWriteNode.isConnected&&!!document.querySelector('[data-approach-practice] [data-pp-action="approach-write"]')""",timeout=5000)
             changed=page.evaluate("""p=>{const button=document.elementFromPoint(p.x,p.y)?.closest?.('button');

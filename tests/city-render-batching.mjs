@@ -47,9 +47,19 @@ async function hostResizeFixture(){
       if(duringRefresh){const change=duringRefresh;duringRefresh=null;change()}this.getParentBounds()},
     resize(w,h){calls.push('resize');this.width=canvas.width=w;this.height=canvas.height=h;this.refresh()}
   };
-  const scene={layout:{},input:{},cameras:{main:{}},scene:{isSleeping:()=>false,isPaused:()=>false,isActive:()=>true}};
-  const game={canvas,scale,scene:{add(){},start(){},getScene:()=>scene},destroy(){}};
-  scene.sys={game};
+  // Pinned Phaser 3.90 allocates a pointer for every bubbled window
+  // touchstart outside canvas; end/cancel finds the active identifier.
+  const pointers=Array.from({length:4},(_,id)=>({id,active:id===0,isDown:false,identifier:0,
+    reset(){this.active=this.id===0;this.isDown=false;this.identifier=0;this.events=(this.events||0)+1}}));
+  const startTouch=e=>{for(const touch of e.changedTouches){const pointer=pointers.find(p=>p.id&&!p.active);
+    if(pointer){pointer.active=pointer.isDown=true;pointer.identifier=touch.identifier;pointer.target=touch.target}}};
+  const endTouch=e=>{for(const touch of e.changedTouches){const pointer=pointers.find(p=>p.id&&p.active&&p.identifier===touch.identifier);
+    if(pointer){pointer.active=pointer.isDown=false}}};
+  const touchManager={isTop:true,onTouchStartWindow:e=>{if(e.target!==canvas)startTouch(e)}};
+  let sleeping=false;
+  const scene={layout:{},input:{manager:{pointers}},cameras:{main:{}},scene:{isSleeping:()=>sleeping,isPaused:()=>false,isActive:()=>!sleeping,sleep(){sleeping=true},wake(){sleeping=false}}};
+  const game={canvas,scale,input:{touch:touchManager,pointers},scene:{add(){},start(){},getScene:()=>scene},loop:{wake(){},sleep(){}},destroy(){}};
+  scene.sys={game};listen('window','touchstart',touchManager.onTouchStartWindow,{passive:false});
   function Module(){}
   Module.install=()=>{};
   const modules=['R1ProductionAudit','ManualConstructionLoop','Phase44Diagnostics','BuildingRegistry','BuildingCatalogUI','ConceptResources','CodingRewardPipeline','MultiResourceEconomy','CurriculumDistricts','ResourceGatedBuildings','BuildingManagementUI','CityBuildingsUI','CityEditingUI','BuildingSpecializationUI','ConstructionQueueUI','CityServicesUI','PlanningOverlayUI','Phase1GuideUI','ConceptResourceUI','CurriculumDistrictUI','Phase44Assets','BuildingAssetSystem','PhaserCityScene','LivingCityCitizens','BuildingTierVisuals','AdjacencyVisuals','ServiceVisuals','SpecializationVisuals','CurriculumDistrictVisuals','PlacementController','RoadPlannerUI'];
@@ -60,8 +70,11 @@ async function hostResizeFixture(){
   const Phaser={AUTO:0,CANVAS:1,Scale:{RESIZE:5},VERSION:'3.90.0',Game:function(){return game}};
   const window={Codeopolis:C,Phaser,matchMedia:()=>({matches:false}),get pageYOffset(){return offsetY},
     addEventListener(t,f,o){listen('window',t,f,o)},removeEventListener(t,f){unlisten('window',t,f)}};
+  window.top=window;
 
-  const document={documentElement:{clientLeft:0,clientTop:0},getElementById:id=>id==='cityCanvas'?legacy:null,querySelector:()=>null,createElement:()=>host};
+  const document={documentElement:{clientLeft:0,clientTop:0},hidden:false,
+    addEventListener(t,f,o){listen('document',t,f,o)},removeEventListener(t,f){unlisten('document',t,f)},
+    getElementById:id=>id==='cityCanvas'?legacy:null,querySelector:()=>null,createElement:()=>host};
   const ctx=vm.createContext({window,document,Phaser,console,Date,
     setTimeout(fn,ms){timers.push({fn,ms});return timers.length},clearTimeout(){},clearInterval(){},
     requestAnimationFrame(fn){frames.set(++next,fn);return next},cancelAnimationFrame(id){frames.delete(id)},
@@ -69,7 +82,9 @@ async function hostResizeFixture(){
   });
   vm.runInContext(fs.readFileSync('src/civilization/phaser/phaser-bootstrap.js','utf8'),ctx);
   assert.equal(await boot.start({},C.game.state),true,'actual bootstrap must publish renderer');
-  return {C,boot,host,game,scale,calls,frames,notify:()=>observer(),events,
+  return {C,boot,host,game,scale,calls,frames,notify:()=>observer(),events,scene,pointers,canvas,document,window,
+    fire(target,type,e){events.get(target+':'+type)?.fn(e)},
+    startTouch,endTouch,flushTimers(){const batch=timers.splice(0);batch.filter(v=>v.ms===0).forEach(v=>v.fn())},
     translate(y,offset=0){top=y;offsetY=offset},get updates(){return updates},
     capture(target,type){const e=events.get(target+':'+type);assert.ok(e?.options?.capture,'native capture before Phaser input');e.fn({target:canvas})},
     during(fn){duringRefresh=fn},tick(){const batch=[...frames.values()];frames.clear();batch.forEach(fn=>fn())},get disconnected(){return disconnected}};
@@ -130,3 +145,69 @@ console.log('Phaser RESIZE-mode: initial host reflow, stable frame, hidden guard
   assert.equal(f.events.has('window:scroll'),false);
   assert.equal(f.events.has('canvas:mousedown'),false);
 }
+
+// The detached inspector touch previously left Phaser pointer 2 active.
+// Window UI starts must never allocate map pointers. If a map end is lost,
+// the next genuine native start reconciles identifiers, without fake ending
+// a stroke or dropping a still-live finger in a legitimate pinch.
+{
+  const f=await hostResizeFixture(),{canvas,pointers,scene,C}=f;
+  const ui={tagName:'BUTTON'},a={identifier:7,target:canvas},b={identifier:8,target:canvas},
+    outside={identifier:9,target:ui};
+  const event=(type,changed,touches,target=canvas)=>({type,target,changedTouches:changed,touches,isTrusted:true});
+  const fire=(type,changed,touches,target=canvas,deliver=true)=>{
+    const e=event(type,changed,touches,target);f.fire('window',type,e);
+    // Native pointer delivery to pinned engine's canvas target.
+    if(target===canvas&&deliver){
+      if(type==='touchstart')f.startTouch(e);else if(['touchend','touchcancel'].includes(type))f.endTouch(e);
+    }
+    return e;
+  };
+  const active=()=>pointers.filter(p=>p.id&&p.isDown).map(p=>p.identifier);
+  fire('touchstart',[outside],[outside],ui);
+  assert.deepEqual(active(),[],'DOM controls must not start a Phaser map pointer (no off-canvas phantom finger)');
+  // The original DOM target disappears before end; no window release is delivered.
+  fire('touchstart',[a],[a]);
+  assert.deepEqual(active(),[7]);
+  let roadAborts=0,placementAborts=0;
+  C.phaserCity.roads.down={id:1};C.phaserCity.roads.stroke={cells:new Map()};
+  C.phaserCity.roads.cancelStroke=()=>{roadAborts++;C.phaserCity.roads.down=C.phaserCity.roads.stroke=null};
+  C.phaserCity.placement.down={id:1};C.phaserCity.placement.abortPress=()=>{placementAborts++;C.phaserCity.placement.down=null};
+  scene.drag={id:1,moved:true};scene.groundTap=true;
+  // Exact prior native ID reused after a lost release. A reset is an abort,
+  // not a fake pointerup that could spend from the road/placement preview.
+  fire('touchstart',[a],[a]);
+  assert.deepEqual(active(),[7],'single new touch may not create a false two-finger gesture');
+  assert.equal(scene.drag,null);assert.equal(scene.groundTap,false);
+  assert.equal(roadAborts,1);assert.equal(placementAborts,1);
+  // A real second finger remains legitimate; unrelated DOM touch cannot
+  // replace the live map drag or allocate a third phantom pointer.
+  scene.drag={id:1,moved:false};fire('touchstart',[b],[a,b]);
+  assert.deepEqual(active(),[7,8]);assert.equal(roadAborts,1);
+  fire('touchstart',[outside],[a,b,outside],ui);
+  assert.deepEqual(active(),[7,8]);
+  // Actual canvas end is delivered normally before deferred reconciliation.
+  fire('touchend',[b],[a,outside]);f.flushTimers();
+  assert.deepEqual(active(),[7]);assert.equal(roadAborts,1);
+  scene.drag={id:1,moved:false};scene.pinch={distance:20};
+  // Delivered cancel must abort gestures BEFORE Phaser dispatches its
+  // cancellation as a scene pointerup, rather than selecting the map.
+  const cancelled=event('touchcancel',[a],[outside]);
+  f.fire('window','touchcancel',cancelled);
+  assert.equal(scene.drag,null);assert.equal(scene.pinch,null);
+  f.endTouch(cancelled);f.flushTimers();assert.deepEqual(active(),[]);
+  // An end whose target was detached/default prevented cannot commit;
+  // reconcile after event delivery instead.
+  fire('touchstart',[b],[b]);
+  scene.drag={id:1,moved:true};
+  fire('touchend',[b],[],canvas,false);f.flushTimers();
+  assert.deepEqual(active(),[]);assert.equal(scene.drag,null);
+  fire('touchstart',[a],[a]);
+  f.fire('window','blur',{});assert.deepEqual(active(),[]);
+  fire('touchstart',[a],[a]);scene.drag={id:1,moved:false};
+  f.boot.setActive(false);assert.deepEqual(active(),[]);assert.equal(scene.drag,null);assert.equal(scene.scene.isSleeping(),true);
+  f.boot.fallback('native input ownership cleanup');
+  for(const key of ['window:touchstart','window:touchmove','window:touchend','window:touchcancel','window:blur','document:visibilitychange'])
+    assert.equal(f.events.has(key),false,key);
+}
+console.log('Phaser touch lifecycle: DOM starts excluded, lost/reused IDs aborted safely, true pinch preserved, normal end/cancel and blur cleanup');
