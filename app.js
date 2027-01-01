@@ -297,6 +297,10 @@ async function submitCode(request) {
       return {status:stage,recorded:true,passed:false,first:false,failure:visibleResult.failed?.[0]};
     }
     const first=!state.solved.includes(c.id);
+    // Capture the live goal only at this successful judge transaction,
+    // not before awaiting Python (passive economy may run meanwhile).
+    const C=window.Codeopolis;
+    const goalBefore=C?.BuildingCatalogUI?.captureGoalProgress?.(state,C.game?.world)||null;
     const baseCoins=first?c.money:0;let dailyCoins=0;
     if(first){
       state.solved.push(c.id);state.money+=c.money;state.research+=c.rp;state.xp+=100+(c.diff==='Medium'?50:0);
@@ -314,7 +318,7 @@ async function submitCode(request) {
       +(first?'<br>Earned 💰 '+c.money+' and 🔬 '+c.rp+'. District mastery increased.':'')+'<div class="tests">'
       +testRows(c,visible)+testRows(c,hidden,true)+'</div><div class="muted" style="margin-top:8px">'+esc(complexityCoach(c,code))+'</div>');
     render();
-    return {status:'passed',recorded:true,passed:true,first,coinPayout:{base:baseCoins,daily:dailyCoins,total:baseCoins+dailyCoins}};
+    return {status:'passed',recorded:true,passed:true,first,coinPayout:{base:baseCoins,daily:dailyCoins,total:baseCoins+dailyCoins},...(goalBefore?{goalBefore}:{})};
   } finally {
     if(!assembly)dropTypedCheck(c,run);
     pendingSubmission=false;

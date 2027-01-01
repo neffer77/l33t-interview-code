@@ -26,7 +26,7 @@
       const mastery=this.state.mastery?.[challenge.id]||{};
       return{id:challenge.id,wasSolved:(this.state.solved||[]).includes(challenge.id),money:this.state.money||0,research:this.state.research||0,xp:this.state.xp||0,districtXP:this.state.districtXP?.[challenge.district]||0,history:(this.state.history||[]).length,historyHead:this.state.history?.[0]||null,passes:mastery.passes||0,hints:this.state.hints||0};
     }
-    resolve(before,challenge,{fromAssemble=false,coinPayout=null}={}){
+    resolve(before,challenge,{fromAssemble=false,coinPayout=null,goalBefore=null}={}){
       const history=this.state.history||[],latest=history[0];
       // A new attempt replaces the head even when recordHistory trims the list at 60.
       const newHistory=!!latest&&latest!==before.historyHead;
@@ -76,7 +76,18 @@
       mark[challenge.id]={attempts:mastery.attempts||0,hints};
       const priorCampaign=this.state.interviewCityCampaign?.lastCompleted,priorCatalog=this.state.learningCity?.pending,priorRepair=this.state.buildingOperations?.history?.at(-1);
       C.events.emit('learning:mastered',event);
-      C.events.emit('challenge:solved',solved);
+      // Observe the real award emitted by this exact judged pass only.
+      // The goal receipt does not award, reserve or consume anything.
+      let goalAward=null;
+      const off=goalBefore&&C.events.on('coding:rewarded',r=>{
+        if(!goalAward&&r.normalized?.challenge===challenge&&r.normalized?.raw?.source==='judge')goalAward=r;
+      });
+      try{C.events.emit('challenge:solved',solved)}finally{if(typeof off==='function')off()}
+      if(goalBefore){
+        const progress=C.BuildingCatalogUI?.goalProgress?.(this.state,this.world,goalBefore,
+          {coins:direct?.total||0,resourceId:goalAward?.resourceId,granted:goalAward?.granted||0});
+        if(progress)event.goalProgress={...progress,challengeId:challenge.id};
+      }
       // The synchronous campaign listener can complete a utility job during
       // this solve. An old receipt for the same problem is not this reward.
       const completed=this.state.interviewCityCampaign?.lastCompleted;

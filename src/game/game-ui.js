@@ -53,6 +53,17 @@
           const heading=C.phaserCity?.manager?.el?.querySelector('.p1-manager-title');
           if(heading?.getClientRects().length){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
           return;
+        }if(e.target.closest('[data-reward-build-goal]')){
+          const action=e.target.closest('[data-reward-build-goal]');
+          if(!this.reviewGoalReward(action.dataset.rewardBuildGoal)){
+            const receipt=this.goalReturn,state=C.game?.state||this.rewards?.state;
+            const waiting=receipt?.id===action.dataset.rewardBuildGoal&&receipt.challengeId===state?.current
+              &&C.BuildingCatalogUI?.currentGoalReceipt?.(state,this.world,receipt)&&!C.phaserCity?.catalog?.open;
+            action.disabled=!waiting;
+            const status=overlay.querySelector('[data-build-goal-review-status]');
+            if(status)status.textContent=waiting?'City is still loading or unavailable. Your build goal is saved; try again when ready.':'The build goal changed or is unavailable. No building was selected.';
+          }
+          return;
         }if(e.target.closest('[data-reward-wind-farm],[data-reward-catalog]')){
           C.LearningCityLoop?.returnCatalog?.(C.game?.state||this.rewards?.state,this.world,()=>this.hideReward());
           return;
@@ -156,6 +167,26 @@
         if(button.disabled!==(!ready&&!failed))button.disabled=!ready&&!failed;
       }
     }
+    reviewGoalReward(id){
+      const state=C.game?.state||this.rewards?.state,receipt=this.goalReturn,catalog=C.phaserCity?.catalog;
+      const valid=()=>receipt?.id===id&&receipt.challengeId===state?.current
+        &&(C.game?.state||this.rewards?.state)===state
+        &&C.BuildingCatalogUI?.currentGoalReceipt?.(state,this.world,receipt);
+      if(!valid()||!catalog?.open||!C.ionicShell?.go&&typeof switchTab!=='function')return false;
+      this.hideReward();
+      if(C.ionicShell?.go)C.ionicShell.go('city');
+      else switchTab('city');
+      const reveal=()=>{
+        const shell=document.getElementById('codeopolisIonicShell');
+        if(this.rewardPending||shell&&shell.dataset.view!=='city'||!valid()||C.phaserCity?.catalog!==catalog)return;
+        // An explicit read-only review. The older funding/campaign/repair
+        // return (if any) remains independent, and no plot is selected.
+        catalog.open(null,{reviewId:id});
+      };
+      if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>window.requestAnimationFrame(reveal));
+      else reveal();
+      return true;
+    }
     showReward(e){
       const overlay=document.getElementById('rewardOverlay'),card=document.getElementById('rewardCard');if(!overlay||!card)return;clearTimeout(this.rewardTimer);
       const title=e.assisted||e.approachCoached?'MISSION CLEARED':e.first?'MISSION SOLVED':'REVIEW COMPLETE',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -169,9 +200,14 @@
       const block=this.neighborhoodReturn,place=block&&this.world.buildingDef(block.buildingId);
       this.repairReturn=e.repairCompletion?.challengeId===e.challenge.id?e.repairCompletion:null;
       const repair=this.repairReturn,repairBack=repair?`<section class="reward-neighborhood" data-repair-receipt aria-label="Completed building repair"><div class="reward-neighborhood-label">BUILDING REPAIRED</div><b>${esc(repair.buildingName)}</b><span>Condition ${Math.round(repair.healthBefore)}% → 100%. Other road, power and supply needs may remain.</span></section><div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" data-reward-repair>Review repaired plot</button></div>`:'';
-      const wind=e.catalogCompletion;
+      const wind=e.catalogCompletion,goal=e.goalProgress;
+      this.goalReturn=goal&&goal.challengeId===e.challenge.id&&goal.challengeId===state?.current
+        &&C.BuildingCatalogUI?.currentGoalReceipt?.(state,this.world,goal)?goal:null;
+      const goalReturn=this.goalReturn,sharedGoal=!!(goalReturn&&wind?.buildingId===goalReturn.id&&wind.returnPending&&wind.challengeId===e.challenge.id);
+      const goalCopy=goalReturn?`<div class="reward-goal-progress" data-build-goal-progress="${esc(goalReturn.id)}" data-goal-ready="${goalReturn.newlyReady}" aria-label="Build goal progress"><div class="reward-neighborhood-label">YOUR BUILD GOAL · ${goalReturn.newlyReady?'NOW READY':'PROGRESS'}</div>${sharedGoal&&wind.purchaseFunding?'':`<b>${esc(goalReturn.name)}</b>`}<small>Shortfall at accepted pass → current quote</small><strong data-build-goal-shortfall>${esc(goalReturn.beforeMissing)} → ${esc(goalReturn.afterMissing)}</strong><span data-build-goal-status>${esc(goalReturn.beforeStatus===goalReturn.afterStatus?goalReturn.afterStatus:goalReturn.beforeStatus+' → '+goalReturn.afterStatus)}</span>${goalReturn.payoutText&&!(sharedGoal&&wind.purchaseFunding)?`<small>Actual mission payout: ${esc(goalReturn.payoutText)}. Not reserved.</small>`:''}${sharedGoal&&wind.purchaseFunding?'':'<small>No purchase made.</small>'}${sharedGoal?'':`<button type="button" class="btn reward-goal-action" data-reward-build-goal="${esc(goalReturn.id)}" aria-describedby="goalRewardStatus">Review build goal · ${esc(goalReturn.name)}</button><small id="goalRewardStatus" role="status" data-build-goal-review-status></small>`}</div>`:'';
+      const separateGoal=goalCopy&&!(sharedGoal&&wind.purchaseFunding)?`<section class="reward-neighborhood reward-goal-receipt">${goalCopy}</section>`:'';
       const windBack=wind?.buildingId&&wind.returnPending&&wind.challengeId===e.challenge.id
-        ?`${wind.purchaseFunding?`<section class="reward-neighborhood" data-purchase-funding-receipt aria-label="Purchase supplies earned"><div class="reward-neighborhood-label">BUILDING SUPPLIES · PYTHON PASSED</div><b>${esc(wind.building?.name||wind.buildingId)}</b><span>${esc(wind.feedback?.detail||'Review the current quote. No purchase made.')}</span></section>`:''}<div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" ${wind.buildingId==='solar'?'data-reward-wind-farm':'data-reward-catalog'}>Review ${esc(wind.building?.name||wind.buildingId)}</button></div>`:'';
+        ?`${wind.purchaseFunding?`<section class="reward-neighborhood" data-purchase-funding-receipt aria-label="Purchase supplies earned"><div class="reward-neighborhood-label">BUILDING SUPPLIES · PYTHON PASSED</div><b>${esc(wind.building?.name||wind.buildingId)}</b><span>${esc(wind.feedback?.detail||'Review the current quote. No purchase made.')}</span>${sharedGoal?goalCopy:''}</section>`:''}<div class="reward-actions reward-block-action"><button type="button" class="btn primary reward-continue" ${wind.buildingId==='solar'?'data-reward-wind-farm':'data-reward-catalog'}>Review ${esc(wind.building?.name||wind.buildingId)}</button></div>`:'';
       this.campaignReturn=block?null:e.campaignCompletion||null;
       const campaign=this.campaignReturn,service=campaign&&C.InterviewCityCampaign?.serviceReceipt?.(state,this.world,campaign);
       this.campaignBonus=service&&C.CityPayoff?.campaignBonusPlot?.(this.world,campaign);
@@ -193,7 +229,7 @@
       overlay.classList.toggle('reward-local-return',!!(block||service||cold||repair));
       overlay.classList.toggle('reward-cold-starter',cold);
       overlay.classList.toggle('reward-campaign-return',!!service);
-      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'PRACTICE REVIEW'}</div><div class="reward-title" id="rewardHeading">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${windBack}${repairBack}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'Research (tech)')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold||windBack||repairBack?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
+      card.innerHTML=`<button class="reward-close" data-close-reward aria-label="Close">×</button><div class="reward-kicker">${e.assisted?'ASSISTED SOLVE':e.approachCoached?'COACHED SOLVE':e.first?'NEW KNOWLEDGE':'PRACTICE REVIEW'}</div><div class="reward-title" id="rewardHeading">${title}</div><div class="reward-problem">${esc(e.challenge.title)}</div><div class="reward-pattern">${esc(e.challenge.pattern)}</div>${back}${campaignBack}${windBack}${repairBack}${separateGoal}${cold?`<div class="reward-neighborhood cold-starter-modal">${this.starterHandoffMarkup('coldStarterRewardStatus')}</div>`:""}${block?stackExplanation:""}${quote}${cityRows}${bonusAction}<div class="reward-grid">${stat(I('credits','💰',26),'+'+n(e.moneyDelta),'credits')}${stat(I('insight','🔬',26),'+'+n(e.researchDelta),'Research (tech)')}${stat('🏙️','+'+n(e.masteryDelta),'district XP')}${stat(I('momentum','⚡',26),n(e.momentum),'momentum')}</div>${e.breakthrough?`<div class="breakthrough"><span>✨ RESEARCH BREAKTHROUGH</span><b>${esc(e.breakthrough.title)}</b><p>${esc(e.breakthrough.text)}</p><small>+${n(e.breakthrough.researchBonus)} bonus research</small></div>`:''}${block||service||cold||windBack||repairBack?'':`<div class="reward-actions">${chooseFirst?'<button class="btn primary reward-continue" data-reward-first-build>Choose your first building →</button>':canShow?'<button class="btn primary reward-continue" data-reward-city>See it in your city →</button><button class="btn reward-next" data-reward-next>Next mission</button>':'<button class="btn primary reward-continue" data-close-reward>Return to Codeopolis</button>'}</div>`}${block?"":stackExplanation}`;
       /* No auto-dismiss. The card closed itself after seven seconds, often before the
          player had read it, and there is a choice to make here. */
       overlay.classList.add(`intensity-${Math.min(4,e.intensity)}`);
@@ -232,7 +268,7 @@
     }
     hideReward(){
       this.rewardPending=false;
-      this.neighborhoodReturn=null;this.repairReturn=null;this.campaignReturn=null;this.campaignBonus=null;
+      this.neighborhoodReturn=null;this.repairReturn=null;this.campaignReturn=null;this.campaignBonus=null;this.goalReturn=null;
       const overlay=document.getElementById('rewardOverlay');
       if(overlay){
         const wasShown=overlay.classList.contains('show');
