@@ -220,6 +220,11 @@
       /* Keep Less in its own full-width footer while expanded. Dynamic
          resource labels and the Clear map action may wrap above it, but
          must never reclaim this physical collapse target. */
+      /* Docked actions are flex items. Their standalone FAB z-indices
+         still apply even when position:static, and can cover the sticky
+         Less footer while the tray scrolls. Reset elevation only inside
+         this expanded tray; the controls remain scrollable and reachable. */
+      .hud-dock.hud-dock-open>*:not(.hud-dock-more){z-index:auto!important}
       .hud-dock.hud-dock-open{scroll-padding-bottom:49px}
       .hud-dock.hud-dock-open>.hud-dock-more{flex:0 0 100%;box-sizing:border-box;min-height:44px;
         position:sticky!important;bottom:0!important;z-index:3;margin:0!important;justify-content:center;background:#1d2c38}

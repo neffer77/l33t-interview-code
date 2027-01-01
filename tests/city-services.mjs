@@ -313,3 +313,63 @@ run('src/civilization/construction-system.js');C.get('ConstructionSystem').insta
     throw Error('Dry forecast must not commission/credit pending house, tick live job, or render stale repair '+JSON.stringify({forecast,events,renders}));
 }
 console.log('Detached Move does not tick elapsed actual construction, claim pending consumers, or render a stale repair: OK');
+
+// Primary City request chooses a real next need, not a generic tutorial or
+// fictional count. Actual world service/network model, with no writes.
+context.setInterval=()=>1;context.clearInterval=()=>{};context.setTimeout=()=>{};
+run('src/civilization/population-simulation.js');
+{
+  const state={money:1000,population:2,happiness:60,energy:5,buildings:['house','park','grid'],world:{width:8,height:6,migrated:true}};
+  const w=new(C.get('WorldSystem'))(state);C.game={state,world:w};
+  if(!C.CitizenNeeds?.snapshot)throw Error('Primary City requires a real citizen-needs snapshot');
+  if(C.CitizenNeeds.caption?.({population:0,happiness:73})!=='0 residents · 73% ☺'||C.CitizenNeeds.caption?.({population:1,happiness:100})!=='1 resident · 100% ☺')throw Error('Primary City caption must fit the narrow title lane without losing either metric');
+
+  const request=()=>{
+    // Existing live simulation normalizes operation/supply/crisis metadata on
+    // the first model read after a new plot. Prime that ordinary service read
+    // in this eventless fixture exactly as the application does.
+    C.PopulationSimulation.summary(state,w);
+    const before=JSON.stringify(state),r=C.CitizenNeeds.snapshot(state,w);
+    if(JSON.stringify(state)!==before)throw Error('Reading citizen needs must not modify initialized city');return r};
+  if(request()!==null)throw Error('No new request should cover the empty-city starter');
+  w.placeBuilding('park',1,1,{construction:false});
+  const home=request();
+  if(home.kind!=='housing' || home.buildId!=='house' || home.population!==2)throw Error('Park-only city needs a home before pretending residents have a house');
+  w.placeBuilding('house',3,1,{construction:false});
+  const road=request();
+  if(road.kind!=='road'||road.target.id!=='house'||road.target.x!==3||road.target.placedAt!==w.tile(3,1).placedAt||road.count!==2)throw Error('Prioritize exact completed home over other disconnected plots');
+  w.setRoad(3,2,true);
+  if(request().target.id!=='park'||request().count!==1)throw Error('After connecting home, name the remaining actual road need');
+  w.setRoad(2,2,true);w.setRoad(1,2,true);
+  const power=request();
+  if(power.kind!=='power'||power.count!==2||power.target.id!=='house'||power.buildId!=='solar')throw Error('A road does not deliver power; actual powered connection needed');
+  w.placeBuilding('grid',4,1,{construction:false});w.setRoad(4,2,true);
+  const ready=request();
+  if(['road','power'].includes(ready.kind))throw Error('Connected generator cannot leave stale road/power request');
+  const m=C.PopulationSimulation.summary(state,w);
+  if(ready.population!==m.population||ready.happiness!==m.happiness||ready.capacity!==m.housingCapacity||ready.jobs!==m.jobs)throw Error('Needs metrics must match authoritative population simulation');
+  state.population=m.housingCapacity+4;
+  const crowded=request();
+  if(crowded.kind!=='housing'||crowded.count!==4)throw Error('Use actual building housing deficit, not service workforce/housing baseline');
+  if(C.CitizenNeeds.same(road,request())||!C.CitizenNeeds.same(road,{...road,population:99}))throw Error('Stale request exact owner guard must ignore only changing non-action metrics');
+  // A real elapsed construction job remains pending until the authoritative
+  // simulation commits it. Opening/read cannot commission it as a side effect.
+  const pendingState={money:1000,population:1,happiness:60,energy:5,buildings:['park','house'],world:{width:8,height:6,migrated:true}};
+  const pw=new(C.get('WorldSystem'))(pendingState);C.game={state:pendingState,world:pw};
+  pw.placeBuilding('park',1,1,{construction:false});pw.placeBuilding('house',3,1);
+  const job=pw.constructionJobAt(3,1);if(!job)throw Error('Expected real active construction');
+  const now=Date.now();job.startedAt=now-job.durationMs-10;
+  C.PopulationSimulation.summary(pendingState,pw);
+  // A pending home should not tell the player to wait when a completed
+  // Park still has an actual actionable road need; never suggest a route
+  // to the unfinished home or tick its elapsed completion.
+  const beforeParkRoad=JSON.stringify(pendingState),parkNeed=C.CitizenNeeds.snapshot(pendingState,pw);
+  if(parkNeed.kind!=='road'||parkNeed.count!==1||parkNeed.target.id!=='park'||parkNeed.target.placedAt!==pw.tile(1,1).placedAt||JSON.stringify(pendingState)!==beforeParkRoad||!pw.constructionJobAt(3,1))throw Error('Pending House must not mask the finished Park road need');
+  pw.setRoad(1,2,true);C.PopulationSimulation.summary(pendingState,pw);
+  const pendingBefore=JSON.stringify(pendingState),pending=C.CitizenNeeds.snapshot(pendingState,pw);
+  if(pending.kind!=='housing-wait'||pending.target.placedAt!==pw.tile(3,1).placedAt||JSON.stringify(pendingState)!==pendingBefore||!pw.constructionJobAt(3,1))throw Error('Elapsed pending House must stay waiting until actual completion');
+  pw.updateConstruction(now);
+  const afterCommission=C.CitizenNeeds.snapshot(pendingState,pw);
+  if(afterCommission.kind!=='road'||afterCommission.target.id!=='house'||afterCommission.count!==1)throw Error('Actual commission changes next request to finished House');
+  console.log('Primary citizen needs: no starter interference, explicit House then actual road/power, exact housing deficit/live resident snapshot, stale ownership and no writes: OK');
+}

@@ -1,6 +1,59 @@
 (function(C){
   'use strict';
   const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // The visible primary-map request is a projection of existing resident,
+  // construction and infrastructure models, not another progression system.
+  function citizenNeed(state,world){
+    const m=C.PopulationSimulation?.summary?.(state,world),net=world.infrastructureNetwork?.();
+    if(!m||!net)return null;
+    const lots=net.buildings.map(b=>{
+      const t=world.tile(b.x,b.y),def=world.buildingDef(b.id)||{};
+      return {...b,placedAt:t?.placedAt,name:def.name||b.id,
+        complete:!!t&&!['active','queued'].includes(t.constructionStatus)&&(t.constructionStatus==='complete'||!Number(t.constructionMs)||(!t.constructionStatus&&Number.isFinite(t.placedAt)&&Date.now()-t.placedAt>=Number(t.constructionMs))),
+        housing:b.id==='house'||(b.profile?.housingCapacity||0)>0,
+        generator:(b.profile?.powerSupply||0)>0||b.id==='solar'};
+    });
+    const done=lots.filter(b=>b.complete&&b.id!=='camp');
+    if(!done.length)return null; // keep existing first-paid-building onboarding
+    const total={population:m.population,happiness:m.happiness,capacity:m.housingCapacity,jobs:m.jobs};
+    const target=b=>({x:b.x,y:b.y,id:b.id,placedAt:b.placedAt,name:b.name});
+    const need=(kind,short,reason,action,more={})=>({...total,kind,short,reason,action,...more});
+    const byHome=(a,b)=>Number(b.housing)-Number(a.housing)||a.y-b.y||a.x-b.x;
+    const homes=done.filter(b=>b.housing);
+    const pendingHome=lots.find(b=>b.housing&&!b.complete);
+    if(!homes.length&&!pendingHome)return need('housing','Need a home','No completed Housing Block yet. Review a home to give residents housing.','Review Housing Block',{buildId:'house',count:0});
+    const disconnected=done.filter(b=>b.profile?.roadRequired!==false&&!b.roadConnected).sort(byHome);
+    if(disconnected.length){
+      const b=disconnected[0],n=disconnected.length;
+      return need('road',n+' need road'+(n===1?'':'s'),b.name+' needs road access; '+n+' completed building'+(n===1?'':'s')+' disconnected.'+(!homes.length&&pendingHome?' Your home is under construction; connect the finished plot while you wait.':''),'Plan road',{target:target(b),count:n});
+    }
+    // Do not make a player simply wait while a commissioned site needs a
+    // road. Once those roads are connected, prioritize the first home already
+    // being built; never count or route to it before actual construction.
+    if(!homes.length&&pendingHome)return need('housing-wait','Home being built','A Housing Block is under construction. Housing is available after completion.','Review crew',{target:target(pendingHome)});
+    const completedGrid=new Set(done.filter(b=>(b.profile?.powerSupply||0)>0&&b.component!=null).map(b=>b.component));
+    const unpowered=done.filter(b=>(b.profile?.powerDemand||0)>0&&(!b.powerConnected||!completedGrid.has(b.component))).sort(byHome);
+    if(unpowered.length){
+      const b=unpowered[0],n=unpowered.length,pending=lots.find(l=>l.generator&&!l.complete),completedGenerator=done.some(l=>l.generator);
+      if(pending&&(!completedGenerator||pending.component===b.component))return need('power-wait','Power being built','A generator is under construction; '+n+' completed plot'+(n===1?'':'s')+' lack powered roads.','Review crew',{target:target(pending),count:n});
+      return need('power',n+' need power',b.name+' has no powered road; '+n+' completed plot'+(n===1?'':'s')+' lack powered roads.',completedGenerator?'Plan power connection':'Review Wind Farm',{target:target(b),count:n,...(!completedGenerator?{buildId:'solar'}:{})});
+    }
+    const gridLots=done.filter(b=>completedGrid.has(b.component));
+    const powerGap=Math.max(0,Math.ceil(gridLots.reduce((n,b)=>n+(b.profile?.powerDemand||0)-(b.profile?.powerSupply||0),0)));
+    if(powerGap&&lots.some(b=>b.generator&&!b.complete)){const pending=lots.find(b=>b.generator&&!b.complete);return need('power-wait','Power being built','Connected grid supply is '+powerGap+' short; a generator is already under construction.','Review crew',{target:target(pending),count:powerGap})}
+    if(powerGap)return need('power-capacity','Power '+powerGap+' short','Connected grid demand exceeds supply by '+powerGap+'.','Review Wind Farm',{count:powerGap,buildId:'solar'});
+    const completedCapacity=homes.reduce((n,b)=>n+(b.profile?.housingCapacity||0),0);
+    if(pendingHome&&m.population>completedCapacity)return need('housing-wait','Home being built','Completed homes have '+completedCapacity+' resident places; another home is already under construction.','Review crew',{target:target(pendingHome),count:m.population-completedCapacity});
+    const housingGap=Math.max(0,m.population-m.housingCapacity);
+    if(housingGap)return need('housing',housingGap+' places short',housingGap+' more resident places are needed in actual buildings.','Review Housing Block',{count:housingGap,buildId:'house'});
+    const jobsGap=Math.max(0,m.population-m.jobs);
+    if(jobsGap||m.jobs===0)return need('jobs',jobsGap?jobsGap+' jobs short':'Need local jobs',jobsGap?jobsGap+' residents exceed modeled non-housing job capacity.':'No non-housing job capacity yet; this limits migration.','Review buildings',{count:jobsGap});
+    return need('steady','Resident basics met','Current completed plots have road and power access; modeled building housing and job capacity cover residents. Other service or operating constraints may remain. Happiness '+m.happiness+'%.','Review City Services');
+  }
+  const needKey=r=>r&&JSON.stringify([r.kind,r.buildId||null,r.target?.id,r.target?.x,r.target?.y,r.target?.placedAt]);
+  const sameNeed=(a,b)=>!!a&&!!b&&needKey(a)===needKey(b);
+  const citizenCaption=r=>r.population+' '+(r.population===1?'resident':'residents')+' · '+r.happiness+'% ☺';
+  C.CitizenNeeds={snapshot:citizenNeed,same:sameNeed,caption:citizenCaption};
   class CityServicesUI{
     constructor(host,world){this.host=host;this.world=world;this.install();this.bind();this.render()}
     install(){
@@ -39,15 +92,111 @@
         .p1-service-migration .migration-counts{display:flex;flex-wrap:wrap;gap:5px 14px}
         .p1-service-housing-action{display:grid;gap:4px;margin-top:8px;color:#ffd2a8}
         .phaser-city-host:has(>.p1-services:not(.hidden))>.hud-dock,.phaser-city-host:has(>.p1-services:not(.hidden))>.r12-custom-fab{visibility:hidden}
+        /* Use the existing mobile title lane, never another map overlay or
+           extra toolbar row. Other header controls own their original boxes.
+           Ionic's pinned toolbar host is z10, so this measured sibling
+           title lane must be above it. Existing completion cue z90 wins. */
+        #codeopolisIonicShell>ion-header>.citizen-needs{display:none;position:absolute;z-index:11;box-sizing:border-box;
+          border:1px solid #5a785e;border-radius:8px;background:#152d2a;color:#e7f6e8;
+          padding:2px 3px;min-width:44px;min-height:44px;line-height:1.12;text-align:center;cursor:pointer;touch-action:manipulation}
+        #codeopolisIonicShell[data-view="city"]>ion-header>.citizen-needs[data-ready="1"]:not([hidden]){display:flex;flex-direction:column;justify-content:center}
+        .citizen-needs strong,.citizen-needs small{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:750 12px/1.12 system-ui}
+        .citizen-needs small{font-size:11px;color:#d9eddc;margin-top:3px}
+        .citizen-needs[data-need-kind="road"],.citizen-needs[data-need-kind="power"],.citizen-needs[data-need-kind="power-capacity"]{border-color:#cba86b;color:#ffe2a8}
+        .citizen-needs:focus-visible{outline:2px solid #ffe6a0;outline-offset:-2px}
+        #codeopolisIonicShell>ion-header:has(>.city-completion-cue--header)>.citizen-needs,
+        #codeopolisIonicShell:has(#phaserCityHost:is(.hud-map-clear,.p1-moving-building,.p1-placing-paid-building))>ion-header>.citizen-needs,
+        #codeopolisIonicShell:has(#phaserCityHost :is(.hud-dock-open,.p1-road-hud.show,#p1BuildingManager:not(.hidden),#p1BuildingCatalog:not(.hidden),#p1ServicesPanel:not(.hidden),#p1ConstructionPanel:not(.hidden),.city-buildings-panel:not([hidden]),.p2-supplies-panel:not([hidden]),.r9ep.show,.r13-campaign-panel.show,.p1-overlay-panel:not(.hidden)))>ion-header>.citizen-needs{display:none!important}
+        @media(min-width:900px),(max-height:500px) and (orientation:landscape){#codeopolisIonicShell>ion-header>.citizen-needs{display:none!important}}
         @media(max-width:899px){.p1-services-fab{right:10px;bottom:158px}.p1-services-grid{grid-template-columns:1fr}.p1-service-card{padding:6px 8px}.p1-services{max-height:calc(100% - 16px)}}
       `;
       document.head.appendChild(style);
       const fab=document.createElement('button');fab.id='p1ServicesFab';fab.className='p1-services-fab';fab.onclick=()=>this.toggle();fab.setAttribute('aria-expanded','false');fab.setAttribute('aria-controls','p1ServicesPanel');this.host.appendChild(fab);this.fab=fab;
       const panel=document.createElement('section');panel.className='p1-services hidden';panel.id='p1ServicesPanel';panel.setAttribute('aria-label','City Services');this.host.appendChild(panel);this.panel=panel;
     }
-    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated','city-crisis:resolved','city-crisis:triggered','planning:overlay-changed'])C.events.on(e,()=>this.render())}
+    bind(){for(const e of ['world:road-changed','world:building-placed','world:building-unplaced','world:building-upgraded','world:building-demolished','world:city-restored','world:construction-complete','world:tool','population:updated','population:demand-changed','population:simulation-ready','economy:updated','building:operations-updated','city-crisis:resolved','city-crisis:triggered','planning:overlay-changed','world:construction-started','world:construction-queued','world:construction-cancelled','civilization:phaser-ready','codeopolis:responsive-shell-mounted'])C.events.on(e,()=>this.render())}
+    needHeader(){
+      if(typeof document==='undefined'||!this.host)return null;
+      const header=document.querySelector('#codeopolisIonicShell > ion-header');
+      if(!header)return null;
+      if(this.needButton?.parentElement===header)return this.needButton;
+      this.needObserver?.disconnect();this.needViewObserver?.disconnect();this.needButton?.remove();
+      const button=document.createElement('button');button.type='button';button.className='citizen-needs';button.hidden=true;
+      button.innerHTML='<strong data-citizen-count></strong><small data-citizen-reason></small>';
+
+      // Fence a pointer that began on another real request; normal keyboard
+      // activation uses exactly the displayed request. Never charge here.
+      button.addEventListener('pointerdown',()=>{this.pressedNeed=this.currentNeed});
+      button.addEventListener('pointercancel',()=>{this.pressedNeed=null});
+      button.onclick=e=>{const expected=e.detail===0?this.currentNeed:this.pressedNeed||this.currentNeed;this.pressedNeed=null;this.openNeed(expected,button)};
+      this.needButton=button;header.appendChild(button);
+      const layout=()=>this.layoutNeed();
+      if(typeof ResizeObserver!=='undefined'){
+        this.needObserver=new ResizeObserver(layout);this.needObserver.observe(header);
+        for(const el of header.querySelectorAll('ion-toolbar,[data-codeopolis-home],#codeopolisMoreButton'))this.needObserver.observe(el);
+      }
+      if(typeof MutationObserver!=='undefined'){this.needViewObserver=new MutationObserver(()=>this.renderNeed());this.needViewObserver.observe(header.parentElement,{attributes:true,attributeFilter:['data-view']})}
+      this.layoutNeed();return button;
+    }
+    layoutNeed(){
+      const b=this.needButton,h=b?.parentElement,t=h?.querySelector('ion-toolbar'),home=h?.querySelector('[data-codeopolis-home]'),more=h?.querySelector('#codeopolisMoreButton');
+      if(!h||!t||!home||!more)return;
+      const a=home.getBoundingClientRect(),z=more.getBoundingClientRect(),hr=h.getBoundingClientRect(),bar=t.getBoundingClientRect();
+      const left=Math.max(hr.left,bar.left,a.right)+6,right=Math.min(hr.right,bar.right,z.left)-6;
+      if(!a.width||!z.width||right-left<96||bar.height<44){delete b.dataset.ready;return}
+      const set=(k,value)=>{if(b.style[k]!==value)b.style[k]=value};
+      set('left',(left-hr.left)+'px');set('width',(right-left)+'px');
+      set('top',(Math.max(hr.top,bar.top)+(bar.height-44)/2-hr.top)+'px');set('height','44px');
+      b.dataset.ready='1';
+    }
+    queueNeed(){
+      if(!this.host||this.needQueued)return;
+      if(typeof requestAnimationFrame!=='function'){this.renderNeed();return}
+      this.needQueued=true;requestAnimationFrame(()=>{this.needQueued=false;this.renderNeed()});
+    }
+    renderNeed(){
+      const b=this.needHeader();if(!b)return;
+      const state=this.world.state||C.game?.state;
+      if(b.parentElement?.parentElement?.dataset.view!=='city'||this.world.world.tool?.mode!=='inspect'){b.hidden=true;this.currentNeed=null;return}
+      const r=citizenNeed(state,this.world);
+      this.currentNeed=r;
+      const visible=!!r&&this.world.world.tool?.mode==='inspect';
+      if(b.hidden===visible)b.hidden=!visible;
+      if(!visible)return;
+      if(!b.dataset.ready)this.layoutNeed();
+      const put=(selector,text)=>{const el=b.querySelector(selector);if(el.textContent!==text)el.textContent=text};
+      put('[data-citizen-count]',citizenCaption(r));
+      const name=r.target?.name==='Housing Block'?'House':r.target?.name==='Recovery Park'?'Park':r.target?.name;
+      const more=r.count>1?' +'+(r.count-1):'';
+      const planRoad=r.kind==='road'&&C.phaserCity?.roads?.canStartServiceLot?.(r.target);
+      const roadAction=planRoad?'Plan road':'Road access';
+      put('[data-citizen-reason]',(r.kind==='road'&&name?roadAction+': '+name+more:r.kind==='power'&&name?'Power: '+name+more:r.short)+' ›');
+      b.dataset.needKind=r.kind;
+      const label='City needs: '+r.population+' residents, '+r.capacity+' modeled housing places, '+r.jobs+' jobs, '+r.happiness+'% happiness. '+r.reason+' '+(r.kind==='road'&&!planRoad?'Review road access':r.action)+'.';
+      if(b.getAttribute('aria-label')!==label)b.setAttribute('aria-label',label);
+    }
+    openNeed(expected,button){
+      if(!expected||button.hidden||!button.getClientRects().length||getComputedStyle(button).display==='none'||this.world.world.tool?.mode!=='inspect')return false;
+      const now=citizenNeed(this.world.state||C.game?.state,this.world);
+      if(!sameNeed(expected,now)){this.renderNeed();return false}
+      const city=C.phaserCity;
+      if(now.kind==='road'&&city?.roads?.canStartServiceLot?.(now.target)){
+        return city.roads.startServiceLot(now.target,{locate:false});
+      }
+      if(now.kind==='power'&&!now.buildId&&C.CityPowerGuide?.plan(this.world,now.target)?.kind==='connect'){
+        return city.roads?.startPowerConnection?.(now.target,{locate:false});
+      }
+      if(now.kind==='power-wait'||now.kind==='housing-wait'){city?.construction?.open?.();return true}
+      if(now.buildId||now.kind==='jobs'){
+        city?.catalog?.open?.(null,{reviewId:now.buildId||null,focusClose:true,opener:button});return true;
+      }
+      if(this.panel?.classList.contains('hidden')){this.needInvoker=button;this.toggle();}
+      if(now.kind==='road'&&now.target)this.panel?.querySelector('[data-service-lot="'+now.target.x+','+now.target.y+'"]')?.scrollIntoView?.({block:'nearest'});
+      if(now.kind==='power')this.panel?.querySelector('[data-service-power]')?.scrollIntoView?.({block:'nearest'});
+      return true;
+    }
     toggle(){if(this.panel?.classList.contains('hidden')){this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');this.render();this.panel.scrollTop=0;this.panel.querySelector('.p1-services-close')?.focus({preventScroll:true})}else this.close(true)}
-    close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore)this.fab?.focus({preventScroll:true})}
+    close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore){const opener=this.needInvoker||this.fab;this.needInvoker=null;opener?.focus({preventScroll:true})}else this.needInvoker=null}
     collapseDock(){const more=this.host.querySelector('.hud-dock-open .hud-dock-more');if(more)more.click()}
     meter(r){return Math.max(0,Math.min(100,Math.round((r||0)*100)))}
     card(key,icon,name,demand,capacity,ratio,dlabel,slabel){
@@ -132,6 +281,7 @@
     }
     render(){
       const s=this.world.cityServiceSummary?.();if(!s)return;
+      this.queueNeed();
       if(this.fab){const label=this.powerMapActive()?'⚡ Power map':s.healthy?'⚡ Services':'⚠️ Services';if(this.fab.textContent!==label)this.fab.textContent=label;this.fab.classList.toggle('warn',!s.healthy);this.fab.setAttribute('aria-label',this.powerMapActive()?'City services · Power map active':'City services')}
       if(!this.panel||this.panel.classList.contains('hidden'))return;
       const road=C.phaserCity?.roads,inspect=this.world.world.tool?.mode==='inspect';

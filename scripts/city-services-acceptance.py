@@ -70,6 +70,183 @@ def migration_visible(panel,out,label):
     panel.evaluate('e=>e.scrollTop=0')
     print(label,'stable migration heading through natural tick; actual migration text',card.inner_text(),flush=True)
 
+def need_visibility(page):
+    return page.evaluate("""()=>{const b=document.querySelector('.citizen-needs'),host=document.querySelector('#phaserCityHost'),header=b?.closest('ion-header'),
+      selectors=['.hud-dock-open','.p1-road-hud.show','#p1BuildingManager:not(.hidden)','#p1BuildingCatalog:not(.hidden)','#p1ServicesPanel:not(.hidden)','#p1ConstructionPanel:not(.hidden)','.city-buildings-panel:not([hidden])','.p2-supplies-panel:not([hidden])','.r9ep.show','.r13-campaign-panel.show','.p1-overlay-panel:not(.hidden)'],
+      inspect=n=>{const r=n.getBoundingClientRect(),cs=getComputedStyle(n);return {cls:n.className?.toString(),display:cs.display,visibility:cs.visibility,rect:[r.x,r.y,r.width,r.height]}};
+      return {view:header?.parentElement?.dataset.view,tool:Codeopolis.game.world.world.tool,host:host?.className,
+        active:selectors.flatMap(s=>[...host.querySelectorAll(s)].map(n=>({selector:s,...inspect(n)}))),
+        headerCue:!!header?.querySelector('.city-completion-cue--header'),button:b&&{...inspect(b),hidden:b.hidden,ready:b.dataset.ready,kind:b.dataset.needKind,aria:b.getAttribute('aria-label')}};}""")
+
+def close_services_to_primary(page,panel,out):
+    # Services was opened from the real expanded More dock. Close restores
+    # that same tray, rather than dismissing two layers at once. The resident
+    # button deliberately yields to More; close the tray explicitly.
+    panel.get_by_role('button',name='Close services').tap();expect(panel).to_be_hidden()
+    dock=page.locator('.hud-dock-open');expect(dock).to_be_visible()
+    need=page.locator('.citizen-needs');expect(need).to_be_hidden()
+    pre=need_visibility(page)
+    assert pre['tool']['mode']=='inspect' and any(a['selector']=='.hud-dock-open' for a in pre['active']) and pre['button']['display']=='none',pre
+    less=dock.get_by_role('button',name='✕ Less',exact=True)
+    expect(less).to_be_visible();less.scroll_into_view_if_needed()
+    # Match the established actual Move-route readiness check: do not tap
+    # during layout/scroll settlement. Retain all nine points, and capture the
+    # real receiver/stack and clipping geometry so a persistent obstruction
+    # cannot disappear into a generic timeout.
+    sample="""()=>{const b=document.querySelector('.hud-dock-open>.hud-dock-more'),d=b?.parentElement;
+      if(!b)return null;const r=b.getBoundingClientRect();
+      const describe=e=>{if(!e)return null;const q=e.getBoundingClientRect(),cs=getComputedStyle(e);
+        return {tag:e.tagName,id:e.id,cls:String(e.className),rect:[q.x,q.y,q.width,q.height],
+          z:cs.zIndex,position:cs.position,visibility:cs.visibility,pointer:cs.pointerEvents,overflow:cs.overflow}};
+      const points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>{const px=r.x+r.width*x,py=r.y+r.height*y,
+        stack=document.elementsFromPoint(px,py);return {x:px,y:py,own:b.contains(stack[0]),
+          owner:describe(stack[0]),stack:stack.slice(0,5).map(describe)}}));
+      return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:points.every(a=>a.own),points,
+        dock:describe(d),scroll:[d.scrollTop,d.scrollHeight,d.clientHeight],button:describe(b),
+        host:describe(d.closest('#phaserCityHost')),tab:describe(document.querySelector('ion-tab-bar')),
+        viewport:[innerWidth,innerHeight,visualViewport?.width,visualViewport?.height]};}"""
+    if page.viewport_size['width']==320:
+        # Recreate exactly the two former inherited flex-item elevations at
+        # real scroll positions. Prove the old hit theft and fixed footer in
+        # the same DOM, then restore all styles and the original scroll.
+        layering=page.evaluate("""()=>{const b=document.querySelector('.hud-dock-open>.hud-dock-more'),d=b.parentElement,
+          rows=[d.querySelector('.r9ef'),d.querySelector('#cityBuildingsFab')],old=[75,72],
+          saved=rows.map(e=>[e.style.getPropertyValue('z-index'),e.style.getPropertyPriority('z-index')]),top=d.scrollTop;
+          const points=e=>{const r=e.getBoundingClientRect();return [.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>{
+            const owner=document.elementFromPoint(r.x+r.width*x,r.y+r.height*y);
+            return {own:e.contains(owner),id:owner?.id,cls:String(owner?.className||'')};}))};
+          const computed=rows.map(e=>getComputedStyle(e).zIndex),result={computed,oldHits:[],currentMisses:[],reachable:[false,false],scrollTop:top};
+          try{
+            const max=d.scrollHeight-d.clientHeight;
+            const positions=[...new Set([top,0,max,...Array.from({length:Math.ceil(max/8)},(_,i)=>i*8)])];
+            for(const y of positions){
+              d.scrollTop=y;
+              const fixed=points(b);if(!fixed.every(p=>p.own))result.currentMisses.push({y:d.scrollTop,owners:fixed});
+              for(let i=0;i<rows.length;i++){
+                const r=rows[i].getBoundingClientRect();
+                if(Math.min(r.width,r.height)>=44&&points(rows[i]).every(p=>p.own))result.reachable[i]=true;
+                rows[i].style.setProperty('z-index',String(old[i]),'important');
+              }
+              const legacy=points(b);
+              if(legacy.some(p=>!p.own&&(p.id==='cityBuildingsFab'||p.cls.includes('r9ef'))))
+                result.oldHits.push({y:d.scrollTop,owners:legacy});
+              for(let i=0;i<rows.length;i++){
+                if(saved[i][0])rows[i].style.setProperty('z-index',...saved[i]);else rows[i].style.removeProperty('z-index');
+              }
+            }
+          }finally{
+            rows.forEach((e,i)=>{if(saved[i][0])e.style.setProperty('z-index',...saved[i]);else e.style.removeProperty('z-index')});
+            d.scrollTop=top;
+          }
+          result.restored=rows.map(e=>getComputedStyle(e).zIndex);
+          return result;
+        }""")
+        print('Exact legacy flex-row elevation RED / current sticky footer GREEN',layering,flush=True)
+        assert layering['computed']==['auto','auto'] and layering['restored']==['auto','auto'],layering
+        assert layering['oldHits'] and not layering['currentMisses'] and all(layering['reachable']),layering
+    initial=page.evaluate(sample)
+    print('Initial expanded Less exact owners',page.viewport_size,initial,flush=True)
+    if not initial['owned']:capture(page,out,'less-unowned-initial-'+str(page.viewport_size['width'])+'.png')
+    # Require stable physical ownership and geometry across consecutive RAFs
+    # instead of arbitrary sleeping, changing CSS, or force-tapping a blocker.
+    try:
+        hit=page.wait_for_function("""()=>{const b=document.querySelector('.hud-dock-open>.hud-dock-more');
+          if(!b)return false;const r=b.getBoundingClientRect(),p=[r.x,r.y,r.width,r.height];
+          const owned=[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));
+          if(!owned||Math.min(r.width,r.height)<44){window.__lessReady=null;return false}
+          const prev=window.__lessReady;window.__lessReady={b,p};
+          return prev?.b===b&&p.every((v,i)=>Math.abs(prev.p[i]-v)<.25)&&{x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height};
+        }""",timeout=8000).json_value()
+    except Exception:
+        print('Persistent expanded Less exact owners',page.viewport_size,page.evaluate(sample),need_visibility(page),flush=True)
+        capture(page,out,'less-unowned-persistent-'+str(page.viewport_size['width'])+'.png')
+        raise
+    final=page.evaluate(sample)
+    assert final['owned'] and min(final['w'],final['h'])>=44 and abs(hit['x']-final['x'])<.25 and abs(hit['y']-final['y'])<.25,(initial,final,pre)
+    less.evaluate("""b=>{window.__needLess=[];for(const type of ['pointerdown','pointerup','click'])
+      b.addEventListener(type,e=>window.__needLess.push({event:type,trusted:e.isTrusted,label:b.textContent}),{once:true,capture:true})}""")
+    page.touchscreen.tap(final['x'],final['y']);expect(dock).to_have_count(0)
+    assert page.evaluate("""()=>{const d=document.querySelector('.hud-dock'),rows=[d?.querySelector('.r9ef'),d?.querySelector('#cityBuildingsFab')];
+      return rows.every(e=>e?.isConnected&&getComputedStyle(e).display==='none')&&!d.classList.contains('hud-dock-open');}""")
+    events=page.evaluate('()=>window.__needLess')
+    assert [x['event'] for x in events]==['pointerdown','pointerup','click'] and all(x['trusted'] and x['label']=='✕ Less' for x in events[:2]),events
+    print('Settled expanded Less all nine owners/native trace',final,events,flush=True)
+    print('Actual Services close leaves More; native Less reveals primary City request',page.viewport_size,pre,need_visibility(page),flush=True)
+
+def primary_need(page,kind,output,label):
+    # The real City title lane is the existing non-map surface. No new dock
+    # row, no camera shift, no interception of Home/More, exact owned tap.
+    need=page.locator('.citizen-needs')
+    try:
+        expect(need).to_be_visible(timeout=15000)
+        expect(need).to_have_attribute('data-need-kind',kind)
+    except AssertionError:
+        print('Primary need visibility failure',page.viewport_size,need_visibility(page),flush=True)
+        capture(page,output,'need-visibility-failure-'+str(page.viewport_size['width'])+'.png')
+        raise
+    # Real Ionic toolbar host declares z-index:10. Recreate only the former
+    # z-index:3 on this exact live button, proving the old toolbar hit theft,
+    # then restore the production style before the actual trusted press.
+    # This changes neither geometry nor any gameplay state.
+    layering=need.evaluate("""b=>{const toolbar=b.closest('ion-header').querySelector('ion-toolbar'),
+      r=b.getBoundingClientRect(),old=b.style.zIndex,samples=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>[r.x+r.width*x,r.y+r.height*y])),
+      owners=()=>samples.map(([x,y])=>{const hit=document.elementFromPoint(x,y);return {own:b.contains(hit),toolbar:toolbar.contains(hit),tag:hit?.tagName,cls:hit?.className?.toString()}});
+      const z=getComputedStyle(b).zIndex,toolbarZ=getComputedStyle(toolbar).zIndex;
+      let previous;
+      try{b.style.zIndex='3';previous=owners()}finally{b.style.zIndex=old}
+      const now=owners(),after=b.getBoundingClientRect();
+      return {z,toolbarZ,previous,now,unchanged:[r.x,r.y,r.width,r.height].every((v,i)=>v===[after.x,after.y,after.width,after.height][i])};}""")
+    capture(page,output,label)
+    assert int(layering['toolbarZ'])==10 and int(layering['z'])>10 and layering['unchanged'],layering
+    assert any(not x['own'] and x['toolbar'] for x in layering['previous']),layering
+    assert all(x['own'] for x in layering['now']),layering
+    print('Exact same-lane Ionic old layer RED / current layer GREEN:',page.viewport_size,layering,flush=True)
+    caption_layout=need.evaluate("""b=>{const c=b.querySelector('[data-citizen-count]'),old=c.textContent;
+      const metrics=()=>({content:c.textContent,width:c.scrollWidth,client:c.clientWidth});
+      const current=metrics();let previous;
+      try{c.textContent='City · '+old;previous=metrics()}finally{c.textContent=old}
+      return {current,previous,restored:metrics()};}""")
+    print('Actual caption lane compact vs former longer title',page.viewport_size,caption_layout,flush=True)
+    assert caption_layout['current']==caption_layout['restored'] and caption_layout['current']['width']<=caption_layout['current']['client']+1,caption_layout
+    evidence=need.evaluate("""b=>{const C=Codeopolis,g=C.game,w=g.world,m=C.PopulationSimulation.summary(g.state,w),r=b.getBoundingClientRect(),
+      h=b.closest('ion-header'),hr=h.getBoundingClientRect(),home=h.querySelector('[data-codeopolis-home]'),more=h.querySelector('#codeopolisMoreButton'),
+      a=home.getBoundingClientRect(),z=more.getBoundingClientRect(),q=C.CitizenNeeds.snapshot(g.state,w),
+      own=(el,box)=>el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+      text=b.querySelector('[data-citizen-reason]'),count=b.querySelector('[data-citizen-count]');
+      return {q,x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+        title:h.querySelector('#codeopolisIonicTitle').textContent,aria:b.getAttribute('aria-label'),count:count.textContent,reason:text.textContent,
+        readable:[text,count].every(el=>el.scrollWidth<=el.clientWidth+1),lineWidths:[text,count].map(el=>[el.scrollWidth,el.clientWidth]),
+        owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)))),
+        inLane:r.left>=a.right+5&&r.right<=z.left-5&&r.top>=hr.top&&r.bottom<=hr.bottom+1,
+        homeOwn:own(home,a),moreOwn:own(more,z),actual:[m.population,m.happiness,m.jobs,m.housingCapacity],
+        canvasTop:C.phaserCity.game.canvas.getBoundingClientRect().top,headerBottom:hr.bottom};}""")
+    assert evidence['q']['kind']==kind and evidence['title']=='City',evidence
+    assert evidence['owned'] and evidence['readable'] and evidence['inLane'] and evidence['homeOwn'] and evidence['moreOwn'] and min(evidence['w'],evidence['h'])>=44,evidence
+    q=evidence['q'];assert evidence['actual']==[q['population'],q['happiness'],q['jobs'],q['capacity']],evidence
+    assert str(q['population']) in evidence['count'] and str(q['happiness'])+'%' in evidence['count'] and q['reason'] in evidence['aria'],evidence
+    assert evidence['canvasTop']>=evidence['headerBottom']-1,evidence
+    capture(page,output,label)
+    # Observe exact capture/bubble boundary; passive income is not an action.
+    need.evaluate("""b=>{const C=Codeopolis,w=C.game.world,g=C.game,cam=C.phaserCity.roads.scene.cameras.main;
+      const snap=()=>({money:g.state.money,resources:C.ConceptResources.balances(g.state),owned:g.state.buildings,roads:w.roadTiles(),placed:w.placedBuildings().map(p=>[p.id,p.x,p.y,p.tile.placedAt]),current:g.state.current,attempts:g.state.attempts,assembly:g.state.assemblyEditorSources,solved:g.state.solved,mastery:g.state.mastery,camera:[cam.scrollX,cam.scrollY,cam.zoom]});
+      window.__needTouch=null;b.addEventListener('pointerdown',e=>{window.__needTouch={trusted:e.isTrusted,type:e.pointerType,q:C.CitizenNeeds.snapshot(g.state,w)};},{once:true,capture:true});
+      b.addEventListener('click',()=>{const before=window.__needTouch;before.after=snap()},{once:true});
+      b.addEventListener('click',()=>{if(window.__needTouch)window.__needTouch.before=snap()},{once:true,capture:true});}""")
+    page.touchscreen.tap(evidence['x'],evidence['y'])
+    if kind=='road':
+        hud=page.locator('.p1-road-hud');expect(hud).to_be_visible();expect(need).to_be_hidden()
+        assert page.evaluate("()=>Codeopolis.phaserCity.roads.guideLot")['placedAt']==q['target']['placedAt']
+        assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={'x':q['target']['x'],'y':q['target']['y']}
+    elif kind=='power' and q.get('buildId')=='solar':
+        catalog=page.locator('#p1BuildingCatalog');expect(catalog).to_be_visible()
+        expect(catalog.locator('[data-review-card="solar"]')).to_contain_text('Wind Farm');expect(need).to_be_hidden()
+    trace=page.wait_for_function('()=>window.__needTouch?.after&&window.__needTouch').json_value()
+    assert trace['trusted'] and trace['type']=='touch' and trace['q']['kind']==kind and trace['before']==trace['after'],trace
+    if kind=='road':hud.get_by_role('button',name='Done').tap()
+    elif kind=='power' and q.get('buildId')=='solar':catalog.get_by_role('button',name=re.compile('Close')).first.tap()
+    expect(need).to_be_visible()
+    print(label,'primary citizen request physical owned touch, real exact action, stable title/camera/wallet/drafts',evidence,flush=True)
+
 def exact_plot_service(page,site,out,label):
     manager=page.locator('#p1BuildingManager')
     if not manager.is_visible():
@@ -229,6 +406,34 @@ def route(browser,args):
         exact_plot_service(p,site,args.out,'plot-services-320.png')
         power_map(p,site,args.out,'local-power-map-320.png')
         p.set_viewport_size({'width':390,'height':500});move.starter.R14.wait_city(p)
+        need=p.locator('.citizen-needs');expect(need).to_be_visible(timeout=15000)
+        p.locator('.hud-dock-more').tap();expect(need).to_be_hidden()
+        clear=p.get_by_role('button',name='Clear map controls',exact=True)
+        expect(clear).to_be_visible();clear.tap();expect(need).to_be_hidden()
+        p.get_by_role('button',name='Show controls',exact=True).tap();expect(need).to_be_visible()
+        # The earned Binary Search return can just have started the bonus
+        # Housing Block. On faster CI it is still genuinely constructing;
+        # on a slower run it is already commissioned. Never seed/fast-
+        # forward it or mistake the modeled capacity for completion.
+        house=p.evaluate("""()=>{const w=Codeopolis.game.world,site=w.placedBuildings().find(b=>b.id==='house');
+          if(!site)return null;const t=w.tile(site.x,site.y),j=w.constructionJobAt(site.x,site.y);
+          return {id:site.id,x:site.x,y:site.y,placedAt:t.placedAt,status:t.constructionStatus,pending:!!j,job:j};}""")
+        assert house and house['placedAt'],house
+        if house['pending']:
+            waiting=p.wait_for_function("""()=>{const C=Codeopolis,w=C.game.world,q=C.CitizenNeeds.snapshot(C.game.state,w),b=document.querySelector('.citizen-needs');
+              if(!q||q.kind!=='road'||b?.dataset.needKind!=='road'||!b.getAttribute('aria-label')?.includes(q.reason))return null;
+              return {target:q.target,reason:q.reason};}""",timeout=15000).json_value()
+            # The first House may legitimately complete while waiting for a paint.
+            # In that case the exact completed House supersedes the Park.
+            assert waiting['target']['id'] in ('park','house'),waiting
+            if waiting['target']['id']=='park':assert 'Your home is under construction' in waiting['reason'],waiting
+            print('Actual earned construction timing, actionable finished plot during wait',house,waiting,flush=True)
+        p.wait_for_function("""lot=>{const w=Codeopolis.game.world,t=w.tile(lot.x,lot.y);
+          const complete=t?.constructionStatus==='complete'||(!lot.pending&&!t?.constructionStatus&&!Number(t?.constructionMs));
+          return t?.buildingId===lot.id&&t.placedAt===lot.placedAt&&complete&&!w.constructionJobAt(lot.x,lot.y);}""",arg=house,timeout=60000)
+        p.wait_for_function("""lot=>{const C=Codeopolis,q=C.CitizenNeeds.snapshot(C.game.state,C.game.world);return q?.kind==='road'&&q.target?.id===lot.id&&q.target.placedAt===lot.placedAt;}""",arg=house,timeout=15000)
+        print('Actual same earned Housing Block commissioned, now exact priority road',house,flush=True)
+        primary_need(p,'road',args.out,'citizen-needs-road-390.png')
         panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
         capture(p,args.out,'services-initial.png')
         semantics(panel,before['summary']);migration_visible(panel,args.out,'migration-390.png')
@@ -289,6 +494,9 @@ def route(browser,args):
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
         semantics(panel,model(p)['summary'])
         capture(p,args.out,'services-320.png');migration_visible(panel,args.out,'migration-320.png')
+        close_services_to_primary(p,panel,args.out)
+        primary_need(p,'road',args.out,'citizen-needs-road-320.png')
+        panel=open_services(p)
         short_before=model(p);assert short_before['summary']['disconnectedBuildings'],short_before
         next_lot=short_before['summary']['disconnectedBuildings'][0]
         target=panel.locator(f'[data-service-lot="{next_lot["x"]},{next_lot["y"]}"] button[data-service-plan]')
@@ -312,7 +520,8 @@ def route(browser,args):
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
         panel=open_services(p);semantics(panel,model(p)['summary'])
         assert not model(p)['summary']['disconnectedBuildings']
-        panel.get_by_role('button',name='Close services').tap()
+        close_services_to_primary(p,panel,args.out)
+        primary_need(p,'power',args.out,'citizen-needs-power-320.png')
         p.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
         manager=p.locator('#p1BuildingManager')
         expect(manager).to_be_visible()
