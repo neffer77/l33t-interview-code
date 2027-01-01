@@ -4809,6 +4809,65 @@
     return {topics,variants,round,check};
   })();
 
+  // Diagnose an intact faulty snippet. Choices are bounded known patches,
+  // never executed in the UI. Original and every patch run in the Python oracle.
+  const debuggingOperations=(()=>{
+    const topics=[{id:'lookup',title:'Lookup and counting'},{id:'order',title:'Queues and heaps'},
+      {id:'bounds',title:'Loop and search bounds'},{id:'state',title:'Mutable state and updates'}];
+    const card=(source,topic,title,goal,before,brokenOutput,output,line,correct,patches)=>{
+      return {source,topic,title,goal,before,brokenOutput,output,line,correct,patches,
+        choices:patches.map(([id,replacement,feedback])=>[id,'Line '+line+': '+replacement.trim(),feedback])};
+    };
+    const variants=[
+      card('bug-zero-index','lookup','The parcel that vanished','A parcel at index zero must still count as found. Print True when its key exists, even if the stored position is zero.',
+        'positions = {"A": 0, "B": 4}\nprint(bool(positions.get("A")))','False','True',2,'membership',[
+          ['value-test','print("A" in positions.values())','This looks among numeric positions rather than parcel-code keys. It still prints False.'],
+          ['membership','print("A" in positions)','Correct. The dictionary contains the key A. Its value zero is false in a truth test, but key membership is True.'],
+          ['positive','print(positions.get("A", -1) > 0)','This excludes index zero. A positive-index test is not an existence test.']]),
+      card('bug-reset-count','lookup','The forgotten previous shipment','Count every material occurrence, including repeated names. Print the count for wood; three deliveries contain wood.',
+        'counts = {}\nfor item in ["wood", "stone", "wood", "wood"]:\n    counts[item] = 1\nprint(counts["wood"])','1','3',3,'increment',[
+          ['increment','    counts[item] = counts.get(item, 0) + 1','Correct. Read the earlier count, default to zero, then add one for this delivery.'],
+          ['default-one','    counts[item] = counts.get(item, 1)','This creates an initial one but never increments it. The repeated arrivals still count as one.'],
+          ['decrement','    counts[item] = counts.get(item, 0) - 1','The update subtracts for each arrival instead of adding; it returns negative three.']]),
+      card('bug-fifo','order','The queue serves the wrong permit','Remove the oldest permit and print both the removed item and remaining queue. Preserve the later requests in arrival order.',
+        'from collections import deque\nq = deque(["A", "B", "C"])\nfirst = q.pop()\nprint(first, list(q))',"C ['A', 'B']","A ['B', 'C']",3,'front',[
+          ['peek','first = q[0]','This reads the oldest item but does not remove it; all three remain.'],
+          ['last','first = q[-1]','This reads the newest item without removing anything; neither requirement is met.'],
+          ['front','first = q.popleft()','Correct. pop removes the rightmost item. popleft removes and returns the oldest item at the left.']]),
+      card('bug-heap-sign','order','The negative priority leak','The heap stores negative weights so the largest positive weight is removed first. Print that positive removed weight and how many entries remain.',
+        'import heapq\nkeys = [-4, -12, -7]\nheapq.heapify(keys)\nweight = heapq.heappop(keys)\nprint(weight, len(keys))','-12 2','12 2',4,'negate',[
+          ['peek','weight = -keys[0]','This converts the maximum to positive but merely peeks. The heap still contains three entries.'],
+          ['negate','weight = -heapq.heappop(keys)','Correct. The minimum negative key represents the largest original weight; pop it and negate it.'],
+          ['max','weight = max(keys)','This returns the largest stored negative key and removes nothing; it is not the largest original weight.']]),
+      card('bug-loop-end','bounds','One unchecked delivery','Sum all three listed delivery amounts, including first and last. The expected sum is 14.',
+        'amounts = [2, 5, 7]\ntotal = 0\nfor i in range(len(amounts) - 1):\n    total += amounts[i]\nprint(total)','7','14',3,'whole',[
+          ['skip-first','for i in range(1, len(amounts)):','Starting at one skips the first delivery. The sum is 12, not 14.'],
+          ['whole','for i in range(len(amounts)):','Correct. The stop of range is excluded; len(amounts) includes the last valid index, len(amounts)-1.'],
+          ['empty','for i in range(len(amounts), len(amounts)):','The start equals the excluded stop, so the loop visits nothing and the sum remains zero.']]),
+      card('bug-single-bound','bounds','Last possible search index','An inclusive search has narrowed to one remaining candidate at index 2. Test that candidate; target 11 is there, so print its index.',
+        'nums = [3, 8, 11]\nlo, hi = 2, 2\nfound = -1\nwhile lo < hi:\n    mid = (lo + hi) // 2\n    if nums[mid] == 11:\n        found = mid\n        break\n    lo = mid + 1\nprint(found)','-1','2',4,'inclusive',[
+          ['inclusive','while lo <= hi:','Correct. lo equals hi for a single remaining candidate. The inclusive loop must still examine it.'],
+          ['gap','while lo + 1 < hi:','This stops even earlier, needing more than one candidate; index 2 is skipped.'],
+          ['reverse','while lo > hi:','This reverses the range check; when lo equals hi it again skips the candidate.']]),
+      card('bug-snapshot-alias','state','The undo snapshot changed','Save the two current edits as an independent list snapshot, then add another edit. Print the old snapshot unchanged and current size three.',
+        'edits = ["road", "park"]\nsaved = edits\nedits.append("house")\nprint(saved, len(edits))',"['road', 'park', 'house'] 3","['road', 'park'] 3",2,'copy',[
+          ['last','saved = edits[-1:]','This copies just the last edit, losing the earlier road from the snapshot.'],
+          ['empty','saved = []','This is independent but empty. It loses the entire existing snapshot.'],
+          ['copy','saved = edits.copy()','Correct. Assignment aliases the same list; copy makes a shallow independent list, sufficient for these immutable strings.']]),
+      card('bug-dp-overwrite','state','The missing earlier path count','Each entry represents ways from above. Add the newly updated left count to the current above count, left to right. Print [4, 5, 8].',
+        'row = [4, 1, 3]\nfor col in range(1, len(row)):\n    row[col] = row[col - 1]\nprint(row)','[4, 4, 4]','[4, 5, 8]',3,'combine',[
+          ['combine','    row[col] += row[col - 1]','Correct. The current old value counts ways from above; add the already updated left value to keep both routes.'],
+          ['constant','    row[col] += 1','Adding one does not include the actual accumulated number of paths from the left; this prints [4, 2, 4].'],
+          ['double','    row[col] += row[col]','This doubles the old above value and never reads the updated left count.']])
+    ];
+    function round(id){return id==='mixed'?variants.slice():variants.filter(c=>c.topic===id);}
+    function repair(card,id){
+      const patch=card.patches.find(p=>p[0]===id);if(!patch)return null;
+      const lines=card.before.split('\n');lines[card.line-1]=patch[1];return lines.join('\n');
+    }
+    return {topics,variants,round,repair};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -5184,5 +5243,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, scratch, dispatchTransfer, heldOutTransfer };
 })();
