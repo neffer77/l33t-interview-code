@@ -1,1 +1,118 @@
-(function(C){'use strict';const VERSION=3;const PROFILES=Object.freeze({materials:{kind:'smoke',rate:.72,intensity:.65},trade:{kind:'market',rate:.9,intensity:.8},research:{kind:'spark',rate:.82,intensity:.9},compute:{kind:'pulse',rate:.76,intensity:.85},infrastructure:{kind:'maintenance',rate:.58,intensity:.62},stability:{kind:'beacon',rate:.48,intensity:.58},core:{kind:'life',rate:.42,intensity:.5}});function hash(x,y,seed=0){let n=Math.imul((x|0)+17,1103515245)^Math.imul((y|0)+31,12345)^(seed|0);return(n^(n>>>16))>>>0}function profile(building){return PROFILES[building?.district]||PROFILES.core}function descriptor(building,seed=0){const p=profile(building),progress=Math.max(0,Math.min(1,Number(building?.progress)||0)),h=hash(building?.x,building?.y,seed);if(progress<1)return{kind:'construction',rate:.9,intensity:.35+.45*progress,phase:(h%1000)/1000,active:true};return{kind:p.kind,rate:p.rate,intensity:p.intensity,phase:(h%1000)/1000,active:true}}function forSnapshot(snapshot){return(snapshot?.buildings||[]).map(b=>({id:b.id,x:b.x,y:b.y,district:b.district||'core',...descriptor(b,snapshot?.seed||0)}))}function anchor(scene,row){return scene?.toWorld?scene.toWorld(row.x,row.y):{x:row.x*32+16,y:row.y*32+16}}function addEffect(scene,row){if(!scene?.add)return null;const a=anchor(scene,row),x=a.x,y=a.y+5,items=[],depth=(C.PixelWorldProjection?.depth?.(row.x,row.y,70)||8);if(row.kind==='smoke'){for(let i=0;i<2;i++){const p=scene.add.circle(x+6+i*3,y-38,2+i,0xd8ddd8,.38).setDepth(depth);items.push(p);scene.tweens.add({targets:p,y:p.y-14,alpha:0,scale:1.8,duration:1300+i*260,delay:row.phase*700,repeat:-1})}}else if(row.kind==='spark'){for(let i=0;i<3;i++){const p=scene.add.circle(x-6+i*6,y-34-(i%2)*3,1.5,0xffe86c,.9).setDepth(depth);items.push(p);scene.tweens.add({targets:p,alpha:{from:.15,to:1},scale:{from:.6,to:1.5},duration:500+i*120,yoyo:true,repeat:-1,delay:row.phase*500+i*90})}}else if(row.kind==='market'){const p=scene.add.text(x,y-40,'¢',{fontFamily:'monospace',fontSize:'10px',color:'#ffd166'}).setOrigin(.5).setDepth(depth);items.push(p);scene.tweens.add({targets:p,y:p.y-4,angle:{from:-5,to:5},duration:800,yoyo:true,repeat:-1,delay:row.phase*600})}else if(row.kind==='pulse'){const p=scene.add.circle(x,y-28,7,0x80d8ff,.08).setStrokeStyle(1,0x80d8ff,.7).setDepth(depth);items.push(p);scene.tweens.add({targets:p,scale:{from:.7,to:1.8},alpha:{from:.35,to:0},duration:1100,repeat:-1,delay:row.phase*800})}else if(row.kind==='maintenance'){const p=scene.add.text(x+8,y-37,'⚙',{fontFamily:'monospace',fontSize:'9px',color:'#b8d6c7'}).setOrigin(.5).setDepth(depth);items.push(p);scene.tweens.add({targets:p,angle:360,duration:2800,repeat:-1})}else if(row.kind==='beacon'){const p=scene.add.circle(x,y-40,2.4,0xff8b8b,.95).setDepth(depth);items.push(p);scene.tweens.add({targets:p,alpha:{from:.25,to:1},scale:{from:.7,to:1.5},duration:850,yoyo:true,repeat:-1,delay:row.phase*500})}else if(row.kind==='construction'){const p=scene.add.rectangle(x,y-23,18,3,0xe8c27a,.5).setDepth(depth);items.push(p);scene.tweens.add({targets:p,y:p.y-7,alpha:0,duration:900,repeat:-1,delay:row.phase*400})}else{const p=scene.add.circle(x,y-32,1.8,0xc6f6dd,.55).setDepth(depth);items.push(p);scene.tweens.add({targets:p,y:p.y-4,alpha:{from:.25,to:.8},duration:1000,yoyo:true,repeat:-1,delay:row.phase*600})}scene.ambientActivityRefs=(scene.ambientActivityRefs||[]).concat(items);return items}function clear(scene){for(const p of scene?.ambientActivityRefs||[]){scene.tweens?.killTweensOf?.(p);p?.destroy?.()}if(scene)scene.ambientActivityRefs=[]}function render(scene,snapshot){if(!scene)return[];clear(scene);const rows=forSnapshot(snapshot||scene.snapshot||scene.adapter?.snapshot?.());for(const row of rows)addEffect(scene,row);return rows}function install(){const Scene=C.PhaserCityScene;if(!Scene?.prototype)return false;if(Scene.prototype.__p5cAmbientInstalled)return true;Scene.prototype.__p5cAmbientInstalled=true;const original=Scene.prototype.renderWorld;Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);render(this,this.snapshot);return out};const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(scene)render(scene,scene.adapter?.snapshot?.()||scene.snapshot);C.events?.emit?.('living-city:ambient-ready',{version:VERSION,projection:'iso-pixel-v1'});return true}C.AmbientCityActivity={VERSION,PROFILES,hash,profile,descriptor,forSnapshot,anchor,addEffect,clear,render,install};})(window.Codeopolis);
+(function(C){
+  'use strict';
+  // Workshop signals describe readiness, never a production receipt.
+  // Actual granted quantities still belong exclusively to SupplyChainVisuals.
+  const VERSION=4,MAX_EFFECTS=12;
+  const PROFILES=Object.freeze({
+    materials:{kind:'smoke',color:0xe6c58e},trade:{kind:'market',color:0xffd166},
+    research:{kind:'spark',color:0x9ddcf3},compute:{kind:'pulse',color:0xc6adff},
+    infrastructure:{kind:'maintenance',color:0x81e1cb},stability:{kind:'beacon',color:0xf5ae9a}
+  });
+  function hash(x,y,seed=0){const n=Math.imul((x|0)+17,1103515245)^Math.imul((y|0)+31,12345)^(seed|0);return(n^(n>>>16))>>>0}
+  function resourceFor(b){
+    const s=b?.supply,outputs=s?.recipe?.outputs||{};
+    return (s?.outputStorage||[]).find(r=>PROFILES[r.id]&&outputs[r.id]>0&&r.expected>0&&r.fits>0)?.id||null;
+  }
+  function profile(b){return PROFILES[resourceFor(b)]||null}
+  function descriptor(b,seed=0){
+    const s=b?.supply,resource=resourceFor(b),p=PROFILES[resource],phase=(hash(b?.x,b?.y,seed)%1000)/1000;
+    // Construction, maintenance outage and the recipe's real status have
+    // different meanings. No readiness glow if any required fact is absent.
+    const active=!!(b?.progress>=1&&!b.construction&&Number.isFinite(b.placedAt)
+      &&b.operation?.operating===true&&['healthy','maintenance','degraded'].includes(b.operation.status)&&s?.hasRecipe
+      &&s.networkConnected===true&&!s.plotPaused&&['running','waiting'].includes(s.state)&&p);
+    return {active,resource:active?resource:null,kind:active?p.kind:'quiet',
+      mode:active?(s.state==='running'?'ready':'waiting'):'quiet',color:active?p.color:null,phase};
+  }
+  function forSnapshot(snapshot){
+    return (snapshot?.buildings||[]).map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.placedAt,
+      ...descriptor(b,snapshot?.seed||0)})).filter(b=>b.active)
+      .sort((a,b)=>Number(b.mode==='ready')-Number(a.mode==='ready')||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))
+      .slice(0,MAX_EFFECTS);
+  }
+  const key=row=>row.x+','+row.y;
+  function reducedMotion(){return C.CityPayoff?.reducedMotion?.()??!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches}
+  function anchor(scene,row){
+    const ref=scene.buildingRefs?.get(key(row)),image=ref?.image,box=image?.getBounds?.();
+    if(!image?.active||ref.stage&&ref.stage!=='complete'||!box||box.width<10||box.height<10)return null;
+    // Tiny pixel workshop lamp on the actual upper-right part of the
+    // tier sprite. Never a floating number or an interactive map badge.
+    return {x:Math.round(box.x+box.width*.68),y:Math.round(box.y+box.height*.22),depth:(Number(image.depth)||0)+1,
+      image,frame:image.frame?.name||null};
+  }
+  function signature(row,point,comfort){return [row.id,row.placedAt,row.resource,row.mode,point.x,point.y,point.depth,point.frame,comfort].join('|')}
+  function addEffect(scene,row,point=anchor(scene,row),comfort=reducedMotion()){
+    if(!point||!scene.add?.rectangle||!scene.add?.container)return null;
+    const base=scene.add.rectangle(0,0,9,7,0x233031,.94),
+      light=scene.add.rectangle(0,0,5,3,row.color,1),
+      rim=scene.add.rectangle(-2,-3,3,1,0xe8eee3,.8);
+    light.setAlpha(row.mode==='ready'?1:.52);
+    const marker=scene.add.container(point.x,point.y,[base,light,rim]).setDepth(point.depth).setName('workshop-readiness');
+    const animated=row.mode==='ready'&&!comfort;
+    if(animated)scene.tweens?.add?.({targets:light,alpha:{from:.72,to:1},duration:1450,delay:row.phase*500,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    return {row,marker,light,point,animated,comfort,signature:signature(row,point,comfort)};
+  }
+  function retire(scene,item){
+    if(!item)return;
+    scene.tweens?.killTweensOf?.(item.light);
+    if(item.marker?.active)item.marker.destroy?.();
+  }
+  function clear(scene){
+    if(!scene)return;
+    for(const item of scene.ambientActivityByPlot?.values()||[])retire(scene,item);
+    scene.ambientActivityByPlot?.clear();scene.ambientActivityRefs=[];
+  }
+  function live(scene,item){return !!item?.marker?.active&&scene.children?.exists?.(item.marker)!==false}
+  function render(scene,snapshot){
+    if(!scene)return [];
+    if(C.phaserCity?.active===false||scene.scene?.isSleeping?.()){clear(scene);return []}
+    // Full scene rebuild detaches Phaser objects without necessarily
+    // destroying them. Retire exact detached markers rather than leaking
+    // their tweens. Ordinary same-model refresh preserves live identity.
+    if(!scene.ambientActivityLifecycle){
+      scene.ambientActivityLifecycle=true;
+      scene.events?.on?.('sleep',()=>clear(scene));scene.events?.on?.('shutdown',()=>clear(scene));scene.events?.on?.('destroy',()=>clear(scene));
+    }
+    const rows=forSnapshot(snapshot||scene.snapshot||scene.adapter?.snapshot?.()),comfort=reducedMotion();
+    const wanted=new Map(rows.map(row=>[key(row),row])),current=scene.ambientActivityByPlot||(scene.ambientActivityByPlot=new Map());
+    for(const [k,item] of current){
+      const row=wanted.get(k),point=row&&anchor(scene,row);
+      if(!row||!point||!live(scene,item)||point.image!==item.point.image||signature(row,point,comfort)!==item.signature){
+        retire(scene,item);current.delete(k);
+      }
+    }
+    for(const row of rows){
+      const k=key(row);if(current.has(k))continue;
+      const item=addEffect(scene,row,anchor(scene,row),comfort);if(item)current.set(k,item);
+    }
+    scene.ambientActivityRefs=[...current.values()].flatMap(item=>[item.marker,...item.marker.list]);
+    return rows;
+  }
+  // Reconcile real state transitions which do not always rebuild the map.
+  // No idle map polling and at most one fresh snapshot per event burst.
+  function queueRefresh(){
+    const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+    if(!scene||scene.ambientRefreshPending||C.phaserCity?.active===false)return;
+    scene.ambientRefreshPending=true;
+    setTimeout(()=>{
+      scene.ambientRefreshPending=false;
+      if(C.phaserCity?.active===false||C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')!==scene||scene.scene?.isSleeping?.())return;
+      render(scene,scene.adapter?.snapshot?.()||scene.snapshot);
+    },0);
+  }
+  function install(){
+    const Scene=C.PhaserCityScene;if(!Scene?.prototype)return false;
+    if(Scene.prototype.__p5cAmbientInstalled)return true;
+    Scene.prototype.__p5cAmbientInstalled=true;
+    const original=Scene.prototype.renderWorld;
+    Scene.prototype.renderWorld=function(){const out=original.apply(this,arguments);render(this,this.snapshot);return out};
+    for(const evt of ['economy:cycle','economy:enabled','economy:plot-paused'])C.events?.on?.(evt,queueRefresh);
+    // A changed motion preference never needs an economy update to rest.
+    C.events?.on?.('quality:preference',e=>{if(e.key==='reducedMotion')queueRefresh()});
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',queueRefresh);
+    const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');
+    if(scene)render(scene,scene.adapter?.snapshot?.()||scene.snapshot);
+    C.events?.emit?.('living-city:ambient-ready',{version:VERSION,projection:'iso-pixel-v1'});return true;
+  }
+  C.AmbientCityActivity={VERSION,MAX_EFFECTS,PROFILES,hash,profile,descriptor,forSnapshot,anchor,addEffect,clear,render,install};
+})(window.Codeopolis);
