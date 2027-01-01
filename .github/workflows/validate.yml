@@ -160,7 +160,7 @@ jobs:
         if: ${{ matrix.shard == 'b' }}
         env:
           PW_TEST_SCREENSHOT_NO_FONTS_READY: "1"
-        run: python scripts/power-service-acceptance.py --url http://127.0.0.1:4173/
+        run: python scripts/power-service-acceptance.py --url http://127.0.0.1:4173/ --out artifacts/r14-clean-local/powered-neighborhood
       - name: Keep an earned delayed mentor note from interrupting real Road work
         if: ${{ matrix.shard == 'b' }}
         env:

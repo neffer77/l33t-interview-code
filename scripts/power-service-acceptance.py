@@ -45,6 +45,9 @@ def route(browser,args):
         desired=initial['consumers'][0];site=min(points,key=lambda p:abs(p['x']-desired['x'])+abs(p['y']-desired['y']))
         page.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
         page.wait_for_function("()=>Codeopolis.CityPowerGuide.overview(Codeopolis.game.world).generators.some(b=>b.id==='solar')",timeout=45000)
+        # Commissioned supply, not just a placed future generator, is the
+        # positive visual condition. Wait for the actual builder receipt.
+        page.wait_for_function("p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return t?.buildingId==='solar'&&!w.constructionJobAt(p.x,p.y)&&w.constructionProgress(t)>=1}",arg=site,timeout=45000)
         panel=svc.open_services(page);card=panel.locator('[data-service-power]')
         expect(card).to_contain_text('Connect the existing Wind Farm')
         expect(card.get_by_role('button',name='Review Wind Farm')).to_have_count(0)
@@ -53,6 +56,75 @@ def route(browser,args):
         expect(panel).to_be_hidden();road=page.locator('.p1-road-hud');expect(road).to_be_visible()
         assert svc.wallet(svc.model(page))==svc.wallet(before),'planning must not edit or spend'
         target=page.evaluate("()=>Codeopolis.phaserCity.roads.powerLot")
+        assert target['id'] in ('park','house'),target
+        def learning_boundary():
+            return page.evaluate("""()=>({solved:state.solved,drafts:state.attempts,owned:state.buildings,history:state.codingRewards.history,
+              current:state.current,placed:Codeopolis.game.world.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,at:b.tile.placedAt,level:Codeopolis.game.world.buildingLevel(b.x,b.y)})).sort((a,b)=>a.y-b.y||a.x-b.x)})""")
+        canonical_learning=learning_boundary()
+        def light_absent():
+            page.wait_for_function("""p=>{const s=Codeopolis.phaserCity.roads.scene,r=s.buildingRefs.get(p.x+','+p.y);
+              return r&&(!r.powerLight?.active)&&!s.children.getByName('neighborhood-power:'+p.x+','+p.y)}""",arg=target,timeout=15000)
+        def light_present(night=None,visible=False):
+            proof=page.wait_for_function("""([p,night,visible])=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.roads.scene,
+              r=s.buildingRefs.get(p.x+','+p.y),g=r?.powerLight,l=r?.powerLightPlan,cam=s.cameras.main,canvas=s.game.canvas,rect=canvas.getBoundingClientRect(),t=w.tile(p.x,p.y),
+              st=w.buildingServiceStatus(p.x,p.y),i=w.infrastructureStatus(p.x,p.y);
+              if(!g?.active||!l||night!==null&&night!==l.night||!s.children.exists(g)||!st?.powerConnected)return null;
+              const box=cam.worldView,points=l.pixels.filter(q=>q.alpha>.5).map(q=>{
+                const x=rect.left+(q.x+q.w/2-box.x)/box.width*rect.width,y=rect.top+(q.y+q.h/2-box.y)/box.height*rect.height;
+                return {x,y,owned:document.elementFromPoint(x,y)===canvas};
+              });
+              if(visible&&(!cam.renderList.includes(g)||!points.some(q=>q.owned)))return null;
+              return {plot:l.plot,frame:l.frame,night:l.night,alpha:l.alpha,static:!s.tweens.isTweening(g),input:!!g.input,
+                visible:g.visible,painted:cam.renderList.includes(g),commands:g.commandBuffer?.length||0,above:g.depth>r.image.depth,points,
+                actual:{id:t.buildingId,at:t.placedAt,road:st.roadConnected,power:st.powerConnected,ratio:i.powerRatio,component:i.component},
+                sources:s.snapshot.buildings.filter(b=>b.progress>=1&&!b.construction&&b.service?.powerSupply>0&&b.infrastructure?.component===i.component&&b.operation?.status!=='outage').map(b=>[b.id,b.x,b.y])};
+            }""",arg=[target,night,visible],timeout=20000).json_value()
+            assert proof['plot']=={k:target[k] for k in ('id','x','y','placedAt')},proof
+            assert proof['actual']['at']==target['placedAt'] and proof['actual']['road'] and proof['actual']['power'] and proof['actual']['ratio']>=.999,proof
+            assert any(b[0]=='solar' for b in proof['sources']) and proof['static'] and not proof['input'] and proof['above'] and proof['visible'] and proof['commands']>0,proof
+            if visible:assert proof['painted'] and any(pt['owned'] for pt in proof['points']),proof
+            return proof
+        def locate_lit_plot():
+            farm.close_manager(page)
+            panel=farm.open_directory(page)
+            farm.directory_touch(page,panel.get_by_role('button',name=f'Locate {target["name"]} at plot {target["x"]}, {target["y"]}',exact=True))
+            farm.close_manager(page)
+        def lighting_clock(phase):
+            # Clock-only fixture on independently earned test city. No
+            # resources, roads, plot identity, mastery or reward mutation.
+            receipt=page.evaluate("""phase=>{const C=Codeopolis,g=C.game,w=g.world,read=()=>JSON.stringify({
+               money:state.money,resources:C.ConceptResources.balances(state),roads:w.roadTiles(),solved:state.solved,drafts:state.attempts,
+               owned:state.buildings,history:state.codingRewards.history});
+               const before=read();w.world.dayPhase=phase;return {before,after:read()}}""",phase)
+            assert receipt['before']==receipt['after'],receipt
+        def pixel_proof():
+            # Real final draw counterfactual on Canvas when available; for
+            # WebGL, require the actual submitted, noninteractive graphics
+            # layer and real scroll-projected visible pixels above.
+            return page.evaluate("""async p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,canvas=s.game.canvas,cam=s.cameras.main,ctx=canvas.getContext('2d');
+              if(!ctx)return {renderer:s.game.renderer.type,canvas:false};
+              const frame=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))),get=()=>s.buildingRefs.get(p.x+','+p.y);
+              for(let retry=0;retry<4;retry++){
+                await frame();const r=get(),g=r?.powerLight,plan=r?.powerLightPlan;if(!g?.active||!plan||!cam.renderList.includes(g))continue;
+                const v=cam.worldView,px=x=>(x-v.x)*canvas.width/v.width,py=y=>(y-v.y)*canvas.height/v.height,
+                  x=Math.max(0,Math.floor(px(Math.min(...plan.pixels.map(q=>q.x))))),y=Math.max(0,Math.floor(py(Math.min(...plan.pixels.map(q=>q.y))))),
+                  right=Math.min(canvas.width,Math.ceil(px(Math.max(...plan.pixels.map(q=>q.x+q.w))))),bottom=Math.min(canvas.height,Math.ceil(py(Math.max(...plan.pixels.map(q=>q.y+q.h))))),
+                  w=right-x,h=bottom-y;
+                if(w<=0||h<=0)throw Error('Exact powered art outside visible canvas');
+                const read=()=>ctx.getImageData(x,y,w,h).data,shown=read();let hidden,hiddenList;
+                try{g.setVisible(false);await frame();hidden=read();hiddenList=cam.renderList.includes(g)}
+                finally{if(g.active)g.setVisible(true)}
+                await frame();if(g!==get()?.powerLight||!g.active)continue;
+                const restored=read();let changed=0;
+                for(let i=0;i<shown.length;i+=4){let diff=0,rest=0;
+                  for(let k=0;k<3;k++){diff+=Math.abs(shown[i+k]-hidden[i+k]);rest+=Math.abs(shown[i+k]-restored[i+k])}
+                  if(diff>24&&rest<4)changed++;
+                }
+                return {canvas:true,changed,hiddenList,restored:cam.renderList.includes(g)};
+              }
+              return {canvas:true,invalidated:true};
+            }""",target)
+        light_absent()
         guide=page.locator('.p1-first-road-guide');locate=road.locator('.p1-road-locate')
         plan=page.evaluate("()=>Codeopolis.phaserCity.roads.powerPlan")
         assert plan['kind']=='connect' and plan['generator']['id']=='solar',plan
@@ -138,13 +210,39 @@ def route(browser,args):
         expect(road).to_contain_text(target['name']+' powered')
         def connected():return page.evaluate("p=>Codeopolis.game.world.infrastructureStatus(p.x,p.y).powerConnected",target)
         assert connected()
+        actual_lit=light_present()
         page.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
         assert not connected(),'Undo must remove actual power connection'
+        light_absent()
         expect(road).not_to_contain_text(target['name']+' powered')
         hint=ready_guide();page.touchscreen.tap(hint['px'],hint['py'])
         expect(road).to_contain_text(target['name']+' powered');road.get_by_role('button',name='Done').tap()
-        page.set_viewport_size({'width':320,'height':390});farm.cold(page)
-        assert connected(); panel=svc.open_services(page)
+        if not getattr(args,'hold_story',False):
+            page.set_viewport_size({'width':390,'height':500});page.emulate_media(reduced_motion='no-preference')
+            # Use the normal preference setter and verify the actual effective
+            # motion policy (OS emulation alone won't clear saved Comfort).
+            page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',false)")
+            assert page.evaluate("()=>!matchMedia('(prefers-reduced-motion: reduce)').matches&&!Codeopolis.CityPayoff.reducedMotion()")
+            locate_lit_plot();lighting_clock(.5);day=light_present(False,True)
+            if args.out: page.screenshot(path=str(args.out/'powered-neighborhood-day-390.png'))
+            lighting_clock(0);night=light_present(True,True)
+            assert night['alpha']>day['alpha'],(day,night)
+            picture=pixel_proof()
+            assert picture['canvas'] and picture.get('changed',0)>=3 and not picture['hiddenList'] and picture['restored'],picture
+            if args.out: page.screenshot(path=str(args.out/'powered-neighborhood-night-390.png'))
+            page.evaluate("()=>Codeopolis.game.phase11.ui.setPref('reducedMotion',true)")
+        page.set_viewport_size({'width':320,'height':390});page.emulate_media(reduced_motion='reduce');farm.cold(page)
+        assert connected()
+        if not getattr(args,'hold_story',False):
+            assert page.evaluate("()=>Codeopolis.game.state.quality.reducedMotion===true&&Codeopolis.CityPayoff.reducedMotion()")
+            locate_lit_plot();lighting_clock(0);cold_lit=light_present(True,True)
+            cold_picture=pixel_proof()
+            assert cold_picture['canvas'] and cold_picture.get('changed',0)>=3 and not cold_picture['hiddenList'] and cold_picture['restored'],cold_picture
+            assert cold_lit['plot']==actual_lit['plot'],(cold_lit,actual_lit)
+            assert learning_boundary()==canonical_learning,'Light presentation/real road connection must not alter learning ownership/draft or building identity'
+            if args.out: page.screenshot(path=str(args.out/'powered-neighborhood-night-comfort-320.png'))
+            print('Actual commissioned powered neighborhood art, trusted guided connect/Undo/reconnect, 390x500 day/night and 320x390 cold Comfort, exact Canvas/layer proof:',day,night,picture,cold_lit,cold_picture,flush=True)
+        panel=svc.open_services(page)
         expect(panel.locator('[data-service-power]')).to_contain_text('Connected generators supply')
         assert power(page)['generators'][0]['id']=='solar'
         if getattr(args,'hold_story',False):
@@ -163,7 +261,8 @@ def route(browser,args):
             print('Genuine delayed mentor note preserved cold, explicit More → Team notes opens it, power connection unchanged: OK',flush=True)
         print('Actual paid Wind Farm, no auto edit, guided manual powered road, Undo/reconnect and 320×390 cold save: OK',flush=True)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--url',required=True);p.add_argument('--chromium-path');p.add_argument('--hold-story',action='store_true');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--url',required=True);p.add_argument('--chromium-path');p.add_argument('--hold-story',action='store_true');p.add_argument('--out',type=Path);args=p.parse_args()
+    if args.out:args.out.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=args.chromium_path,args=['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         route(b,args);b.close()
