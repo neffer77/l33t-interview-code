@@ -4868,6 +4868,66 @@
     return {topics,variants,round,repair};
   })();
 
+  // Trace actual intermediate state in order. All examples and snapshots
+  // are fixed authored Python, never evaluated from learner input.
+  const traceOperations=(()=>{
+    const topics=[{id:'containers',title:'Dictionaries and stacks'},{id:'search',title:'Pointers and search'},{id:'recurrence',title:'Recursion and dynamic programming'}];
+    const step=(line,marker,expression,prompt,correct,choices)=>({line,marker,expression,prompt,correct,choices});
+    const trace=(source,topic,title,before,checkpoints)=>({source,topic,title,before,checkpoints});
+    const variants=[
+      trace('trace-counts','containers','Delivery count ledger',
+        'counts = {}\nitem = "wood"\ncounts[item] = counts.get(item, 0) + 1\n# A\nitem = "stone"\ncounts[item] = counts.get(item, 0) + 1\n# B\nitem = "wood"\ncounts[item] = counts.get(item, 0) + 1\n# C',[
+          step(4,'A','counts','At A, what is counts after the first update?','one',[
+            ['empty','{}','The assignment already inserted the wood key.'],['one',"{'wood': 1}",'Correct. Missing wood starts at zero; adding one stores wood: 1.'],['zero',"{'wood': 0}",'The default zero is read, but the assignment stores zero plus one.']]),
+          step(7,'B','counts','At B, what is counts after the stone delivery?','both',[
+            ['stone',"{'stone': 1}",'Adding a different key does not erase the earlier wood key.'],['both',"{'wood': 1, 'stone': 1}",'Correct. Each key has its own count and both entries remain.'],['two',"{'wood': 2, 'stone': 1}",'Reading stone does not increment the count for wood.']]),
+          step(10,'C','counts','At C, what is counts after wood returns?','increment',[
+            ['reset',"{'wood': 1, 'stone': 1}",'The existing wood count is retrieved, not reset.'],['total',"{'wood': 3, 'stone': 1}",'Wood occurred twice; the stone delivery increments a separate key.'],['increment',"{'wood': 2, 'stone': 1}",'Correct. get reads the existing one for wood, then the update stores two.']])]),
+      trace('trace-stack','containers','Nested permit stack',
+        'stack = ["outer"]\nstack.append("inner")\n# A\nclosed = stack.pop()\n# B\nstack.append("new")\n# C',[
+          step(3,'A','stack','At A, what is the stack from bottom to top?','append',[
+            ['prepend',"['inner', 'outer']",'append adds to the right, not the left.'],['append',"['outer', 'inner']",'Correct. The most recent append becomes the rightmost top.'],['replace',"['inner']",'append adds an element without replacing previous entries.']]),
+          step(5,'B','(closed, stack)','At B, what is (closed, stack) after pop?','lifo',[
+            ['fifo',"('outer', ['inner'])",'pop without an index removes the rightmost, newest item.'],['lifo',"('inner', ['outer'])",'Correct. pop returns inner and removes it; outer remains.'],['peek',"('inner', ['outer', 'inner'])",'pop removes the item; it is not only a read.']]),
+          step(7,'C','stack','At C, what does the stack contain now?','new',[
+            ['all',"['outer', 'inner', 'new']",'The earlier pop removed inner before the new append.'],['new',"['outer', 'new']",'Correct. The outer item stayed, then new was appended.'],['only',"['new']",'Appending new does not discard the outer item.']])]),
+      trace('trace-binary','search','Narrow an inclusive search',
+        'nums = [2, 5, 9, 12, 18, 23]\ntarget = 18\nlo, hi = 0, len(nums) - 1\nmid = (lo + hi) // 2\n# A\nif nums[mid] < target:\n    lo = mid + 1\n# B\nmid = (lo + hi) // 2\n# C',[
+          step(5,'A','(mid, nums[mid])','At A, what is (mid, nums[mid])?','middle',[
+            ['ceil','(3, 12)','Integer floor division rounds 5 / 2 down to 2.'],['middle','(2, 9)','Correct. (0 + 5) // 2 is 2, which holds 9.'],['value','(9, 2)','mid is an index, not the value held at that index.']]),
+          step(8,'B','(lo, hi)','At B, which inclusive indices remain (lo, hi)?','right',[
+            ['retain','(2, 5)','Index 2 cannot be the target because 9 is smaller than 18.'],['left','(0, 1)','The target is larger than the midpoint value, so search the right half.'],['right','(3, 5)','Correct. lo becomes mid + 1, while hi remains 5.']]),
+          step(10,'C','(mid, nums[mid])','At C, what is the new (mid, nums[mid])?','found',[
+            ['stale','(2, 9)','The midpoint must be recomputed with the narrowed bounds.'],['found','(4, 18)','Correct. (3 + 5) // 2 is 4, holding the target 18.'],['last','(5, 23)','The midpoint is the floor average, not the upper endpoint.']])]),
+      trace('trace-pointers','search','Sliding window load',
+        'loads = [4, 2, 7, 1]\nleft, right = 0, 1\ntotal = loads[0] + loads[1]\n# A\nright += 1\ntotal += loads[right]\n# B\ntotal -= loads[left]\nleft += 1\n# C',[
+          step(4,'A','(left, right, total)','At A, what is (left, right, total)?','start',[
+            ['start','(0, 1, 6)','Correct. Both endpoints are inclusive, so 4 + 2 = 6.'],['only','(0, 1, 4)','The window includes loads[right] at index 1.'],['count','(0, 1, 2)','total is the sum, not the count of elements.']]),
+          step(7,'B','(left, right, total)','At B, what is (left, right, total)?','grow',[
+            ['stale','(0, 2, 6)','The new rightmost value 7 was added to the previous total.'],['new','(0, 2, 7)','Extending preserves the earlier window sum.'],['grow','(0, 2, 13)','Correct. Move right to 2 and add loads[2] = 7.']]),
+          step(10,'C','(left, right, total)','At C, what is (left, right, total)?','shrink',[
+            ['wrong','(1, 2, 11)','Subtract the old left value 4 before moving left, not the new value 2.'],['shrink','(1, 2, 9)','Correct. Removing 4 leaves 2 + 7 = 9.'],['stale','(0, 2, 9)','left is incremented after the subtraction.']])]),
+      trace('trace-recursion','recurrence','Return through recursive frames',
+        'def count(n):\n    if n == 0:\n        result = 0\n        # A\n        return result\n    child = count(n - 1)\n    result = child + n\n    if n == 1:\n        # B\n        pass\n    if n == 2:\n        # C\n        pass\n    return result\ncount(2)',[
+          step(4,'A','(n, result)','At A, what are (n, result) in the base frame?','base',[
+            ['caller','(2, 0)','The active recursive frame has its own n, separate from the caller.'],['base','(0, 0)','Correct. The deepest call reaches n == 0 and returns zero.'],['one','(0, 1)','This base case explicitly sets result to zero.']]),
+          step(9,'B','(n, child, result)','At B, what is (n, child, result) in the n = 1 frame?','resume',[
+            ['resume','(1, 0, 1)','Correct. The n = 1 frame receives child = 0, then adds its own n.'],['zero','(0, 0, 0)','The base frame already returned; execution resumed in the n = 1 caller.'],['skip','(1, 1, 2)','The child return was zero, not one.']]),
+          step(12,'C','(n, child, result)','At C, what is (n, child, result) in the original frame?','return',[
+            ['skip','(2, 0, 2)','The n = 2 frame receives the result of its immediate n = 1 child, not the base directly.'],['return','(2, 1, 3)','Correct. The original frame adds 2 to the child return 1.'],['same','(1, 0, 1)','That belongs to the previous frame, which has now returned.']])]),
+      trace('trace-dp','recurrence','Update a rolling path row',
+        'row = [2, 3, 1, 4]\nrow[1] += row[0]\n# A\nrow[2] += row[1]\n# B\nrow[3] += row[2]\n# C',[
+          step(3,'A','row','At A, what is row after updating index 1?','first',[
+            ['overwrite','[2, 2, 1, 4]','The += adds two to the existing three; it does not replace three.'],['first','[2, 5, 1, 4]','Correct. Index 1 now holds 3 + 2; later indices have not changed.'],['all','[2, 5, 6, 10]','Only the first assignment has executed so far.']]),
+          step(5,'B','row','At B, what is row after updating index 2?','second',[
+            ['old','[2, 5, 4, 4]','Index 1 already holds the new count five, not its old count three.'],['second','[2, 5, 6, 4]','Correct. Add the newly updated left count five to the old current count one.'],['replace','[2, 5, 5, 4]','The old count at index 2 still contributes one.']]),
+          step(7,'C','row','At C, what is row after updating index 3?','third',[
+            ['old','[2, 5, 6, 5]','The left count is now six, not its original value one.'],['third','[2, 5, 6, 10]','Correct. The old current count four plus the new left count six gives ten.'],['left','[2, 5, 6, 6]','The update includes both paths, not just the left count.']])])
+    ];
+    function round(id){return id==='mixed'?variants.slice():variants.filter(c=>c.topic===id);}
+    return {topics,variants,round};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -5243,5 +5303,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, traceOperations, scratch, dispatchTransfer, heldOutTransfer };
 })();

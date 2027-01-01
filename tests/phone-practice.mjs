@@ -3274,3 +3274,32 @@ for(const c of debugging.variants){
 }
 assert.deepEqual(operationStorage,practiceBytes,'Debugging cards never mutate due evidence');
 console.log('Debug the code: eight distinct full faulty Python examples, actual wrong and correct output, every one-line candidate executed and isolated: OK');
+
+// Trace internal state, not a final-output prediction. Python independently
+// instruments the listed checkpoints in actual snippets, no runtime user exec.
+const tracing=window.CodeopolisApproachPractice.traceOperations;
+assert.ok(tracing,'Learn needs multi-checkpoint code tracing');
+assert.equal(tracing.variants.length,6);
+assert.equal(tracing.topics.length,3);
+assert.equal(new Set(tracing.round('mixed').map(c=>c.source)).size,6);
+assert.deepEqual(plain(tracing.topics.flatMap(t=>tracing.round(t.id).map(c=>c.source)).sort()),plain(tracing.variants.map(c=>c.source).sort()));
+assert.equal(tracing.round('bogus').length,0);
+for(const c of tracing.variants){
+  assert.equal(c.checkpoints.length,3);
+  assert.equal(new Set(c.checkpoints.map(s=>s.line)).size,3);
+  const lines=c.before.split('\n');
+  for(const s of c.checkpoints){
+    assert.ok(s.line>0&&s.line<=lines.length&&s.prompt.length>20&&s.choices.length===3);
+    assert.equal(new Set(s.choices.map(x=>x[0])).size,3);
+    assert.equal(new Set(s.choices.map(x=>x[1])).size,3);
+    assert.ok(s.choices.every(x=>x[2].length>15));
+    const marked=lines.slice(), original=marked[s.line-1];
+    assert.ok(original.includes('# '+s.marker), c.source+' checkpoint location');
+    marked[s.line-1]=original.replace('# '+s.marker,'print(repr('+s.expression+'))');
+    const actual=spawnSync('python',['-c',marked.join('\n')],{encoding:'utf8'});
+    assert.equal(actual.status,0,actual.stderr);
+    assert.equal(actual.stdout.trim(),s.choices.find(x=>x[0]===s.correct)[1],c.source+' '+s.marker);
+  }
+}
+assert.deepEqual(operationStorage,practiceBytes,'Tracing must never mutate scheduled evidence');
+console.log('Code tracing: six novel snippets, 18 independently executed intermediate checkpoints and precise distinct distractors: OK');
