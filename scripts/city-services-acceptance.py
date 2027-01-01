@@ -70,6 +70,51 @@ def migration_visible(panel,out,label):
     panel.evaluate('e=>e.scrollTop=0')
     print(label,'stable migration heading through natural tick; actual migration text',card.inner_text(),flush=True)
 
+def primary_need(page,kind,output,label):
+    # The real City title lane is the existing non-map surface. No new dock
+    # row, no camera shift, no interception of Home/More, exact owned tap.
+    need=page.locator('.citizen-needs')
+    expect(need).to_be_visible(timeout=15000)
+    expect(need).to_have_attribute('data-need-kind',kind)
+    evidence=need.evaluate("""b=>{const C=Codeopolis,g=C.game,w=g.world,m=C.PopulationSimulation.summary(g.state,w),r=b.getBoundingClientRect(),
+      h=b.closest('ion-header'),hr=h.getBoundingClientRect(),home=h.querySelector('[data-codeopolis-home]'),more=h.querySelector('#codeopolisMoreButton'),
+      a=home.getBoundingClientRect(),z=more.getBoundingClientRect(),q=C.CitizenNeeds.snapshot(g.state,w),
+      own=(el,box)=>el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+      text=b.querySelector('[data-citizen-reason]'),count=b.querySelector('[data-citizen-count]');
+      return {q,x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+        title:h.querySelector('#codeopolisIonicTitle').textContent,aria:b.getAttribute('aria-label'),count:count.textContent,reason:text.textContent,
+        readable:[text,count].every(el=>el.scrollWidth<=el.clientWidth+1),
+        owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)))),
+        inLane:r.left>=a.right+5&&r.right<=z.left-5&&r.top>=hr.top&&r.bottom<=hr.bottom+1,
+        homeOwn:own(home,a),moreOwn:own(more,z),actual:[m.population,m.happiness,m.jobs,m.housingCapacity],
+        canvasTop:C.phaserCity.game.canvas.getBoundingClientRect().top,headerBottom:hr.bottom};}""")
+    assert evidence['q']['kind']==kind and evidence['title']=='City',evidence
+    assert evidence['owned'] and evidence['readable'] and evidence['inLane'] and evidence['homeOwn'] and evidence['moreOwn'] and min(evidence['w'],evidence['h'])>=44,evidence
+    q=evidence['q'];assert evidence['actual']==[q['population'],q['happiness'],q['jobs'],q['capacity']],evidence
+    assert str(q['population']) in evidence['count'] and str(q['happiness'])+'%' in evidence['count'] and q['reason'] in evidence['aria'],evidence
+    assert evidence['canvasTop']>=evidence['headerBottom']-1,evidence
+    capture(page,output,label)
+    # Observe exact capture/bubble boundary; passive income is not an action.
+    need.evaluate("""b=>{const C=Codeopolis,w=C.game.world,g=C.game,cam=C.phaserCity.roads.scene.cameras.main;
+      const snap=()=>({money:g.state.money,resources:C.ConceptResources.balances(g.state),owned:g.state.buildings,roads:w.roadTiles(),placed:w.placedBuildings().map(p=>[p.id,p.x,p.y,p.tile.placedAt]),current:g.state.current,attempts:g.state.attempts,assembly:g.state.assemblyEditorSources,solved:g.state.solved,mastery:g.state.mastery,camera:[cam.scrollX,cam.scrollY,cam.zoom]});
+      window.__needTouch=null;b.addEventListener('pointerdown',e=>{window.__needTouch={trusted:e.isTrusted,type:e.pointerType,q:C.CitizenNeeds.snapshot(g.state,w)};},{once:true,capture:true});
+      b.addEventListener('click',()=>{const before=window.__needTouch;before.after=snap()},{once:true});
+      b.addEventListener('click',()=>{if(window.__needTouch)window.__needTouch.before=snap()},{once:true,capture:true});}""")
+    page.touchscreen.tap(evidence['x'],evidence['y'])
+    if kind=='road':
+        hud=page.locator('.p1-road-hud');expect(hud).to_be_visible();expect(need).to_be_hidden()
+        assert page.evaluate("()=>Codeopolis.phaserCity.roads.guideLot")['placedAt']==q['target']['placedAt']
+        assert page.evaluate("()=>Codeopolis.game.world.world.selected")=={'x':q['target']['x'],'y':q['target']['y']}
+    elif kind=='power' and q.get('buildId')=='solar':
+        catalog=page.locator('#p1BuildingCatalog');expect(catalog).to_be_visible()
+        expect(catalog.locator('[data-review-card="solar"]')).to_contain_text('Wind Farm');expect(need).to_be_hidden()
+    trace=page.wait_for_function('()=>window.__needTouch?.after&&window.__needTouch').json_value()
+    assert trace['trusted'] and trace['type']=='touch' and trace['q']['kind']==kind and trace['before']==trace['after'],trace
+    if kind=='road':hud.get_by_role('button',name='Done').tap()
+    elif kind=='power' and q.get('buildId')=='solar':catalog.get_by_role('button',name=re.compile('Close')).first.tap()
+    expect(need).to_be_visible()
+    print(label,'primary citizen request physical owned touch, real exact action, stable title/camera/wallet/drafts',evidence,flush=True)
+
 def exact_plot_service(page,site,out,label):
     manager=page.locator('#p1BuildingManager')
     if not manager.is_visible():
@@ -229,6 +274,12 @@ def route(browser,args):
         exact_plot_service(p,site,args.out,'plot-services-320.png')
         power_map(p,site,args.out,'local-power-map-320.png')
         p.set_viewport_size({'width':390,'height':500});move.starter.R14.wait_city(p)
+        need=p.locator('.citizen-needs');expect(need).to_be_visible(timeout=15000)
+        p.locator('.hud-dock-more').tap();expect(need).to_be_hidden()
+        clear=p.get_by_role('button',name='Clear map controls',exact=True)
+        expect(clear).to_be_visible();clear.tap();expect(need).to_be_hidden()
+        p.get_by_role('button',name='Show controls',exact=True).tap();expect(need).to_be_visible()
+        primary_need(p,'road',args.out,'citizen-needs-road-390.png')
         panel=open_services(p);before=model(p);print('Actual earned service state',before,flush=True)
         capture(p,args.out,'services-initial.png')
         semantics(panel,before['summary']);migration_visible(panel,args.out,'migration-390.png')
@@ -289,6 +340,9 @@ def route(browser,args):
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
         semantics(panel,model(p)['summary'])
         capture(p,args.out,'services-320.png');migration_visible(panel,args.out,'migration-320.png')
+        panel.get_by_role('button',name='Close services').tap()
+        primary_need(p,'road',args.out,'citizen-needs-road-320.png')
+        panel=open_services(p)
         short_before=model(p);assert short_before['summary']['disconnectedBuildings'],short_before
         next_lot=short_before['summary']['disconnectedBuildings'][0]
         target=panel.locator(f'[data-service-lot="{next_lot["x"]},{next_lot["y"]}"] button[data-service-plan]')
@@ -313,6 +367,7 @@ def route(browser,args):
         panel=open_services(p);semantics(panel,model(p)['summary'])
         assert not model(p)['summary']['disconnectedBuildings']
         panel.get_by_role('button',name='Close services').tap()
+        primary_need(p,'power',args.out,'citizen-needs-power-320.png')
         p.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
         manager=p.locator('#p1BuildingManager')
         expect(manager).to_be_visible()
