@@ -3246,3 +3246,31 @@ for(const c of match.variants){
 }
 assert.deepEqual(operationStorage,practiceBytes,'Structure matching never changes scheduled evidence');
 console.log('Structure matching: nine novel concrete needs, six topic groups, bounded typed aliases, plausible distractors, executable examples: OK');
+
+// Debug the complete flawed program: actual Python executes original and
+// every single-line candidate; only the intended repair meets the contract.
+const debugging=window.CodeopolisApproachPractice.debuggingOperations;
+assert.ok(debugging,'Learn needs independent one-line debugging cards');
+assert.equal(debugging.variants.length,8);assert.equal(debugging.topics.length,4);
+assert.equal(new Set(debugging.round('mixed').map(c=>c.source)).size,8);
+assert.deepEqual(plain(debugging.topics.flatMap(t=>debugging.round(t.id).map(c=>c.source)).sort()),plain(debugging.variants.map(c=>c.source).sort()));
+assert.equal(debugging.round('bogus').length,0);
+for(const c of debugging.variants){
+  assert.ok(c.goal.length>30&&c.choices.length===3&&c.brokenOutput!==c.output);
+  assert.equal(new Set(c.choices.map(x=>x[0])).size,3);
+  const original=spawnSync('python',['-c',c.before],{encoding:'utf8'});
+  assert.equal(original.status,0,original.stderr);assert.equal(original.stdout.trim(),c.brokenOutput,c.source);
+  for(const [id,label,feedback] of c.choices){
+    assert.ok(label.includes('Line ')&&feedback.length>25);
+    const repaired=debugging.repair(c,id);
+    assert.ok(repaired&&repaired.split('\n').length===c.before.split('\n').length);
+    assert.equal(repaired.split('\n').filter((line,i)=>line!==c.before.split('\n')[i]).length,1,c.source+' '+id);
+    const execution=spawnSync('python',['-c',repaired],{encoding:'utf8'});
+    assert.equal(execution.status,0,execution.stderr);
+    if(id===c.correct)assert.equal(execution.stdout.trim(),c.output,c.source);
+    else assert.notEqual(execution.stdout.trim(),c.output,c.source+' misleading wrong repair '+id);
+  }
+  assert.equal(debugging.repair(c,'arbitrary-code'),null);
+}
+assert.deepEqual(operationStorage,practiceBytes,'Debugging cards never mutate due evidence');
+console.log('Debug the code: eight distinct full faulty Python examples, actual wrong and correct output, every one-line candidate executed and isolated: OK');
