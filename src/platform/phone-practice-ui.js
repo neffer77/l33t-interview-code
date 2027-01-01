@@ -2002,8 +2002,70 @@
     },true);
   }
 
+  // A genuine approach-return gesture can straddle a passive same-job
+  // Challenge redraw, unlike the disposable button carrying its click.
+  // Transfer only the exact route and only if the release still hits the
+  // same visible Write Python control; never accept a different lesson,
+  // job, editor owner, gesture or tab.
+  function approachWriteIdentity(view) {
+    const tab = document.querySelector('#codeopolisIonicShell')?.dataset.view
+      || document.querySelector('.tabs button.active[data-tab]')?.dataset.tab
+      || document.body.dataset.codeopolisView || 'challenge';
+    if (tab !== 'challenge' || !view?.prep || view.approach.hidden || !view.approach.isConnected
+        || !view.editor.isConnected || view.parent.id !== liveChallenge()?.id
+        || view.prepContext !== prepContext(view.parent.id)) return null;
+    return { owner: state, mission: view.parent.id, context: view.prepContext, route: JSON.stringify(view.prep) };
+  }
+
+  function bindApproachWriteTouch() {
+    let press=null,released=null,completed=null,wait=null;
+    const near=(p,e)=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<=12;
+    const clear=()=>{clearTimeout(wait);wait=null;released=null};
+    const target=e=>e?.closest?.('button[data-pp-action="approach-write"]');
+    function matches(mark) {
+      const live=approachWriteIdentity(active);
+      return !!live&&mark.owner===live.owner&&mark.mission===live.mission
+        &&mark.context===live.context&&mark.route===live.route;
+    }
+    function owns(x,y){
+      const b=target(document.elementFromPoint(x,y));
+      return !!b&&!b.disabled&&b.isConnected&&active?.approach.contains(b);
+    }
+    function finish(mark){
+      clear();
+      if(!matches(mark)||!owns(mark.x,mark.y))return false;
+      completed={x:mark.x,y:mark.y,id:mark.id,at:performance.now()};
+      const view=active;closeApproach(view,false);view.editor.focus();return true;
+    }
+    document.addEventListener('pointerdown',e=>{
+      clear();press=null;completed=null;
+      if(!e.isTrusted||e.pointerType!=='touch'||!e.isPrimary)return;
+      const b=target(e.target),identity=approachWriteIdentity(active);
+      if(identity&&b&&!b.disabled&&active.approach.contains(b))
+        press={...identity,id:e.pointerId,x:e.clientX,y:e.clientY};
+    },true);
+    document.addEventListener('pointermove',e=>{if(press?.id===e.pointerId&&!near(press,e))press=null},true);
+    document.addEventListener('pointercancel',e=>{if(press?.id===e.pointerId)press=null;if(released?.id===e.pointerId)clear()},true);
+    document.addEventListener('pointerup',e=>{
+      if(press?.id!==e.pointerId)return;
+      const p=press;press=null;
+      if(!e.isTrusted||!near(p,e)||!matches(p)||!owns(e.clientX,e.clientY))return;
+      released={...p,x:e.clientX,y:e.clientY,at:performance.now()};
+      const token=released;wait=setTimeout(()=>{if(released===token)finish(token)},100);
+    },true);
+    document.addEventListener('keydown',e=>{if(e.isTrusted){press=null;clear();completed=null}},true);
+    document.addEventListener('click',e=>{
+      if(!e.isTrusted||!e.detail)return;
+      const p=released||completed;
+      if(!p||performance.now()-p.at>=700||!(e.pointerId===p.id||near(p,e)))return;
+      if(released&&!finish(p))return;
+      completed=null;e.preventDefault();e.stopImmediatePropagation();
+    },true);
+  }
+
   function boot() {
     bindWriteTouch();
+    bindApproachWriteTouch();
     // A pending return is a layout repair, never permission to compete with
     // another tap, key, or a deliberate focus change.
     for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, e => {

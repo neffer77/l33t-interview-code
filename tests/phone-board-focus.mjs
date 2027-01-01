@@ -21,7 +21,7 @@ function harness({sameBoard=true,enabled=true,view='challenge',userMoves=false}=
     if(userMoves)doc.activeElement={other:true};
   }},document:doc,active:old,returnFocus:null,returnFrame:0,liveChallenge:()=>mission,performance:{now:()=>100},
     getComputedStyle:()=>({visibility:'visible'}),requestAnimationFrame:f=>{events.push(f);return events.length},cancelAnimationFrame(){},
-    bindWriteTouch(){},mount(){},MutationObserver:class{observe(){}},queueMicrotask:f=>f()});
+    bindWriteTouch(){},bindApproachWriteTouch(){},mount(){},MutationObserver:class{observe(){}},queueMicrotask:f=>f()});
   vm.runInContext(restore+boot+';globalThis.restore=restoreReturnFocus;globalThis.setup=boot;',ctx);
   ctx.schedule=()=>{ctx.active=next;ctx.restore(next)};
   ctx.setup();
@@ -190,3 +190,41 @@ for(const fixture of [
   if(['max-profit','binary-search'].includes(fixture.id)){const prep=view.prep;ctx.approachJobBrief=()=>null;const cold={parent:view.parent,approach:element('section')};ctx.restore(cold,prep);assert.equal(cold.prep,undefined,'Unresolved/stale actual City origin must not expose gated operations');ctx.approachJobBrief=()=>fixture.brief;ctx.restore(cold,prep);assert.equal(cold.prep.mode,fixture.mode);assert.equal(cold.prep.answers[0],fixture.correct);}
   console.log(fixture.title+' actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
 }
+
+// A real press on the approach Write Python button must survive an exact
+// passive replacement; the release point still belongs to the same action.
+const approachTouchSource=source.slice(source.indexOf('  function approachWriteIdentity('),source.indexOf('  function boot()'));
+assert.ok(approachTouchSource.includes('function bindApproachWriteTouch'),'Approach Write Python requires a bounded trusted return handoff');
+function approachTouchHarness(){
+  let owner={},mission='two-sum',job='',tab='challenge',hit=null,finishes=0,clock=0;
+  const handlers={},timers=new Map(),doc={body:{dataset:{codeopolisView:'challenge'}},
+    addEventListener(type,f){(handlers[type]||=[]).push(f)},querySelector(){return {dataset:{view:tab}}},elementFromPoint(){return hit}};
+  const createView=(prep={mode:'missed-card',id:'dictionary-order',revealed:true,retry:false})=>{
+    const button={dataset:{ppAction:'approach-write'},disabled:false,isConnected:true,closest(){return this}};
+    const approach={hidden:false,isConnected:true,contains:b=>b===button,querySelector(){return button}};
+    return {parent:{id:mission},prep,prepContext:job,approach,editor:{isConnected:true,focus(){}},button};
+  };
+  const original=createView();hit=original.button;
+  const ctx=vm.createContext({document:doc,state:owner,active:original,liveChallenge:()=>({id:mission}),prepContext:()=>job,
+    performance:{now:()=>clock},setTimeout:f=>{timers.set(++clock,f);return clock},clearTimeout:id=>timers.delete(id),
+    closeApproach(v){finishes++;v.prep=null;v.approach.hidden=true;}});
+  vm.runInContext(approachTouchSource+';bindApproachWriteTouch();',ctx);
+  const fire=(type,target=hit,extra={})=>{const e={target,isTrusted:true,isPrimary:true,pointerType:'touch',pointerId:1,clientX:10,clientY:10,detail:1,
+    preventDefault(){},stopImmediatePropagation(){},...extra};for(const f of handlers[type]||[])f(e)};
+  return {original,fire,replace(prep){ctx.active.button.isConnected=false;ctx.active.approach.isConnected=false;ctx.active.editor.isConnected=false;ctx.active=createView(prep);hit=ctx.active.button;return ctx.active},
+    changeJob(){job='other'},changeTab(){tab='city'},changeOwner(){ctx.state={}},changeMission(){mission='valid-parens'},wrongHit(){hit={closest(){return null}}},
+    tick(){for(const f of [...timers.values()])f()},finishCount:()=>finishes};
+}
+{
+  const h=approachTouchHarness();h.fire('pointerdown');const next=h.replace();
+  h.fire('pointerup',h.original.button);h.fire('click',next.button);h.tick();
+  assert.equal(h.finishCount(),1,'same exact prep/native release commits once after passive DOM replacement');
+}
+for(const stale of ['different-prep','job','tab','owner','mission','different-point','cancel','drag']){
+  const h=approachTouchHarness();h.fire('pointerdown');h.replace(stale==='different-prep'?{mode:'job'}:undefined);
+  if(stale==='job')h.changeJob();if(stale==='tab')h.changeTab();if(stale==='owner')h.changeOwner();
+  if(stale==='mission')h.changeMission();if(stale==='different-point')h.wrongHit();
+  if(stale==='cancel')h.fire('pointercancel');if(stale==='drag')h.fire('pointermove',undefined,{clientX:80});
+  h.fire('pointerup');h.tick();assert.equal(h.finishCount(),0,'stale/cancelled press cannot return: '+stale);
+}
+console.log('Approach Write Python native press: exact same owner/job/prep, actual release hit, redraw and one-shot; stale route/cancel/drag rejected.');

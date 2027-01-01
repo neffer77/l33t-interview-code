@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -497,6 +498,46 @@ def verify_anytime_python_practice(browser,args):
             touch(button('Back to Learn'))
             expect(grid).to_be_visible()
             assert ordinary()==fresh and missed_bytes()==[],'Free practice on untouched city created progress or due evidence'
+            def complete_practice():
+                touch(button('Complete the code'));expect(card).to_have_attribute('data-practice-mode','completion')
+                touch(button('Mixed code completion · 15 cards'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','stack-push')
+                expect(card).to_contain_text('stack = [2, 5]')
+                field=card.locator('#freePythonCompletion')
+                expect(field).to_have_value('')
+                expect(button('Check code')).to_be_disabled()
+                expect(card.locator('[data-free-python-completion-choice]')).to_have_count(0)
+                touch(field);page.keyboard.type('stack = [11]')
+                expect(field).to_have_value('stack = [11]')
+                input_node=field.element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert input_node.evaluate("b=>b.isConnected&&b===document.getElementById('freePythonCompletion')")
+                expect(field).to_have_value('stack = [11]')
+                touch(button('Check code'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('loses the earlier items')
+                expect(card).to_contain_text('stack.append(11)')
+                next_node=button('Next').element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                touch(button('Retry'));expect(field).to_have_value('')
+                touch(field);page.keyboard.type('stack.append( 11 )')
+                touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                expect(card).to_contain_text('[2, 5, 11]')
+                touch(button('Next'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','dictionary-lookup')
+                expect(field).to_have_value('')
+                touch(button('Show choices'))
+                choice=card.locator('[data-free-python-completion-choice]').filter(has_text='6 in counts.values()')
+                touch(choice);expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('checks values instead of keys')
+                touch(button('Retry'));touch(button('Show choices'))
+                touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^6 in counts$')))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            complete_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'Typed practice on untouched city changed progress or due evidence'
             # Deliberately create real same-job partial drafts and one genuine
             # old missed operation. Practice must not disturb either record.
             tab('challenge')
@@ -559,6 +600,17 @@ def verify_anytime_python_practice(browser,args):
             assert page.evaluate('()=>Date.now()')==due and missed_bytes()==saved
             tab('learning')
             dictionary_practice()
+            # At the exact due boundary, independent completion practice of
+            # the same family does not answer or retire the scheduled recall.
+            touch(button('Complete the code'));touch(button('Dictionaries and sets · 3 cards'))
+            touch(card.locator('#freePythonCompletion'));page.keyboard.type('6 in counts')
+            touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Next'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','dictionary-order')
+            expect(card).to_contain_text('positions = {10: 2}')
+            touch(card.locator('#freePythonCompletion'));page.keyboard.type('positions[10]')
+            touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Back to Learn'))
             assert missed_bytes()==saved and ordinary()==baseline
             tab('stats')
             expect(due_card).to_contain_text('1 operation due')
@@ -573,7 +625,7 @@ def verify_anytime_python_practice(browser,args):
                 tab('learning');touch(button('Mixed practice · 15 cards'))
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
-            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native practice, wrong/right Retry/Next, same feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction and typed completion, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
 
 
 def verify_dictionary_operations(browser,args):
@@ -723,8 +775,48 @@ def verify_missed_operation_recall(browser,args,width,height):
         reopen()
         expect(panel.locator('[data-missed-result]')).to_contain_text('Latest: Correct')
         assert record()==final
-        touch(name('Write Python'))
+        # The previous normal failed here, with the hidden typed editor value
+        # passing even though Assemble never became discoverable. Prove the
+        # actual native return across one deliberate real same-route redraw,
+        # while keeping the same pointer location and exact due evidence.
+        write=name('Write Python');write.scroll_into_view_if_needed()
+        trace=write.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          window.__missedWriteTrace=[];window.__missedWriteNode=b;
+          for(const type of ['pointerdown','pointerup','pointercancel','click'])document.addEventListener(type,e=>{
+            window.__missedWriteTrace.push({type,trusted:e.isTrusted,pointer:e.pointerType,
+              target:e.target.closest?.('button')?.dataset.ppAction||null,x:e.clientX,y:e.clientY,
+              hit:document.elementFromPoint(e.clientX,e.clientY)?.closest?.('button')?.dataset.ppAction||null});},true);
+          return {x,y,w:r.width,h:r.height,owned:[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))))};
+        }""")
+        assert trace['owned'] and min(trace['w'],trace['h'])>=44,trace
+        device=ctx.new_cdp_session(page)
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':trace['x'],'y':trace['y']}]})
+        changed=None;ended=False
+        try:
+            page.evaluate('()=>renderChallenge()')
+            page.wait_for_function("""()=>!window.__missedWriteNode.isConnected&&!!document.querySelector('[data-approach-practice] [data-pp-action="approach-write"]')""",timeout=5000)
+            changed=page.evaluate("""p=>{const button=document.elementFromPoint(p.x,p.y)?.closest?.('button');
+              return {detached:!window.__missedWriteNode.isConnected,hit:button?.dataset.ppAction||null,
+                route:document.querySelector('[data-approach-practice]')?.dataset.ppSection,current:state.current,events:window.__missedWriteTrace};}""",trace)
+            assert changed['detached'] and changed['hit']=='approach-write' and changed['route']=='missed-card' and changed['current']=='two-sum',changed
+            assert any(e['type']=='pointerdown' and e['trusted'] and e['pointer']=='touch' and e['target']=='approach-write' for e in changed['events']),changed
+            device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});ended=True
+            expect(editor).to_be_visible(timeout=10000)
+            expect(page.locator('#challengeTab .pp-switch')).to_be_visible()
+        except Exception:
+            print('Missed operation Write Python native route diagnostic',width,trace,changed,page.evaluate("""()=>({current:state.current,view:document.querySelector('#codeopolisIonicShell')?.dataset.view,
+              events:window.__missedWriteTrace,route:document.querySelector('[data-approach-practice]')?.dataset.ppSection,
+              active:document.activeElement?.id,buttons:[...document.querySelectorAll('#challengeTab .pp-switch button')].map(b=>[b.textContent,b.getClientRects().length]),
+              routeStorage:sessionStorage.getItem('codeopolis.phonePractice.route')})"""),flush=True)
+            if args.out:page.screenshot(path=str(args.out/f'missed-write-return-failure-{width}x{height}.png'))
+            if not ended:device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+            raise
+        finally:
+            device.detach()
+        result=page.evaluate('()=>window.__missedWriteTrace')
+        print(f'{width}x{height} actual native Write Python return across detached same missed card:',trace,changed,result,flush=True)
         expect(editor).to_have_value(DRAFT)
+        assert record()==final and ledger()==before
         touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
         touch(board.get_by_role('button',name='Write Python',exact=True))

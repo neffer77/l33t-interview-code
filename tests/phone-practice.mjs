@@ -3200,3 +3200,29 @@ for(const v of mixed){
 }
 assert.deepEqual(operationStorage,practiceBytes,'Free registry never changes scheduled recall evidence');
 console.log('Anytime Python Practice: 15 distinct source-mapped executable snippets, interleaved mixed + seven complete topic families, exact output and unchanged due bytes: OK');
+
+// Complete code: separate fixed templates; never evaluate submitted text.
+const completion=window.CodeopolisApproachPractice.completionOperations;
+assert.ok(completion,'Learn needs optional typed Python completion');
+assert.equal(completion.variants.length,15);
+assert.deepEqual(plain(completion.variants.map(c=>c.source).sort()),plain(missed.cards.map(c=>c.id).sort()));
+for(const c of completion.round('mixed')){
+  assert.equal(c.before.split('___').length,2,c.source);
+  assert.notEqual(c.before,freePractice.variants.find(v=>v.source===c.source).before);
+  assert.ok(c.goal.length>15&&c.explanation.length>20&&c.choices.length===3);
+  for(const code of c.accepted){
+    assert.equal(completion.check(c,code).correct,true,c.source);
+    assert.equal(completion.check(c,'  '+code+'  ').correct,true,c.source);
+    const r=spawnSync('python',['-c',c.before.replace('___',code)],{encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),c.output,c.source);
+  }
+  for(const wrong of c.choices.filter(o=>!c.accepted.includes(o[0]))){
+    assert.equal(completion.check(c,wrong[0]).correct,false,c.source);
+    const r=spawnSync('python',['-c',c.before.replace('___',wrong[0])],{encoding:'utf8'});
+    assert.ok(r.status!==0||r.stdout.trim()!==c.output,'Misconception must change behavior: '+c.source+' '+wrong[0]);
+  }
+  assert.equal(completion.check(c,'__import__("os").system("echo nope")').correct,false);
+  assert.equal(completion.check(c,c.accepted[0]+'\nprint(88)').correct,false);
+}
+assert.deepEqual(operationStorage,practiceBytes,'Completion never changes scheduled evidence');
+console.log('Complete the code: 15 distinct operation templates, executable reference/equivalent/wrong-form oracle, pure bounded checker: OK');
