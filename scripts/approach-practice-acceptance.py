@@ -775,8 +775,48 @@ def verify_missed_operation_recall(browser,args,width,height):
         reopen()
         expect(panel.locator('[data-missed-result]')).to_contain_text('Latest: Correct')
         assert record()==final
-        touch(name('Write Python'))
+        # The previous normal failed here, with the hidden typed editor value
+        # passing even though Assemble never became discoverable. Prove the
+        # actual native return across one deliberate real same-route redraw,
+        # while keeping the same pointer location and exact due evidence.
+        write=name('Write Python');write.scroll_into_view_if_needed()
+        trace=write.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+          window.__missedWriteTrace=[];window.__missedWriteNode=b;
+          for(const type of ['pointerdown','pointerup','pointercancel','click'])document.addEventListener(type,e=>{
+            window.__missedWriteTrace.push({type,trusted:e.isTrusted,pointer:e.pointerType,
+              target:e.target.closest?.('button')?.dataset.ppAction||null,x:e.clientX,y:e.clientY,
+              hit:document.elementFromPoint(e.clientX,e.clientY)?.closest?.('button')?.dataset.ppAction||null});},true);
+          return {x,y,w:r.width,h:r.height,owned:[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))))};
+        }""")
+        assert trace['owned'] and min(trace['w'],trace['h'])>=44,trace
+        device=ctx.new_cdp_session(page)
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':trace['x'],'y':trace['y']}]})
+        changed=None;ended=False
+        try:
+            page.evaluate('()=>renderChallenge()')
+            page.wait_for_function("""()=>!window.__missedWriteNode.isConnected&&!!document.querySelector('[data-approach-practice] [data-pp-action="approach-write"]')""",timeout=5000)
+            changed=page.evaluate("""p=>{const button=document.elementFromPoint(p.x,p.y)?.closest?.('button');
+              return {detached:!window.__missedWriteNode.isConnected,hit:button?.dataset.ppAction||null,
+                route:document.querySelector('[data-approach-practice]')?.dataset.ppSection,current:state.current,events:window.__missedWriteTrace};}""",trace)
+            assert changed['detached'] and changed['hit']=='approach-write' and changed['route']=='missed-card' and changed['current']=='two-sum',changed
+            assert any(e['type']=='pointerdown' and e['trusted'] and e['pointer']=='touch' and e['target']=='approach-write' for e in changed['events']),changed
+            device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});ended=True
+            expect(editor).to_be_visible(timeout=10000)
+            expect(page.locator('#challengeTab .pp-switch')).to_be_visible()
+        except Exception:
+            print('Missed operation Write Python native route diagnostic',width,trace,changed,page.evaluate("""()=>({current:state.current,view:document.querySelector('#codeopolisIonicShell')?.dataset.view,
+              events:window.__missedWriteTrace,route:document.querySelector('[data-approach-practice]')?.dataset.ppSection,
+              active:document.activeElement?.id,buttons:[...document.querySelectorAll('#challengeTab .pp-switch button')].map(b=>[b.textContent,b.getClientRects().length]),
+              routeStorage:sessionStorage.getItem('codeopolis.phonePractice.route')})"""),flush=True)
+            if args.out:page.screenshot(path=str(args.out/f'missed-write-return-failure-{width}x{height}.png'))
+            if not ended:device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+            raise
+        finally:
+            device.detach()
+        result=page.evaluate('()=>window.__missedWriteTrace')
+        print(f'{width}x{height} actual native Write Python return across detached same missed card:',trace,changed,result,flush=True)
         expect(editor).to_have_value(DRAFT)
+        assert record()==final and ledger()==before
         touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
         touch(board.get_by_role('button',name='Write Python',exact=True))
