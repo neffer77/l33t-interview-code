@@ -136,6 +136,49 @@ def owned_center(button):
     return hit
 
 
+def exact_child_with_controls(page, landmark_id, force=False, prove_restore=False):
+    # The critical-crisis alert legitimately occupies a dock slot. When the
+    # art-oriented frame puts the exact occupied child under a dock button,
+    # use the game's existing player-visible More → Clear map controls.
+    # No camera rewrite, changed tile, offset click or hidden-DOM action.
+    child=choose_target(page,landmark_id,anchor=True)
+    exact={'x':child['x'],'y':child['y']}
+    assert child['inverseTile']==exact,child
+    if not child['visible'] or force:
+        if not child['visible']:
+            dock=page.evaluate("""p=>!!document.elementFromPoint(p.px,p.py)?.closest('.hud-dock')""",child)
+            assert dock,child
+        prior_art=snapshot(page,landmark_id)
+        world_state=lambda:page.evaluate("""()=>{const w=Codeopolis.game.world,c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+          return {selected:w.world.selected,tool:w.world.tool,camera:[c.scrollX,c.scrollY,c.zoom],
+            placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt,w.buildingLevel(b.x,b.y)]).sort()};}""")
+        prior_world=world_state()
+        more=page.locator('.hud-dock-more')
+        restore=page.get_by_role('button',name='Show controls',exact=True)
+        def clear_controls():
+            if more.get_attribute('aria-expanded')!='true':more.tap()
+            clear=page.get_by_role('button',name='Clear map controls',exact=True)
+            expect(clear).to_be_visible();clear.scroll_into_view_if_needed()
+            hit=owned_center(clear)
+            page.touchscreen.tap(hit['x'],hit['y'])
+            expect(page.locator('.hud-dock')).not_to_be_visible()
+            expect(restore).to_be_visible()
+        clear_controls()
+        if prove_restore:
+            hit=owned_center(restore);page.touchscreen.tap(hit['x'],hit['y'])
+            expect(more).to_be_visible();expect(restore).not_to_be_visible()
+            clear_controls()
+        wait_for_map_frame(page)
+        revised=choose_target(page,landmark_id,anchor=True)
+        assert {'x':revised['x'],'y':revised['y']}==revised['inverseTile']==exact,revised
+        assert revised['visible'] and revised['receiver']=='city canvas',revised
+        assert snapshot(page,landmark_id)==prior_art and world_state()==prior_world,(prior_world,world_state())
+        print('Exact child-cell dock access with genuine Clear controls; no camera/plot mutation:',json.dumps({'before':child,'after':revised},sort_keys=True),flush=True)
+        child=revised
+    assert child['visible'] and child['receiver']=='city canvas',child
+    return child
+
+
 def install_tier_probe(page, landmark_id, level):
     # Passive capture only. Leave the physical tap and immediate viewport
     # resize sequence untouched. No renderer refresh, model write or retry.
@@ -401,10 +444,10 @@ def verify_stale_upgrade_press(page, manager, landmark_id):
         # selection, never by setting the target for the actual paid action.
         focus_landmark(page,landmark_id,inspect_child=True)
         wait_for_map_frame(page)
-        child=choose_target(page,landmark_id,anchor=True)
-        assert child['visible'],child
+        child=exact_child_with_controls(page,landmark_id)
         page.touchscreen.tap(child['px'],child['py'])
         expect(manager.locator('.p1-manager-title')).to_contain_text(LANDMARKS[landmark_id][0])
+        expect(page.get_by_role('button',name='Show controls',exact=True)).not_to_be_visible()
         expect(upgrade).to_be_enabled()
     # Existing verify_upgrade_preview performs the actual correct payment,
     # exact receipt/debit/renderer and immediate viewport resize after this.
@@ -531,8 +574,7 @@ def run(browser, args):
       return !s.cameras.main.panEffect.isRunning && s.sys.isActive();
     }""")
     wait_for_map_frame(page)
-    child = choose_target(page, landmark_id, anchor=True)
-    assert child["visible"], child
+    child = exact_child_with_controls(page,landmark_id)
     page.evaluate("""() => {
       window.__landmarkSelected=[];
       Codeopolis.events.on('world:selected', row=>window.__landmarkSelected.push(row));
@@ -546,6 +588,7 @@ def run(browser, args):
               f"{page.evaluate('() => Codeopolis.game.world.world.selected')}", flush=True)
         raise
     expect(manager.locator(".p1-manager-title")).to_contain_text(name)
+    expect(page.get_by_role('button',name='Show controls',exact=True)).not_to_be_visible()
     expect(manager.locator(".p1-manager-note")).to_contain_text("2×2 footprint")
     if not args.before:
         op=manager.locator(".p1-plot-operation[data-plot-operation]")
@@ -632,30 +675,7 @@ def verify_dedicated_upgrade(page, landmark_id, before, upgraded, errors, out,ru
 
     focus_landmark(page, landmark_id, inspect_child=True)
     wait_for_map_frame(page)
-    child = choose_target(page, landmark_id, anchor=True)
-    if landmark_id == 'knowledge-exchange' or not child["visible"]:
-        # Real player escape hatch: hide the bottom dock, not the target or
-        # the assertion. Keep the exact occupied child tile and trusted tap.
-        more=page.locator('.hud-dock-more')
-        def clear_controls():
-            if more.get_attribute('aria-expanded')!='true':more.tap()
-            clear=page.get_by_role('button',name='Clear map controls',exact=True)
-            expect(clear).to_be_visible()
-            clear.tap()
-            expect(page.locator('.hud-dock')).not_to_be_visible()
-            expect(page.get_by_role('button',name='Show controls',exact=True)).to_be_visible()
-        before_clear=snapshot(page,landmark_id)
-        clear_controls()
-        restore=page.get_by_role('button',name='Show controls',exact=True)
-        restore.tap()
-        expect(more).to_be_visible()
-        expect(restore).not_to_be_visible()
-        clear_controls()
-        wait_for_map_frame(page)
-        child = choose_target(page, landmark_id, anchor=True)
-        assert snapshot(page,landmark_id)==before_clear,'Clearing the dock must not change the landmark'
-        print(f'Exact child-cell access after clearing occupied controls: {child}',flush=True)
-    assert child["visible"], child
+    child = exact_child_with_controls(page,landmark_id,force=landmark_id=='knowledge-exchange',prove_restore=True)
     assert [child["x"],child["y"]]==[before["pos"][0]+1,before["pos"][1]+1],child
     page.touchscreen.tap(child["px"], child["py"])
     manager = page.locator("#p1BuildingManager")
