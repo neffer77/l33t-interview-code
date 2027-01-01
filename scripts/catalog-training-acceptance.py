@@ -244,6 +244,58 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
             expect(card.locator('[data-catalog-missing]')).to_contain_text('Coins' if coins else '1 Trade')
             expect(card.locator('[data-build-id]')).to_be_disabled()
             expect(card).to_contain_text('Earn missing '+label+' for this purchase')
+            if not coins:
+                # A deliberate build goal is independent of funding origin.
+                # Only the established earned city was cloned; wallet lowered
+                # above. The following plan, judge, payment and placement are real.
+                fab=p.locator('#p1BuildFab')
+                def goal_touch(btn,attr):
+                    expect(btn).to_be_visible();expect(btn).to_be_enabled();btn.scroll_into_view_if_needed()
+                    hit=btn.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+                      owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+                    assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                    touch(btn,attr)
+                def plan_id():
+                    return p.evaluate('()=>state.learningCity?.purchaseGoal?.buildingId||null')
+                def plan_invariants():
+                    row=snap(p)
+                    return {**{k:row[k] for k in ('current','drafts','active','pending','worldJob','owned','placed','earnedResources','history','reward')},
+                            'learning':p.evaluate("()=>({assembly:state.assemblyEditorSources||null,mastery:state.mastery,xp:state.xp,solved:state.solved})")}
+                unchanged=plan_invariants()
+                selection=lambda:p.evaluate('()=>({selected:Codeopolis.game.world.world.selected,tool:Codeopolis.game.world.world.tool})')
+                old_selection=selection()
+                p.evaluate("""()=>{window.__planSpends=[];Codeopolis.events.on('economy:spent',e=>{
+                    if(/^(building|upgrade):/.test(e.source||''))window.__planSpends.push(e)
+                })}""")
+                goal_touch(card.locator('[data-plan-building="house"]'),'data-plan-building')
+                expect(card.locator('[data-build-plan-status="house"]')).to_contain_text('Still needed: 1 Trade')
+                expect(card.locator('[data-plan-building="house"]')).to_have_attribute('aria-pressed','true')
+                assert plan_id()=='house' and plan_invariants()==unchanged
+                # Replace with a second actual catalog row, remove it, then
+                # set the intended House again. Neither action begins coding.
+                park=card_for(cat,'park')
+                goal_touch(park.locator('[data-plan-building="park"]'),'data-plan-building')
+                assert plan_id()=='park'
+                expect(card.locator('[data-plan-building="house"]')).to_have_attribute('aria-pressed','false')
+                goal_touch(park.locator('[data-plan-building="park"]'),'data-plan-building')
+                assert plan_id() is None
+                goal_touch(card.locator('[data-plan-building="house"]'),'data-plan-building')
+                assert plan_id()=='house' and plan_invariants()==unchanged and selection()==old_selection
+                assert p.evaluate('()=>window.__planSpends')==[]
+                touch(cat.get_by_role('button',name='Close building catalog'))
+                expect(fab).to_have_attribute('data-planned-building','house')
+                expect(fab).to_have_attribute('data-plan-ready','false')
+                expect(fab).to_have_attribute('aria-label',re.compile(r'Build goal: Housing Block.*Still needed: 1 Trade'))
+                p.reload(wait_until='domcontentloaded');R14.wait_city(p)
+                manager=p.locator('#p1BuildingManager')
+                if manager.is_visible():touch(manager.get_by_role('button',name='Close',exact=True))
+                expect(fab).to_have_attribute('data-planned-building','house')
+                assert plan_id()=='house' and plan_invariants()==unchanged
+                goal_touch(fab,'data-planned-building')
+                cat=p.locator('#p1BuildingCatalog:not(.hidden)');card=cat.locator('[data-review-card="house"]')
+                expect(card).to_be_visible()
+                expect(card.locator('[data-catalog-missing]')).to_contain_text('1 Trade')
+                assert shortfall(q()) and q()['economyCost']==cost
             jobs=card.locator('[data-training-challenge]');expect(jobs.first).to_be_visible()
             action=None
             for i in range(jobs.count()):
@@ -302,6 +354,18 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
             expect(card.locator('[data-catalog-missing]')).to_have_count(0)
             expect(card.locator('[data-training-challenge]')).to_have_count(0)
             assert q()['economyCost']==cost and q()['affordable']
+            if not coins:
+                assert plan_id()=='house'
+                expect(card.locator('[data-build-plan-status="house"]')).to_have_text('Your build goal · Ready')
+                expect(fab).to_have_attribute('data-plan-ready','true')
+                # The City shortcut reports the now-funded goal and explicitly
+                # reopens its current quote rather than a different building.
+                touch(cat.get_by_role('button',name='Close building catalog'))
+                expect(fab).to_have_attribute('aria-label',re.compile('Build goal: Housing Block · Ready'))
+                goal_touch(fab,'data-planned-building')
+                card=cat.locator('[data-review-card="house"]');expect(card).to_be_visible()
+                expect(card.locator('[data-build-id]')).to_be_enabled()
+                assert snap(p)['owned']==funded['owned'] and snap(p)['placed']==funded['placed']
             # Observe the exact synchronous price and resource delta around
             # the actual purchase call; passive city ticks are not charges.
             p.evaluate("""()=>{const E=Codeopolis.MultiResourceEconomy,orig=E.purchaseBuilding;
@@ -321,11 +385,17 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
                 assert len(p.evaluate('()=>window.__projectDebits'))==1
             finally:p.evaluate('()=>window.__restoreQuotedPurchase()')
             paid=snap(p)
+            if not coins:assert plan_id()=='house','purchase alone must not complete the placement goal'
             touch(hud.get_by_role('button',name='Cancel',exact=True));expect(hud).to_be_hidden()
             assert snap(p)['owned']==paid['owned'] and snap(p)['placed']==paid['placed']
             p.reload(wait_until='domcontentloaded');R14.wait_city(p)
             cat=open_catalog(p);card=card_for(cat,'house')
             expect(card.locator('[data-catalog-cost]')).to_contain_text('No second payment')
+            if not coins:
+                assert plan_id()=='house'
+                expect(fab).to_have_attribute('aria-label',re.compile(r'Build goal: Housing Block · Place paid.*No second payment'))
+                expect(card).to_have_attribute('data-review-card','house')
+                expect(card.locator('[data-build-plan-status="house"]')).to_have_text('Your build goal · Place paid')
             expect(card.locator('[data-training-challenge]')).to_have_count(0)
             p.evaluate("()=>{window.__resumeDebits=[];Codeopolis.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__resumeDebits.push(e)})}")
             touch(card.locator('[data-build-id]'),'data-build-id');expect(hud).to_contain_text('Place Housing Block')
@@ -335,8 +405,14 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
             assert final['owned']==paid['owned'] and len(final['placed'])==len(paid['placed'])+1 and ['house',site['x'],site['y']] in final['placed'],final
             assert p.evaluate('()=>window.__resumeDebits')==[],'Paid inventory must not be charged on resume/placement'
             assert final['history']==paid['history'] and final['reward']==paid['reward'] and final['earnedResources']==paid['earnedResources']
+            if not coins:
+                assert plan_id() is None
+                expect(fab).not_to_have_attribute('data-planned-building','house')
             p.reload(wait_until='domcontentloaded');R14.wait_city(p)
             assert snap(p)['owned']==final['owned'] and snap(p)['placed']==final['placed']
+            if not coins:
+                assert plan_id() is None
+                print(f'{width}x{height}: actual sticky Build goal replace/remove, cold current quote, genuine Trade grant, paid cancel/cold, matching placement retires and never purchases twice: OK',flush=True)
             print(f'{width}x{height} actual eligible {label} job, real judged direct grant, exact quote and purchase, cancel/cold/place with no second charge: OK',flush=True)
 
 def upgrade_coin_funding(b,args,storage,quote):

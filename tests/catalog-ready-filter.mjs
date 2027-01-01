@@ -169,3 +169,42 @@ vm.runInNewContext(fs.readFileSync('src/civilization/manual-construction-loop.js
   assert.deepEqual(opens,[tile,tile],'ordinary nonstarter selection stays unchanged');
 }
 console.log('Actual selection event: fresh/unfinished supplies stay reachable; earned/ordinary empty tile still opens Build.');
+
+// A player-chosen building target is not a reservation, training mission,
+// saved quote, or entitlement. Live status comes from the real current row.
+const B=C.BuildingCatalogUI;
+assert.equal(typeof B.planBuilding,'function','ordinary catalog needs a durable optional building goal');
+const plannedState={money:65,buildings:[],current:'two-sum',attempts:{'two-sum':'draft'},learningCity:{active:{challengeId:'stock'},pending:{buildingId:'market'},goal:{buildingId:'lab'}}};
+const planRows=[{def:{id:'house',name:'Housing Block'},economyCost:{money:80,resources:{trade:2}},missing:{money:15,resources:{trade:1}},owned:0,locked:null,affordable:false},
+  {def:{id:'park',name:'Recovery Park'},economyCost:{money:30,resources:{}},missing:{money:0,resources:{}},owned:0,locked:null,affordable:true}];
+C.BuildingRegistry={catalog:()=>planRows,status:(_w,_s,id)=>planRows.find(r=>r.def.id===id)};
+const planWorld={buildingDef:id=>planRows.find(r=>r.def.id===id)?.def,tile:(x,y)=>x===3&&y===4?{buildingId:'house',placedAt:123}:null};
+const stable=JSON.stringify(plannedState);
+const stale=JSON.parse(stable);stale.learningCity.purchaseGoal={buildingId:'obsolete'};
+assert.equal(B.buildPlan(stale,planWorld),null,'unknown saved id must not become the registry fallback free building');
+assert.equal(B.planBuilding(plannedState,planWorld,'unknown'),false);assert.equal(JSON.stringify(plannedState),stable);
+assert.equal(B.planBuilding(plannedState,planWorld,'house'),true);
+assert.equal(B.buildPlan(plannedState,planWorld).quote.missing,'15 Coins · 1 Trade');
+assert.equal(B.buildPlan(plannedState,planWorld).quote.status,'Need supplies');
+let copy=JSON.parse(JSON.stringify(plannedState));delete copy.learningCity.purchaseGoal;assert.equal(JSON.stringify(copy),stable);
+planRows[0].missing={money:0,resources:{trade:1}};
+assert.equal(B.buildPlan(plannedState,planWorld).quote.missing,'1 Trade');
+planRows[0].affordable=true;planRows[0].missing={money:0,resources:{}};
+assert.equal(B.buildPlan(plannedState,planWorld).quote.status,'Ready');
+planRows[0].owned=1;
+assert.equal(B.buildPlan(plannedState,planWorld).quote.status,'Paid · Place');
+assert.equal(B.buildPlan(plannedState,planWorld).quote.missing,'');
+assert.equal(B.planBuilding(plannedState,planWorld,'park'),true);
+assert.equal(B.buildPlan(plannedState,planWorld).id,'park');
+assert.equal(B.clearBuildPlan(plannedState,'house'),false);
+assert.equal(B.clearBuildPlan(plannedState,'park'),true);
+assert.equal(B.buildPlan(plannedState,planWorld),null);
+assert.equal(B.planBuilding(plannedState,planWorld,'house'),true);
+const exact={id:'house',x:3,y:4,placedAt:123,fromInventory:true};
+for(const invalid of [{...exact,id:'park'},{...exact,fromInventory:false},{...exact,moved:true},{...exact,placedAt:124},{...exact,x:2}])assert.equal(B.confirmPlannedPlacement(plannedState,planWorld,invalid),false);
+assert.equal(B.buildPlan(plannedState,planWorld).id,'house');
+assert.equal(B.confirmPlannedPlacement(plannedState,planWorld,exact),true);
+assert.equal(B.confirmPlannedPlacement(plannedState,planWorld,exact),false);
+assert.equal(B.buildPlan(plannedState,planWorld),null);
+copy=JSON.parse(JSON.stringify(plannedState));delete copy.learningCity.purchaseGoal;assert.equal(JSON.stringify(copy),stable);
+console.log('Build plan: exact live quote, goal replacement/cancel/persist, unrelated and moving/free/stale placement rejected, actual paid matching placement clears only once.');

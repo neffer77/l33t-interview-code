@@ -28,9 +28,36 @@
         missing:row.owned?'':named(row.missing||{}),status,
         action:row.locked?'Locked':row.owned?`Place owned ×${row.owned}`:row.affordable?'Build':'Need supplies'};
     }
+    // A bookmark for the next ordinary building, never a reservation,
+    // a saved price, or a learning-job origin. Read the real current quote.
+    static buildPlan(state,world){
+      const id=state?.learningCity?.purchaseGoal?.buildingId;
+      if(typeof id!=='string'||id==='camp'||!world?.buildingDef?.(id))return null;
+      const row=C.BuildingRegistry?.status?.(world,state,id);
+      if(!row?.def||row.def.id!==id)return null;
+      return {id,name:row.def.name||id,row,quote:BuildingCatalogUI.ordinaryQuote(row)};
+    }
+    static planBuilding(state,world,id){
+      if(typeof id!=='string'||C.ManualConstructionLoop?.starterOffer?.(state,world)||C.ManualConstructionLoop?.unclaimedStarter?.(state,world))return false;
+      const row=C.BuildingRegistry?.catalog?.(world,state)?.find(r=>r.def.id===id);
+      if(!row)return false;
+      const learning=state.learningCity||(state.learningCity={});
+      if(learning.purchaseGoal?.buildingId===id)return false;
+      learning.purchaseGoal={buildingId:id};return true;
+    }
+    static clearBuildPlan(state,id){
+      if(typeof id!=='string'||state?.learningCity?.purchaseGoal?.buildingId!==id)return false;
+      state.learningCity.purchaseGoal=null;return true;
+    }
+    static confirmPlannedPlacement(state,world,receipt){
+      if(!receipt?.fromInventory||receipt.moved||!Number.isFinite(receipt.placedAt)||
+        state?.learningCity?.purchaseGoal?.buildingId!==receipt.id)return false;
+      const lot=world?.tile?.(receipt.x,receipt.y);
+      return lot?.buildingId===receipt.id&&lot.placedAt===receipt.placedAt&&BuildingCatalogUI.clearBuildPlan(state,receipt.id);
+    }
     static ready(row){return !row.locked&&!!(row.owned||row.affordable)}
     static visibleRows(rows,filter){return filter==="ready"?rows.filter(BuildingCatalogUI.ready):rows}
-    constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.selected=null;this.catalogFilter="all";this.install();this.bind()}
+    constructor(host,world,state){this.host=host;this.world=world;this.state=state;this.selected=null;this.catalogFilter="all";this.install();this.bind();this.syncBuildPlan()}
     install(){
       if(document.getElementById('p1BuildingCatalog'))return;
       const style=document.createElement('style');style.textContent=`
@@ -50,6 +77,13 @@
         .p1-building-ready{color:#b9edca;background:#214733}
         .p1-catalog-empty{grid-column:1/-1;margin:0;padding:14px;color:#d5e4e0;font-size:14px;line-height:1.35}
         .p1-catalog:not(.p1-catalog--starter) .p1-building-action{min-height:44px;font-size:14px}
+        .p1-catalog-goal{min-height:44px;border:1px solid #54796c;border-radius:9px;color:#d9eadf;background:#20343f;font:700 13px/1.2 system-ui}
+        .p1-catalog-goal[aria-pressed="true"]{border-color:#f0c95a;color:#ffe6a6;background:#384334}
+        .p1-catalog-goal:focus-visible{outline:2px solid #fff2b6;outline-offset:-2px}
+        .p1-catalog-goal-status{font:700 13px/1.35 system-ui;color:#ffe6a6;overflow-wrap:anywhere}
+        .p1-build-fab[data-planned-building]{display:inline-flex;flex-direction:column;justify-content:center;gap:1px;max-width:144px;min-height:44px;box-sizing:border-box;padding-block:3px;font-size:12px;line-height:1.1}
+        .p1-build-fab[data-planned-building] .p1-build-goal-detail{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+        .p1-build-fab[data-plan-ready="true"]{background:#93d99f}
         .p1-catalog:not(.p1-catalog--starter) .p1-building-card{min-width:0;gap:6px}
         .p1-catalog:not(.p1-catalog--starter) .p1-building-title{font-size:16px;line-height:1.25}
         .p1-catalog:not(.p1-catalog--starter) .p1-building-meta{font-size:12px;line-height:1.35}
@@ -128,7 +162,9 @@
       panel.setAttribute('aria-labelledby','p1CatalogHeading');
       panel.innerHTML='<div class="p1-catalog-head"><div><h3 id="p1CatalogHeading">🏗️ Build in Codeopolis</h3><small id="p1CatalogTile">Choose a structure</small></div><button class="p1-catalog-close" aria-label="Close building catalog">×</button></div><div class="p1-catalog-filters" role="group" aria-label="Building availability" hidden><button type="button" data-catalog-filter="all" aria-pressed="true">All buildings</button><button type="button" data-catalog-filter="ready" aria-pressed="false">Ready to build</button><button type="button" data-catalog-jobs>Earn supplies</button></div><div class="p3-learning-feedback" id="p3LearningFeedback"></div><div class="p1-catalog-grid"></div>';
       this.host.appendChild(panel);
-      this.fab=fab;this.closeButton=panel.querySelector('.p1-catalog-close');
+      this.fab=fab;this.fabTitle=document.createElement('span');this.fabTitle.textContent='🏗️ Build';
+      this.fabDetail=document.createElement('span');this.fabDetail.className='p1-build-goal-detail';this.fabDetail.hidden=true;
+      fab.replaceChildren(this.fabTitle,this.fabDetail);this.closeButton=panel.querySelector('.p1-catalog-close');
       this.closeButton.onclick=()=>this.close({returnFocus:true});
       panel.addEventListener('keydown',e=>{
         if(e.key!=='Escape'||e.defaultPrevented||panel.classList.contains('hidden'))return;
@@ -163,11 +199,48 @@
       C.events.on('learning-city:visible-consequence',r=>this.showLearningFeedback(r));
       C.events.on('world:building-placed',e=>{this.placementReturn=null;this.close();this.notify(`🏗️ ${e.def?.name||e.id} construction started`,e)});
       C.events.on('world:construction-complete',e=>{const d=this.world?.buildingDef?.(e.id)||{};if(C.CityPayoff?.completionHandled){if(!C.CityPayoff.completionHandled(e))return}else this.notify(`${d.icon||'🏠'} ${d.name||e.id} built`);C.game?.audio?.complete?.()});
+      C.events.on('placement:confirmed',receipt=>{
+        if(BuildingCatalogUI.confirmPlannedPlacement(this.state,this.world,receipt)){this.persistBuildPlan();this.syncBuildPlan()}
+      });
+      // Tick only re-quotes the previously selected goal and updates its
+      // existing label in place. Never remount a live control during a touch.
+      for(const event of ['economy:updated','economy:spent','economy:refunded','coding:rewarded','world:city-restored'])
+        C.events.on(event,()=>{if(this.state?.learningCity?.purchaseGoal)this.syncBuildPlan()});
       C.events.on('placement:rejected',e=>{
         // The paid placement strip already exposes the exact reason; a
         // second toast would compete with the retry and Cancel controls.
         if(!C.phaserCity?.placement?.hud?.classList.contains('p1-placement-hud--paid'))this.notify(`⚠️ ${e.reason}`);
       });
+    }
+    persistBuildPlan(){try{typeof persist==='function'&&persist(false)}catch{}}
+    syncBuildPlan(){
+      if(!this.fabTitle||!this.fabDetail)return;
+      const plan=BuildingCatalogUI.buildPlan(this.state,this.world),old=this.fab.dataset.plannedBuilding;
+      if(!plan){
+        if(old){delete this.fab.dataset.plannedBuilding;delete this.fab.dataset.planReady;this.fabTitle.textContent='🏗️ Build';this.fabDetail.hidden=true;this.fabDetail.textContent='';this.fab.removeAttribute('aria-label');this.fab.removeAttribute('title')}
+        return;
+      }
+      const {id,name,row,quote}=plan,status=row.locked?'Locked':row.owned?'Place paid':row.affordable?'Ready':'Need supplies';
+      const details=name,short='Build · '+(row.locked?'Locked':row.owned?'Paid':row.affordable?'Ready':'Need');
+      const full='Build goal: '+name+' · '+status+' · '+quote.cost+(quote.missing?' · Still needed: '+quote.missing:'')+(row.locked?' · '+row.locked:'');
+      if(old!==id)this.fab.dataset.plannedBuilding=id;
+      const ready=String(!row.locked&&!!(row.owned||row.affordable));if(this.fab.dataset.planReady!==ready)this.fab.dataset.planReady=ready;
+      if(this.fabTitle.textContent!==short)this.fabTitle.textContent=short;
+      if(this.fabDetail.hidden)this.fabDetail.hidden=false;
+      if(this.fabDetail.textContent!==details)this.fabDetail.textContent=details;
+      if(this.fab.getAttribute('aria-label')!==full)this.fab.setAttribute('aria-label',full);
+      if(this.fab.title!==full)this.fab.title=full;
+      const statusNode=[...this.grid?.querySelectorAll?.('[data-build-plan-status]')||[]].find(n=>n.dataset.buildPlanStatus===id);
+      const line='Your build goal · '+status+(quote.missing?' · Still needed: '+quote.missing:'')+(row.locked?' · '+row.locked:'');
+      if(statusNode&&statusNode.textContent!==line)statusNode.textContent=line;
+    }
+    toggleBuildPlan(id){
+      if(!this.isOrdinaryOpen())return false;
+      const old=this.state?.learningCity?.purchaseGoal?.buildingId;
+      const changed=old===id?BuildingCatalogUI.clearBuildPlan(this.state,id):BuildingCatalogUI.planBuilding(this.state,this.world,id);
+      if(!changed)return false;
+      this.persistBuildPlan();this.reviewId=id;this.catalogFilter='all';this.render();
+      this.grid.scrollTop=0;this.focusReview();return true;
     }
     isOrdinaryOpen(){return !!this.panel&&!this.panel.classList.contains('hidden')&&!this.panel.classList.contains('p1-catalog--starter')}
     openSupplyJobs(){
@@ -241,6 +314,7 @@
       if(!returning&&!tile&&!reviewId&&focusClose&&!this.windReviewSeen
         &&pending?.buildingId==='solar'&&pending.windMaterials)reviewId='solar';
       if(!returning&&!tile&&!reviewId&&focusClose&&pending?.catalogReturn&&pending.returnPending)reviewId=pending.buildingId;
+      if(!returning&&!tile&&!reviewId&&focusClose&&opener===this.fab)reviewId=BuildingCatalogUI.buildPlan(this.state,this.world)?.id||null;
       if(reviewId==='solar'&&pending?.windMaterials)this.windReviewSeen=true;
       if(!returning&&(tile||reviewId))this.selected=tile;
       this.reviewId=reviewId;
@@ -396,6 +470,8 @@
           :'Starter supplies cover either build.';
         else this.tileLabel.textContent='Check the supplies needed for each building.';
       }
+      const plannedId=!comparing&&!C.ManualConstructionLoop?.unclaimedStarter?.(this.state,this.world)?this.state?.learningCity?.purchaseGoal?.buildingId:null;
+      const allowPlan=!comparing&&!C.ManualConstructionLoop?.unclaimedStarter?.(this.state,this.world);
       const renderCard=(s,starter=false)=>{const d=s.def,cost=s.economyCost||{money:d.cost,resources:{}},quote=BuildingCatalogUI.ordinaryQuote(s),costText=C.MultiResourceEconomy?.format?.(cost)||`💰 ${d.cost}`,missing=C.MultiResourceEconomy?.formatMissing?.(this.state,cost)||'',action=s.owned?`Place owned ×${s.owned}`:s.locked?'Locked':s.affordable?`Build · ${costText}`:`Need ${missing}`,disabled=!BuildingCatalogUI.ready(s),contract=C.LearningCityLoop?.contract?.(this.state,this.world,d.id),next=contract?.next,mission=next?.recommendation?.challenge,
         windNeed=!comparing&&C.LearningCityLoop?.windMaterialsNeed?.(this.state,s),
         trainingOffer=disabled&&C.LearningCityLoop?.catalogTraining?.(this.state,this.world,d.id,contract,s),
@@ -431,13 +507,15 @@
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${marketReview}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}${comparing?'':' tiles'}</span><span class="p1-building-chip">${d.district}</span>${comparing?(!disabled?`<span class="p1-building-chip p1-building-ready">${s.owned?'Paid · Place':'Ready'}</span>`:''):`<span class="p1-building-chip ${disabled?'p1-building-blocked':'p1-building-ready'}">${goal&&!disabled?(s.owned?'Paid goal · Place':'Goal ready'):quote.status}</span>`}</div>`}${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):comparing?costText:`<b>${s.owned?'Inventory':'Build cost'}</b><div data-catalog-cost>${escapeText(quote.cost)}</div>${quote.missing?`<div class="p1-building-missing ${s.locked?'':'p1-building-reason'}" data-catalog-missing><b>Still needed:</b> ${escapeText(quote.missing)}</div>`:''}`}</div>${housingPreview}${marketGates}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(comparing&&!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:comparing?'':`aria-label="${escapeText(quote.action)} · ${escapeText(d.name)}"`} ${disabled?'disabled':''}>${shortAction}</button></article>`};
+      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${marketReview}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}${comparing?'':' tiles'}</span><span class="p1-building-chip">${d.district}</span>${comparing?(!disabled?`<span class="p1-building-chip p1-building-ready">${s.owned?'Paid · Place':'Ready'}</span>`:''):`<span class="p1-building-chip ${disabled?'p1-building-blocked':'p1-building-ready'}">${goal&&!disabled?(s.owned?'Paid goal · Place':'Goal ready'):quote.status}</span>`}</div>`}${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):comparing?costText:`<b>${s.owned?'Inventory':'Build cost'}</b><div data-catalog-cost>${escapeText(quote.cost)}</div>${quote.missing?`<div class="p1-building-missing ${s.locked?'':'p1-building-reason'}" data-catalog-missing><b>Still needed:</b> ${escapeText(quote.missing)}</div>`:''}`}</div>${housingPreview}${marketGates}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(comparing&&!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:comparing?'':`aria-label="${escapeText(quote.action)} · ${escapeText(d.name)}"`} ${disabled?'disabled':''}>${shortAction}</button>${allowPlan?`${plannedId===d.id?`<div class="p1-catalog-goal-status" data-build-plan-status="${d.id}">Your build goal</div>`:''}<button type="button" class="p1-catalog-goal" data-plan-building="${d.id}" aria-pressed="${plannedId===d.id}" aria-label="${plannedId===d.id?'Remove build goal: ':'Plan building: '}${escapeText(d.name)}">${plannedId===d.id?'Remove goal':'Plan this build'}</button>`:''}</article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${ordered.map(s=>renderCard(s,true)).join('')}</section>`:'';
       const visible=BuildingCatalogUI.visibleRows(rest,comparing?'all':this.catalogFilter);
       this.grid.innerHTML=(starterHTML+visible.map(s=>renderCard(s)).join(''))||
         (this.catalogFilter==='ready'?'<p class="p1-catalog-empty" role="status">No buildings ready yet. Choose All buildings to see what supplies or research you need.</p>':'<div>No buildings available yet.</div>');
+      this.syncBuildPlan();
+      this.grid.querySelectorAll('[data-plan-building]').forEach(b=>b.onclick=()=>this.toggleBuildPlan(b.dataset.planBuilding));
       if(comparing)this.drawStarterPreviews();
       else if(!this.panel.classList.contains('hidden'))this.drawCatalogPreviews();
       if(focusedAction){
