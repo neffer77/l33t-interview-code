@@ -30,6 +30,11 @@ console.log('Map clear: explicit guarded toggle, collapse and restore focus, no 
 // Show controls after the intended More/Less collapse. Give expanded Less
 // its own stable row and reject a retargeted Clear touch between down/click.
 assert.match(s,/\.hud-dock\.hud-dock-open>\.hud-dock-more\s*\{[^}]*flex:0 0 100%[^}]*min-height:44px/,'expanded Less needs exclusive full-width 44px footer');
+// A static flex item still forms a stacking context with its legacy z-index.
+// Old Economy z75 and Buildings z72 were above sticky Less z3 at 320px.
+// Neutralize standalone elevation on docked rows only, not their visibility.
+assert.match(s,/\.hud-dock\.hud-dock-open>\*:not\(\.hud-dock-more\)\s*\{[^}]*z-index:auto!important/,'expanded dock rows must not paint above the sticky Less footer');
+
 const guardStart=s.indexOf('  function bindClearActivation('),guardEnd=s.indexOf('  function ensureMapClear(',guardStart);
 assert(guardStart>=0&&guardEnd>guardStart,'Clear activation must verify the actual pointer press');
 const guardCtx=vm.createContext({});

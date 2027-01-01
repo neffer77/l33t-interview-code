@@ -105,6 +105,45 @@ def close_services_to_primary(page,panel,out):
         dock:describe(d),scroll:[d.scrollTop,d.scrollHeight,d.clientHeight],button:describe(b),
         host:describe(d.closest('#phaserCityHost')),tab:describe(document.querySelector('ion-tab-bar')),
         viewport:[innerWidth,innerHeight,visualViewport?.width,visualViewport?.height]};}"""
+    if page.viewport_size['width']==320:
+        # Recreate exactly the two former inherited flex-item elevations at
+        # real scroll positions. Prove the old hit theft and fixed footer in
+        # the same DOM, then restore all styles and the original scroll.
+        layering=page.evaluate("""()=>{const b=document.querySelector('.hud-dock-open>.hud-dock-more'),d=b.parentElement,
+          rows=[d.querySelector('.r9ef'),d.querySelector('#cityBuildingsFab')],old=[75,72],
+          saved=rows.map(e=>[e.style.getPropertyValue('z-index'),e.style.getPropertyPriority('z-index')]),top=d.scrollTop;
+          const points=e=>{const r=e.getBoundingClientRect();return [.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>{
+            const owner=document.elementFromPoint(r.x+r.width*x,r.y+r.height*y);
+            return {own:e.contains(owner),id:owner?.id,cls:String(owner?.className||'')};}))};
+          const computed=rows.map(e=>getComputedStyle(e).zIndex),result={computed,oldHits:[],currentMisses:[],reachable:[false,false],scrollTop:top};
+          try{
+            const max=d.scrollHeight-d.clientHeight;
+            const positions=[...new Set([top,0,max,...Array.from({length:Math.ceil(max/8)},(_,i)=>i*8)])];
+            for(const y of positions){
+              d.scrollTop=y;
+              const fixed=points(b);if(!fixed.every(p=>p.own))result.currentMisses.push({y:d.scrollTop,owners:fixed});
+              for(let i=0;i<rows.length;i++){
+                const r=rows[i].getBoundingClientRect();
+                if(Math.min(r.width,r.height)>=44&&points(rows[i]).every(p=>p.own))result.reachable[i]=true;
+                rows[i].style.setProperty('z-index',String(old[i]),'important');
+              }
+              const legacy=points(b);
+              if(legacy.some(p=>!p.own&&(p.id==='cityBuildingsFab'||p.cls.includes('r9ef'))))
+                result.oldHits.push({y:d.scrollTop,owners:legacy});
+              for(let i=0;i<rows.length;i++){
+                if(saved[i][0])rows[i].style.setProperty('z-index',...saved[i]);else rows[i].style.removeProperty('z-index');
+              }
+            }
+          }finally{
+            rows.forEach((e,i)=>{if(saved[i][0])e.style.setProperty('z-index',...saved[i]);else e.style.removeProperty('z-index')});
+            d.scrollTop=top;
+          }
+          result.restored=rows.map(e=>getComputedStyle(e).zIndex);
+          return result;
+        }""")
+        print('Exact legacy flex-row elevation RED / current sticky footer GREEN',layering,flush=True)
+        assert layering['computed']==['auto','auto'] and layering['restored']==['auto','auto'],layering
+        assert layering['oldHits'] and not layering['currentMisses'] and all(layering['reachable']),layering
     initial=page.evaluate(sample)
     print('Initial expanded Less exact owners',page.viewport_size,initial,flush=True)
     if not initial['owned']:capture(page,out,'less-unowned-initial-'+str(page.viewport_size['width'])+'.png')
@@ -127,6 +166,8 @@ def close_services_to_primary(page,panel,out):
     less.evaluate("""b=>{window.__needLess=[];for(const type of ['pointerdown','pointerup','click'])
       b.addEventListener(type,e=>window.__needLess.push({event:type,trusted:e.isTrusted,label:b.textContent}),{once:true,capture:true})}""")
     page.touchscreen.tap(final['x'],final['y']);expect(dock).to_have_count(0)
+    assert page.evaluate("""()=>{const d=document.querySelector('.hud-dock'),rows=[d?.querySelector('.r9ef'),d?.querySelector('#cityBuildingsFab')];
+      return rows.every(e=>e?.isConnected&&getComputedStyle(e).display==='none')&&!d.classList.contains('hud-dock-open');}""")
     events=page.evaluate('()=>window.__needLess')
     assert [x['event'] for x in events]==['pointerdown','pointerup','click'] and all(x['trusted'] and x['label']=='✕ Less' for x in events[:2]),events
     print('Settled expanded Less all nine owners/native trace',final,events,flush=True)
