@@ -70,12 +70,44 @@ def migration_visible(panel,out,label):
     panel.evaluate('e=>e.scrollTop=0')
     print(label,'stable migration heading through natural tick; actual migration text',card.inner_text(),flush=True)
 
+def need_visibility(page):
+    return page.evaluate("""()=>{const b=document.querySelector('.citizen-needs'),host=document.querySelector('#phaserCityHost'),header=b?.closest('ion-header'),
+      selectors=['.hud-dock-open','.p1-road-hud.show','#p1BuildingManager:not(.hidden)','#p1BuildingCatalog:not(.hidden)','#p1ServicesPanel:not(.hidden)','#p1ConstructionPanel:not(.hidden)','.city-buildings-panel:not([hidden])','.p2-supplies-panel:not([hidden])','.r9ep.show','.r13-campaign-panel.show','.p1-overlay-panel:not(.hidden)'],
+      inspect=n=>{const r=n.getBoundingClientRect(),cs=getComputedStyle(n);return {cls:n.className?.toString(),display:cs.display,visibility:cs.visibility,rect:[r.x,r.y,r.width,r.height]}};
+      return {view:header?.parentElement?.dataset.view,tool:Codeopolis.game.world.world.tool,host:host?.className,
+        active:selectors.flatMap(s=>[...host.querySelectorAll(s)].map(n=>({selector:s,...inspect(n)}))),
+        headerCue:!!header?.querySelector('.city-completion-cue--header'),button:b&&{...inspect(b),hidden:b.hidden,ready:b.dataset.ready,kind:b.dataset.needKind,aria:b.getAttribute('aria-label')}};}""")
+
+def close_services_to_primary(page,panel):
+    # Services was opened from the real expanded More dock. Close restores
+    # that same tray, rather than dismissing two layers at once. The resident
+    # button deliberately yields to More; close the tray explicitly.
+    panel.get_by_role('button',name='Close services').tap();expect(panel).to_be_hidden()
+    dock=page.locator('.hud-dock-open');expect(dock).to_be_visible()
+    need=page.locator('.citizen-needs');expect(need).to_be_hidden()
+    pre=need_visibility(page)
+    assert pre['tool']['mode']=='inspect' and any(a['selector']=='.hud-dock-open' for a in pre['active']) and pre['button']['display']=='none',pre
+    less=dock.get_by_role('button',name='✕ Less',exact=True)
+    expect(less).to_be_visible();less.scroll_into_view_if_needed()
+    hit=less.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+      owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+    assert hit['owned'] and min(hit['w'],hit['h'])>=44,(hit,pre)
+    less.evaluate("""b=>{window.__needLess=null;b.addEventListener('pointerdown',e=>window.__needLess={trusted:e.isTrusted,type:e.pointerType,label:b.textContent},{once:true,capture:true})}""")
+    page.touchscreen.tap(hit['x'],hit['y']);expect(dock).to_have_count(0)
+    assert page.evaluate('()=>window.__needLess')=={'trusted':True,'type':'touch','label':'✕ Less'}
+    print('Actual Services close leaves More; native Less reveals primary City request',page.viewport_size,pre,need_visibility(page),flush=True)
+
 def primary_need(page,kind,output,label):
     # The real City title lane is the existing non-map surface. No new dock
     # row, no camera shift, no interception of Home/More, exact owned tap.
     need=page.locator('.citizen-needs')
-    expect(need).to_be_visible(timeout=15000)
-    expect(need).to_have_attribute('data-need-kind',kind)
+    try:
+        expect(need).to_be_visible(timeout=15000)
+        expect(need).to_have_attribute('data-need-kind',kind)
+    except AssertionError:
+        print('Primary need visibility failure',page.viewport_size,need_visibility(page),flush=True)
+        capture(page,output,'need-visibility-failure-'+str(page.viewport_size['width'])+'.png')
+        raise
     # Real Ionic toolbar host declares z-index:10. Recreate only the former
     # z-index:3 on this exact live button, proving the old toolbar hit theft,
     # then restore the production style before the actual trusted press.
@@ -379,7 +411,7 @@ def route(browser,args):
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p)
         semantics(panel,model(p)['summary'])
         capture(p,args.out,'services-320.png');migration_visible(panel,args.out,'migration-320.png')
-        panel.get_by_role('button',name='Close services').tap()
+        close_services_to_primary(p,panel)
         primary_need(p,'road',args.out,'citizen-needs-road-320.png')
         panel=open_services(p)
         short_before=model(p);assert short_before['summary']['disconnectedBuildings'],short_before
@@ -405,7 +437,7 @@ def route(browser,args):
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
         panel=open_services(p);semantics(panel,model(p)['summary'])
         assert not model(p)['summary']['disconnectedBuildings']
-        panel.get_by_role('button',name='Close services').tap()
+        close_services_to_primary(p,panel)
         primary_need(p,'power',args.out,'citizen-needs-power-320.png')
         p.get_by_role('button',name='Find my last job',exact=True).tap(timeout=15000)
         manager=p.locator('#p1BuildingManager')
