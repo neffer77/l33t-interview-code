@@ -2,7 +2,7 @@
 """Real earned nonstarter purchase, cancellation, paid inventory and reload."""
 import argparse, importlib.util, re
 from pathlib import Path
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect, sync_playwright, TimeoutError as PlaywrightTimeout
 spec=importlib.util.spec_from_file_location('move',Path(__file__).with_name('move-integrity-acceptance.py'))
 move=importlib.util.module_from_spec(spec);spec.loader.exec_module(move)
 R14=move.starter.R14
@@ -761,6 +761,89 @@ def check_offscreen_completion_journal(page,paid,out,mode):
     print('Actual offscreen construction completion journal:',page.viewport_size,mode,actual,'one exact persisted row, no replay, native Look/Mark seen, stale moved row gone, exact drafts/ledger/ownership and plot identity intact',flush=True)
 
 
+def workshop_status(page,lots,present,mode):
+    # Sample the exact current renderer + model together. A building ready
+    # to run with room is not an output receipt; the previous actual receipt
+    # may or may not exist, and is never replayed by this marker.
+    try:
+        proof=page.wait_for_function("""v=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),A=C.AmbientCityActivity,m=s.ambientActivityByPlot;
+      if(!A||!m)return null;
+      const rows=v.lots.map((p,i)=>{const t=w.tile(p.x,p.y),supply=w.buildingSupplyStatus(p.x,p.y),item=m.get(p.x+','+p.y),marker=item?.marker,
+        actual=!!marker?.active&&s.children.exists(marker),ready=supply?.state==='running'&&supply.networkConnected&&supply.outputStorage?.some(r=>r.fits>0);
+        return {id:t?.buildingId,at:t?.placedAt,state:supply?.state,room:supply?.outputStorage||[],ready:!!ready,
+          marker:actual?{id:item.row.id,at:item.row.placedAt,kind:item.row.kind,resource:item.row.resource,mode:item.row.mode,animated:item.animated,
+            comfort:item.comfort,alpha:item.light.alpha,tweens:s.tweens.getTweensOf(item.light).length,
+            name:marker.name,visible:marker.visible,noInput:!marker.input&&!marker.list.some(n=>n.input),shape:marker.list.length}:null,
+          stale:!!item&&!actual,expect:v.present[i]};});
+      const sample={rows,count:m.size,budget:A.MAX_EFFECTS};window.__workshopLast=sample;
+      if(rows.some(r=>r.stale||!!r.marker!==r.expect))return null;
+      return sample;
+    }""",arg={'lots':lots,'present':present},timeout=10000).json_value()
+    except PlaywrightTimeout:
+        print('Workshop actual transition timeout:',page.viewport_size,page.evaluate('()=>window.__workshopLast||null'),flush=True)
+        raise
+    assert proof['count']<=proof['budget'],proof
+    for p,r,expected in zip(lots,proof['rows'],present):
+        assert r['id']=='solar' and r['at']==p['placedAt'],proof
+        if not expected:assert r['marker'] is None;continue
+        m=r['marker'];assert r['ready'] and m['id']=='solar' and m['at']==p['placedAt'] and m['resource']=='infrastructure' and m['mode']=='ready' and m['name']=='workshop-readiness' and m['visible'] and m['noInput'] and m['shape']==3,proof
+        assert m['comfort']==(mode=='reduce') and m['animated']==(mode!='reduce'),proof
+        if mode=='reduce':assert m['tweens']==0 and m['alpha']==1,proof
+        else:assert m['tweens']==1 and .70<=m['alpha']<=1,proof
+    return proof
+
+def workshop_pixels(page,lot,mode,out):
+    # Actual final Canvas contribution of the exact producer marker. Only
+    # its presentation is briefly hidden, and the same tween is paused for
+    # comparison; neither world, camera, model nor receipt is changed.
+    visible="""p=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),m=s.ambientActivityByPlot?.get(p.x+','+p.y),cam=s.cameras.main,c=s.game.canvas;
+      if(!m?.marker?.active||!m.marker.visible||!cam.renderList.includes(m.marker)||cam.panEffect.isRunning||cam.zoomEffect.isRunning)return false;
+      const box=m.marker.getBounds(),v=cam.worldView,r=c.getBoundingClientRect(),x=r.left+(box.centerX-v.x)*r.width/v.width,y=r.top+(box.centerY-v.y)*r.height/v.height;
+      const owner=document.elementFromPoint(x,y);window.__workshopPixelOwner={x,y,owner:owner?.id||owner?.className||owner?.tagName,canvas:owner===c};
+      return x>=0&&x<innerWidth&&y>=0&&y<innerHeight&&owner===c;
+    }"""
+    cleared=False
+    try:
+        page.wait_for_function(visible,arg=lot,timeout=2500)
+    except PlaywrightTimeout:
+        print('Workshop initial physical map owner:',page.viewport_size,page.evaluate('()=>window.__workshopPixelOwner||null'),flush=True)
+        # Only the real visible Clear map controls option may remove a
+        # competing HUD. Never fake canvas ownership or move the plot.
+        more=page.locator('.hud-dock-more')
+        if more.get_attribute('aria-expanded')!='true':directory_touch(page,more)
+        directory_touch(page,page.locator('.hud-map-clear-control'))
+        cleared=True
+        page.wait_for_function(visible,arg=lot,timeout=10000)
+    stable=page.evaluate("""p=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),A=C.AmbientCityActivity,k=p.x+','+p.y;
+      const snap=s.adapter.snapshot(),item=s.ambientActivityByPlot.get(k),before=JSON.stringify(state);
+      A.render(s,snap);A.render(s,snap);
+      return {same:s.ambientActivityByPlot.get(k)===item,unchanged:JSON.stringify(state)===before};
+    }""",lot)
+    assert stable=={'same':True,'unchanged':True},stable
+    pixels=page.evaluate("""async p=>{const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),c=s.game.canvas,cam=s.cameras.main,ctx=c.getContext('2d'),
+      get=()=>s.ambientActivityByPlot?.get(p.x+','+p.y),frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      for(let attempt=0;attempt<4;attempt++){
+        await frame();const item=get(),m=item?.marker;
+        if(!m?.active||!cam.renderList.includes(m))continue;
+        const box=m.getBounds(),v=cam.worldView,x=Math.max(0,Math.floor((box.x-v.x)*c.width/v.width)),y=Math.max(0,Math.floor((box.y-v.y)*c.height/v.height)),
+          right=Math.min(c.width,Math.ceil((box.right-v.x)*c.width/v.width)),bottom=Math.min(c.height,Math.ceil((box.bottom-v.y)*c.height/v.height)),w=right-x,h=bottom-y;
+        if(w<=0||h<=0)throw Error('Workshop marker must own visible Canvas pixels');
+        const tweens=s.tweens.getTweensOf(item.light),alpha=item.light.alpha;for(const t of tweens)t.pause();
+        const sample=()=>ctx.getImageData(x,y,w,h).data;
+        let shown,hidden,restored,hiddenList;
+        try{await frame();if(item!==get())continue;shown=sample();m.setVisible(false);await frame();hidden=sample();hiddenList=cam.renderList.includes(m);
+          if(item!==get())continue;m.setVisible(true);await frame();restored=sample();
+        }finally{if(m.active)m.setVisible(true);if(item.light.active)item.light.setAlpha(alpha);for(const t of tweens)t.resume();}
+        if(item!==get()||!m.active)continue;
+        let changed=0;for(let i=0;i<shown.length;i+=4){let diff=0,rest=0;for(let k=0;k<3;k++){diff+=Math.abs(shown[i+k]-hidden[i+k]);rest+=Math.abs(shown[i+k]-restored[i+k]);}if(diff>24&&rest<4)changed++;}
+        return {changed,hiddenList,restored:cam.renderList.includes(m),noInput:!m.input&&!m.list.some(q=>q.input),box:[x,y,w,h],resource:item.row.resource,at:item.row.placedAt};
+      }return {invalidated:true};
+    }""",lot)
+    assert pixels.get('changed',0)>=6 and not pixels['hiddenList'] and pixels['restored'] and pixels['noInput'] and pixels['resource']=='infrastructure' and pixels['at']==lot['placedAt'],pixels
+    snap(page,out,f'workshop-ready-{page.viewport_size["width"]}-{mode}.png')
+    if cleared:directory_touch(page,page.locator('.hud-map-restore'))
+    print('Actual workshop readiness marker Canvas pixel counterfactual:',page.viewport_size,mode,pixels,flush=True)
+
 def check_crew_queue(page,paid,out,mode):
     # Both sites come from actual earned money/materials and genuine catalog
     # purchases in the cloned earned save; no fabricated queue/timing.
@@ -784,6 +867,7 @@ def check_crew_queue(page,paid,out,mode):
     assert (first['x'],first['y'])!=(second['x'],second['y'])
     close_manager(page)
     active_art=construction_art(page,first,'active');queued_art=construction_art(page,second,'queued')
+    workshop_status(page,[{**first,'placedAt':active_art['at']},{**second,'placedAt':queued_art['at']}],[False,False],mode)
     listing=open_directory(page)
     for site,kind in ((first,'active'),(second,'queued')):
         row=listing.locator(f'[data-building-id="solar"][data-x="{site["x"]}"][data-y="{site["y"]}"]')
@@ -940,6 +1024,13 @@ def check_crew_queue(page,paid,out,mode):
       return {ok:true,roads,states:lots.map(p=>w.buildingSupplyStatus(p.x,p.y)),compute:C.ConceptResources.balances(state).compute,
         money:state.money};}""",lots)
     assert setup['ok'] and all(r['ok'] for r in setup['roads']) and all(r['state']=='running' for r in setup['states']) and setup['compute']>=3 and setup['money']>=3,setup
+    ready_lights=workshop_status(page,lots,[True,True],mode)
+    # Explicitly locate the exact paid site, then close the inspector. The
+    # marker is noninteractive over its real sprite and owns actual Canvas.
+    panel=open_directory(page);target_lamp=lots[1]
+    directory_touch(page,panel.get_by_role('button',name=f'Locate Wind Farm at plot {target_lamp["x"]}, {target_lamp["y"]}',exact=True))
+    close_manager(page)
+    workshop_pixels(page,target_lamp,mode,out)
     def open_economy():
         if not fab.is_visible():page.locator('.hud-dock-more').tap()
         expect(fab).to_be_visible();fab.tap();expect(economy).to_be_visible()
@@ -968,6 +1059,7 @@ def check_crew_queue(page,paid,out,mode):
     expect(b).to_have_attribute('data-r9-supply-state','plot-paused')
     expect(b.locator('.r9status')).to_contain_text('Paused at this plot')
     expect(a).to_have_attribute('data-r9-supply-state','running')
+    paused_lights=workshop_status(page,lots,[True,False],mode)
     # Directly run the real exact recipe at a deterministic cycle boundary;
     # do not advance unrelated upkeep/tax or manufacture a judge result.
     proof=page.evaluate("""lots=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
@@ -982,6 +1074,7 @@ def check_crew_queue(page,paid,out,mode):
     for k in ('solved','drafts','owned'):assert proof['after'][k]==proof['before'][k],proof
     cold(page);open_economy();b=economy_row(lots[1])
     expect(b).to_have_attribute('data-r9-supply-state','plot-paused')
+    workshop_status(page,lots,[True,False],mode)
     expect(b.locator('[data-r9-pause]')).to_have_attribute('aria-pressed','true')
     inspect=b.locator('[data-r9-inspect]');inspect.scroll_into_view_if_needed();inspect.tap()
     expect(economy).not_to_be_visible();expect(manager).to_be_visible()
@@ -1011,6 +1104,7 @@ def check_crew_queue(page,paid,out,mode):
     snap(page,out,f'producer-paused-inspector-{page.viewport_size["width"]}-{mode}.png')
     touch(toggle,'[data-plot-production-toggle]')
     expect(toggle).to_have_text('Pause this recipe')
+    workshop_status(page,lots,[True,True],mode)
     resumed=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
       b=w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y),before=C.ConceptResources.balances(state),r=R.runBuilding(state,w,b,{cycle:M.ensure(state).cycle+1}),
       after=C.ConceptResources.balances(state);persist(false);return {before,after,r,at:b.tile.placedAt}}""",lots[1])
@@ -1032,6 +1126,7 @@ def check_crew_queue(page,paid,out,mode):
     expect(a.locator('.r9status')).to_contain_text('Only 1 of 2 Infrastructure fits')
     expect(a.locator('.r9status')).to_contain_text('Pause this recipe')
     expect(a).to_have_attribute('data-r9-output-limited','')
+    workshop_status(page,lots,[True,True],mode)
     def recipe_boundary():
         return page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
           b=w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y&&b.tile.placedAt===p.placedAt),
@@ -1045,12 +1140,14 @@ def check_crew_queue(page,paid,out,mode):
     assert partial['after']['resources']['compute']==partial['before']['resources']['compute']-1 and partial['after']['money']==partial['before']['money']-1,partial
     for k in ('solved','drafts','owned','history'):assert partial['after'][k]==partial['before'][k],partial
     expect(a.locator('.r9status')).to_contain_text('Storage full: Infrastructure')
+    full_lights=workshop_status(page,lots,[False,False],mode)
     snap(page,out,f'producer-full-warning-{page.viewport_size["width"]}-{mode}.png')
     touch(a.locator('[data-r9-pause]'),'[data-r9-pause]')
     expect(a).to_have_attribute('data-r9-supply-state','plot-paused')
     stopped=recipe_boundary()
     assert not stopped['r']['ran'] and stopped['before']==stopped['after'] and stopped['old']==stopped['receipt'],stopped
     cold(page);open_economy();a=economy_row(producer);expect(a).to_have_attribute('data-r9-supply-state','plot-paused')
+    workshop_status(page,lots,[False,False],mode)
     touch(a.locator('[data-r9-inspect]'),'[data-r9-inspect]')
     expect(manager).to_be_visible()
     assert page.evaluate('()=>Codeopolis.phaserCity.manager.selected().tile.placedAt')==producer['placedAt']
@@ -1063,14 +1160,19 @@ def check_crew_queue(page,paid,out,mode):
     assert zero['after']['resources']['compute']==zero['before']['resources']['compute']-1 and zero['after']['money']==zero['before']['money']-1,zero
     for k in ('solved','drafts','owned','history'):assert zero['before'][k]==zero['after'][k],zero
     expect(manager.locator('[data-production-output]')).to_have_text('No supplies stored (storage full)')
+    workshop_status(page,lots,[False,False],mode)
     # Deliberate model fixture frees two real stored supplies; not a fake
     # learning award or a UI purchase. The existing real recipe refills them.
     assert page.evaluate("()=>Codeopolis.ConceptResources.spend(state,{infrastructure:2},'test:free-output-storage').ok")
     expect(manager.locator('[data-plot-service-supply]')).to_have_text('Production: Ready for recipe cycle')
+    freed_lights=workshop_status(page,lots,[True,True],mode)
     positive=recipe_boundary()
     assert positive['r']['ran'] and positive['r']['produced']=={'infrastructure':2} and positive['after']['resources']['infrastructure']==room['capacity'],positive
     expect(manager.locator('[data-production-output]')).to_have_text('+2 Infrastructure')
+    workshop_status(page,lots,[False,False],mode)
     close_manager(page);cold(page);close_manager(page)
+    workshop_status(page,lots,[False,False],mode)
+    print('Truthful workshop state at both paid sites: ready / exact pause / full / freed room / refill and cold, actual receipts unchanged:',page.viewport_size,mode,ready_lights,paused_lights,full_lights,freed_lights,flush=True)
     print('Capacity fixture on actual paid Wind Farm: partial grant 1, trusted pause no cost, exact cold same plot, zero receipt and true freed-space +2',page.viewport_size,partial,stopped,zero,positive,flush=True)
     print('Actual two paid commissioned Wind Farms, trusted local pause/reload/inspector resume, isolated real funded recipe proof (not learning credit):',page.viewport_size,proof,resumed,flush=True)
 
