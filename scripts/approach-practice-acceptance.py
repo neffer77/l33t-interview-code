@@ -455,7 +455,7 @@ def verify_anytime_python_practice(browser,args):
             page.evaluate("""()=>{window.__freePracticeTouch=null;document.addEventListener('click',e=>{
               const b=e.target.closest('[data-free-python-action]');if(b)window.__freePracticeTouch={trusted:e.isTrusted,action:b.dataset.freePythonAction};
             },{once:true,capture:true})}""")
-            touch(button('Mixed practice · 15 cards'))
+            touch(button('Mixed practice · 20 cards'))
             assert page.evaluate('()=>window.__freePracticeTouch')=={'trusted':True,'action':'start'}
             expect(card).to_have_attribute('data-screen','question')
             expect(grid).not_to_be_visible()
@@ -501,7 +501,7 @@ def verify_anytime_python_practice(browser,args):
             assert ordinary()==fresh and missed_bytes()==[],'Free practice on untouched city created progress or due evidence'
             def complete_practice():
                 touch(button('Complete the code'));expect(card).to_have_attribute('data-practice-mode','completion')
-                touch(button('Mixed code completion · 15 cards'))
+                touch(button('Mixed code completion · 20 cards'))
                 expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','stack-push')
                 expect(card).to_contain_text('stack = [2, 5]')
                 field=card.locator('#freePythonCompletion')
@@ -539,6 +539,80 @@ def verify_anytime_python_practice(browser,args):
                 touch(button('Back to Learn'));expect(grid).to_be_visible()
             complete_practice()
             assert ordinary()==fresh and missed_bytes()==[],'Typed practice on untouched city changed progress or due evidence'
+            def lookup_completion(full=True):
+                touch(button('Complete the code'));expect(card).to_have_attribute('data-practice-mode','completion')
+                touch(button('Build lookups from lists · 5 cards'))
+                source=card.locator('[data-free-python-source]');field=card.locator('#freePythonCompletion')
+                def typed(code,correct,reason,result):
+                    expect(field).to_have_value('')
+                    expect(card.locator('[data-free-python-completion-choice]')).to_have_count(0)
+                    touch(field);page.keyboard.type(code);expect(field).to_have_value(code)
+                    touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct' if correct else 'incorrect')
+                    expect(feedback).to_contain_text(reason)
+                    expect(card.locator('pre').last).to_have_text(result)
+                expect(source).to_have_attribute('data-free-python-source','list-enumerate')
+                expect(source).to_contain_text('for i, value in ___')
+                typed('nums',False,'not pairs','0 8\n1 4\n2 8')
+                touch(button('Retry'));typed('enumerate(nums)',True,'index first and value second','0 8\n1 4\n2 8')
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-index-map')
+                expect(source).to_contain_text('positions = {}')
+                touch(field);page.keyboard.type('positions[i] = value')
+                input_node=field.element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert input_node.evaluate("b=>b.isConnected&&b===document.getElementById('freePythonCompletion')")
+                expect(field).to_have_value('positions[i] = value')
+                touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('index to value')
+                expect(card.locator('pre').last).to_have_text('{4: 2, 8: 1} [4, 8, 4]')
+                touch(button('Retry'));typed('positions[value] = i',True,'value to index','{4: 2, 8: 1} [4, 8, 4]')
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-prior-index')
+                typed('prior.get(value, 0)',False,'actual earlier index zero','[None, None, 0] 2')
+                touch(button('Retry'));typed('prior.get(value)',True,'index zero','[None, None, 0] 2')
+                if not full:
+                    touch(button('Back to Learn'));expect(grid).to_be_visible();return
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-seen-set')
+                touch(button('Show choices'));touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^nums$')))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('original list')
+                touch(button('Retry'));touch(button('Show choices'));touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^set\(nums\)$')))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                expect(card.locator('pre').last).to_have_text('True 2 3')
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-frequency')
+                typed('counts[value] = 1',False,'earlier occurrence','{5: 2, 4: 1} 0')
+                touch(button('Retry'));typed('counts[value] = counts.get(value, 0) + 1',True,'count, not an index','{5: 2, 4: 1} 0')
+                if args.out:
+                    args.out.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(args.out/f'lookup-build-complete-{width}x{height}.png'))
+                touch(button('Finish round'));expect(card).to_contain_text('5 completions')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            def lookup_prediction(full=True):
+                touch(button('Choose a topic'));touch(button('Build lookups from lists · 5 cards'))
+                source=card.locator('[data-free-python-source]')
+                def pick(key,result,correct=True,reason=None):
+                    expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                    touch(button('Show choices'));touch(card.locator(f'[data-free-python-choice="{key}"]'))
+                    expect(feedback).to_have_attribute('data-free-python-feedback','correct' if correct else 'incorrect')
+                    expect(card.locator('pre').last).to_have_text(result)
+                    if reason:expect(feedback).to_contain_text(reason)
+                expect(source).to_have_attribute('data-free-python-source','list-enumerate')
+                pick('value-index','[(0, 9), (1, 4), (2, 9)]',False,'index first')
+                touch(button('Retry'));pick('index-value','[(0, 9), (1, 4), (2, 9)]')
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-index-map')
+                pick('map-index','{6: 2, 2: 1} 6',False,'index to value')
+                touch(button('Retry'));pick('map-latest','{6: 2, 2: 1} 6')
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-prior-index')
+                pick('zero-default','[None, None, 0]',False,'confuse absence')
+                touch(button('Retry'));pick('prior-none-zero','[None, None, 0]',True,'valid index')
+                if not full:
+                    touch(button('Back to Learn'));expect(grid).to_be_visible();return
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-seen-set')
+                pick('exists-two-three','True 2 3',True,'not index or frequency')
+                touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','list-frequency')
+                pick('count-two-zero','2 0',True,'entry twice')
+                touch(button('Finish round'));expect(card).to_contain_text('5 predictions')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            lookup_completion();lookup_prediction()
+            assert ordinary()==fresh and missed_bytes()==[],'List-to-lookup practice changed fresh city or due evidence'
             def structure_practice():
                 touch(button('Match a data structure'));expect(card).to_have_attribute('data-practice-mode','structure')
                 touch(button('Mixed structure match · 9 cards'))
@@ -901,7 +975,7 @@ def verify_anytime_python_practice(browser,args):
             expect(shell).to_be_visible(timeout=20000);expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
             if shell.get_attribute('data-view')!='learning':tab('learning')
             expect(card).to_have_attribute('data-screen','home')
-            expect(button('Mixed practice · 15 cards')).to_be_visible()
+            expect(button('Mixed practice · 20 cards')).to_be_visible()
             expect(button('Match a data structure')).to_be_visible()
             expect(button('Debug the code')).to_be_visible()
             expect(button('Trace the code')).to_be_visible()
@@ -933,6 +1007,10 @@ def verify_anytime_python_practice(browser,args):
             touch(card.locator('#freePythonCompletion'));page.keyboard.type('positions[10]')
             touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
             touch(button('Back to Learn'))
+            assert missed_bytes()==saved and ordinary()==baseline
+            # The same focused list-lookup topic remains independently
+            # available after cold boot at the real scheduled deadline.
+            lookup_completion(full=False);lookup_prediction(full=False)
             assert missed_bytes()==saved and ordinary()==baseline
             # The new structure practice also stays entirely separate at the
             # exact deadline with an existing typed and Assemble draft.
@@ -1010,10 +1088,10 @@ def verify_anytime_python_practice(browser,args):
             touch(board.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(DRAFT)
             assert ordinary()==baseline and missed_bytes()==saved
             if args.out:
-                tab('learning');touch(button('Mixed practice · 15 cards'))
+                tab('learning');touch(button('Mixed practice · 20 cards'))
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
-            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching, debugging, sequential checkpoint tracing including BFS frontier/heap priority, concrete Count/Growth scaling and interleaved sampler, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, list→lookup construction/prediction, structure matching, debugging, sequential checkpoint tracing including BFS frontier/heap priority, concrete Count/Growth scaling and interleaved sampler, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
 
 
 def verify_dictionary_operations(browser,args):

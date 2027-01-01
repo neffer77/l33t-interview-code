@@ -4585,7 +4585,8 @@
       {id:'recursion',title:'Recursion'},
       {id:'search',title:'Binary search and moving windows'},
       {id:'heaps',title:'Heaps'},
-      {id:'dp',title:'Dynamic programming'}
+      {id:'dp',title:'Dynamic programming'},
+      {id:'list-lookups',title:'Build lookups from lists'}
     ];
     const card=(source,topic,title,before,correct,choices)=>({source,topic,title,before,correct,choices});
     const variants=[
@@ -4664,6 +4665,23 @@
           ['three-thirtytwo-two','[3, 32] 2','That uses the back of the queue, processing a just-appended item ahead of the old front.'],
           ['six-sixteen-two','[6, 16] 2','Correct. The range is fixed at two iterations. Each original front leaves once; new items wait.'],
           ['three-eight-six-sixteen-four','[3, 8, 6, 16] 4','That appends but does not dequeue the original items. popleft removes each one.']]),
+      // From a list we create an auxiliary lookup; the original list
+      // remains a list. These distinct cards are not due-operation records.
+      card('list-enumerate','list-lookups','Get each index and its value',
+        'nums = [9, 4, 9]\nprint(list(enumerate(nums)))','index-value',[
+          ['value-index','[(9, 0), (4, 1), (9, 2)]','enumerate produces the index first and the value second, not the reverse.'],['index-value','[(0, 9), (1, 4), (2, 9)]','Correct. enumerate gives (index, value) starting at zero. The input is still the same list.'],['one-start','[(1, 9), (2, 4), (3, 9)]','The default starting index is zero; use enumerate(nums, 1) only when a one-based count is intended.']]),
+      card('list-index-map','list-lookups','Reverse the direction: value to index',
+        'nums = [6, 2, 6]\npositions = {}\nfor i, value in enumerate(nums):\n    positions[value] = i\nprint(positions, nums[0])','map-latest',[
+          ['map-index','{0: 6, 1: 2, 2: 6} 6','That is index to value, like the original list. The code uses the value as the dictionary key.'],['map-first','{6: 0, 2: 1} 6','A dictionary has one entry per key. Assigning key 6 again replaces its earlier index 0 with 2.'],['map-latest','{6: 2, 2: 1} 6','Correct. The list still maps index 0 to 6. The extra dictionary maps the value 6 to its latest index, 2. One key cannot store both indices unless its value is a collection.']]),
+      card('list-prior-index','list-lookups','Read the earlier occurrence before updating',
+        'nums = [5, 8, 5]\npositions = {}\nearlier = []\nfor i, value in enumerate(nums):\n    earlier.append(positions.get(value))\n    positions[value] = i\nprint(earlier)','prior-none-zero',[
+          ['current-indices','[0, 1, 2]','Those are the current indices. The lookup happens before storing the current item.'],['prior-none-zero','[None, None, 0]','Correct. No earlier key for the first 5 or 8 means None; the second 5 finds its real earlier index 0. Zero is a valid index, not missing.'],['zero-default','[0, 0, 0]','get without a default returns None for a missing key. A zero default would confuse absence with the genuine earlier index zero.']]),
+      card('list-seen-set','list-lookups','Keep only whether a value exists',
+        'nums = [3, 1, 3]\nseen = set(nums)\nprint(3 in seen, len(seen), len(nums))','exists-two-three',[
+          ['exists-three-three','True 3 3','A set keeps one copy of each distinct value; the duplicate 3 does not create a third member.'],['exists-two-two','True 2 2','set(nums) builds a separate auxiliary set. It does not remove duplicates from the original list.'],['exists-two-three','True 2 3','Correct. A set records membership, not index or frequency. Two distinct values are stored; the original list still has three items.']]),
+      card('list-frequency','list-lookups','Keep a count for each value',
+        'nums = [7, 7, 2]\ncounts = {}\nfor value in nums:\n    counts[value] = counts.get(value, 0) + 1\nprint(counts.get(7, 0), counts.get(0, 0))','count-two-zero',[
+          ['count-one-zero','1 0','Assigning 1 every time would forget earlier occurrences; get retrieves the existing count before adding one.'],['count-two-zero','2 0','Correct. The repeated 7 increments its own entry twice. Key 0 is missing, so get(0, 0) returns the fallback zero.'],['count-two-one','2 1','The fallback for a missing key is 0. The loop does not create a count for a value absent from the input.']]),
     ];
     const round=id=>{
       if(id!=='mixed')return topics.some(t=>t.id===id)?variants.filter(v=>v.topic===id):[];
@@ -4742,7 +4760,29 @@
       card('oranges-wave','queues','Freeze the BFS wave size','Process each of the wave’s original queue items exactly once.',
         'from collections import deque\nq = deque([1, 4, 7])\nfor _ in ___:\n    q.append(q.popleft() + 10)\nprint(list(q))',['range(len(q))','range(0, len(q))'],'[11, 14, 17]',
         'range(len(q)) evaluates the initial length once. Newly appended items wait for the next wave.',
-        [['range(len(q) - 1)','This skips one original queued item.'],['range(len(q) + 1)','This processes one newly appended item prematurely.']])
+        [['range(len(q) - 1)','This skips one original queued item.'],['range(len(q) + 1)','This processes one newly appended item prematurely.']]),
+      // Build the auxiliary structure one operation at a time rather
+      // than presenting a dict comprehension as unexplained magic.
+      card('list-enumerate','list-lookups','Read index and value together','Complete the iterator: give each value its zero-based index, in original order.',
+        'nums = [8, 4, 8]\nfor i, value in ___:\n    print(i, value)',['enumerate(nums)','enumerate(nums, 0)','enumerate(nums,0)'],'0 8\n1 4\n2 8',
+        'enumerate(nums) yields index first and value second. The list does not become a dictionary by itself; you decide what to store.',
+        [['nums','Looping over nums alone yields individual integers, not pairs to unpack into i and value.'],['enumerate(nums, 1)','This starts counting at 1. Python list indices start at zero by default.']]),
+      card('list-index-map','list-lookups','Build value-to-index entries','Use each list value as the key and its latest index as the dictionary value. Duplicates replace earlier indices.',
+        'nums = [4, 8, 4]\npositions = {}\nfor i, value in enumerate(nums):\n    ___\nprint(positions, nums)',['positions[value] = i','positions[value]=i'],'{4: 2, 8: 1} [4, 8, 4]',
+        'positions[value] = i reverses the lookup direction: value to index, not list index to value. The repeated 4 replaces index 0 with index 2; nums is unchanged.',
+        [['positions[i] = value','That maps index to value, duplicating the list lookup direction instead of reversing it.'],['positions.setdefault(value, i)','setdefault preserves the earliest entry when the key already exists. Here we need the latest index.']]),
+      card('list-prior-index','list-lookups','Capture the index before overwriting','Look up the earlier index before updating the dictionary. Missing must be None; index 0 must stay an integer.',
+        'nums = [3, 9, 3]\nprior = {}\nearlier = []\nfor i, value in enumerate(nums):\n    old = ___\n    prior[value] = i\n    earlier.append(old)\nprint(earlier, prior[3])',['prior.get(value)','prior.get(value, None)','prior.get(value,None)','prior[value] if value in prior else None'],'[None, None, 0] 2',
+        'Read prior.get(value) before storing the current index. The first two calls return None; the repeated 3 finds index zero, then updates to 2. Use is not None or key membership, not truthiness.',
+        [['prior.get(value, 0)','This treats a missing value the same as an actual earlier index zero. Use None to distinguish them.'],['i','This records the current index rather than looking up a previous occurrence.']]),
+      card('list-seen-set','list-lookups','Build an existence-only lookup','Make a separate set of distinct list values. You only need membership, not positions or counts.',
+        'nums = [2, 5, 2]\nseen = ___\nprint(2 in seen, len(seen), len(nums))',['set(nums)','{value for value in nums}'],'True 2 3',
+        'set(nums) creates a new set of values; duplicates collapse. The input remains an ordered list of three elements, and the set has two members.',
+        [['nums','That aliases the original list, keeping three entries and linear membership scans.'],['set(enumerate(nums))','That stores (index, value) pairs, not individual values, so 2 is not a member.']]),
+      card('list-frequency','list-lookups','Build a frequency dictionary','Increment a count for each value in the list. Start a missing key at zero before the first increment.',
+        'nums = [5, 5, 4]\ncounts = {}\nfor value in nums:\n    ___\nprint(counts, counts.get(9, 0))',['counts[value] = counts.get(value, 0) + 1','counts[value]=counts.get(value,0)+1'],'{5: 2, 4: 1} 0',
+        'counts[value] = counts.get(value, 0) + 1 stores a count, not an index. Each occurrence increments its key; a missing query can return zero.',
+        [['counts[value] = 1','This resets the count at each repetition and loses the earlier occurrence.'],['counts[value] = counts.get(value, 1) + 1','Starting at one before adding another one makes the first occurrence count as two.']]),
     ];
     function round(id){
       const order=anytimeOperations.round(id).map(v=>v.source);
