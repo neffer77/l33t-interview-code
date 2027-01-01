@@ -863,7 +863,59 @@ def check_crew_queue(page,paid,out,mode):
     cold(page);open_economy();expect(economy_row(lots[1]).locator('[data-r9-pause]')).to_have_attribute('aria-pressed','false')
     expect(economy_row(lots[1])).to_have_attribute('data-r9-supply-state','running')
     snap(page,out,f'producer-pause-{page.viewport_size["width"]}-{mode}.png')
-    economy.get_by_role('button',name='Done',exact=True).tap()
+    # Real paid producer, explicitly labeled storage-capacity fixture. No
+    # fabricated payout: fill via actual bounded grant, then run the genuine
+    # model recipe. The current warehouse policy still permits a zero grant
+    # with input cost; the new forecast lets a player deliberately pause.
+    producer=lots[0];a=economy_row(producer)
+    room=page.evaluate("""()=>{const C=Codeopolis,M=C.CitySupplyModel,wallet=C.ConceptResources.ensure(state),
+      missing=wallet.capacity.infrastructure-wallet.balances.infrastructure-1;
+      M.grant(state,{infrastructure:Math.max(0,missing)},'test:capacity-headroom');persist(false);
+      return {stored:wallet.balances.infrastructure,capacity:wallet.capacity.infrastructure}}""")
+    assert room['stored']==room['capacity']-1,room
+    expect(a.locator('.r9status')).to_contain_text('Only 1 of 2 Infrastructure fits')
+    expect(a.locator('.r9status')).to_contain_text('Pause this recipe')
+    expect(a).to_have_attribute('data-r9-output-limited','')
+    def recipe_boundary():
+        return page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
+          b=w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y&&b.tile.placedAt===p.placedAt),
+          read=()=>({money:state.money,resources:C.ConceptResources.balances(state),solved:state.solved,drafts:state.attempts,owned:state.buildings,history:state.codingRewards.history}),
+          before=read(),old=R.latestProduction(state,w,p.x,p.y)||null,r=R.runBuilding(state,w,b,{cycle:M.ensure(state).cycle+1}),
+          after=read(),receipt=R.latestProduction(state,w,p.x,p.y)||null;
+          persist(false);return {before,after,old,r,receipt}}""",producer)
+    partial=recipe_boundary()
+    assert partial['r']['ran'] and partial['r']['produced']=={'infrastructure':1},partial
+    assert partial['after']['resources']['infrastructure']==room['capacity'] and partial['receipt']==partial['r']['row'],partial
+    assert partial['after']['resources']['compute']==partial['before']['resources']['compute']-1 and partial['after']['money']==partial['before']['money']-1,partial
+    for k in ('solved','drafts','owned','history'):assert partial['after'][k]==partial['before'][k],partial
+    expect(a.locator('.r9status')).to_contain_text('Storage full: Infrastructure')
+    snap(page,out,f'producer-full-warning-{page.viewport_size["width"]}-{mode}.png')
+    touch(a.locator('[data-r9-pause]'),'[data-r9-pause]')
+    expect(a).to_have_attribute('data-r9-supply-state','plot-paused')
+    stopped=recipe_boundary()
+    assert not stopped['r']['ran'] and stopped['before']==stopped['after'] and stopped['old']==stopped['receipt'],stopped
+    cold(page);open_economy();a=economy_row(producer);expect(a).to_have_attribute('data-r9-supply-state','plot-paused')
+    touch(a.locator('[data-r9-inspect]'),'[data-r9-inspect]')
+    expect(manager).to_be_visible()
+    assert page.evaluate('()=>Codeopolis.phaserCity.manager.selected().tile.placedAt')==producer['placedAt']
+    toggle=manager.locator('[data-plot-production-toggle]')
+    touch(toggle,'[data-plot-production-toggle]')
+    expect(manager.locator('[data-plot-service-supply]')).to_contain_text('Storage full: Infrastructure')
+    zero=recipe_boundary()
+    assert zero['r']['ran'] and zero['r']['produced']=={} and zero['receipt']['outputs']=={},zero
+    assert zero['before']['resources']['infrastructure']==zero['after']['resources']['infrastructure']==room['capacity'],zero
+    assert zero['after']['resources']['compute']==zero['before']['resources']['compute']-1 and zero['after']['money']==zero['before']['money']-1,zero
+    for k in ('solved','drafts','owned','history'):assert zero['before'][k]==zero['after'][k],zero
+    expect(manager.locator('[data-production-output]')).to_have_text('No supplies stored (storage full)')
+    # Deliberate model fixture frees two real stored supplies; not a fake
+    # learning award or a UI purchase. The existing real recipe refills them.
+    assert page.evaluate("()=>Codeopolis.ConceptResources.spend(state,{infrastructure:2},'test:free-output-storage').ok")
+    expect(manager.locator('[data-plot-service-supply]')).to_have_text('Production: Ready for recipe cycle')
+    positive=recipe_boundary()
+    assert positive['r']['ran'] and positive['r']['produced']=={'infrastructure':2} and positive['after']['resources']['infrastructure']==room['capacity'],positive
+    expect(manager.locator('[data-production-output]')).to_have_text('+2 Infrastructure')
+    close_manager(page);cold(page);close_manager(page)
+    print('Capacity fixture on actual paid Wind Farm: partial grant 1, trusted pause no cost, exact cold same plot, zero receipt and true freed-space +2',page.viewport_size,partial,stopped,zero,positive,flush=True)
     print('Actual two paid commissioned Wind Farms, trusted local pause/reload/inspector resume, isolated real funded recipe proof (not learning credit):',page.viewport_size,proof,resumed,flush=True)
 
     check_park_visitor(page,out,mode)

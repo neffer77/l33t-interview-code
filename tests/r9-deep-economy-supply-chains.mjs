@@ -88,6 +88,10 @@ const productionWorld=new W(productionState,['market']);const plot=productionWor
 const latest=()=>C.CitySupplyRuntime.latestProduction?.(productionState,productionWorld,0,1);
 assert.equal(latest(),undefined,'old save must not invent a production result');
 C.CitySupplyModel.grant(productionState,{materials:4,trade:productionState.learningResources.capacity.trade-1},'fixture');
+const partial=C.CitySupplyModel.status(productionState,productionWorld,0,1);
+assert.equal(partial.state,'running','forecast never modifies operating decision');
+assert.deepEqual(JSON.parse(JSON.stringify(partial.outputStorage)),[{id:'trade',expected:3,stored:productionState.learningResources.capacity.trade-1,capacity:productionState.learningResources.capacity.trade,fits:1}]);
+assert.match(C.CitySupplyModel.outputStorageWarning(partial),/Only 1 of 3 Trade/);
 const actual=C.CitySupplyRuntime.cycle(productionState,productionWorld);
 assert.equal(actual.rows[0].produced.trade,1,'capacity limits the real grant');
 assert.equal(latest()?.outputs.trade,1,'last receipt must report the one actually stored, not recipe three');
@@ -95,6 +99,17 @@ assert.equal(latest().inputs.materials,2);assert.equal(latest().cycle,actual.ent
 assert.equal(latest().placedAt,123);
 const captured=latest(),beforeRead=JSON.stringify(productionState);
 captured.outputs.trade=99;assert.equal(latest().outputs.trade,1);assert.equal(JSON.stringify(productionState),beforeRead,'read does not mutate or credit');
+const fullStatus=C.CitySupplyModel.status(productionState,productionWorld,0,1);
+assert.equal(fullStatus.outputStorage[0].fits,0);
+assert.match(C.CitySupplyModel.outputStorageWarning(fullStatus),/Storage full: Trade/);
+assert.match(C.CitySupplyModel.outputStorageWarning(fullStatus),/Pause/);
+const unchangedFull=JSON.stringify(productionState);
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'plot-paused'}),'');
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'disconnected'}),'');
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'construction'}),'');
+assert.equal(C.CitySupplyModel.outputStorageWarning({...fullStatus,state:'shortage'}),'');
+assert.equal(JSON.stringify(productionState),unchangedFull,'forecast read cannot spend or award');
+
 const full=C.CitySupplyRuntime.cycle(productionState,productionWorld);
 assert.deepEqual(Object.keys(full.rows[0].produced),[]);
 assert.deepEqual(Object.keys(latest().outputs),[],'full storage is not a new payout');assert.equal(latest().cycle,full.entry.cycle);

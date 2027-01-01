@@ -44,7 +44,7 @@
         .r9stock div,.r9row{background:#1b2929;border:1px solid #35504b;border-radius:9px;padding:8px}
         .r9stock div{display:grid;gap:2px}.r9stock b{font-size:16px;color:#e7f7ea}
         .r9row{display:grid;gap:4px;margin-top:6px}.r9row.bad{border-color:#c78955}
-        .r9status{font-weight:750;color:#c0e8cc}.r9row[data-r9-supply-state=plot-paused] .r9status{color:#d2d5e5}.r9row.bad .r9status{color:#ffd4a1}
+        .r9status{font-weight:750;color:#c0e8cc}.r9row[data-r9-supply-state=plot-paused] .r9status{color:#d2d5e5}.r9row.bad .r9status,.r9row[data-r9-output-limited] .r9status{color:#ffd4a1}
         .r9row button{justify-self:start;background:#f2d292;color:#2b2418;min-width:44px}
         .r9row [data-r9-earn]{background:#f0c95a;color:#17222a}
         .r9row [data-r9-inspect],.r9row [data-r9-pause]{background:#30433c;color:#eef6ed}
@@ -175,7 +175,7 @@
       const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
         placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
       const offers=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.supplyOffer(r)]));
-      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.constructionStatus,r.canPause,r.plotPaused,r.recipe,r.missing,r.budgetShort,
+      const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.constructionStatus,r.canPause,r.plotPaused,r.recipe,r.missing,r.budgetShort,C.CitySupplyModel.outputStorageWarning(r),
         offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]})]);
       const chain=this.panel.querySelector('.r9chain');
       if(key!==this._rowKey&&this.pausePress!=null)this.pauseRenderPending=true;
@@ -194,6 +194,8 @@
             :r.state==='disconnected'?'No road connection':r.state==='budget'?'Needs '+r.budgetShort+' Coins'
             :r.state==='construction'?(r.constructionStatus==='queued'?'Waiting for builder · Production starts after completion':'Under construction · Production starts after completion')
             :r.state==='plot-paused'?'Paused at this plot · Recipe uses no supplies':r.state==='paused'?(r.plotPaused?'Economy paused · This plot also paused':'Economy paused'):r.state==='waiting'?'Waiting for next cycle':'Flowing';
+          const warning=C.CitySupplyModel.outputStorageWarning(r);
+          if(warning){row.dataset.r9OutputLimited='';status.textContent=warning}
           row.append(title,recipe,status);
           const actions=document.createElement('div');actions.className='r9actions';
           const offer=offers.get(this.issueKey(r));
