@@ -14,6 +14,21 @@ SOLUTIONS={'Two Sum':move.starter.SOLUTION,'Valid Parentheses':move.starter.SECO
     return best
 '''}
 
+# Keep the original trusted event through nested programmatic click
+# dispatch (inspectIssue closes the expanded tools dock synchronously).
+RECIPE_TOUCH_TRACE = r"""selector=>{const C=Codeopolis,w=C.game.world,read=()=>JSON.parse(JSON.stringify({
+  money:state.money,resources:C.ConceptResources.balances(state),solved:state.solved,drafts:state.attempts,
+  owned:state.buildings,current:state.current,placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])}));
+  let original=null;const trace=window.__recipeTouch={nested:[]};
+  const capture=e=>{if(!original&&e.isTrusted&&e.target.closest(selector)){original=e;trace.trusted=true;trace.before=read()}};
+  const bubble=e=>{if(!original||trace.after)return;
+    if(e===original)trace.after=read();
+    else trace.nested.push({trusted:e.isTrusted,target:String(e.target.className||e.target.id||'').slice(0,100)});
+  };
+  document.addEventListener('click',capture,true);document.addEventListener('click',bubble);
+  window.__recipeTouchCleanup=()=>{document.removeEventListener('click',capture,true);document.removeEventListener('click',bubble)};
+}"""
+
 def tab(page,view):
     shell=page.locator('#codeopolisIonicShell')
     shell.locator(f'ion-tab-button[data-tab="{view}"]').tap(timeout=15000)
@@ -798,14 +813,15 @@ def check_crew_queue(page,paid,out,mode):
           owners:points.map(p=>p?.tagName+'#'+(p?.id||'')+'.'+(p?.className||'')),
           button:box(b),details:box(b.closest('.p1-plot-details')),header:box(b.closest('.p1-manager-head')),manager:box(b.closest('#p1BuildingManager'))}}""")
         assert hit['own'] and min(hit['w'],hit['h'])>=44,hit
-        page.evaluate("""selector=>{const C=Codeopolis,w=C.game.world,read=()=>({money:state.money,resources:C.ConceptResources.balances(state),
-          solved:[...state.solved],drafts:{...state.attempts},owned:[...state.buildings],current:state.current,
-          placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])});
-          window.__recipeTouch={};document.addEventListener('click',e=>{if(e.target.closest(selector))window.__recipeTouch={trusted:e.isTrusted,before:read()}},{capture:true,once:true});
-          document.addEventListener('click',e=>{if(e.target.closest(selector))window.__recipeTouch.after=read()},{once:true});}""",selector)
-        page.touchscreen.tap(hit['x'],hit['y'])
-        trace=page.evaluate('()=>window.__recipeTouch')
-        assert trace.get('trusted') and trace.get('before')==trace.get('after'),trace
+        page.evaluate(RECIPE_TOUCH_TRACE,selector)
+        try:
+            page.touchscreen.tap(hit['x'],hit['y'])
+            trace=page.evaluate('()=>window.__recipeTouch')
+        finally:
+            page.evaluate('()=>window.__recipeTouchCleanup()')
+        assert trace.get('trusted') and 'before' in trace and 'after' in trace and trace['before']==trace['after'],trace
+        if selector=='[data-r9-inspect]':
+            print('Original inspect touch exact bubble after nested dispatch:',page.viewport_size,trace['nested'],flush=True)
     open_economy();a,b=map(economy_row,lots)
     expect(a).to_have_attribute('data-r9-supply-state','running');expect(b).to_have_attribute('data-r9-supply-state','running')
     touch(b.locator('[data-r9-pause]'),'[data-r9-pause]')
