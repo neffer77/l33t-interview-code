@@ -199,6 +199,33 @@ def early_trade(p,_receipt,_editor,out):
     complete(p,name,id,'Hash Market',before,out,'First paid House 390×500','trade',allow_bonus='park')
 
 
+def assert_ordinary_growth(before,after,growth,id):
+    # Plot identities include exact coordinates, placedAt and tier, not just
+    # counts. An unrelated automatic bonus is an existing game entitlement;
+    # it must be the *only* allowed plot/ownership delta and independently
+    # documented in the actual award ledger. No matcher is based on the UI.
+    diagnostic={'mission':id,'growth':growth,'owned_before':before['owned'],'owned_after':after['owned'],
+                'placed_before':before['placed'],'placed_after':after['placed'],
+                'growth_before':before['growthLedger'],'growth_after':after['growthLedger']}
+    if not growth:
+        assert before['owned']==after['owned'] and before['placed']==after['placed'] and before['growthLedger']==after['growthLedger'],diagnostic
+        return
+    assert len(growth)==1 and id not in before['solved'] and id in after['solved'],diagnostic
+    row=growth[0];e=row['event'];plot=row['plot']
+    assert e['ok'] is True and e['kind'] in ('build','upgrade') and plot[:3]==[e['id'],e['x'],e['y']] and plot[3] is not None and plot[4]==e['level'],diagnostic
+    old=before['growthLedger'] or {'total':0,'builds':0,'upgrades':0,'history':[]}
+    ledger=after['growthLedger']
+    assert ledger['total']==old['total']+1 and ledger['builds']==old['builds']+(e['kind']=='build') and ledger['upgrades']==old['upgrades']+(e['kind']=='upgrade'),diagnostic
+    last=ledger['history'][-1]
+    assert {k:v for k,v in last.items() if k!='at'}==e and ledger['history'][:-1]==old['history'][-29:],diagnostic
+    if e['kind']=='build':
+        assert plot[4]==1 and not any(b[1:3]==plot[1:3] for b in before['placed']),diagnostic
+        assert after['owned']==before['owned']+[e['id']] and [b for b in after['placed'] if b!=plot]==before['placed'] and after['placed'].count(plot)==1,diagnostic
+    else:
+        previous=[*plot[:4],plot[4]-1]
+        assert plot[4] in (2,3) and before['placed'].count(previous)==1 and after['owned']==before['owned'] and after['placed']==[plot if b==previous else b for b in before['placed']],diagnostic
+
+
 def ordinary_goal_progress(b,args,storage,quote):
     # Clone only the earned city; lower one spendable balance to make the
     # real goal meaningful. No solved challenge, reward or placement seeded.
@@ -228,8 +255,8 @@ def ordinary_goal_progress(b,args,storage,quote):
                   goal:state.learningCity?.purchaseGoal||null,active:state.learningCity?.active||null,pending:state.learningCity?.pending||null,
                   worldJob:state.worldOriginMissions?.active||null,owned:state.buildings,solved:state.solved,
                   mastery:state.mastery,xp:state.xp,history:state.history,rewards:state.codingRewards,earned:state.learningResources?.earned,
-                  placed:Codeopolis.game.world.placedBuildings().map(v=>[v.id,v.x,v.y,v.tile.placedAt]),
-                  selected:Codeopolis.game.world.world.selected,tool:Codeopolis.game.world.world.tool})""")
+                  placed:Codeopolis.game.world.placedBuildings().map(v=>[v.id,v.x,v.y,v.tile.placedAt,v.tile.level||1]),
+                  growthLedger:state.simCityGrowth||null,selected:Codeopolis.game.world.world.selected,tool:Codeopolis.game.world.world.tool})""")
             catalog=open_catalog(p);card=card_for(catalog,'house')
             assert quote_now()['missing']['resources']=={'trade':1}
             touch(card.locator('[data-plan-building="house"]'))
@@ -259,7 +286,10 @@ def ordinary_goal_progress(b,args,storage,quote):
             submit=code.get_by_role('button',name=re.compile('^(Submit mission|Re-submit)$'))
             expect(submit).to_be_enabled(timeout=60000)
             def observe():
-                p.evaluate("""()=>{window.__goalReceiptEvents=[];window.__goalDebits=[];
+                p.evaluate("""()=>{window.__goalReceiptEvents=[];window.__goalDebits=[];window.__goalGrowth=[];
+                  const w=Codeopolis.game.world;
+                  Codeopolis.events.on('city-growth:applied',e=>window.__goalGrowth.push({
+                    event:structuredClone(e),plot:[e.id,e.x,e.y,w.tile(e.x,e.y)?.placedAt,w.tile(e.x,e.y)?.level||1]}));
                   Codeopolis.events.on('reward:celebration',e=>window.__goalReceiptEvents.push({id:e.challenge.id,goal:e.goalProgress?{id:e.goalProgress.id,before:e.goalProgress.beforeMissing,after:e.goalProgress.afterMissing,ready:e.goalProgress.newlyReady,payout:e.goalProgress.payoutText}:null}));
                   Codeopolis.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__goalDebits.push(e)});
                 }""")
@@ -267,7 +297,7 @@ def ordinary_goal_progress(b,args,storage,quote):
             initial=snap(p);ed.fill(row['starter']);ed.blur();touch(submit)
             expect(code.locator('#feedback')).to_contain_text(re.compile('Visible tests failed|hidden test'),timeout=25000)
             expect(p.locator('#rewardOverlay.show')).to_have_count(0)
-            assert p.evaluate('()=>window.__goalReceiptEvents')==[] and snap(p)['reward']==initial['reward']
+            assert p.evaluate('()=>[window.__goalReceiptEvents,window.__goalGrowth,window.__goalDebits]')==[[],[],[]] and snap(p)['reward']==initial['reward']
             assert quote_now()['missing']['resources']=={'trade':1}
             draft=crisis.SOLUTIONS[row['title']]+'\n# ordinary planned-building practice\n'
             ed.fill(draft);ed.blur()
@@ -292,7 +322,11 @@ def ordinary_goal_progress(b,args,storage,quote):
                 # fall back to a separately deleted source asset.
                 p.evaluate("()=>{window.__heldCatalogClass=Codeopolis.BuildingCatalogUI}")
                 observe()
-            before=invariant();touch(submit)
+            expect(ed).to_have_value(draft)
+            before=invariant()
+            assert before['drafts'].get(id)==draft,(id,before['drafts'].get(id),draft)
+            print(f'{width}×{height} goal before actual pass: mission={id}, first={id not in before["solved"]}, owned={before["owned"]}, placed={before["placed"]}, goal={before["goal"]}',flush=True)
+            touch(submit)
             reward=p.locator('#rewardOverlay.show');discovery=p.locator('#discoveryOverlay.show')
             expect(reward.or_(discovery).first).to_be_visible(timeout=35000)
             while discovery.is_visible():touch(discovery.locator('button.btn.primary'))
@@ -307,8 +341,27 @@ def ordinary_goal_progress(b,args,storage,quote):
             assert granted>0 and after['rewards']['history'][-1]['resourceId']=='trade'
             assert p.evaluate('()=>window.__goalReceiptEvents')==[{'id':id,'goal':{'id':'house','before':'1 Trade','after':'Nothing missing','ready':True,'payout':str(granted)+' Trade'}}]
             assert after['rewards']['solves']==before['rewards']['solves']+1 and after['earned']['trade']==before['earned']['trade']+granted
-            assert after['owned']==before['owned'] and after['placed']==before['placed'] and after['drafts'][id]==draft and after['goal']==before['goal']
-            assert p.evaluate('()=>window.__goalDebits')==[]
+            growth=p.evaluate('()=>window.__goalGrowth')
+            spends=p.evaluate('()=>window.__goalDebits')
+            print(f'{width}×{height} goal after actual pass: owned={after["owned"]}, placed={after["placed"]}, goal={after["goal"]}, growth={growth}, spends={spends}',flush=True)
+            assert after['drafts']==before['drafts'] and after['drafts'][id]==draft and after['assembly']==before['assembly'] and after['goal']==before['goal'],(
+                {'drafts_before':before['drafts'],'drafts_after':after['drafts'],'assembly_before':before['assembly'],'assembly_after':after['assembly'],'goal_before':before['goal'],'goal_after':after['goal']})
+            assert spends==[],spends
+            # Ordinary first accepted solves can separately award the shipped
+            # SimCity free growth bonus (unlike an explicit purchase-funding
+            # job). The held renderer may not yet have installed that system.
+            # Never excuse unknown ownership changes: require the one real
+            # exact growth event, matching authoritative ledger and plot,
+            # distinct free bonus receipt, and no purchase/upgrade debit.
+            assert_ordinary_growth(before,after,growth,id)
+            if growth:
+                e=growth[0]['event']
+                if e['kind']=='build':
+                    expect(reward).to_contain_text('Bonus '+e['name'])
+                    expect(reward).to_contain_text('Free bonus · construction started')
+                else:
+                    expect(reward).to_contain_text(e['name']+' → Level '+str(e['level']))
+                    expect(reward).to_contain_text('Free bonus · upgraded automatically')
             if args.out:p.screenshot(path=str(args.out/f'ordinary-goal-receipt-{width}.png'))
             review=progress.get_by_role('button',name='Review build goal · Housing Block',exact=True)
             if held:
@@ -366,7 +419,7 @@ def ordinary_goal_progress(b,args,storage,quote):
             replay=p.evaluate('()=>window.__goalReplay')
             assert replay==[{'id':id,'coins':{'base':0,'daily':0,'total':0},'repeat':True}],replay
             again=invariant()
-            assert again['goal']==after['goal'] and again['owned']==after['owned'] and again['placed']==after['placed'] and again['drafts'][id]==draft
+            assert again['goal']==after['goal'] and again['owned']==after['owned'] and again['placed']==after['placed'] and again['growthLedger']==after['growthLedger'] and again['drafts'][id]==draft,(again,after)
             touch(reward.get_by_role('button',name='Close',exact=True))
             print(f'{width}x{height} actual ordinary failed then accepted Python: exact named goal shortfall 1 Trade → none, direct receipt review/cold restore and no repeated readiness or Coin payout, exact mission/drafts/goal/ledger/plots preserved by review: OK',flush=True)
 
