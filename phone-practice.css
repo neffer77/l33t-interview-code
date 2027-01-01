@@ -290,3 +290,6 @@
 #anytimePythonPractice .pp-button{min-height:44px;min-width:44px}
 #anytimePythonPractice .pp-stack-before{overflow-wrap:anywhere;white-space:pre-wrap;font-size:.82rem}
 #anytimePythonPractice [data-free-python-action="topics"]{margin-top:.4rem}
+#anytimePythonPractice .free-python-answer-label{display:block;margin:.5rem 0 .25rem;font-weight:700;font-size:.9rem}
+#anytimePythonPractice .free-python-input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #527080;border-radius:8px;background:#172733;color:#f6faf8;padding:.65rem;font:1rem ui-monospace,SFMono-Regular,Consolas,monospace;margin-bottom:.5rem}
+#anytimePythonPractice .free-python-input:focus-visible{outline:2px solid #f8d98d;outline-offset:2px}
