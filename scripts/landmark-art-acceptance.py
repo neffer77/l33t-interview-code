@@ -410,10 +410,33 @@ def tap_child_after_stale_press(page, manager, landmark_id, child):
     }""",child)
     exact={'x':child['x'],'y':child['y']}
     assert setup['id']==landmark_id and setup['before']['selection'] is None and not setup['before']['open'] and setup['before']['owner']=='canvas',setup
+    assert not setup['before']['pinch'] and not any(p['down'] for p in setup['before']['pointers']),setup
     ended=False
     started=False
     proof=lambda:page.evaluate("""()=>{const q=window.__staleChild;return {dom:q.dom,phaser:q.phaser,selected:q.selected,spends:q.spends,receipts:q.receipts,identity:q.identity(),live:q.capture(),anchor:q.anchor,placedAt:q.placedAt}}""")
     try:
+        if page.viewport_size['width']==320:
+            # Separate genuine cancelled contact: Phaser's InputPlugin
+            # dispatches touchcancel through its up path. It must not
+            # select the hovered plot or leave a ghost contact.
+            device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':child['px'],'y':child['py']}]})
+            started=True
+            page.wait_for_function("()=>window.__staleChild.phaser.some(e=>e.type==='pointerdown')",timeout=5000)
+            initial=proof()
+            assert any(e['type']=='pointerdown' and e['trusted'] and e['tile']==exact and e['drag'] for e in initial['phaser']),initial
+            device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]});ended=True
+            page.wait_for_function("""()=>{const q=window.__staleChild,live=q.capture();
+              return q.dom.some(e=>e.type==='touchcancel'&&e.trusted)&&q.dom.some(e=>e.type==='pointercancel'&&e.trusted)
+                &&!live.pinch&&!live.drag&&!live.pointers.some(p=>p.down)}""",timeout=5000)
+            cancelled=proof()
+            assert not cancelled['selected'] and cancelled['live']['selection'] is None and not cancelled['live']['open'],cancelled
+            assert not cancelled['spends'] and not cancelled['receipts'] and cancelled['identity']==setup['identity'],cancelled
+            assert cancelled['live']['scroll']==setup['before']['scroll'] and cancelled['live']['owner']=='canvas',cancelled
+            print('Actual native cancelled child touch: no selection/debit/ghost contact:',json.dumps(cancelled,sort_keys=True),flush=True)
+            # Retire diagnostic records only, never product pointer/model
+            # state. The next touch is a fresh genuine native gesture.
+            page.evaluate("()=>{const q=window.__staleChild;for(const key of ['dom','phaser','selected','spends','receipts'])q[key].length=0}")
+            ended=False;started=False
         device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':child['px'],'y':child['py']}]})
         started=True
         page.wait_for_function("()=>window.__staleChild.dom.some(e=>e.type==='pointerdown')&&window.__staleChild.phaser.some(e=>e.type==='pointerdown')",timeout=5000)
@@ -422,7 +445,8 @@ def tap_child_after_stale_press(page, manager, landmark_id, child):
         phaser=[e for e in down['phaser'] if e['type']=='pointerdown']
         assert len(native)==1 and native[0]['trusted'] and native[0]['canvas'] and native[0]['hit'],down
         assert len(phaser)==1 and phaser[0]['trusted'] and phaser[0]['tile']==exact and phaser[0]['drag']=={'id':phaser[0]['id'],'moved':False},down
-        assert not down['selected'] and down['live']['selection'] is None,down
+        assert not down['selected'] and down['live']['selection'] is None and not down['live']['pinch'],down
+        assert [p['id'] for p in down['live']['pointers'] if p['down']]==[phaser[0]['id']],down
         device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});ended=True
         page.wait_for_function("()=>window.__staleChild.dom.some(e=>e.type==='pointerup')&&window.__staleChild.phaser.some(e=>e.type==='pointerup')",timeout=5000)
         expect(manager).to_be_visible(timeout=5000)
@@ -432,6 +456,7 @@ def tap_child_after_stale_press(page, manager, landmark_id, child):
         assert any(e['type']=='pointerup' and e['trusted'] and e['tile']==exact for e in after['phaser']),after
         assert exact in after['selected'] and after['live']['manager']==landmark_id and after['live']['open'],after
         assert not after['spends'] and not after['receipts'] and after['identity']==setup['identity'],(setup,after)
+        assert not after['live']['pinch'] and not any(p['down'] for p in after['live']['pointers']),after
         actual=page.evaluate("()=>{const m=Codeopolis.phaserCity.manager,b=m.selected();return {x:b?.x,y:b?.y,at:b?.tile?.placedAt}}")
         assert actual=={**setup['anchor'],'at':setup['placedAt']},(setup,after,actual)
         print('Actual native child re-entry after stale quote:',json.dumps({'before':setup,'after':after},sort_keys=True),flush=True)
@@ -459,35 +484,42 @@ def verify_stale_upgrade_press(page, manager, landmark_id):
           owned:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
         assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
         setup=page.evaluate("""id=>{
-          const C=Codeopolis,w=C.game.world,s=C.game.state,m=C.phaserCity.manager,b=m.el.querySelector('.p1-upgrade'),expected=b.plotActionOwner;
+          const C=Codeopolis,w=C.game.world,s=C.game.state,m=C.phaserCity.manager,b=m.el.querySelector('.p1-upgrade'),expected=b.plotActionOwner,
+            scene=C.phaserCity.game.scene.getScene('CodeopolisCity');
+          const mapContacts=()=>scene.input.manager.pointers.filter(p=>p.id!==0&&(p.active||p.isDown)).map(p=>({id:p.id,identifier:p.identifier,target:p.target?.tagName||null}));
           const other=w.placedBuildings().find(v=>v.id==='house'&&v.id!==id&&w.constructionProgress(v.tile)>=1&&w.buildingLevel(v.x,v.y)<3);
           const levels=()=>w.placedBuildings().map(v=>[v.id,v.x,v.y,v.tile.placedAt,w.buildingLevel(v.x,v.y)]).sort();
           const funds=()=>({money:s.money,balances:C.ConceptResources.balances(s),owned:[...s.buildings],solves:s.codingRewards?.solves||0});
-          const p={expected,other:other?{x:other.x,y:other.y,id:other.id}:null,levels:levels(),owned:[...s.buildings],before:funds(),events:[],spends:[],receipts:[],levelsNow:levels};
+          const p={expected,other:other?{x:other.x,y:other.y,id:other.id}:null,levels:levels(),owned:[...s.buildings],before:funds(),events:[],spends:[],receipts:[],levelsNow:levels,mapContacts,mapDown:[],nativeStarts:[]};
           const stops=[],on=(event,fn,capture)=>{document.addEventListener(event,fn,capture);stops.push(()=>document.removeEventListener(event,fn,capture))};
           const control=e=>e.target?.closest?.('#p1BuildingManager .p1-upgrade');
+          on('touchstart',e=>{if(control(e)===b)p.nativeStarts.push({trusted:e.isTrusted,target:control(e)===b,touches:e.touches.length})},true);
+          const mapDown=v=>p.mapDown.push({id:v.id,event:v.event?.type,target:v.event?.target?.tagName,identifier:v.identifier});
+          scene.input.on('pointerdown',mapDown);stops.push(()=>scene.input.off('pointerdown',mapDown));
           on('pointerdown',e=>{if(control(e)===b)p.events.push({type:e.type,trusted:e.isTrusted,pointerType:e.pointerType,same:true,owner:b.plotActionOwner})},true);
           for(const t of ['pointerup','pointercancel'])on(t,e=>p.events.push({type:t,trusted:e.isTrusted,same:control(e)===b}),true);
           on('click',e=>{if(control(e)){p.events.push({type:'click-before',trusted:e.isTrusted,same:control(e)===b,connected:b.isConnected,owner:control(e).plotActionOwner});p.clickBefore=funds()}},true);
           on('click',e=>{if(control(e)||p.clickBefore)p.clickAfter=funds()},false);
           stops.push(C.events.on('world:building-upgraded',r=>p.receipts.push(structuredClone(r))));
           stops.push(C.events.on('economy:spent',r=>{if(r.source?.startsWith('upgrade:'))p.spends.push(structuredClone(r))}));
-          p.stop=()=>stops.forEach(f=>f());window.__staleLandmarkAction=p;return {expected,other:p.other,levels:p.levels};
+          p.stop=()=>stops.forEach(f=>f());window.__staleLandmarkAction=p;return {expected,other:p.other,levels:p.levels,contacts:mapContacts()};
         }""",landmark_id)
-        assert setup['expected']['id']==landmark_id and setup['expected']['level']==1 and setup['other'],setup
+        assert setup['expected']['id']==landmark_id and setup['expected']['level']==1 and setup['other'] and not setup['contacts'],setup
         device=page.context.new_cdp_session(page)
         ended=False
         try:
             device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':hit['x'],'y':hit['y']}]})
-            page.wait_for_function("()=>window.__staleLandmarkAction.events.some(e=>e.type==='pointerdown'&&e.trusted)&&!!Codeopolis.phaserCity.manager._plotPress")
+            page.wait_for_function("()=>window.__staleLandmarkAction.events.some(e=>e.type==='pointerdown'&&e.trusted)&&window.__staleLandmarkAction.nativeStarts.length===1&&!!Codeopolis.phaserCity.manager._plotPress")
             changed=page.evaluate("""rerender=>{
               const C=Codeopolis,w=C.game.world,m=C.phaserCity.manager,p=window.__staleLandmarkAction,old=m._plotPress.button;
+              const contacts=p.mapContacts(),nativeStarts=p.nativeStarts,mapDown=p.mapDown.slice();
               if(rerender)w.select(p.other.x,p.other.y);
               else w.world.selected={x:p.other.x,y:p.other.y};
               return {selected:m.selected()?.tile?.buildingId,connected:old.isConnected,invalid:m._plotPress?.invalid,
-                heading:m.el.querySelector('.p1-manager-title')?.textContent};
+                heading:m.el.querySelector('.p1-manager-title')?.textContent,contacts,nativeStarts,mapDown};
             }""",rerender)
             assert changed['selected']=='house' and changed['connected']==(not rerender),changed
+            assert changed['nativeStarts']==[{'trusted':True,'target':True,'touches':1}] and not changed['contacts'] and not changed['mapDown'],changed
             if rerender:assert changed['invalid'] and 'Housing Block' in changed['heading'],changed
             else:assert not changed['invalid'] and LANDMARKS[landmark_id][0] in changed['heading'],changed
             device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});ended=True
@@ -499,10 +531,11 @@ def verify_stale_upgrade_press(page, manager, landmark_id):
             proof=page.evaluate("""()=>{
               const p=window.__staleLandmarkAction,s=Codeopolis.game.state;
               return {events:p.events,spends:p.spends,receipts:p.receipts,levels:p.levels,now:p.levelsNow(),owned:p.owned,
-                ownedNow:[...s.buildings],before:p.clickBefore||null,after:p.clickAfter||null};
+                ownedNow:[...s.buildings],before:p.clickBefore||null,after:p.clickAfter||null,contacts:p.mapContacts(),mapDown:p.mapDown,nativeStarts:p.nativeStarts};
             }""")
             assert len(proof['events'])>=2 and proof['events'][0]['type']=='pointerdown' and proof['events'][0]['trusted'] and proof['events'][0]['pointerType']=='touch',proof
             assert not proof['spends'] and not proof['receipts'] and proof['levels']==proof['now'] and proof['owned']==proof['ownedNow'],proof
+            assert not proof['contacts'] and not proof['mapDown'] and proof['nativeStarts']==[{'trusted':True,'target':True,'touches':1}],proof
             if not rerender:
                 clicks=[e for e in proof['events'] if e['type']=='click-before']
                 assert len(clicks)==1 and clicks[0]['trusted'] and clicks[0]['same'] and clicks[0]['connected'] and clicks[0]['owner']==setup['expected'],proof
