@@ -244,3 +244,72 @@ plot.progress=1;powerWorld.setRoad(1,2,false);plot.supply={state:'disconnected'}
 C.ServiceVisuals.drawInfrastructure(fakeScene);
 if(labels.some(t=>t.includes('ROAD')))throw Error('do not duplicate logistics road warning');
 console.log('Existing service map marker: healthy and unfinished hidden, exact local power and no duplicate logistics badge: OK');
+
+// Moving a commissioned generator is a real network change, even though it
+// costs nothing and preserves its identity. Evaluate the exact before/after
+// topology on copies, and prove the ordinary commit/Undo match.
+run('src/civilization/city-editing.js');C.get('CityEditing').install();
+{
+  const state={money:1000,population:18,energy:5,buildings:['house','park','solar','hub','grid'],world:{width:9,height:7,migrated:true}};
+  const w=new(C.get('WorldSystem'))(state);C.game={state,world:w};
+  C.ConceptResources.ensure(state).balances={materials:20,trade:20,stability:8,compute:4};
+  w.placeBuilding('house',1,1,{construction:false});w.placeBuilding('park',3,1,{construction:false});
+  w.placeBuilding('solar',5,1,{construction:false});w.placeBuilding('hub',5,4,{construction:false});
+  for(let x=1;x<=5;x++)w.setRoad(x,2,true);
+  C.BuildingOperations.install(state,w);C.CitySupplyChain.install(state,w);C.CityCrisisSystem.install(state,w);
+  const at=w.tile(5,1).placedAt;w.tile(5,1).level=2;
+  const initial=w.infrastructureNetwork();
+  if(!initial.buildings.find(b=>b.id==='house').powerConnected||!initial.buildings.find(b=>b.id==='park').powerConnected)throw Error('Fixture must have actual powered consumers');
+  if(!w.beginRelocation(5,1).ok)throw Error('Actual move must start');
+  const before=JSON.stringify({state,edit:w.ensureEditState()}),events=[];C.events.emit=(name)=>events.push(name);
+  if(typeof w.previewRelocationImpact!=='function')throw Error('Moving an existing building needs a detached network forecast');
+  const impact=w.previewRelocationImpact('solar',8,6);
+  if(!impact||impact.placedAt!==at||impact.level!==2||!impact.before.roadConnected||impact.after.roadConnected||impact.gridSupplyDelta>=0
+    ||impact.lostPower.map(b=>b.id).sort().join(',')!=='house,park'||impact.gainedPower.length)throw Error('Moving generator loses actual road + both powered consumers '+JSON.stringify(impact));
+  if(w.previewRelocationImpact('solar',1,1)||w.previewRelocationImpact('solar',2,2)||w.previewRelocationImpact('solar',-1,0)||w.previewRelocationImpact('grid',8,6))throw Error('Blocked and wrong identity cannot forecast');
+  const intent=w.world.relocation;intent.placedAt+=1;
+  if(w.previewRelocationImpact('solar',8,6)!==null)throw Error('Stale same-ID source timestamp must not preview');
+  intent.placedAt=at;
+  const stationary=w.previewRelocationImpact('solar',5,1);
+  if(!stationary||stationary.gridSupplyDelta||stationary.lostPower.length||stationary.gainedPower.length)throw Error('Same-site preview must not invent changes');
+  if(JSON.stringify({state,edit:w.ensureEditState()})!==before||events.length)throw Error('Dry forecast mutated real state, Undo or events');
+  if(!w.placeBuilding('solar',8,6,{relocation:true}).ok)throw Error('Actual move should succeed');
+  const actual=w.infrastructureNetwork();
+  if(actual.powerSupply!==initial.powerSupply+impact.gridSupplyDelta||w.tile(8,6).placedAt!==at||w.tile(8,6).level!==2||impact.lostPower.some(l=>actual.buildings.find(b=>b.x===l.x&&b.y===l.y).powerConnected))throw Error('Actual relocation differs from projection');
+  if(!w.beginRelocation(8,6).ok)throw Error('Move back from isolated exact instance');
+  const regain=w.previewRelocationImpact('solar',5,1);
+  if(!regain||regain.lostPower.length||regain.gainedPower.map(b=>b.id).sort().join(',')!=='house,park'||regain.gridSupplyDelta!==-impact.gridSupplyDelta)throw Error('Restore preview must predict exact gained access');
+  w.cancelRelocation();
+  if(!w.undoCityEdit().ok||w.tile(5,1).placedAt!==at||!w.infrastructureNetwork().buildings.find(b=>b.id==='house').powerConnected)throw Error('Actual Undo must restore same powered network');
+  if(w.previewRelocationImpact('solar',8,6)!==null)throw Error('No preview without active exact move');
+  // Other footprint cells and upgraded specialization survive dry overlap.
+  w.tile(5,4).level=3;w.tile(5,4).specialization='throughput';
+  if(!w.beginRelocation(6,5).ok)throw Error('Two-cell child starts exact 2x2 move');
+  const multi=w.previewRelocationImpact('hub',6,4);
+  if(!multi||multi.level!==3||multi.specialization!=='throughput'||multi.cells.length!==4||multi.placedAt!==w.tile(5,4).placedAt)throw Error('Exact multi-cell overlapping move forecast');
+  w.cancelRelocation();
+}
+console.log('Dry exact Move: powered→isolated projection, other named demands, blocked/stale/no-op, exact actual commitment and Undo, overlapping upgraded 2x2 identity: OK');
+
+// Detached service readers must never tick an unrelated actual expired
+// construction job or publish a completion/repair rendering side effect.
+run('src/civilization/construction-system.js');C.get('ConstructionSystem').install();
+{
+  const state={money:1000,population:18,energy:5,buildings:['solar','house'],world:{width:8,height:6,migrated:true}};
+  const w=new(C.get('WorldSystem'))(state);C.game={state,world:w};
+  C.ConceptResources.ensure(state).balances={materials:20,compute:4,stability:8};
+  w.placeBuilding('solar',1,1,{construction:false});w.placeBuilding('house',3,1);
+  w.setRoad(1,2,true);w.setRoad(2,2,true);w.setRoad(3,2,true);
+  const job=w.constructionJobAt(3,1);
+  if(!job||job.status!=='active')throw Error('Actual unrelated queued construction required');
+  job.startedAt=Date.now()-job.durationMs-100; // deterministic elapsed-clock fixture only
+  if(!w.beginRelocation(1,1).ok)throw Error('Completed generator can move');
+  state.buildingOperations={buildings:{},pendingRepair:{key:'0,0',x:0,y:0,buildingId:'solar',placedAt:12}};
+  state.worldOriginMissions={active:{source:'repair'}};
+  let renders=0;C.WorldOriginMissions={render:()=>renders++};
+  const before=JSON.stringify({state,edit:w.ensureEditState()}),events=[];C.events.emit=(name)=>events.push(name);
+  const forecast=w.previewRelocationImpact('solar',7,5);
+  if(!forecast||forecast.lostPower.length||w.constructionJobAt(3,1)!==job||JSON.stringify({state,edit:w.ensureEditState()})!==before||events.length||renders)
+    throw Error('Dry forecast must not commission/credit pending house, tick live job, or render stale repair '+JSON.stringify({forecast,events,renders}));
+}
+console.log('Detached Move does not tick elapsed actual construction, claim pending consumers, or render a stale repair: OK');

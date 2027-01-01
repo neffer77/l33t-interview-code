@@ -611,7 +611,16 @@ def check_park_visitor(page,out,mode):
     target=next((p for p in candidates if (p['x'],p['y'])!=(park['x'],park['y']) and page.evaluate(
         "p=>!Codeopolis.game.world.neighbors(p.x,p.y).some(n=>Codeopolis.game.world.tile(n.x,n.y)?.road)",p)),None)
     assert target,('No genuine visible disconnected relocation tile',park,candidates)
-    page.touchscreen.tap(target['px'],target['py']);expect(placement).to_be_hidden();close_manager(page)
+    # Preserve the existing actual resident/visitor payoff route and also
+    # prove the ordinary non-generator predicts its own lost road access.
+    device=page.context.new_cdp_session(page)
+    device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':target['px'],'y':target['py'],'id':1}]})
+    expect(placement.locator('[data-placement-impact]')).to_contain_text('Road access lost')
+    park_preview=page.evaluate('()=>Codeopolis.phaserCity.placement.impactPreview')
+    assert park_preview['id']=='park' and park_preview['placedAt']==park['placedAt'] and park_preview['before']['roadConnected'] and not park_preview['after']['roadConnected'],park_preview
+    assert stable_state()==stable
+    device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    expect(placement).to_be_hidden();close_manager(page)
     moved=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return {id:t?.buildingId,placedAt:t?.placedAt,road:w.buildingServiceStatus(p.x,p.y)?.roadConnected}}""",target)
     assert moved=={'id':'park','placedAt':park['placedAt'],'road':False},moved
     no_visitor()
@@ -1142,6 +1151,136 @@ def check_dry_paid_preview(page,paid,mode,out):
     print('Trusted held occupied rejection and valid dry touch cancellation, exact static impact/footprint and nine owned Cancel points',page.viewport_size,mode,rejected,forecast,flush=True)
     return valid
 
+def check_dry_move_impact(page,site,mode,out):
+    # Separate deterministic road-connectivity fixture on the preceding real
+    # earned and commissioned Wind Farm + starter Park/House. Only roads are
+    # established here using the actual world methods. Moving, cancellation,
+    # commit and Undo all use visible, trusted native phone controls.
+    setup=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,solar=w.tile(p.x,p.y),key=q=>q.x+','+q.y;
+      const targets=w.placedBuildings().filter(b=>['house','park'].includes(b.id)).map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}));
+      const edges=b=>[...new Map((w.footprintCellsAt(b.x,b.y)?.cells||[b]).flatMap(c=>w.neighbors(c.x,c.y)).filter(n=>w.tile(n.x,n.y)?.road||w.canSetRoad(n.x,n.y,true).ok).map(n=>[key(n),n])).values()];
+      const origin=edges(p).sort((a,b)=>a.y-b.y||a.x-b.x)[0];
+      if(!origin||!targets.length||solar?.buildingId!=='solar')return {ok:false,targets,origin};
+      const laid=[],add=n=>{if(!w.tile(n.x,n.y)?.road){const r=w.setRoad(n.x,n.y,true);if(!r.ok)throw Error(r.reason);laid.push(n)}};
+      const link=target=>{const q=[origin],parents=new Map([[key(origin),null]]);
+        for(let i=0;i<q.length;i++){const n=q[i];if(key(n)===key(target)){for(let at=n;at;at=parents.get(key(at)))add(at);return true}
+          for(const z of w.neighbors(n.x,n.y)){const k=key(z);if(!parents.has(k)&&(w.tile(z.x,z.y)?.road||w.canSetRoad(z.x,z.y,true).ok)){parents.set(k,n);q.push(z)}}}
+        return false};
+      // Attach one actual adjacent road per consumer and merge any otherwise
+      // competing adjacent road components so authoritative walking order
+      // cannot pick a different component at one of these exact buildings.
+      const all=[p,...targets];add(origin);
+      for(const b of all){const adjacent=edges(b),existing=adjacent.filter(n=>w.tile(n.x,n.y)?.road),wanted=existing.length?existing:adjacent.slice(0,1);
+        for(const n of wanted)if(!link(n))return {ok:false,targets,laid,n};}
+      const net=w.infrastructureNetwork(),site=net.buildings.find(b=>b.x===p.x&&b.y===p.y&&b.id==='solar');
+      if(!site)return {ok:false,targets,laid};
+      const complete=w.placedBuildings().filter(b=>b.id!=='solar'&&!w.constructionJobAt(b.x,b.y)),affected=net.buildings.filter(b=>b.powerConnected&&b.profile?.powerDemand>0&&complete.some(t=>t.x===b.x&&t.y===b.y&&t.id===b.id))
+        .map(b=>({id:b.id,name:w.buildingDef(b.id).name,x:b.x,y:b.y,placedAt:w.tile(b.x,b.y).placedAt}));
+      persist(false);return {ok:site.roadConnected&&site.powerConnected&&targets.every(t=>affected.some(a=>a.id===t.id&&a.x===t.x&&a.y===t.y)),
+        target:{id:'solar',x:p.x,y:p.y,placedAt:solar.placedAt},targets,affected,laid};
+    }""",site)
+    assert setup['ok'] and setup['affected'],setup
+    target=setup['target'];close_manager(page)
+    manager=page.locator('#p1BuildingManager');hud=page.locator('.p1-placement-hud');impact=hud.locator('[data-placement-impact]')
+    cancel=hud.get_by_role('button',name='Cancel',exact=True);status=hud.locator('[data-placement-status]')
+    def start_move():
+        panel=open_directory(page)
+        directory_touch(page,panel.get_by_role('button',name=f'Locate Wind Farm at plot {target["x"]}, {target["y"]}',exact=True))
+        expect(manager).to_be_visible()
+        page.wait_for_function("""()=>{const cam=Codeopolis.phaserCity.placement.scene.cameras.main;return !cam.panEffect.isRunning&&!cam.zoomEffect.isRunning}""")
+        details=manager.get_by_role('button',name='Details',exact=True)
+        if details.is_visible():directory_touch(page,details)
+        directory_touch(page,manager.locator('.p1-move'))
+        expect(hud).to_contain_text('Move Wind Farm')
+        expect(impact).to_be_hidden()
+    def durable():
+        return page.evaluate("""()=>{const w=Codeopolis.game.world;return {current:state.current,solved:state.solved,owned:state.buildings,
+          drafts:state.attempts,assemble:state.assemblyEditorSources||null,history:state.codingRewards.history,
+          plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt,b.tile.level||1,b.tile.specialization||null]).sort((a,b)=>a[2]-b[2]||a[1]-b[1])}}""")
+    before=durable();start_move()
+    page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,p=C.phaserCity,raw=w.previewRelocationImpact,place=w.placeBuilding,undo=w.undoCityEdit,
+      read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),current:state.current,solved:state.solved,
+        drafts:state.attempts,assemble:state.assemblyEditorSources||null,history:state.codingRewards.history,owned:state.buildings,xp:state.xp});
+      const trace=window.__moveImpactTrace={forecast:[],commit:[],undo:[],native:[],debits:[]};
+      const whole=()=>JSON.stringify({state,edit:w.ensureEditState()});
+      w.previewRelocationImpact=function(...args){const before=whole(),result=raw.apply(this,args);
+        trace.forecast.push({args,result,unchanged:before===whole()});return result};
+      w.placeBuilding=function(...args){const before=read(),forecast=structuredClone(p.placement.impactPreview),result=place.apply(this,args);
+        if(args[3]?.relocation)trace.commit.push({args,forecast,result,unchanged:before===read()});return result};
+      w.undoCityEdit=function(...args){const before=read(),result=undo.apply(this,args);
+        trace.undo.push({result,unchanged:before===read()});return result};
+      p.game.canvas.addEventListener('pointerdown',e=>trace.native.push({trusted:e.isTrusted,type:e.pointerType}),true);
+      C.events.on('economy:spent',r=>trace.debits.push(r));
+      window.__restoreMoveTrace=()=>{w.previewRelocationImpact=raw;w.placeBuilding=place;w.undoCityEdit=undo};
+    }""")
+    device=page.context.new_cdp_session(page)
+    def touch(kind,p=None):
+        device.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':p['px'],'y':p['py'],'id':1}] if p else []})
+        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+    def isolated():
+        candidates=R14.aimed_map_points(page)
+        dest=next((p for p in candidates if (p['x'],p['y'])!=(target['x'],target['y']) and page.evaluate(
+            "p=>!Codeopolis.game.world.neighbors(p.x,p.y).some(n=>Codeopolis.game.world.tile(n.x,n.y)?.road)",p)),None)
+        assert dest,('No genuine visible disconnected destination',target,candidates,setup)
+        return dest
+    def dry(dest):
+        touch('touchStart',dest)
+        expect(status).to_contain_text('Release to move')
+        expect(impact).to_be_visible()
+        proof=page.evaluate("""()=>{const C=Codeopolis,p=C.phaserCity.placement,w=C.game.world,e=document.querySelector('[data-placement-impact]'),
+          r=e.getBoundingClientRect(),b=p.hud.querySelector('[data-placement-cancel]'),br=b.getBoundingClientRect(),cs=getComputedStyle(e);
+          return {forecast:p.impactPreview,text:e.textContent,aria:e.getAttribute('aria-label'),target:p.previewTarget,
+            readable:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1,
+            static:cs.animationName==='none',owned:br.width>=44&&br.height>=44&&[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(br.left+br.width*x,br.top+br.height*y)))),
+            source:w.tile(p.impactPreview.from.x,p.impactPreview.from.y)?.placedAt};
+        }""")
+        f=proof['forecast']
+        assert f['kind']=='move' and f['id']=='solar' and f['placedAt']==target['placedAt']==proof['source'] and f['from']=={'x':target['x'],'y':target['y']},proof
+        assert [f['x'],f['y']]==[dest['x'],dest['y']] and proof['target']['ok'] and f['before']['roadConnected'] and f['before']['powerConnected'] and not f['after']['roadConnected'] and not f['after']['powerConnected'],proof
+        assert f['gridSupplyDelta']<0 and f['gainedPower']==[] and sorted(f['lostPower'],key=lambda a:(a['x'],a['y']))==sorted(setup['affected'],key=lambda a:(a['x'],a['y'])),proof
+        assert 'Move estimate today' in proof['text'] and 'Road access lost' in proof['text'] and 'powered-road access' in proof['text'] and proof['readable'] and proof['static'] and proof['owned'],proof
+        for lot in setup['affected']:assert f'{lot["name"]} at plot {lot["x"]}, {lot["y"]}' in proof['aria'],proof
+        assert durable()==before
+        return proof
+    try:
+        rejected=R14.aimed_map_points(page,rejected=True);assert rejected,rejected
+        touch('touchStart',rejected[0]);expect(impact).to_be_hidden()
+        assert page.evaluate('()=>!Codeopolis.phaserCity.placement.previewTarget.ok&&!Codeopolis.phaserCity.placement.impactPreview')
+        touch('touchCancel');expect(impact).to_be_hidden()
+        dest=isolated();proof=dry(dest)
+        snap(page,out,f'move-impact-{page.viewport_size["width"]}-{mode}.png')
+        touch('touchCancel');expect(impact).to_be_hidden()
+        assert page.evaluate('()=>!Codeopolis.phaserCity.placement.impactPreview&&!Codeopolis.phaserCity.placement.down')
+        # Actual held pointer drag clears the preview and must not move.
+        dest=isolated();dry(dest)
+        moved={**dest,'px':dest['px']+(-18 if dest['px']>page.viewport_size['width']/2 else 18)}
+        touch('touchMove',moved);expect(impact).to_be_hidden()
+        touch('touchEnd');expect(hud).to_be_visible()
+        assert durable()==before and page.evaluate('()=>!Codeopolis.phaserCity.placement.impactPreview&&!Codeopolis.phaserCity.placement.down')
+        directory_touch(page,cancel);expect(hud).to_be_hidden();assert durable()==before
+        start_move();dest=isolated();proof=dry(dest)
+        touch('touchEnd');expect(hud).to_be_hidden();expect(impact).to_be_hidden()
+        actual=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y),n=w.infrastructureNetwork(),site=n.buildings.find(b=>b.x===p.x&&b.y===p.y&&b.id==='solar');
+          return {placedAt:t?.placedAt,roadConnected:site?.roadConnected,powerConnected:site?.powerConnected,grid:n.powerSupply,other:n.buildings.map(b=>({id:b.id,x:b.x,y:b.y,powerConnected:b.powerConnected}))}}""",dest)
+        assert actual['placedAt']==target['placedAt'] and not actual['roadConnected'] and not actual['powerConnected'],actual
+        for lot in setup['affected']:assert any(o['id']==lot['id'] and o['x']==lot['x'] and o['y']==lot['y'] and not o['powerConnected'] for o in actual['other']),actual
+        close_manager(page);directory_touch(page,page.locator('#p1UndoFab'));close_manager(page)
+        assert durable()==before
+        restored=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y),n=w.infrastructureNetwork();
+          return {at:t?.placedAt,road:n.buildings.find(b=>b.id==='solar'&&b.x===p.x&&b.y===p.y)?.roadConnected,others:n.buildings.map(b=>({id:b.id,x:b.x,y:b.y,powered:b.powerConnected}))}}""",target)
+        assert restored['at']==target['placedAt'] and restored['road'],restored
+        for lot in setup['affected']:assert any(o['id']==lot['id'] and o['x']==lot['x'] and o['y']==lot['y'] and o['powered'] for o in restored['others']),restored
+        trace=page.evaluate('()=>window.__moveImpactTrace')
+        assert trace['forecast'] and all(r['unchanged'] for r in trace['forecast']),trace
+        assert len(trace['commit'])==len(trace['undo'])==1 and trace['commit'][0]['unchanged'] and trace['undo'][0]['unchanged'] and not trace['debits'],trace
+        assert trace['commit'][0]['result']['relocated'] and trace['undo'][0]['result']['ok'] and trace['commit'][0]['forecast']==proof['forecast'],trace
+        assert len(trace['native'])>=3 and all(r=={'trusted':True,'type':'touch'} for r in trace['native']),trace
+    finally:
+        page.evaluate('()=>window.__restoreMoveTrace()')
+    cold(page);assert durable()==before;expect(impact).to_be_hidden()
+    assert page.evaluate("p=>Codeopolis.game.world.tile(p.x,p.y)?.placedAt===p.placedAt&&Codeopolis.game.world.infrastructureStatus(p.x,p.y)?.powerConnected",target)
+    print('Actual paid commissioned Wind Farm, deterministic real road fixture disclosed, blocked and native dry/cancel then exact powered→isolated Move, other consumers and native Undo/cold, unchanged synchronous wallet/drafts/ledger:',page.viewport_size,mode,setup,proof,actual,restored,flush=True)
+
 def observe_exact_impact(page):
     # Capture the preview from the real physical press and compare it to a
     # read-only copy of the independently committed world in the actual event.
@@ -1232,6 +1371,7 @@ def main(browser,args):
             check_inventory_payoff(page,site,args.out,mode)
             complete_paid_farm(page,paid,site,args.out,mode)
             assert snapshot(page)['placed']==new['placed']
+            check_dry_move_impact(page,site,mode,args.out)
     for width,height,mode in [(320,390,'reduce'),(390,500,'normal')]:
         with browser.new_context(viewport={'width':width,'height':height},is_mobile=True,has_touch=True,
                                  storage_state=saved,reduced_motion='reduce' if mode=='reduce' else 'no-preference',

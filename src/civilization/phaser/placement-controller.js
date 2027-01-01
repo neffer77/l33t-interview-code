@@ -7,6 +7,21 @@
     // The underlying numbers come from the detached completed plot model.
     static impactText(impact){
       if(!impact)return '';
+      if(impact.kind==='move'){
+        const {before,after,lostPower,gainedPower,gridSupplyDelta}=impact;
+        const road=after.roadConnected?'Road connected':'No road';
+        const parts=[before.roadConnected===after.roadConnected?road:(after.roadConnected?'Road access gained':'Road access lost')];
+        if(before.powerDemand||after.powerDemand||before.powerSupply||after.powerSupply){
+          if(before.powerConnected!==after.powerConnected)parts.push(after.powerConnected?'Powered road gained':'Powered road lost');
+          else if(after.powerConnected)parts.push('Powered road');
+          else if(after.roadConnected)parts.push('No powered road');
+          if(after.powerConnected&&after.powerRatio<.999)parts.push('Grid constrained');
+        }
+        if(gridSupplyDelta)parts.push((gridSupplyDelta>0?'+':'')+gridSupplyDelta+' grid power');
+        if(lostPower.length)parts.push(lostPower.length===1?lostPower[0].name+' loses powered-road access':lostPower.length+' other plots lose powered-road access');
+        if(gainedPower.length)parts.push(gainedPower.length===1?gainedPower[0].name+' gains powered-road access':gainedPower.length+' other plots gain powered-road access');
+        return parts.join(' · ');
+      }
       const p=impact,parts=[p.roadConnected?'Road connected':'No road'];
       if(p.id==='solar'||p.dedicatedSupply>0){
         const n=p.gridSupplyDelta;
@@ -34,7 +49,10 @@
       if(!region)return;
       const text=PlacementController.impactText(impact);
       region.hidden=!text;
-      region.textContent=text?'Completed-site estimate today: '+text:'';
+      region.textContent=text?(impact.kind==='move'?'Move estimate today: ':'Completed-site estimate today: ')+text:'';
+      const named=impact?.kind==='move'?[...impact.lostPower.map(b=>'Loses powered-road access: '+b.name+' at plot '+b.x+', '+b.y),...impact.gainedPower.map(b=>'Gains powered-road access: '+b.name+' at plot '+b.x+', '+b.y)]:[];
+      if(named.length)region.setAttribute('aria-label',region.textContent+'. '+named.join('. '));else region.removeAttribute('aria-label');
+      region.style.color=impact?.kind==='move'&&(impact.lostPower.length||impact.before.roadConnected&&!impact.after.roadConnected||impact.before.powerConnected&&!impact.after.powerConnected)?'#ffd4a1':'#e8e0b3';
     }
     constructor(scene,world){this.scene=scene;this.world=world;this.iso=C.PixelWorldProjection;this.layout=scene.layout||this.iso.layout(world.world.width,world.world.height);this.preview=null;this.down=null;this.lastTile=null;this.hud=null;this.bind();this.installHud();this.syncTool()}
     bind(){
@@ -83,18 +101,20 @@
       C.events.on('world:building-placed',()=>this.clearPreview());
       C.events.on('world:building-unplaced',()=>this.refreshPreview());
       C.events.on('world:road-changed',()=>this.refreshPreview());
+      for(const event of ['world:building-upgraded','world:building-specialized','world:construction-complete','building:operations-updated','economy:updated'])
+        C.events.on(event,()=>{if(this.impactPreview?.kind==='move'&&this.lastTile)this.refreshPreview()});
       C.events.on('placement:rejected',e=>this.setHudStatus(this.blockedStatus(e.reason),false));
     }
     blockedStatus(reason){return this.hud?.classList.contains('p1-placement-hud--paid')?'Blocked · '+reason:reason}
     idleStatus(){
       if(this.tool().mode!=='building')return;
       const starter=this.hud?.classList.contains('p1-placement-hud--starter'),moving=!!this.world.ensureEditState?.()?.relocation;
-      this.setHudStatus(starter?STARTER_CANCEL_NOTE:moving?'Tap a green footprint. Cancel restores the original location.':PAID_CANCEL_NOTE,true);
+      this.setHudStatus(starter?STARTER_CANCEL_NOTE:moving?'Touch a tile to preview; release to move. Cancel restores the original.':PAID_CANCEL_NOTE,true);
     }
     abortPress(){this.down=null;this.clearPreview();this.idleStatus()}
     tool(){return this.world.world.tool||{mode:'inspect',buildingId:null}}
     haptic(ms=10){try{navigator.vibrate?.(ms)}catch{}}
-    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status role="status" aria-live="polite" aria-atomic="true" style="margin-top:2px">Move over the map, then tap a green footprint.</div><div data-placement-impact aria-live="polite" aria-atomic="true" hidden style="color:#e8e0b3;font-size:12px;line-height:1.25;margin-top:4px"></div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud;
+    installHud(){const host=this.scene.game?.canvas?.parentElement;if(!host||host.querySelector('.p1-placement-hud'))return;host.style.position=host.style.position||'relative';const hud=document.createElement('div');hud.className='p1-placement-hud';hud.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;display:none;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:rgba(13,28,35,.92);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;font:12px system-ui;backdrop-filter:blur(8px);pointer-events:auto';hud.innerHTML='<div><b data-placement-title>Place building</b><div data-placement-status role="status" aria-live="polite" aria-atomic="true" style="margin-top:2px">Move over the map, then tap a green footprint.</div><div data-placement-impact role="status" aria-live="polite" aria-atomic="true" hidden style="color:#e8e0b3;font-size:12px;line-height:1.25;margin-top:4px"></div></div><button type="button" data-placement-cancel style="min-width:72px;min-height:42px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#243944;color:#fff;font-weight:800">Cancel</button>';host.appendChild(hud);hud.querySelector('[data-placement-cancel]').onclick=e=>this.cancel(e.detail===0);this.hud=hud;
       const fit=()=>this.fitMoveHud();
       window.addEventListener('resize',fit,{passive:true});
       window.visualViewport?.addEventListener('resize',fit,{passive:true});
@@ -170,8 +190,10 @@
         // The forecast is optional presentation; older/malformed models may
         // lack an effect wrapper. Never prevent the actual legal placement.
         try{impact=C.MultiResourceEconomy?.previewOwnedPlacement?.(this.world,id,x,y)||null}catch{}
+      }else if(ok&&this.hud?.classList.contains('p1-placement-hud--move')){
+        try{impact=this.world.previewRelocationImpact?.(id,x,y)||null}catch{}
       }
-      this.setImpact(impact);this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:this.hud?.classList.contains('p1-placement-hud--paid')?`Ready · ${this.down?'Release to place':'Tap to place'}${zoneText}`:`Tap to move${zoneText}`):this.blockedStatus(verdict.reason),ok)}
+      this.setImpact(impact);this.setHudStatus(ok?(this.hud?.classList.contains('p1-placement-hud--starter')?STARTER_CANCEL_NOTE:this.hud?.classList.contains('p1-placement-hud--paid')?`Ready · ${this.down?'Release to place':'Tap to place'}${zoneText}`:`${this.down?'Release to move':'Tap to move'}${zoneText}`):this.blockedStatus(verdict.reason),ok)}
     confirm(p){
       const tool=this.tool();
       if(tool.mode!=='building'||!tool.buildingId)return;
