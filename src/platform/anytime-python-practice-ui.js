@@ -1,12 +1,13 @@
-// Learn-only optional prediction, completion, structure, debugging and tracing practice. No mission, timer, unlock, save,
+// Learn-only optional prediction, completion, structure, debugging, tracing and scaling practice. No mission, timer, unlock, save,
 // reward, mastery or delayed-recall APIs. The round is local to this page.
 (()=>{
   'use strict';
-  const prediction=window.CodeopolisApproachPractice?.anytimeOperations,completion=window.CodeopolisApproachPractice?.completionOperations,structure=window.CodeopolisApproachPractice?.structureOperations,debugging=window.CodeopolisApproachPractice?.debuggingOperations,tracing=window.CodeopolisApproachPractice?.traceOperations,sampler=window.CodeopolisApproachPractice?.practiceSampler;
-  const models={prediction,completion,structure,debugging,tracing},modeTitle={prediction:'Predict',completion:'Complete',structure:'Match',debugging:'Debug',tracing:'Trace'};
+  const prediction=window.CodeopolisApproachPractice?.anytimeOperations,completion=window.CodeopolisApproachPractice?.completionOperations,structure=window.CodeopolisApproachPractice?.structureOperations,debugging=window.CodeopolisApproachPractice?.debuggingOperations,tracing=window.CodeopolisApproachPractice?.traceOperations,scaling=window.CodeopolisApproachPractice?.scalingOperations,sampler=window.CodeopolisApproachPractice?.practiceSampler;
+  const models={prediction,completion,structure,debugging,tracing,scaling},modeTitle={prediction:'Predict',completion:'Complete',structure:'Match',debugging:'Debug',tracing:'Trace',scaling:'Scale'};
   let model=prediction,mode='prediction';
   const typedMode=()=>mode==='completion'||mode==='structure';
-  const mixedLabel=()=>mode==='tracing'?'Mixed tracing · 6 cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
+  const checkpointMode=()=>mode==='tracing'||mode==='scaling';
+  const mixedLabel=()=>mode==='scaling'?'Mixed scaling · 6 cards':mode==='tracing'?'Mixed tracing · 6 cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
   if(!model)return;
   let root=null,screen='home',topic='mixed',cards=[],index=0,checkpoint=0,revealed=false,answer=null,draft='',quick=null;
   const el=(tag,cls,text)=>{
@@ -48,13 +49,13 @@
     const nodes=[head,copy];
     let focusTarget=title;
     if(screen==='home'){
-      const lead=el('p','pp-prompt','Predict Python output, complete an operation, match a data structure, repair a buggy line, or trace intermediate state.');
+      const lead=el('p','pp-prompt','Predict Python output, complete an operation, match a data structure, repair a buggy line, trace intermediate state, or reason about how work scales.');
       const controls=el('div','free-python-controls');
       if(sampler)controls.append(button('Practice sampler · 5 cards','sample',{primary:true}));
-      controls.append(button('Mixed practice · 15 cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'),button('Trace the code','tracing'));
+      controls.append(button('Mixed practice · 15 cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'),button('Trace the code','tracing'),button('Scale the code','scaling'));
       nodes.push(lead,controls);
     }else if(screen==='topics'){
-      const label=el('h4',null,mode==='tracing'?'Trace the code · Choose a topic':mode==='debugging'?'Debug the code · Choose a topic':mode==='structure'?'Match a data structure · Choose a need':mode==='completion'?'Complete the code · Choose a topic':'Choose a topic');label.tabIndex=-1;
+      const label=el('h4',null,mode==='scaling'?'Scale the code · Choose a topic':mode==='tracing'?'Trace the code · Choose a topic':mode==='debugging'?'Debug the code · Choose a topic':mode==='structure'?'Match a data structure · Choose a need':mode==='completion'?'Complete the code · Choose a topic':'Choose a topic');label.tabIndex=-1;
       const topics=el('div','free-python-topics');
       for(const t of model.topics){
         const count=model.round(t.id).length;
@@ -74,13 +75,13 @@
       nodes.push(done,details,button('Try the other sampler','sample-next',{primary:true}),button('Repeat this sampler','sample-repeat'));
       focusTarget=done;
     }else if(screen==='done'){
-      const done=el('p','pp-prompt','Round complete. You practiced '+cards.length+' '+(mode==='tracing'?(cards.length===1?'trace':'traces'):mode==='debugging'?(cards.length===1?'bug repair':'bug repairs'):mode==='structure'?(cards.length===1?'structure match':'structure matches'):mode==='completion'?(cards.length===1?'completion':'completions'):(cards.length===1?'prediction':'predictions'))+'.');
+      const done=el('p','pp-prompt','Round complete. You practiced '+cards.length+' '+(mode==='scaling'?(cards.length===1?'scaling card':'scaling cards'):mode==='tracing'?(cards.length===1?'trace':'traces'):mode==='debugging'?(cards.length===1?'bug repair':'bug repairs'):mode==='structure'?(cards.length===1?'structure match':'structure matches'):mode==='completion'?(cards.length===1?'completion':'completions'):(cards.length===1?'prediction':'predictions'))+'.');
       done.tabIndex=-1;nodes.push(done,button('Practice this round again','start',{id:topic,primary:true}),button('Choose a topic','topics'));
       focusTarget=done;
     }else{
       const card=cards[index];
-      const traceStep=mode==='tracing'?card.checkpoints[checkpoint]:null,question=traceStep||card;
-      const name=quick?'Sampler · '+modeTitle[mode]:topic==='mixed'?(mode==='tracing'?'Mixed tracing':mode==='debugging'?'Mixed debugging':mode==='structure'?'Mixed structure match':mode==='completion'?'Mixed code completion':'Mixed practice'):model.topics.find(t=>t.id===topic)?.title;
+      const traceStep=checkpointMode()?card.checkpoints[checkpoint]:null,question=traceStep||card;
+      const name=quick?'Sampler · '+modeTitle[mode]:topic==='mixed'?(mode==='scaling'?'Mixed scaling':mode==='tracing'?'Mixed tracing':mode==='debugging'?'Mixed debugging':mode==='structure'?'Mixed structure match':mode==='completion'?'Mixed code completion':'Mixed practice'):model.topics.find(t=>t.id===topic)?.title;
       const number=el('p','pp-eyebrow',name+' · '+(index+1)+' of '+cards.length);
       const heading=el('h4','free-python-question',card.title);heading.tabIndex=-1;
       const code=el('pre','pp-stack-before');code.dataset.freePythonSource=card.source;code.append(el('code',null,mode==='debugging'?card.before.split('\n').map((line,i)=>String(i+1).padStart(2,' ')+'  '+line).join('\n'):card.before));
@@ -115,7 +116,7 @@
           nodes.push(feedback,el('p','pp-think','Reference code:'),reference,el('p','pp-think','Reference output:'),output,actions);focusTarget=feedback;
         }
       }else if(!revealed){
-        nodes.push(el('p','pp-think',traceStep?'Follow the code to checkpoint '+traceStep.marker+'. Work out the state before looking at choices.':mode==='debugging'?'Trace the flawed code first. Which one-line repair meets the requirement?':'Predict the output before looking at the options.'),button('Show choices','reveal',{primary:true}));
+        nodes.push(el('p','pp-think',mode==='scaling'?(checkpoint===0?'Count the named operation for both inputs before revealing choices.':'Think about how doubling n changes the work; counts are not milliseconds.'):traceStep?'Follow the code to checkpoint '+traceStep.marker+'. Work out the state before looking at choices.':mode==='debugging'?'Trace the flawed code first. Which one-line repair meets the requirement?':'Predict the output before looking at the options.'),button('Show choices','reveal',{primary:true}));
       }else{
         const choices=el('div','pp-approach-choices');
         for(const [id,label] of question.choices){
@@ -142,7 +143,7 @@
             nodes.push(el('p','pp-think','Corrected code:'),fixed,el('p','pp-think','Corrected output:'),output,actions);
           }else{
             const output=el('pre','pp-stack-result');output.append(el('code',null,question.choices.find(c=>c[0]===question.correct)[1]));
-            nodes.push(feedback,el('p','pp-think',traceStep?'Actual state at '+traceStep.marker+':':'Actual output:'),output);
+            nodes.push(feedback,el('p','pp-think',mode==='scaling'?(checkpoint===0?'Exact counted output:':'Growth reasoning:'):traceStep?'Actual state at '+traceStep.marker+':':'Actual output:'),output);
             if(traceStep&&!correct)nodes.push(el('p','pp-think',question.choices.find(c=>c[0]===question.correct)[2]));
             nodes.push(actions);
           }
@@ -167,6 +168,7 @@
     if(action==='predictionTopics'){mode='prediction';model=prediction;screen='topics';render(true);return}
     if(action==='complete'&&completion){mode='completion';model=completion;screen='topics';render(true);return}
     if(action==='structure'&&structure){mode='structure';model=structure;screen='topics';render(true);return}
+    if(action==='scaling'&&scaling){mode='scaling';model=scaling;screen='topics';render(true);return}
     if(action==='tracing'&&tracing){mode='tracing';model=tracing;screen='topics';render(true);return}
     if(action==='debugging'&&debugging){mode='debugging';model=debugging;screen='topics';render(true);return}
     if(action==='topics'){screen='topics';render(true);return}
@@ -175,12 +177,12 @@
     if(action==='check-code'){submitCompletion(draft);return}
     if(action==='completion-choice'&&typedMode()&&revealed&&answer==null){const choice=cards[index].choices[Number(id)];if(choice)submitCompletion(choice[0]);return}
     if(action==='reveal'&&!revealed){revealed=true;render(true);return}
-    if(action==='answer'&&revealed&&answer==null&&(mode==='tracing'?cards[index].checkpoints[checkpoint]:cards[index]).choices.some(c=>c[0]===id)){
-      answer=id;recordQuick(id===(mode==='tracing'?cards[index].checkpoints[checkpoint]:cards[index]).correct);render(true);return;
+    if(action==='answer'&&revealed&&answer==null&&(checkpointMode()?cards[index].checkpoints[checkpoint]:cards[index]).choices.some(c=>c[0]===id)){
+      answer=id;recordQuick(id===(checkpointMode()?cards[index].checkpoints[checkpoint]:cards[index]).correct);render(true);return;
     }
     if(action==='retry'&&answer!=null){revealed=false;answer=null;draft='';render(true);return}
     if(action==='next'&&answer!=null){
-      if(mode==='tracing'&&checkpoint+1<cards[index].checkpoints.length){checkpoint++;revealed=false;answer=null;draft=''}
+      if(checkpointMode()&&checkpoint+1<cards[index].checkpoints.length){checkpoint++;revealed=false;answer=null;draft=''}
       else if(index+1===cards.length)screen='done';
       else{index++;checkpoint=0;revealed=false;answer=null;draft='';currentQuickMode()}
       render(true);
