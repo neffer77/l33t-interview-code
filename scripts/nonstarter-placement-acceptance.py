@@ -458,6 +458,154 @@ def check_directory_completed(page,lots,out,mode):
     snap(page,out,f'directory-located-{page.viewport_size["width"]}-{mode}.png')
     print('Directory exact cold same-name Wind Farm, filters, real trusted Locate and Back, unchanged wallet/learning/ownership:',page.viewport_size,target,flush=True)
 
+def check_park_visitor(page,out,mode):
+    # Earned Park/House and two real paid, completed Wind Farms came from the
+    # previous genuine judge path. Its earlier deterministic farm road/stock
+    # fixture is disclosed above. Here native player road edits alone grant
+    # Park access; positive population must come from the real running model.
+    close_manager(page)
+    park=page.evaluate("""()=>{const w=Codeopolis.game.world,b=w.placedBuildings().find(b=>b.id==='park');
+      return {id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}}""")
+    def locate_park():
+        panel=open_directory(page)
+        directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
+        close_manager(page)
+    locate_park()
+    # World tiles are keyed by coordinates. Move/Undo intentionally delete
+    # and reinsert anchors, so object enumeration order is not identity.
+    # Retain exact placed multiset (including tiers and immutable attributes)
+    # and prove uniqueness rather than silently dropping duplicate rows.
+    def stable_state():
+        snapshot=page.evaluate("""()=>{const w=Codeopolis.game.world;return {solved:state.solved,drafts:state.attempts,owned:state.buildings,current:state.current,
+          history:state.codingRewards.history,plots:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt,
+            level:w.buildingLevel(b.x,b.y),footprint:b.tile.footprint||{w:1,h:1},specialization:b.tile.specialization||null,
+            recipePausedAt:b.tile.recipePausedAt||null})).sort((a,b)=>a.y-b.y||a.x-b.x)}}""")
+        assert len({(b['x'],b['y']) for b in snapshot['plots']})==len(snapshot['plots']),snapshot['plots']
+        return snapshot
+    stable=stable_state()
+    road=page.locator('#p1RoadFab');directory_touch(page,road)
+    hud=page.locator('.p1-road-hud');expect(hud).to_be_visible()
+    aim="""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.roads.scene,cam=s.cameras.main,canvas=s.game.canvas,r=canvas.getBoundingClientRect(),scale=s.scale,
+      at=(x,y)=>cam.getWorldPoint(scale.transformX(x+scrollX),scale.transformY(y+scrollY));
+      const a=at(r.left,r.top),b=at(r.right,r.top),d=at(r.left,r.bottom),ax=b.x-a.x,ay=b.y-a.y,bx=d.x-a.x,by=d.y-a.y,det=ax*by-bx*ay;
+      if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
+      const fp=w.footprintCellsAt(p.x,p.y)?.cells||[p],unique=new Map(fp.flatMap(q=>w.neighbors(q.x,q.y)).map(n=>[n.x+','+n.y,n]));
+      const edges=[...unique.values()].filter(n=>w.tile(n.x,n.y)?.road||w.canSetRoad(n.x,n.y,true).ok);
+      return edges.map(n=>{const points=[];for(const [dx,dy] of [[0,0],[-.25,0],[.25,0],[0,-.25],[0,.25],[-.25,-.25],[.25,.25]]){
+        const v=s.toWorld(n.x+dx,n.y+dy),xx=v.x-a.x,yy=v.y-a.y,
+          px=Math.round(r.left+(xx*by-yy*bx)/det*r.width),py=Math.round(r.top+(ax*yy-ay*xx)/det*r.height),
+          tile=s.fromWorld(at(px,py).x,at(px,py).y);
+        if(tile.x===n.x&&tile.y===n.y&&document.elementFromPoint(px,py)===canvas)points.push({px,py});
+      }return {...n,road:!!w.tile(n.x,n.y)?.road,point:points[0]||null};});
+    }"""
+    def roads():
+        return page.evaluate(aim,park)
+    # Native exact erase of any already adjacent road (from the prior farm
+    # recipe fixture), then choose a physically owned adjoining cell.
+    for _ in range(4):
+        edges=roads();occupied=[e for e in edges if e['road']]
+        if not occupied:break
+        point=next((e for e in occupied if e['point']),None)
+        assert point,('Adjacent prior road must be truly reachable after Locate',park,edges)
+        page.touchscreen.tap(point['point']['px'],point['point']['py'])
+        page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=point,timeout=6000)
+    assert not any(e['road'] for e in roads()),roads()
+    def no_visitor():
+        page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene;
+          return !s.livingCitizens?.some(c=>c.parkVisitor&&c.sprite?.active&&s.children.exists(c.sprite))}""",timeout=8000)
+    no_visitor()
+    edge=next((e for e in sorted(roads(),key=lambda r:(-(r['x']+r['y']),r['x'])) if e['point'] and not e['road']),None)
+    assert edge,('No native canvas-owned Park edge',park,roads())
+    page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,canvas=C.phaserCity.game.canvas,raw=w.setRoad;
+      window.__parkRoadPress=[];window.__parkRoadBoundary=[];window.__restoreParkRoad=()=>{w.setRoad=raw};
+      const read=()=>({resources:C.ConceptResources.balances(state),money:state.money,solves:state.codingRewards.solves,
+        current:state.current,owned:state.buildings,drafts:state.attempts});
+      canvas.addEventListener('pointerdown',e=>window.__parkRoadPress.push({trusted:e.isTrusted,type:e.pointerType}),true);
+      w.setRoad=function(...args){const before=JSON.stringify(read());const result=raw.apply(this,args);
+        window.__parkRoadBoundary.push({args,before,after:JSON.stringify(read()),ok:result.ok});return result};
+    }""")
+    page.touchscreen.tap(edge['point']['px'],edge['point']['py'])
+    page.wait_for_function("p=>!!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=edge,timeout=6000)
+    assert page.evaluate("p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected",park)
+    proof=page.evaluate("()=>({touch:window.__parkRoadPress,rows:window.__parkRoadBoundary})")
+    page.evaluate('()=>window.__restoreParkRoad()')
+    assert proof['touch']==[{'trusted':True,'type':'touch'}] and proof['rows'] and all(r['before']==r['after'] and r['ok'] for r in proof['rows']),proof
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True));expect(hud).not_to_be_visible()
+    def ready():
+        check="""p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,w=C.game.world,pop=C.PopulationSimulation.summary(state,w),b=s.snapshot.buildings.find(b=>b.id==='park'&&b.x===p.x&&b.y===p.y&&b.placedAt===p.placedAt),
+          v=s.livingCitizens?.find(c=>c.parkVisitor&&c.park?.placedAt===p.placedAt),sprite=v?.sprite,cam=s.cameras.main;
+          if(!b||!sprite?.active||!sprite.visible||!cam.renderList.includes(sprite))return null;
+          return {park:v.park,path:v.route,activity:v.activity,frame:sprite.frame?.name,static:!v.step&&!s.tweens.isTweening(sprite),
+            noInput:!sprite.input,visible:sprite.visible,alpha:sprite.alpha,population:pop.population,
+            road:w.buildingServiceStatus(p.x,p.y).roadConnected,happiness:w.buildingEffects(p.x,p.y).happiness,count:s.livingCitizens.length,
+            budget:C.LivingCityCitizens.populationFor({...s.snapshot,populationSummary:pop}),exactRoad:v.route.every(r=>w.tile(r.x,r.y)?.road)};}"""
+        try:result=page.wait_for_function(check,arg=park,timeout=20000).json_value()
+        except Exception:
+            print('Park visitor actual state',page.viewport_size,page.evaluate("""()=>{const C=Codeopolis,s=C.phaserCity.roads.scene;
+              return {population:C.PopulationSimulation.summary(state,C.game.world),buildings:s.snapshot.buildings.map(b=>[b.id,b.x,b.y,b.progress,b.service?.roadConnected,b.effects?.happiness,b.operation?.status]),
+                plan:C.LivingCityCitizens.localPlans(s.snapshot),citizens:s.livingCitizens?.map(c=>[c.id,c.park,c.route,c.sprite?.visible,c.sprite?.alpha])}}"""),flush=True)
+            raise
+        assert result['park']==park and result['activity']=='resting' and result['frame']=='cit-gardener-f0' and result['static'] and result['noInput'] and result['visible'] and result['alpha']>0 and result['population']>0 and result['road'] and result['happiness']>0 and result['count']<=result['budget'] and result['exactRoad'],result
+        assert result['path']==[{'x':edge['x'],'y':edge['y']}],result
+        return result
+    entered=ready()
+    # True final Canvas counterfactual: only visitor visibility is toggled,
+    # no model, movement, camera, road or input edits. Confirm restored pixels.
+    pixels=page.evaluate("""async()=>{const C=Codeopolis,s=C.phaserCity.roads.scene,canvas=s.game.canvas,cam=s.cameras.main,ctx=canvas.getContext('2d');
+      const frame=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))),get=()=>s.livingCitizens.find(c=>c.parkVisitor)?.sprite;
+      for(let retry=0;retry<4;retry++){
+        await frame();const v=get();if(!v?.active||!cam.renderList.includes(v))continue;
+        const b=v.getBounds(),r=cam.worldView,x=Math.max(0,Math.floor((b.left-r.x)*canvas.width/r.width)),y=Math.max(0,Math.floor((b.top-r.y)*canvas.height/r.height)),
+          right=Math.min(canvas.width,Math.ceil((b.right-r.x)*canvas.width/r.width)),bottom=Math.min(canvas.height,Math.ceil((b.bottom-r.y)*canvas.height/r.height)),w=right-x,h=bottom-y;
+        if(w<=0||h<=0)throw Error('Visitor must have Canvas pixels');
+        const take=()=>ctx.getImageData(x,y,w,h).data,shown=take();let hidden,hiddenList;
+        try{v.setVisible(false);await frame();hidden=take();hiddenList=cam.renderList.includes(v)}
+        finally{if(v.active)v.setVisible(true)}
+        await frame();if(v!==get()||!v.active)continue;
+        const restored=take();let changed=0;
+        for(let i=0;i<shown.length;i+=4){let diff=0,rest=0;
+          for(let k=0;k<3;k++){diff+=Math.abs(shown[i+k]-hidden[i+k]);rest+=Math.abs(shown[i+k]-restored[i+k])}
+          if(diff>24&&rest<4)changed++;
+        }
+        return {changed,hiddenList,restored:cam.renderList.includes(v),frame:v.frame.name};
+      }return {invalidated:true}
+    }""")
+    assert pixels.get('changed',0)>=6 and not pixels['hiddenList'] and pixels['restored'],pixels
+    snap(page,out,f'park-visitor-{page.viewport_size["width"]}-{mode}.png')
+    # Exact edge erase, Undo, cold restore, no additional visitor credit.
+    directory_touch(page,road)
+    actual=next(e for e in roads() if e['x']==edge['x'] and e['y']==edge['y'])
+    assert actual['road'] and actual['point'],actual
+    page.touchscreen.tap(actual['point']['px'],actual['point']['py'])
+    page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=edge,timeout=6000);no_visitor()
+    directory_touch(page,page.locator('#p1UndoFab'))
+    page.wait_for_function("p=>!!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=edge,timeout=6000);ready()
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True));cold(page);close_manager(page)
+    locate_park();saved=ready()
+    # Relocate the exact same paid Park to a real visible legal plot with no
+    # adjacent road. The old graphic must not be left behind; a native Undo
+    # restores the original instance and its genuine road visitor.
+    panel=open_directory(page)
+    directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
+    manager=page.locator('#p1BuildingManager')
+    details=manager.get_by_role('button',name='Details',exact=True)
+    if details.is_visible():directory_touch(page,details)
+    directory_touch(page,manager.get_by_role('button',name=re.compile('Move')))
+    placement=page.locator('.p1-placement-hud');expect(placement).to_contain_text('Move Recovery Park')
+    candidates=R14.aimed_map_points(page)
+    target=next((p for p in candidates if (p['x'],p['y'])!=(park['x'],park['y']) and page.evaluate(
+        "p=>!Codeopolis.game.world.neighbors(p.x,p.y).some(n=>Codeopolis.game.world.tile(n.x,n.y)?.road)",p)),None)
+    assert target,('No genuine visible disconnected relocation tile',park,candidates)
+    page.touchscreen.tap(target['px'],target['py']);expect(placement).to_be_hidden();close_manager(page)
+    moved=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return {id:t?.buildingId,placedAt:t?.placedAt,road:w.buildingServiceStatus(p.x,p.y)?.roadConnected}}""",target)
+    assert moved=={'id':'park','placedAt':park['placedAt'],'road':False},moved
+    no_visitor()
+    directory_touch(page,page.locator('#p1UndoFab'));close_manager(page);locate_park();restored=ready()
+    assert restored['park']==park
+    now=stable_state()
+    assert now==stable,(stable,now)
+    print('Actual earned commissioned Park, native road connection/erase/Undo, cold and moved/restored exact visitor, real population and visible pixels (existing farm fixture disclosed):',page.viewport_size,mode,entered,pixels,saved,flush=True)
+
 def check_crew_queue(page,paid,out,mode):
     # Both sites come from actual earned money/materials and genuine catalog
     # purchases in the cloned earned save; no fabricated queue/timing.
@@ -718,6 +866,7 @@ def check_crew_queue(page,paid,out,mode):
     economy.get_by_role('button',name='Done',exact=True).tap()
     print('Actual two paid commissioned Wind Farms, trusted local pause/reload/inspector resume, isolated real funded recipe proof (not learning credit):',page.viewport_size,proof,resumed,flush=True)
 
+    check_park_visitor(page,out,mode)
     print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, no premature upkeep/wear or repair, cold identity and commissioned upkeep: OK',flush=True)
 
 def check_dry_paid_preview(page,paid,mode,out):

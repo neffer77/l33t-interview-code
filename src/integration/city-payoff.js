@@ -556,7 +556,7 @@
   }
   function cheer(s,p,delay){
     /* The two nearest people outdoors hop where they stand. */
-    const near=(s.livingCitizens||[]).filter(c=>!c.neighborhood&&c.sprite?.active&&c.sprite.alpha>.5).map(c=>({c,d:Math.hypot(c.sprite.x-p.x,c.sprite.y-p.y)})).filter(o=>o.d<260).sort((a,b)=>a.d-b.d).slice(0,2);
+    const near=(s.livingCitizens||[]).filter(c=>!c.neighborhood&&!c.parkVisitor&&c.sprite?.active&&c.sprite.alpha>.5).map(c=>({c,d:Math.hypot(c.sprite.x-p.x,c.sprite.y-p.y)})).filter(o=>o.d<260).sort((a,b)=>a.d-b.d).slice(0,2);
     for(const{c}of near)s.tweens.add({targets:c.sprite,y:c.sprite.y-4,duration:140,delay,yoyo:true,repeat:1,ease:'Quad.easeOut'})}
 
   function install(){

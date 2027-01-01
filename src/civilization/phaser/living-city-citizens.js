@@ -1,4 +1,4 @@
-(function(C){'use strict';const VERSION=8,MAX_CITIZENS=10,SCHEDULE_URL='src/civilization/phaser/citizen-schedules.js',AMBIENT_URL='src/civilization/phaser/ambient-city-activity.js',REACTION_URL='src/civilization/phaser/city-event-reactions.js',IDENTITY_URL='src/civilization/phaser/citizen-identities.js',DIALOGUE_URL='src/civilization/phaser/citizen-dialogue-mentorship.js';function load(src,flag,ready,onload){if(ready())return onload?.();if(typeof document==='undefined')return;const old=document.querySelector(`script[data-${flag}="1"]`);if(old)return;const s=document.createElement('script');s.src=src;s.dataset[flag.replace(/-([a-z])/g,(_,x)=>x.toUpperCase())]='1';s.onload=()=>onload?.();document.head.appendChild(s)}function ensureSchedules(){load(SCHEDULE_URL,'p5b-schedules',()=>!!C.CitizenSchedules,refresh)}function ensureAmbient(){load(AMBIENT_URL,'p5c-ambient',()=>!!C.AmbientCityActivity,()=>{C.AmbientCityActivity?.install?.();refresh()})}function ensureReactions(){load(REACTION_URL,'p5d-reactions',()=>!!C.CityEventReactions,()=>C.CityEventReactions?.install?.())}function ensureIdentities(){load(IDENTITY_URL,'p5e-identities',()=>!!C.CitizenIdentities,refresh)}function ensureDialogue(){load(DIALOGUE_URL,'p5f-dialogue',()=>!!C.CitizenDialogueMentorship,refresh)}// Citizens were coloured dots. When the sprite atlas is loaded, draw the real
+(function(C){'use strict';const VERSION=9,MAX_CITIZENS=10,SCHEDULE_URL='src/civilization/phaser/citizen-schedules.js',AMBIENT_URL='src/civilization/phaser/ambient-city-activity.js',REACTION_URL='src/civilization/phaser/city-event-reactions.js',IDENTITY_URL='src/civilization/phaser/citizen-identities.js',DIALOGUE_URL='src/civilization/phaser/citizen-dialogue-mentorship.js';function load(src,flag,ready,onload){if(ready())return onload?.();if(typeof document==='undefined')return;const old=document.querySelector(`script[data-${flag}="1"]`);if(old)return;const s=document.createElement('script');s.src=src;s.dataset[flag.replace(/-([a-z])/g,(_,x)=>x.toUpperCase())]='1';s.onload=()=>onload?.();document.head.appendChild(s)}function ensureSchedules(){load(SCHEDULE_URL,'p5b-schedules',()=>!!C.CitizenSchedules,refresh)}function ensureAmbient(){load(AMBIENT_URL,'p5c-ambient',()=>!!C.AmbientCityActivity,()=>{C.AmbientCityActivity?.install?.();refresh()})}function ensureReactions(){load(REACTION_URL,'p5d-reactions',()=>!!C.CityEventReactions,()=>C.CityEventReactions?.install?.())}function ensureIdentities(){load(IDENTITY_URL,'p5e-identities',()=>!!C.CitizenIdentities,refresh)}function ensureDialogue(){load(DIALOGUE_URL,'p5f-dialogue',()=>!!C.CitizenDialogueMentorship,refresh)}// Citizens were coloured dots. When the sprite atlas is loaded, draw the real
 // villager art instead, cycling the six role families so a crowd reads as a mix
 // of people. Falls straight back to the dot when no atlas frame is available.
 const ATLAS='city',BADGE_PX=11,ROLE_ART=['builder','scholar','merchant','gardener','keeper','messenger'];
@@ -130,10 +130,41 @@ function neighborhoodPlans(s){
   }
   return out;
 }
+/* A Recovery Park is not housing. Its calm visitor illustrates actual
+   commissioned, road-accessible recreation with a positive effective
+   happiness contribution. It shares the existing city decorative population
+   budget and does not reserve a new person or claim a park occupancy count. */
+function parkVisitorPlans(s,homes=neighborhoodPlans(s)){
+  const budget=Math.max(0,populationFor(s)-homes.length),roads=roadSet(s),used=new Set(homes.flatMap(p=>p.path.map(key))),out=[];
+  const parks=(s?.buildings||[]).filter(b=>b.id==='park'&&b.progress>=1&&!b.construction
+    &&b.service?.roadConnected===true&&Number(b.effects?.happiness)>0&&b.operation?.status!=='outage')
+    .sort((a,b)=>a.y-b.y||a.x-b.x);
+  for(const b of parks){
+    if(out.length>=budget)break;
+    const doors=new Map();
+    for(let y=b.y;y<b.y+(b.footprint?.h||1);y++)for(let x=b.x;x<b.x+(b.footprint?.w||1);x++)
+      for(const r of neighbors({x,y},roads))if(!used.has(key(r)))doors.set(key(r),r);
+    const door=[...doors.values()].sort((a,b)=>b.x+b.y-a.x-a.y||a.x-b.x)[0];
+    if(!door)continue;
+    used.add(key(door));out.push({park:{id:b.id,x:b.x,y:b.y,placedAt:b.placedAt},path:[door]});
+  }
+  return out;
+}
+// On a tiny city a single decorative person may visit the Park instead of
+// standing outside a house. Reserve only one such share and never exceed the
+// existing population budget; the home's eligible road plan still exists.
+function localPlans(s){
+  let homes=neighborhoodPlans(s),parks=parkVisitorPlans(s,homes);
+  if(!parks.length&&homes.length&&homes.length===populationFor(s)){
+    const remaining=homes.slice(0,-1),visit=parkVisitorPlans(s,remaining);
+    if(visit.length){homes=remaining;parks=visit}
+  }
+  return [...homes,...parks];
+}
 function reducedMotion(){return C.CityPayoff?.reducedMotion?.()??!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
 function spawnNeighborhood(scene,plan,i){
-  const [a,b]=plan.path,at=point(scene,a),depth=t=>C.PixelWorldProjection?.depth?.(t.x,t.y,60)||900;
-  const fr=citizenArt(scene,i),sprite=fr?scene.add.image(at.x,at.y-5,ATLAS,fr).setOrigin(.5,1).setDepth(depth(a)):
+  const isPark=!!plan.park,venue=plan.park||plan.home,[a,b]=plan.path,at=point(scene,a),depth=t=>C.PixelWorldProjection?.depth?.(t.x,t.y,60)||900;
+  const fr=citizenArt(scene,isPark?ROLE_ART.indexOf('gardener'):i),sprite=fr?scene.add.image(at.x,at.y-5,ATLAS,fr).setOrigin(.5,1).setDepth(depth(a)):
       scene.add.circle(at.x,at.y-5,3,0x8ee3c1,1).setDepth(depth(a));
   // Always outdoors. Use the same actual city-energy presentation as the
   // deferred legacy projector, so a redraw doesn't flash at unit opacity/scale
@@ -142,11 +173,11 @@ function spawnNeighborhood(scene,plan,i){
   const style=projection?.citizenPresentation?.(projection.profile(C.game?.state||window.state||{}))||{alpha:.72,scale:.9};
   sprite.setVisible(true).setAlpha(style.alpha).setScale(style.scale);
   const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth(a)-1)||null;
-  const c={id:'neighborhood:'+key(plan.home)+':'+plan.home.placedAt,neighborhood:true,home:plan.home,route:plan.path,sprite,shadow,activity:'walking',gen:scene.citizenGen};
+  const c={id:(isPark?'park-visitor:':'neighborhood:')+key(venue)+':'+venue.placedAt,neighborhood:!isPark,parkVisitor:isPark,home:plan.home,park:plan.park,route:plan.path,sprite,shadow,activity:isPark?'resting':'walking',gen:scene.citizenGen};
   // Never steal a map/road/placement touch. Unlike the legacy NPC dialogue
   // figures these are visual neighborhood details, not actionable entities.
   sprite.setName?.(c.id);
-  if(!b||reducedMotion())return c;
+  if(isPark||!b||reducedMotion())return c;
   const end=point(scene,b),step={t:0};c.step=step;
   let last=0;
   scene.tweens.add({targets:step,t:1,duration:2400,yoyo:true,repeat:-1,hold:850,repeatDelay:1300,ease:'Sine.easeInOut',
@@ -169,7 +200,7 @@ function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/
      on their own doorstep, so any world change teleported the whole population home
      mid-errand — the single most visible thing wrong with how people moved. */
   const resume=new Map();for(const c of scene.livingCitizens||[]){if(c?.id&&c.sprite?.active)resume.set(c.id,{x:c.sprite.x,y:c.sprite.y})}
-  clear(scene);const n=populationFor(s),local=neighborhoodPlans(s),out=local.map((p,i)=>spawnNeighborhood(scene,p,i));for(let i=local.length;i<n;i++){const p=plan(s,i);if(!p||p.path.length<2)continue;
+  clear(scene);const n=populationFor(s),local=localPlans(s),out=local.map((p,i)=>spawnNeighborhood(scene,p,i));for(let i=local.length;i<n;i++){const p=plan(s,i);if(!p||p.path.length<2)continue;
   let startTile=p.path[0],routePath=p.path,held=null;const back=resume.get(p.person?.id);
   if(back){const iso=scene.fromWorld?.(back.x,back.y+5);
     if(iso){const at={x:Math.round(iso.x),y:Math.round(iso.y)},rp=route(s,at,p.to);
@@ -180,7 +211,7 @@ function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/
   const first=held?{x:held.x,y:held.y+5}:point(scene,startTile),depth=C.PixelWorldProjection?.depth?.(startTile.x,startTile.y,60)||900,art=citizenArt(scene,i),sprite=art?scene.add.image(first.x,first.y-5,ATLAS,art).setOrigin(.5,1).setDepth(depth):scene.add.circle(first.x,first.y-5,3,i%3===0?0xffd166:i%3===1?0x8ee3c1:0x9ab8ff,1).setDepth(depth);if(!art)sprite.setStrokeStyle?.(1,0x142129,.9);/* A soft contact shadow. Without one the figures had no ground contact and,
      drawn in the same tans and greys as the cobbles, dissolved into the road. The
      shadow stays put while the body bobs, which also sells the footfalls. */
-  const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth-1)||null;if(indoors){sprite.setAlpha?.(0);shadow?.setAlpha?.(0)}const badge=makeBadge(scene,sprite.x,labelY(sprite).top,p.activity,sprite.depth+1).setVisible(false),nameplate=scene.add.text(sprite.x,labelY(sprite).bot,p.person.name,{fontFamily:'system-ui',fontSize:'7px',color:'#dcecff',backgroundColor:'#0b151fcc',padding:{x:2,y:1}}).setOrigin(.5,0).setDepth(sprite.depth+1).setVisible(false),citizen={...p.person,indexSeed:i,gen:scene.citizenGen,sprite,shadow,artFront:art,artBack:art?citizenArt(scene,i,'back'):null,walk:{f:walkFrames(scene,i,'f'),b:walkFrames(scene,i,'b')},view:'f',stride:0,badge,nameplate,route:toDoor(s,routePath).path,enters:toDoor(s,routePath).enters,index:0,from:p.from,home:p.home,to:p.to,activity:p.activity,period:p.period};sprite.setInteractive?.({useHandCursor:true});sprite.on?.('pointerover',()=>{nameplate.setText?.(`${citizen.name} · ${citizen.role}`);nameplate.setVisible?.(true);badge.setVisible?.(true)});sprite.on?.('pointerout',()=>{nameplate.setText?.(citizen.name);nameplate.setVisible?.(false);badge.setVisible?.(false)});sprite.on?.('pointerdown',()=>C.CitizenDialogueMentorship?.open?.(scene,citizen,C.game?.state||window.state,C.game?.world));out.push(citizen);walk(scene,citizen)}C.CitizenIdentities?.apply?.(out.filter(c=>!c.neighborhood));scene.livingCitizens=out;C.events?.emit?.('living-city:citizens-rendered',{count:out.length,population:s?.populationSummary?.population||0,period:C.CitizenSchedules?.phase?.(clockNow())?.id||'workday',named:out.filter(c=>c.name).length,projection:'iso-pixel-v1'});return out}function wander(scene,c,s){
+  const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth-1)||null;if(indoors){sprite.setAlpha?.(0);shadow?.setAlpha?.(0)}const badge=makeBadge(scene,sprite.x,labelY(sprite).top,p.activity,sprite.depth+1).setVisible(false),nameplate=scene.add.text(sprite.x,labelY(sprite).bot,p.person.name,{fontFamily:'system-ui',fontSize:'7px',color:'#dcecff',backgroundColor:'#0b151fcc',padding:{x:2,y:1}}).setOrigin(.5,0).setDepth(sprite.depth+1).setVisible(false),citizen={...p.person,indexSeed:i,gen:scene.citizenGen,sprite,shadow,artFront:art,artBack:art?citizenArt(scene,i,'back'):null,walk:{f:walkFrames(scene,i,'f'),b:walkFrames(scene,i,'b')},view:'f',stride:0,badge,nameplate,route:toDoor(s,routePath).path,enters:toDoor(s,routePath).enters,index:0,from:p.from,home:p.home,to:p.to,activity:p.activity,period:p.period};sprite.setInteractive?.({useHandCursor:true});sprite.on?.('pointerover',()=>{nameplate.setText?.(`${citizen.name} · ${citizen.role}`);nameplate.setVisible?.(true);badge.setVisible?.(true)});sprite.on?.('pointerout',()=>{nameplate.setText?.(citizen.name);nameplate.setVisible?.(false);badge.setVisible?.(false)});sprite.on?.('pointerdown',()=>C.CitizenDialogueMentorship?.open?.(scene,citizen,C.game?.state||window.state,C.game?.world));out.push(citizen);walk(scene,citizen)}C.CitizenIdentities?.apply?.(out.filter(c=>!c.neighborhood&&!c.parkVisitor));scene.livingCitizens=out;C.events?.emit?.('living-city:citizens-rendered',{count:out.length,population:s?.populationSummary?.population||0,period:C.CitizenSchedules?.phase?.(clockNow())?.id||'workday',named:out.filter(c=>c.name).length,projection:'iso-pixel-v1'});return out}function wander(scene,c,s){
   /* Strolls, not shuttles. Most trips are a walk along the roads to somewhere this
      citizen has not just been and nobody else is already heading, routed with a
      shuffled tie-break — so two people between the same corners take different
@@ -247,4 +278,4 @@ function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/
   function populationChanged(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene)return false;
     const want=populationFor(scene.adapter?.snapshot?.()||scene.snapshot),have=(scene.livingCitizens||[]).length;
     if(want===have)return false;queueRefresh();return true}
-  function refresh(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene||C.phaserCity?.active===false)return false;spawn(scene,withScenery(scene,scene.adapter?.snapshot?.()||scene.snapshot));C.AmbientCityActivity?.render?.(scene,scene.adapter?.snapshot?.()||scene.snapshot);return true}function install(){ensureSchedules();ensureAmbient();ensureReactions();ensureIdentities();ensureDialogue();if(install._done)return true;install._done=true;for(const evt of['world:building-placed','world:building-unplaced','world:road-changed','world:building-upgraded','world:construction-complete','age:advanced','civilization:phaser-ready'])C.events?.on?.(evt,queueRefresh);C.events?.on?.('population:migrated',populationChanged);C.events?.on?.('quality:preference',e=>{if(e.key==='reducedMotion')queueRefresh()});window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',queueRefresh);setTimeout(refresh,120);return true}function restoreNeighborhood(scene,s){if(C.phaserCity?.active===false)return;const has=scene?.livingCitizens?.some(c=>c.neighborhood)||neighborhoodPlans(s).length;if(has)spawn(scene,withScenery(scene,s))}C.LivingCityCitizens={VERSION,neighborhoodPlans,restoreNeighborhood,MAX_CITIZENS,SCHEDULE_URL,AMBIENT_URL,REACTION_URL,IDENTITY_URL,DIALOGUE_URL,ensureSchedules,ensureAmbient,ensureReactions,ensureIdentities,ensureDialogue,roadSet,neighbors,nearestRoad,route,destinations,populationFor,clockNow,plan,activityGlyph,point,updateSchedule,spawn,refresh,populationChanged,install};})(window.Codeopolis);
+  function refresh(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene||C.phaserCity?.active===false)return false;spawn(scene,withScenery(scene,scene.adapter?.snapshot?.()||scene.snapshot));C.AmbientCityActivity?.render?.(scene,scene.adapter?.snapshot?.()||scene.snapshot);return true}function install(){ensureSchedules();ensureAmbient();ensureReactions();ensureIdentities();ensureDialogue();if(install._done)return true;install._done=true;for(const evt of['world:building-placed','world:building-unplaced','world:road-changed','world:building-upgraded','world:construction-complete','age:advanced','civilization:phaser-ready'])C.events?.on?.(evt,queueRefresh);C.events?.on?.('building:operation-status-changed',e=>{if(e?.id==='park')queueRefresh()});C.events?.on?.('world:building-repaired',e=>{if(e?.buildingId==='park')queueRefresh()});C.events?.on?.('population:migrated',populationChanged);C.events?.on?.('quality:preference',e=>{if(e.key==='reducedMotion')queueRefresh()});window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',queueRefresh);setTimeout(refresh,120);return true}function restoreNeighborhood(scene,s){if(C.phaserCity?.active===false)return;const has=scene?.livingCitizens?.some(c=>c.neighborhood||c.parkVisitor)||neighborhoodPlans(s).length||parkVisitorPlans(s).length;if(has)spawn(scene,withScenery(scene,s))}C.LivingCityCitizens={VERSION,neighborhoodPlans,parkVisitorPlans,localPlans,restoreNeighborhood,MAX_CITIZENS,SCHEDULE_URL,AMBIENT_URL,REACTION_URL,IDENTITY_URL,DIALOGUE_URL,ensureSchedules,ensureAmbient,ensureReactions,ensureIdentities,ensureDialogue,roadSet,neighbors,nearestRoad,route,destinations,populationFor,clockNow,plan,activityGlyph,point,updateSchedule,spawn,refresh,populationChanged,install};})(window.Codeopolis);

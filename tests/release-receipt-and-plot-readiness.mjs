@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+// The earned Park Move route measured the ordinary (non-preview) action at 43px.
+const managerCSS=fs.readFileSync('src/civilization/building-management-ui.js','utf8');
+assert.match(managerCSS,/}\.p1-manager-actions button\{[^}]*min-height:44px/,'ordinary inspector Move, Upgrade and Demolish need a 44px minimum even without tier preview');
+assert.match(managerCSS,/}\.p1-manager-close\{[^}]*min-width:44px;min-height:44px/,'ordinary inspector Close needs 44px in both directions');
+
+
 const card = {innerHTML:'', contains:element=>element===oldAction, querySelector:()=>null};
 let blurred = 0;
 const oldAction = {blur:()=>blurred++};
