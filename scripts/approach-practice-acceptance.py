@@ -497,6 +497,46 @@ def verify_anytime_python_practice(browser,args):
             touch(button('Back to Learn'))
             expect(grid).to_be_visible()
             assert ordinary()==fresh and missed_bytes()==[],'Free practice on untouched city created progress or due evidence'
+            def complete_practice():
+                touch(button('Complete the code'));expect(card).to_have_attribute('data-practice-mode','completion')
+                touch(button('Mixed code completion · 15 cards'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','stack-push')
+                expect(card).to_contain_text('stack = [2, 5]')
+                field=card.locator('#freePythonCompletion')
+                expect(field).to_have_value('')
+                expect(button('Check code')).to_be_disabled()
+                expect(card.locator('[data-free-python-completion-choice]')).to_have_count(0)
+                touch(field);page.keyboard.type('stack = [11]')
+                expect(field).to_have_value('stack = [11]')
+                input_node=field.element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert input_node.evaluate("b=>b.isConnected&&b===document.getElementById('freePythonCompletion')")
+                expect(field).to_have_value('stack = [11]')
+                touch(button('Check code'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('loses the earlier items')
+                expect(card).to_contain_text('stack.append(11)')
+                next_node=button('Next').element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                touch(button('Retry'));expect(field).to_have_value('')
+                touch(field);page.keyboard.type('stack.append( 11 )')
+                touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                expect(card).to_contain_text('[2, 5, 11]')
+                touch(button('Next'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','dictionary-lookup')
+                expect(field).to_have_value('')
+                touch(button('Show choices'))
+                choice=card.locator('[data-free-python-completion-choice]').filter(has_text='6 in counts.values()')
+                touch(choice);expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('checks values instead of keys')
+                touch(button('Retry'));touch(button('Show choices'))
+                touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^6 in counts$')))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            complete_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'Typed practice on untouched city changed progress or due evidence'
             # Deliberately create real same-job partial drafts and one genuine
             # old missed operation. Practice must not disturb either record.
             tab('challenge')
@@ -559,6 +599,17 @@ def verify_anytime_python_practice(browser,args):
             assert page.evaluate('()=>Date.now()')==due and missed_bytes()==saved
             tab('learning')
             dictionary_practice()
+            # At the exact due boundary, independent completion practice of
+            # the same family does not answer or retire the scheduled recall.
+            touch(button('Complete the code'));touch(button('Dictionaries and sets · 3 cards'))
+            touch(card.locator('#freePythonCompletion'));page.keyboard.type('6 in counts')
+            touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Next'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','dictionary-order')
+            expect(card).to_contain_text('positions = {10: 2}')
+            touch(card.locator('#freePythonCompletion'));page.keyboard.type('positions[10]')
+            touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+            touch(button('Back to Learn'))
             assert missed_bytes()==saved and ordinary()==baseline
             tab('stats')
             expect(due_card).to_contain_text('1 operation due')
@@ -573,7 +624,7 @@ def verify_anytime_python_practice(browser,args):
                 tab('learning');touch(button('Mixed practice · 15 cards'))
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
-            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native practice, wrong/right Retry/Next, same feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction and typed completion, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
 
 
 def verify_dictionary_operations(browser,args):

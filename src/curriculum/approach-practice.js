@@ -4674,6 +4674,88 @@
     return {topics,variants,round};
   })();
 
+  // Complete-code practices a bounded expression or statement, never arbitrary
+  // Python execution. Every accepted form is explicitly reviewed/tested.
+  const completionOperations=(()=>{
+    const topics=anytimeOperations.topics;
+    const card=(source,topic,title,goal,before,accepted,output,explanation,wrong)=>({
+      source,topic,title,goal,before,accepted,output,explanation,
+      choices:source.length%3===0?[[accepted[0],explanation],...wrong]:source.length%3===1?[wrong[0],[accepted[0],explanation],wrong[1]]:[...wrong,[accepted[0],explanation]]
+    });
+    const variants=[
+      card('stack-push','lists','Push a new item','Add 11 to the end of the existing list without replacing it.',
+        'stack = [2, 5]\n___\nprint(stack)', ['stack.append(11)','stack.append( 11 )'],'[2, 5, 11]',
+        'Use list.append(value) as a statement. It changes the same list and returns None.',
+        [['stack = [11]','This replaces the stack and loses the earlier items.'],['stack.append([11])','This appends a nested list, not the integer 11.']]),
+      card('stack-pop','lists','Remove the top item','Remove and return the most recently added value.',
+        'stack = [3, 7, 14]\ntop = ___\nprint(top, stack)', ['stack.pop()','stack.pop(-1)'],'14 [3, 7]',
+        'pop() removes and returns the last item; pop(-1) is the equivalent explicit index.',
+        [['stack[-1]','This peeks without removing the item.'],['stack.pop(0)','This removes the oldest value from the front.']]),
+      card('dictionary-lookup','lookup','Test key membership','Check whether key 6 exists, even if its value is zero.',
+        'counts = {6: 0, 9: 2}\nprint(___)',['6 in counts'],'True',
+        'The in operator checks dictionary keys, not their values or truthiness.',
+        [['bool(counts[6])','The stored zero is false even though its key exists.'],['6 in counts.values()','This checks values instead of keys.']]),
+      card('dictionary-order','lookup','Read the previous stored index','Capture the old index for 10 before overwriting it.',
+        'positions = {10: 2}\nold = ___\npositions[10] = 8\nprint(old, positions[10])',['positions[10]','positions.get(10)'],'2 8',
+        'Read the dictionary entry before updating the same key. Both bracket lookup and get retrieve this known key.',
+        [['positions[8]','8 is the incoming index, not the known key. It raises KeyError.'],['positions','That saves the whole mutable dictionary, not the earlier integer.']]),
+      card('set-remember','lookup','Remember a distinct value','Store 4 in the existing set without creating a duplicate.',
+        'seen = {1, 4}\n___\nprint(sorted(seen))',['seen.add(4)','seen.add( 4 )'],'[1, 4]',
+        'set.add(value) mutates the existing set. An existing member is not duplicated.',
+        [['seen.remove(4)','That forgets 4 instead of keeping it.'],['seen.append(4)','Sets have no append method.']]),
+      card('queue-dequeue','queues','Dequeue from the front','Take the oldest request out of the deque.',
+        'from collections import deque\nq = deque([5, 11, 9])\nrequest = ___\nprint(request, list(q))',['q.popleft()'],'5 [11, 9]',
+        'deque.popleft() removes and returns the leftmost request, matching FIFO order.',
+        [['q.pop()','pop removes the last request, which is newer.'],['q[0]','Indexing reads the oldest request but leaves it in the queue.']]),
+      card('recursion-base','recursion','Check for an absent node','Stop only for None; the value 0 is still a node.',
+        'def visit(node):\n    if ___:\n        return 0\n    return 1\nprint(visit(0), visit(None))',['node is None','None is node'],'1 0',
+        'is None is an identity check. Unlike a truthiness check it does not exclude zero.',
+        [['not node','That stops for zero as well as None.'],['node == 0','That stops on zero and fails to stop on None.']]),
+      card('recursion-combine','recursion','Return a single branch height','Choose the deeper child and include the current node.',
+        'def height(left, right):\n    return ___\nprint(height(5, 2), height(0, 0))',['1 + max(left, right)','1+max(left,right)','max(left, right) + 1','max(left,right)+1'],'6 1',
+        'A downward path takes only the deeper child. Add one for this node.',
+        [['left + right + 1','Adding both branches describes a different path.'],['max(left, right)','The current node is missing; a leaf should have height one.']]),
+      card('minimum-smaller','search','Keep the candidate midpoint','Keep index mid inside the inclusive search range because it may be the minimum.',
+        'nums = [8, 1, 4, 6]\nlo, hi = 0, 3\nmid = (lo + hi) // 2\nif nums[mid] <= nums[hi]:\n    ___\nprint(lo, hi)',['hi = mid','hi=mid'],'0 1',
+        'Set hi = mid, not mid - 1, because the midpoint may be the minimum.',
+        [['hi = mid - 1','This discards the candidate minimum at index 1.'],['lo = mid + 1','This discards the left range including the candidate.']]),
+      card('containerWater-move','search','Advance the limiting wall','The right wall is shorter. Move only its pointer inward by one.',
+        'height = [8, 4, 1]\nleft, right = 0, 2\nif height[left] > height[right]:\n    ___\nprint(left, right)',['right -= 1','right-=1','right = right - 1'],'0 1',
+        'Move the shorter wall inward. Keeping the taller wall leaves a chance to improve the limiting height.',
+        [['left += 1','Moving the taller wall leaves the same short limiting wall.'],['right += 1','This moves outward instead of shrinking the window.']]),
+      card('window-shrink','search','Remove the outgoing character','Remove the actual left-edge character before advancing left.',
+        's = "zxyx"\nseen = set(s[:3])\nleft = 0\n___\nleft += 1\nprint(left, sorted(seen))',['seen.remove(s[left])','seen.discard(s[left])'],"1 ['x', 'y']",
+        'Remove s[left], not the incoming duplicate. discard is equivalent here because the outgoing member exists.',
+        [['seen.remove(s[3])','This removes the incoming duplicate, not the outgoing boundary.'],['seen.add(s[left])','Adding does not shrink the window.']]),
+      card('lastStone-negate','heaps','Recover a positive maximum','Pop the smallest negative key and convert it back to its positive weight.',
+        'import heapq\nheap = [-18, -6, -11]\nheapq.heapify(heap)\nweight = ___\nprint(weight, heap[0])',['-heapq.heappop(heap)','- heapq.heappop(heap)'],'18 -11',
+        'The smallest negative key represents the largest weight. Pop it, then negate it.',
+        [['heapq.heappop(heap)','That returns the stored negative key, not the weight.'],['-heap[0]','That recovers the weight but does not remove it.']]),
+      card('lastStone-heapify','heaps','Build the heap in place','Rearrange keys into a min-heap without replacing the list with None.',
+        'import heapq\nkeys = [12, 5, 9]\n___\nprint(keys[0], len(keys))',['heapq.heapify(keys)'],'5 3',
+        'heapq.heapify(keys) changes the existing list and returns None.',
+        [['keys = heapq.heapify(keys)','heapify returns None; assigning it destroys the list reference.'],['heapq.heappop(keys)','This removes an item and assumes an already valid heap.']]),
+      card('uniquePaths-combine','dp','Combine old above and new left','Add the already-updated left count to the current old above count.',
+        'row = [2, 5, 7]\nfor col in range(1, len(row)):\n    ___\nprint(row)',['row[col] += row[col - 1]','row[col]+=row[col-1]','row[col] = row[col] + row[col - 1]'],'[2, 7, 14]',
+        'Update the current entry in place left to right: old above plus the newly updated left.',
+        [['row[col] = row[col - 1]','This drops the old above count.'],['row[col] += 1','This adds a constant instead of the actual left count.']]),
+      card('oranges-wave','queues','Freeze the BFS wave size','Process each of the wave’s original queue items exactly once.',
+        'from collections import deque\nq = deque([1, 4, 7])\nfor _ in ___:\n    q.append(q.popleft() + 10)\nprint(list(q))',['range(len(q))','range(0, len(q))'],'[11, 14, 17]',
+        'range(len(q)) evaluates the initial length once. Newly appended items wait for the next wave.',
+        [['range(len(q) - 1)','This skips one original queued item.'],['range(len(q) + 1)','This processes one newly appended item prematurely.']])
+    ];
+    function round(id){
+      const order=anytimeOperations.round(id).map(v=>v.source);
+      return order.map(source=>variants.find(v=>v.source===source)).filter(Boolean);
+    }
+    function check(card,value){
+      const input=typeof value==='string'&&value.length<=80?value.trim():'';
+      const correct=card.accepted.includes(input),choice=card.choices.find(c=>c[0]===input);
+      return {correct,feedback:correct?card.explanation:choice?.[1]||'This is not a recognized completion for the missing operation. Compare the reference and the requested behavior; only listed equivalent forms are checked, not arbitrary Python.'};
+    }
+    return {topics,variants,round,check};
+  })();
+
   // Held-out problems use new scenarios and only a function signature.
   const depot = {
     id: 'depot',
@@ -5049,5 +5131,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, scratch, dispatchTransfer, heldOutTransfer };
 })();
