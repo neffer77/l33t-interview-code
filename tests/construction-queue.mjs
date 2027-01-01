@@ -32,4 +32,27 @@ ok(promoted.jobs.length===1&&promoted.jobs[0].status==='active'&&promoted.jobs[0
 ok(!ui.matchesJob(initial.jobs[0],'active'),'completed job cannot spend a stale boost');
 const snap=new Adapter(world,state).snapshot();ok(snap.version>=7,'renderer snapshot should retain construction metadata at v7 or newer');ok(snap.constructionSummary?.total===1,'renderer should expose construction queue summary');ok(snap.buildings.find(v=>v.id==='transit')?.construction?.status==='active','renderer should expose per-building construction status');
 const serialized=JSON.parse(JSON.stringify(state)),reloaded=new World(serialized);const rs=reloaded.constructionSummary();ok(rs.total===1,'construction queue should survive save/load');ok(reloaded.constructionJobAt(4,1)?.id==='transit','reloaded queue should remain anchored to the building');
+// The directory is read-only and identity-bound, including pending sites.
+run('src/civilization/city-buildings-ui.js');
+const Directory=Codeopolis.CityBuildingsUI;
+const directoryRaw=JSON.stringify(state);
+const listings=Directory.model(world);
+ok(listings.length===2&&listings.some(r=>r.id==='house'&&r.status==='complete')&&listings.some(r=>r.id==='transit'&&r.status==='active'),'directory includes completed and active exact plots');
+ok(Directory.filter(listings,'construction').length===1&&Directory.filter(listings,'type:house').length===1,'status and type filters');
+ok(JSON.stringify(state)===directoryRaw,'directory projection leaves saved state exact');
+ok(Directory.matches(world,listings[0])&&!Directory.matches(world,{...listings[0],placedAt:listings[0].placedAt-1}),'reject stale exact plot identity');
+let chosen=null,closedDirectory=0;
+const directory=Object.create(Directory.prototype);directory.world=world;
+directory.close=()=>closedDirectory++;directory.render=()=>{};
+world.select=(x,y)=>{chosen={x,y};return originalSelect(x,y)};
+const exact=listings[0];
+ok(!directory.locate({...exact,placedAt:exact.placedAt+1})&&!chosen&&!closedDirectory,'stale directory action cannot close or select different instance');
+ok(directory.locate(exact)&&chosen.x===exact.x&&chosen.y===exact.y&&closedDirectory===1,'valid deliberate directory selection reaches exact plot');
+world.setTool('road');ok(!directory.locate(listings[1])&&closedDirectory===1,'directory cannot take ownership from road editing');world.setTool('inspect');
+const sameNameState=JSON.parse(JSON.stringify(serialized)),sameNameWorld=new World(sameNameState);
+sameNameState.buildings.push('house');const extra=sameNameWorld.placeBuilding('house',2,4);
+ok(extra.ok,'fixture creates a genuinely queued second House');
+const sameName=Directory.filter(Directory.model(sameNameWorld),'type:house');
+ok(sameName.length===2&&sameName.some(r=>r.status==='complete')&&sameName.some(r=>r.status==='queued'),'same-name exact completed and queued plots remain distinct');
+const queuedHouse=sameName.find(r=>r.status==='queued');ok(sameNameWorld.cancelConstruction(queuedHouse.x,queuedHouse.y).ok&&!Directory.matches(sameNameWorld,queuedHouse),'cancelled exact plot cannot be located from a stale row');
 if(failures.length){console.error('CONSTRUCTION QUEUE TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('Construction queue passed: builder slots, queuing, progress, code boosts, move protection, renderer metadata, and persistence verified.');

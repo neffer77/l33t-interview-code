@@ -405,6 +405,59 @@ def construction_art(page,site,kind,placed_at=None):
         else:assert proof['stage'] in ('foundation','frame','shell') and proof['frame']=='build-'+proof['stage'] and 0<=proof['mark']['bucket']<=11,proof
     return proof
 
+def directory_touch(page,button):
+    button.scroll_into_view_if_needed()
+    hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)));
+      return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:points.every(p=>b.contains(p)),owners:points.map(p=>p?.id||p?.className)}}""")
+    assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+    page.touchscreen.tap(hit['x'],hit['y'])
+
+def open_directory(page):
+    fab=page.locator('#cityBuildingsFab')
+    if not fab.is_visible():page.locator('.hud-dock-more').tap()
+    directory_touch(page,fab)
+    panel=page.locator('#cityBuildingsPanel');expect(panel).to_be_visible()
+    expect(panel.get_by_role('heading',name='Buildings')).to_be_visible()
+    return panel
+
+def directory_state(page):
+    return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,cam=C.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;
+      return {current:state.current,solved:[...state.solved],owned:[...state.buildings],resources:C.ConceptResources.balances(state),
+        attempts:{...state.attempts},solves:state.codingRewards?.solves||0,plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt]),
+        camera:[cam.scrollX,cam.scrollY,cam.zoom],selected:w.world.selected,tool:w.world.tool};}""")
+
+def check_directory_completed(page,lots,out,mode):
+    before=directory_state(page);panel=open_directory(page)
+    assert directory_state(page)==before,'Opening directory must not choose plot or reposition camera'
+    expect(panel.locator('.city-buildings-row')).to_have_count(len(before['plots']))
+    assert any(p[0] in ('park','house') for p in before['plots']),before
+    for p in lots:
+        r=panel.locator(f'[data-building-id="solar"][data-x="{p["x"]}"][data-y="{p["y"]}"]')
+        expect(r).to_have_attribute('data-placed-at',str(p['placedAt']))
+        expect(r).to_have_attribute('data-status','complete');expect(r).to_contain_text('Tier 1')
+        expect(r.locator('canvas[data-directory-frame="bld-solar-1"]')).to_have_count(1)
+    # Native select is a real filter, not a change to any city model.
+    panel.get_by_label('Filter buildings').select_option('type:solar')
+    expect(panel.locator('.city-buildings-row')).to_have_count(2)
+    panel.get_by_label('Filter buildings').select_option('construction')
+    expect(panel.locator('.city-buildings-row')).to_have_count(0)
+    expect(panel.locator('.city-buildings-empty')).to_contain_text('No matching')
+    panel.get_by_label('Filter buildings').select_option('type:solar')
+    directory_touch(page,panel.get_by_role('button',name='Back',exact=True));expect(panel).to_be_hidden()
+    assert directory_state(page)==before,'Back must preserve selection and camera'
+    cold(page);close_manager(page);before=directory_state(page);panel=open_directory(page)
+    target=lots[1];row=panel.get_by_role('button',name=f'Locate Wind Farm at plot {target["x"]}, {target["y"]}',exact=True)
+    page.evaluate("""()=>{window.__directoryTouch=null;document.addEventListener('pointerdown',e=>{if(e.target.closest('.city-buildings-row'))window.__directoryTouch={trusted:e.isTrusted,type:e.pointerType};},{capture:true,once:true})}""")
+    directory_touch(page,row);expect(panel).to_be_hidden()
+    manager=page.locator('#p1BuildingManager');expect(manager).to_be_visible()
+    proof=page.evaluate("""()=>({selected:Codeopolis.game.world.world.selected,plot:Codeopolis.phaserCity.manager.selected(),touch:window.__directoryTouch})""")
+    assert proof['selected']=={'x':target['x'],'y':target['y']} and proof['plot']['tile']['placedAt']==target['placedAt'] and proof['touch']=={'trusted':True,'type':'touch'},proof
+    after=directory_state(page)
+    for field in ('current','solved','owned','resources','attempts','solves','plots','tool'):assert after[field]==before[field],(field,before,after)
+    directory_touch(page,manager.get_by_role('button',name='Close',exact=True))
+    snap(page,out,f'directory-located-{page.viewport_size["width"]}-{mode}.png')
+    print('Directory exact cold same-name Wind Farm, filters, real trusted Locate and Back, unchanged wallet/learning/ownership:',page.viewport_size,target,flush=True)
+
 def check_crew_queue(page,paid,out,mode):
     # Both sites come from actual earned money/materials and genuine catalog
     # purchases in the cloned earned save; no fabricated queue/timing.
@@ -428,6 +481,13 @@ def check_crew_queue(page,paid,out,mode):
     assert (first['x'],first['y'])!=(second['x'],second['y'])
     close_manager(page)
     active_art=construction_art(page,first,'active');queued_art=construction_art(page,second,'queued')
+    listing=open_directory(page)
+    for site,kind in ((first,'active'),(second,'queued')):
+        row=listing.locator(f'[data-building-id="solar"][data-x="{site["x"]}"][data-y="{site["y"]}"]')
+        expect(row).to_have_attribute('data-status',kind)
+    snap(page,out,f'directory-queue-{page.viewport_size["width"]}-{mode}.png')
+    directory_touch(page,listing.get_by_role('button',name='Back',exact=True));expect(listing).to_be_hidden()
+
     print('Distinct actually drawn construction states',page.viewport_size,mode,active_art,queued_art,flush=True)
     # Both actual paid same-name plots exist but neither is commissioned.
     # Advance one real supply cycle deterministically in the isolated earned
@@ -568,6 +628,7 @@ def check_crew_queue(page,paid,out,mode):
     panel.get_by_role('button',name='Close',exact=True).tap()
     lots=[{'id':'solar','x':first['x'],'y':first['y'],'placedAt':first_at},
           {'id':'solar','x':second['x'],'y':second['y'],'placedAt':second_at}]
+    check_directory_completed(page,lots,out,mode)
     setup=page.evaluate("""lots=>{const C=Codeopolis,w=C.game.world,M=C.CitySupplyModel,roads=[];
       for(const p of lots){if(w.buildingSupplyStatus(p.x,p.y).networkConnected)continue;
         const n=w.neighbors(p.x,p.y).find(n=>w.canSetRoad(n.x,n.y,true).ok&&!w.decorationAt?.(n.x,n.y));
