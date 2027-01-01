@@ -3469,38 +3469,62 @@ def check_road_planner(page, plot, out, reduced):
           submitted:cam.renderList.includes(spr),depth:spr.depth,scale:[spr.scaleX,spr.scaleY],size:[spr.displayWidth,spr.displayHeight],
           owned:!spr.input,step:!!c.step&&s.tweens.isTweening(c.step),
           x:spr.x,y:spr.y,screen:[px,py],canvasOwn:document.elementFromPoint(px,py)===s.game.canvas,
+          inCanvas:px>=box.left&&px<box.right&&py>=box.top&&py<box.bottom,
+          inViewport:px>=0&&px<innerWidth&&py>=0&&py<innerHeight,
+          viewport:[innerWidth,innerHeight],camera:[cam.scrollX,cam.scrollY,cam.zoom],
+          generation:s.citizenGen,spriteGeneration:c.gen,
           trueRoad:c.route.every(r=>w.tile(r.x,r.y)?.road),count:s.livingCitizens.length,
           population:C.PopulationSimulation.summary(C.game.state,w).population};
       });
     }'''
     def resident_ready(path_len=1, visible=True):
-        page.wait_for_function('''() => {
-          const C=Codeopolis,s=C.phaserCity.game.scene.getScene('CodeopolisCity'),projection=C.CityVisualStateProjection;
-          if(!projection)return false;
-          const energy=projection.profile(C.game.state).citizenEnergy;
-          return s.livingCitizens?.some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite)
-            &&Math.abs(c.sprite.alpha-(.72+energy*.0028))<1e-8&&Math.abs(c.sprite.scaleX-(.9+energy/250))<1e-8);
-        }''',timeout=6000)
-        if visible:
-            try:
-                page.wait_for_function('''()=>{
-                  const s=Codeopolis.phaserCity.roads.scene,cam=s.cameras.main;
-                  return (s.livingCitizens||[]).some(c=>c.neighborhood&&c.sprite?.active&&s.children.exists(c.sprite)&&cam.renderList.includes(c.sprite));
-                }''',timeout=6000)
-            except Exception:
-                print('Real resident render-list failure:',page.evaluate(residents),flush=True)
-                raise
-        rows=page.evaluate(residents)
-        assert len(rows)==1,rows
-        r=rows[0]
+        # A real map refresh may replace the current sprite after a previous
+        # generation was submitted, before the next rendered frame. Never
+        # combine one frame's renderList wait with a later generation's row.
+        # Return the full current, submitted, canvas-owned sample atomically.
+        sample="requireVisible=>{const rows=("+residents+")();"+"""if(rows.length!==1)return null;
+          const r=rows[0];
+          if(r.generation!==r.spriteGeneration||!Number.isFinite(r.energy)
+            ||Math.abs(r.alpha-(.72+r.energy*.0028))>=1e-8||Math.abs(r.scale[0]-(.9+r.energy/250))>=1e-8)return null;
+          if(requireVisible&&(!r.submitted||!r.canvasOwn||!r.inCanvas||!r.inViewport))return null;
+          return structuredClone(r);}"""
+        try:r=page.wait_for_function(sample,arg=visible,timeout=6000).json_value()
+        except Exception:
+            print('Real resident atomic-sample failure:',page.viewport_size,page.evaluate(residents),flush=True)
+            raise
         assert r['home']['id']=='house' and r['home']['x']==plot['x'] and r['home']['y']==plot['y'] and r['home']['placedAt']==page.evaluate('p=>Codeopolis.game.world.tile(p.x,p.y).placedAt',plot),r
         # Exact intentional profile values, independently of renderer setters.
         # Quiet begins at 0.72 opacity and 0.9 scale, not an invisible sprite.
         assert 0<=r['energy']<=100 and abs(r['alpha']-(.72+r['energy']*.0028))<1e-8 and all(abs(z-(.9+r['energy']/250))<1e-8 for z in r['scale']),r
         assert r['visible'] and r['flags']==r['mask']==15 and r['willRender'] and min(r['size'])>0 and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
         assert len(r['path'])==path_len and r['step']==(path_len>1 and not reduced),r
-        if visible:assert r['canvasOwn'] and r['submitted'],r
+        assert r['generation']==r['spriteGeneration'],r
+        if visible:assert r['canvasOwn'] and r['submitted'] and r['inCanvas'] and r['inViewport'],r
         return r
+    def prove_render_replacement_boundary():
+        # Exercise the actual production renderer refresh used by the
+        # coalesced road/population updates, between the two observations
+        # of the former test. This is diagnostic presentation only, after
+        # the genuine native road commit; never edit road/model/camera/input.
+        exact=page.evaluate(road_state)
+        capture="()=>{const read=("+residents+");"+"""const C=Codeopolis,s=C.phaserCity.roads.scene;
+          const before=read()[0],old=s.livingCitizens.find(c=>c.neighborhood)?.sprite;
+          if(!before?.submitted||!before.canvasOwn||!before.inViewport||!old?.active)return null;
+          C.LivingCityCitizens.refresh();
+          const current=s.livingCitizens.find(c=>c.neighborhood)?.sprite;
+          return structuredClone({before,after:read()[0]||null,newSprite:!!current&&current!==old,oldDestroyed:!old.active});}"""
+        boundary=page.wait_for_function(capture,timeout=6000).json_value()
+        before,after=boundary['before'],boundary['after']
+        assert boundary['newSprite'] and boundary['oldDestroyed'] and after and after['generation']>before['generation'],boundary
+        # The old split test would have considered the previous renderList
+        # ready and then failed this legitimate new generation's first read.
+        assert before['submitted'] and not after['submitted'] and after['visible'] and after['canvasOwn'] and after['inViewport'] and after['owned'],boundary
+        assert all(before[k]==after[k] for k in ('home','path','camera','screen','alpha','scale','trueRoad')),boundary
+        fresh=resident_ready()
+        assert fresh['generation']>=after['generation'] and fresh['home']==before['home'] and fresh['path']==before['path'] and fresh['camera']==before['camera'],(fresh,boundary)
+        assert page.evaluate(road_state)==exact,(exact,page.evaluate(road_state))
+        print('Actual renderer replacement boundary: former split-sample RED, same-generation renderList/canvas GREEN',page.viewport_size,boundary,fresh,flush=True)
+        return fresh
     def proof_actual_pixels():
         # Phone City uses the real Canvas renderer. Confirm that a submitted
         # resident actually changes final canvas pixels (e.g. not hidden behind
@@ -3563,11 +3587,16 @@ def check_road_planner(page, plot, out, reduced):
     assert connected and page.evaluate(road_state)['roads']==[[hint['x'],hint['y']]]
     r=resident_ready()
     assert r['path']==[{'x':hint['x'],'y':hint['y']}],r
+    if phone_art or page.viewport_size=={'width':740,'height':390}:
+        r=prove_render_replacement_boundary()
+        assert r['path']==[{'x':hint['x'],'y':hint['y']}],r
     assert page.evaluate(road_state)['resources']==baseline['resources'] and page.evaluate(road_state)['solved']==baseline['solved']
     if phone_art:
         street_surface(hint,'isolated',0)
         street_pixels(hint,'isolated')
         print('Actual resident final canvas pixel contribution',page.viewport_size,proof_actual_pixels(),flush=True)
+    elif page.viewport_size=={'width':740,'height':390}:
+        print('Actual landscape resident final canvas pixel contribution',page.viewport_size,proof_actual_pixels(),flush=True)
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-connected-neighbor.png')))
     print('Actual commissioned House street neighbor',page.viewport_size,r,flush=True)
     assert page.evaluate('p=>JSON.parse(localStorage.getItem("codeopolis-save")).world.tiles[p.x+","+p.y].road',hint)
@@ -3584,6 +3613,10 @@ def check_road_planner(page, plot, out, reduced):
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     page.touchscreen.tap(hint['px'],hint['py'])
     expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
+    if page.viewport_size=={'width':740,'height':390}:
+        again=resident_ready()
+        assert again['path']==[{'x':hint['x'],'y':hint['y']}],again
+        print('Actual landscape native reconnect rendered exact resident',again,proof_actual_pixels(),flush=True)
     print(f'City receipt Connect your house {page.viewport_size}: exact normal Road access, unchanged camera and city before touch, job remains after connection, Undo restores action: OK',flush=True)
     page.touchscreen.tap(hint['px'],hint['py'])
     expect(guide).to_be_visible()

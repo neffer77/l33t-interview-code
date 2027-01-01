@@ -55,6 +55,23 @@ const old=locals[0].sprite;reduced=true;
 locals=L.spawn(scene,streets);
 assert.ok(!old.active);assert.equal(tweens.length,0);assert.equal(locals[0].sprite.x,64);
 assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);
+// Renderer-generation counterexample: the former browser split sample
+// could pass on generation A and fail on the newly constructed B before B's
+// next real render. Actual spawn owns the recreation; the mock camera roster
+// here represents a completed frame, not a browser rendering claim.
+const camera={renderList:[locals[0].sprite]},priorCitizen=locals[0],priorGen=scene.citizenGen;
+assert.ok(camera.renderList.includes(priorCitizen.sprite));
+locals=L.spawn(scene,streets);
+assert.ok(!priorCitizen.sprite.active&&locals[0].sprite!==priorCitizen.sprite);
+assert.ok(scene.citizenGen>priorGen&&locals[0].gen===scene.citizenGen);
+assert.deepEqual(JSON.parse(JSON.stringify(locals[0].home)),JSON.parse(JSON.stringify(priorCitizen.home)));
+assert.deepEqual(JSON.parse(JSON.stringify(locals[0].route)),JSON.parse(JSON.stringify(priorCitizen.route)));
+assert.ok(locals[0].sprite.visible&&!camera.renderList.includes(locals[0].sprite),'RED: old frame was submitted; current valid new generation not submitted yet');
+camera.renderList=[locals[0].sprite];
+const atomic={generation:scene.citizenGen,spriteGeneration:locals[0].gen,submitted:camera.renderList.includes(locals[0].sprite),
+  sameHome:locals[0].home.placedAt===priorCitizen.home.placedAt,visible:locals[0].sprite.visible};
+assert.ok(atomic.generation===atomic.spriteGeneration&&atomic.submitted&&atomic.sameHome&&atomic.visible);
+console.log('Resident actual spawn-generation counterexample: old completed frame differs from current valid sprite until its next frame');
 // Use the actual projector, including its energetic palette, at initial spawn.
 vm.runInContext(fs.readFileSync('src/integration/city-visual-state-projection.js','utf8'),ctx);
 C.game={state:{companyCity:{alignment:100},socialTeamCity:{synergy:100}}};
