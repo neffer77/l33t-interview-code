@@ -3290,6 +3290,72 @@ for(const c of match.variants){
 assert.deepEqual(operationStorage,practiceBytes,'Structure matching never changes scheduled evidence');
 console.log('Structure matching: nine novel concrete needs, six topic groups, bounded typed aliases, plausible distractors, executable examples: OK');
 
+// Strategy selection is separate from the nine data-structure cards and sampler.
+const strategy=window.CodeopolisApproachPractice.strategyOperations;
+assert.ok(strategy,'Match needs independent constraint-to-strategy practice');
+const strategyOracle={
+  'strategy-sorted-pair':['eliminate','2 4'],
+  'strategy-positive-window':['shrink','2'],
+  'strategy-signed-window':['keep-prefix','2'],
+  'strategy-monotone':['first-true','8'],
+  'strategy-shortest-road':['fifo-layers','2'],
+  'strategy-reuse-state':['reuse','5']
+};
+assert.deepEqual(plain(strategy.round('mixed').map(c=>c.source)),Object.keys(strategyOracle));
+assert.deepEqual(plain(strategy.topics.flatMap(t=>strategy.round(t.id).map(c=>c.source)).sort()),Object.keys(strategyOracle).sort());
+assert.equal(strategy.round('unknown').length,0);
+for(const c of strategy.variants){
+  const [rule,output]=strategyOracle[c.source];
+  assert.equal(c.checkpoints.length,2);
+  assert.equal(c.checkpoints[0].marker,'Invariant');
+  assert.equal(c.checkpoints[1].marker,'Counterexample');
+  assert.equal(c.checkpoints[0].correct,rule);
+  for(const q of c.checkpoints){
+    assert.ok(q.prompt.length>25&&q.choices.length===3);
+    assert.equal(new Set(q.choices.map(x=>x[0])).size,3);
+    assert.equal(q.choices.filter(x=>x[0]===q.correct).length,1);
+    assert.ok(q.choices.every(x=>x[2].length>22));
+  }
+  assert.equal(c.checkpoints[1].choices.find(x=>x[0]===c.checkpoints[1].correct)[1],output,c.source);
+  assert.ok(!c.before.includes('def solve')&&!c.before.includes('print('));
+  const actual=spawnSync('python',['-c',c.before+'\n'+c.example],{encoding:'utf8'});
+  assert.equal(actual.status,0,actual.stderr);assert.equal(actual.stdout.trim(),output,c.source);
+}
+// A genuinely independent brute oracle for each shown input, with explicitly
+// discriminating wrong strategies rather than only matching prewritten text.
+const contrast=spawnSync('python',['-c',`from itertools import combinations, product
+from collections import deque
+# All pairs vs contiguous windows; all runs vs unsafe signed shrinking.
+assert [(a,b) for a,b in combinations([1,2,4,8],2) if a+b==6]==[(2,4)]
+def runs(a, pred):
+    return [(i,j) for i in range(len(a)) for j in range(i+1,len(a)+1) if pred(sum(a[i:j]))]
+assert min(j-i for i,j in runs([2,3,1],lambda s:s>=5))==2
+assert runs([4,-3,5],lambda s:s==1)==[(0,2)]
+def naive(a,target):
+    l,total=0,0
+    for r,x in enumerate(a):
+        total+=x
+        while l<=r and total>target:
+            total-=a[l];l+=1
+        if l<=r and total==target:return True
+    return False
+assert not naive([4,-3,5],1)
+# Enumerate all contiguous split points, not the greedy capacity predicate.
+a=[2,6,4]
+assert min(max(sum(a[:i]),sum(a[i:])) for i in range(1,len(a)))==8
+# Enumerate simple routes independently, in DFS order.
+g={'A':['B','C'],'B':['D'],'D':['E'],'C':['E'],'E':[]}
+def paths(path):
+    if path[-1]=='E':return [path]
+    return [p for n in g[path[-1]] if n not in path for p in paths(path+[n])]
+p=paths(['A']);assert len(p[0])-1==3 and min(len(x)-1 for x in p)==2
+# Enumerate full sequences independent of the DP recurrence.
+assert sum(sum(seq)==4 for n in range(1,5) for seq in product((1,2),repeat=n))==5
+`],{encoding:'utf8'});
+assert.equal(contrast.status,0,contrast.stderr);
+assert.deepEqual(operationStorage,practiceBytes,'Strategy practice never changes scheduled evidence');
+console.log('Strategy match: six novel concrete situations, invariant and independently checked Python counterexample: OK');
+
 // Debug the complete flawed program: actual Python executes original and
 // every single-line candidate; only the intended repair meets the contract.
 const debugging=window.CodeopolisApproachPractice.debuggingOperations;

@@ -4849,6 +4849,117 @@
     return {topics,variants,round,check};
   })();
 
+  // Constraint-to-algorithm transfer. Inputs only before attempt; runnable reference after the counterexample.
+  const strategyOperations=(()=>{
+    const topics=[{id:"ranges",title:"Ranges and boundaries"},{id:"graphs-state",title:"Routes and repeated states"}];
+    const variants=[
+      {source:"strategy-sorted-pair", topic:"ranges", title:"A sorted delivery pair",
+        before:"loads = [1, 2, 4, 8]\ntarget = 6",
+        checkpoints:[
+          {marker:"Invariant", correct:"eliminate",
+            prompt:"Find two distinct loads summing to target in an already sorted list. Which rule safely eliminates candidates?", choices:[
+              ["eliminate", "Two pointers: if sum is too low, discard the left value", "With the largest remaining right value, the smallest remaining left value still falls short. No pairing with that left value can work. Move left; if too high, move right inward."],
+              ["discard-right", "Discard the right value when the sum is too low", "A smaller right value only reduces the sum further. Keeping the larger value and moving left inward is the safe direction."],
+              ["window", "Shrink a contiguous window until its sum matches", "The two selected loads need not be contiguous. A window tracks all items between its endpoints, not just the pair."]
+            ]},
+          {marker:"Counterexample", correct:"result",
+            prompt:"The outer sum 1 + 8 is too high. Discard 8, then continue. Which two loads actually succeed?", choices:[
+              ["outer", "1 8", "The outer loads sum to nine, not six."],
+              ["result", "2 4", "Correct. After 8 is discarded, 1 + 4 is too low; moving left finds 2 + 4 = 6."],
+              ["inner", "1 4", "The new outer loads sum to five. Do not stop merely because they are closer."]
+            ]}
+        ],
+        example:"l, r = 0, len(loads) - 1\nwhile l < r:\n    total = loads[l] + loads[r]\n    if total == target:\n        print(loads[l], loads[r])\n        break\n    if total < target:\n        l += 1\n    else:\n        r -= 1"},
+      {source:"strategy-positive-window", topic:"ranges", title:"A nonnegative delivery run",
+        before:"loads = [2, 3, 1]\ntarget = 5",
+        checkpoints:[
+          {marker:"Invariant", correct:"shrink",
+            prompt:"Return the shortest contiguous run with sum at least target. All loads are nonnegative and target is positive. What makes the method safe?", choices:[
+              ["shrink", "Sliding window: extend until valid, then shrink while valid", "Adding nonnegative values never lowers the sum; removing them never raises it. Once the window reaches target, shrink to test shorter valid runs."],
+              ["shrink-first", "Discard the left value whenever the sum is too small", "Removing a nonnegative value cannot make a too-small sum reach the target. Extend right instead."],
+              ["sort", "Sort loads before searching", "Sorting changes which runs were contiguous in the original input."]
+            ]},
+          {marker:"Counterexample", correct:"result",
+            prompt:"In this input, what is the shortest valid run length? A single load must itself reach 5 to count as length one.", choices:[
+              ["one", "1", "Each individual load is below five. No length-one run works."],
+              ["result", "2", "Correct. The first two loads sum to five. The full run is valid but longer."],
+              ["three", "3", "The full run totals six, but its first two loads already meet the goal."]
+            ]}
+        ],
+        example:"l = total = 0\nbest = len(loads) + 1\nfor r, x in enumerate(loads):\n    total += x\n    while total >= target:\n        best = min(best, r - l + 1)\n        total -= loads[l]\n        l += 1\nprint(best)"},
+      {source:"strategy-signed-window", topic:"ranges", title:"When a refund breaks the window",
+        before:"loads = [4, -3, 5]\ntarget = 1",
+        checkpoints:[
+          {marker:"Invariant", correct:"keep-prefix",
+            prompt:"Find a contiguous run with exact sum target; amounts may be negative. Which strategy works even when adding lowers the total?", choices:[
+              ["shrink", "Discard left as soon as sum exceeds target", "The negative amount may lower a future sum. A too-large window is not a safe reason to discard earlier starts for signed inputs."],
+              ["keep-prefix", "Prefix sums + dictionary: look for earlier prefix = current − target", "Subtracting two cumulative sums gives the sum between them, regardless of sign. The dictionary remembers earlier prefixes, so no monotone-window assumption is required."],
+              ["sort", "Sort then use pair pointers", "Sorting destroys original contiguous positions; the run may need more than two elements."]
+            ]},
+          {marker:"Counterexample", correct:"result",
+            prompt:"A simple window discards 4 immediately because it exceeds 1. Which length of exact-sum run does it miss?", choices:[
+              ["one", "1", "No individual value equals one."],
+              ["result", "2", "Correct. The original 4 + (−3) equals one; discarding 4 before seeing the refund misses this valid run."],
+              ["three", "3", "All three values sum to six, not one."]
+            ]}
+        ],
+        example:"prefix, positions = 0, {0: -1}\nfor i, x in enumerate(loads):\n    prefix += x\n    if prefix - target in positions:\n        print(i - positions[prefix - target])\n        break\n    positions[prefix] = i"},
+      {source:"strategy-monotone", topic:"ranges", title:"Minimum fleet capacity",
+        before:"demands = [2, 6, 4]\ntrips = 2",
+        checkpoints:[
+          {marker:"Invariant", correct:"first-true",
+            prompt:"Find the smallest daily truck capacity to ship all loads in their given order in at most two trips, without splitting loads. Testing a capacity is easy. Which rule makes binary search valid?", choices:[
+              ["unsorted", "Binary search the unsorted list directly", "The loads themselves are not ordered. Search integer capacities and test whether enough trips fit."],
+              ["first-true", "Binary search capacity: all larger values stay feasible", "If capacity c fits the loads in at most two trips, larger capacities also fit. Pack consecutive loads until the next would not fit. Feasibility has a false-to-true boundary."],
+              ["discard-true", "If a capacity works, discard it and all smaller values", "The working midpoint might be the minimum. Keep it and search smaller candidates."]
+            ]},
+          {marker:"Counterexample", correct:"result",
+            prompt:"Capacity 6 needs three trips (2 | 6 | 4). Capacity 7 also needs three. What is the smallest capacity that ships all loads in two trips?", choices:[
+              ["six", "6", "Six can fit the largest load individually, but cannot combine it with an adjacent load."],
+              ["result", "8", "Correct. Capacity eight fits 2+6 in the first trip and 4 in the second. Larger capacities remain feasible; smaller ones fail."],
+              ["twelve", "12", "All loads fit in one trip, but the problem allows two. Twelve is feasible, not minimal."]
+            ]}
+        ],
+        example:"def feasible(cap):\n    used, load = 1, 0\n    for x in demands:\n        if x > cap:\n            return False\n        if load + x > cap:\n            used += 1\n            load = 0\n        load += x\n    return used <= trips\nlo, hi = 0, sum(demands)\nwhile lo < hi:\n    mid = (lo + hi) // 2\n    if feasible(mid):\n        hi = mid\n    else:\n        lo = mid + 1\nprint(lo)"},
+      {source:"strategy-shortest-road", topic:"graphs-state", title:"Fewest roads to the clinic",
+        before:"roads = {\"A\": [\"B\", \"C\"], \"B\": [\"D\"], \"D\": [\"E\"], \"C\": [\"E\"], \"E\": []}",
+        checkpoints:[
+          {marker:"Invariant", correct:"fifo-layers",
+            prompt:"Find the fewest edges from A to E in an unweighted graph. Which invariant guarantees the first discovery is shortest?", choices:[
+              ["dfs", "DFS stack: return the first route found", "Depth-first search can follow a long branch before a shorter route. First reach is not necessarily shortest."],
+              ["fifo-layers", "BFS queue: expand nodes in nondecreasing distance", "Each edge has equal cost. The queue processes all distance-d nodes before distance-(d+1); marking discovery prevents revisits."],
+              ["weighted", "Always choose the neighbor whose name sorts first", "Names are not distances. Choosing alphabetically can take a longer path."]
+            ]},
+          {marker:"Counterexample", correct:"result",
+            prompt:"The first depth-first branch A→B→D→E uses three edges. What distance does BFS find?", choices:[
+              ["three", "3", "That is the longer DFS branch, not the shortest route."],
+              ["result", "2", "Correct. A→C→E uses two edges. FIFO layers find distance two before distance three."],
+              ["one", "1", "There is no direct edge from A to E."]
+            ]}
+        ],
+        example:"from collections import deque\nq = deque([(\"A\", 0)])\nseen = {\"A\"}\nwhile q:\n    node, dist = q.popleft()\n    if node == \"E\":\n        print(dist)\n        break\n    for nxt in roads[node]:\n        if nxt not in seen:\n            seen.add(nxt)\n            q.append((nxt, dist + 1))"},
+      {source:"strategy-reuse-state", topic:"graphs-state", title:"Count all permit sequences",
+        before:"steps = 4",
+        checkpoints:[
+          {marker:"Invariant", correct:"reuse",
+            prompt:"Count ordered sequences of one- or two-step moves that total steps. Many branches revisit the same remaining distance. Which invariant avoids solving it repeatedly?", choices:[
+              ["greedy", "Always take the largest allowed step", "That finds one possible route, not the total number of ordered routes."],
+              ["reuse", "DP: store the count for each remaining distance", "The answer from a remaining distance depends only on that distance, not the earlier choices. Add counts for disjoint first moves 1 and 2; memoize or tabulate."],
+              ["visited", "Use a global visited set and skip repeated distances", "Two different prefixes may both reach the same remaining distance; both need its count. Skipping it loses valid sequences."]
+            ]},
+          {marker:"Counterexample", correct:"result",
+            prompt:"There is exactly one empty sequence at distance zero. For distance four, how many ordered sequences of 1 and 2 exist?", choices:[
+              ["three", "3", "Three counts unordered combinations; 1+2+1 and 2+1+1 are distinct sequences."],
+              ["result", "5", "Correct. 1111, 112, 121, 211, 22. The recurrence is ways(n−1)+ways(n−2), with ways(0)=ways(1)=1."],
+              ["four", "4", "The number of positions is not the number of valid sequences."]
+            ]}
+        ],
+        example:"ways = [1, 1]\nfor i in range(2, steps + 1):\n    ways.append(ways[i - 1] + ways[i - 2])\nprint(ways[steps])"}
+    ];
+    function round(id){return id==="mixed"?variants.slice():variants.filter(c=>c.topic===id);}
+    return {topics,variants,round};
+  })();
+
   // Diagnose an intact faulty snippet. Choices are bounded known patches,
   // never executed in the UI. Original and every patch run in the Python oracle.
   const debuggingOperations=(()=>{
@@ -5442,5 +5553,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, debuggingOperations, traceOperations, scalingOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, strategyOperations, debuggingOperations, traceOperations, scalingOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
 })();
