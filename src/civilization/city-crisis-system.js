@@ -96,7 +96,10 @@
   function trigger(state,world,type,score=50,now=Date.now()){
     const data=ensure(state);if(data.active)return data.active;const def=DEFINITIONS[type];if(!def)return null;const affected=affectedBuildings(state,world,type,6),origin=affected[0]||world?.placedBuildings?.()[0]||null,challenge=chooseChallenge(state,world,type),severity=severityFor(score);
     const active={id:`${type}-${now}`,type,title:def.title,icon:def.icon,description:def.description,severity,score:Number(score.toFixed?.(1)??score),stage:'active',origin:origin?{x:origin.x,y:origin.y,id:origin.id,name:origin.name||world?.buildingDef?.(origin.id)?.name||origin.id}:null,affected,challengeId:challenge?.id||null,startedAt:now,lastEscalatedAt:now,stabilizations:0};
-    data.active=active;data.lastScanAt=now;C.events?.emit?.('city-crisis:triggered',{crisis:active,challenge});if(origin)world?.select?.(origin.x,origin.y);return active;
+    // Background risk can alert, but never replace the player’s current
+    // selected plot/inspector. The crisis retains its exact origin; only an
+    // explicit response/return may navigate to it.
+    data.active=active;data.lastScanAt=now;C.events?.emit?.('city-crisis:triggered',{crisis:active,challenge});return active;
   }
   function scan(state,world,now=Date.now()){
     const data=ensure(state),p=pressure(state,world);data.lastScanAt=now;if(data.active)return escalate(state,world,now,p);if(p.buildings.length<3||now-data.lastResolvedAt<COOLDOWN_MS)return{active:null,pressure:p};

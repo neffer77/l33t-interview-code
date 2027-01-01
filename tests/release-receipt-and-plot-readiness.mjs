@@ -297,3 +297,43 @@ if(process.argv[2]!=='camera'){
  doc.createElement=oldCreate;C.PlotServiceStatus=oldStatus;
 }
 console.log('Exact plot recipe toggle fixed ordinary header, existing peek details and clear local status: OK');
+
+// The visible quote owner must be immutable through a press. A stale
+// action is not permission to upgrade whatever happens to be selected.
+{
+  const m=Object.create(C.BuildingManagementUI.prototype);
+  const a={id:'resilience-center',x:5,y:6,placedAt:100,level:1},b={id:'house',x:4,y:2,placedAt:200,level:1};
+  let current=b,open=true;const debits=[],notices=[];
+  m.isOpen=()=>open;m.selected=()=>({x:current.x,y:current.y,tile:{buildingId:current.id,placedAt:current.placedAt}});
+  m.world={world:{tool:{mode:'inspect'}},buildingLevel:()=>current.level,upgradeBuilding(x,y){debits.push([x,y]);return{ok:true}}};
+  m.haptic=()=>{};m.render=()=>{};m.notify=x=>notices.push(x);m.state={money:100};m.clearClosePress=()=>{};
+  m.upgrade(a);
+  assert.deepEqual(debits,[],'stale rendered landmark quote cannot debit a different selected House');
+  let moved=0,demolished=0;
+  m.world.beginRelocation=()=>{moved++;return{ok:false}};
+  m.world.demolishBuilding=()=>{demolished++;return{ok:false}};
+  m.move(a);m.removeArmed=true;m.remove(a);
+  assert.equal(moved+demolished,0,'stale quote must not move or demolish another plot');
+  // Same identity, but a new tier/replacement must also reject.
+  current={...a,level:2};m.upgrade(a);current={...a,placedAt:101};m.upgrade(a);
+  assert.deepEqual(debits,[]);
+  current=a;m.upgrade(a);assert.deepEqual(debits,[[5,6]]);
+  // Press A, change selection and replace the DOM with B before release.
+  function btn(){return {isConnected:true,disabled:false,dataset:{}}}
+  const first=btn(),second=btn(),intent={pointerId:4,pointerType:'touch',detail:1};
+  m.el={contains:node=>node.isConnected};
+  m.bindPlotAction(first,a,()=>m.upgrade(a));m.beginPlotPress(first,4);
+  m.invalidatePlotPress();first.isConnected=false;current=b;
+  m.bindPlotAction(second,b,()=>m.upgrade(b));
+  second.onclick(intent);assert.deepEqual(debits,[[5,6]],'new target under old touch cannot purchase');
+  // Fresh B press is meaningful. Stale detached keyboard target is not.
+  first.onclick({detail:0});assert.deepEqual(debits,[[5,6]]);
+  m.beginPlotPress(second,5);second.onclick({...intent,pointerId:5});assert.deepEqual(debits,[[5,6],[4,2]]);
+  m.beginPlotPress(second,6);second.onclick({...intent,pointerId:5});
+  assert.deepEqual(debits,[[5,6],[4,2]],'unrelated pointer release cannot purchase');
+  m.beginPlotPress(second,6);m.invalidatePlotPress(6);second.onclick({...intent,pointerId:6});
+  assert.deepEqual(debits,[[5,6],[4,2]],'cancelled touch cannot purchase');
+  current={...b,level:2};second.onclick({detail:0});assert.deepEqual(debits,[[5,6],[4,2]],'stale tier keyboard action cannot purchase');
+  assert.equal(notices.length>0,true);
+}
+console.log('Exact plot action ownership: stale quote, changed tier/placedAt, retargeted/cancelled pointer and detached key rejected; fresh intended upgrade allowed.');

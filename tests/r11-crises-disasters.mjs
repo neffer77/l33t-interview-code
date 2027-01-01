@@ -181,3 +181,16 @@ damaged.worldOriginMissions.active.buildingId='academy';
 damaged.worldOriginMissions.active.origin.placeId='house';
 assert.equal(C.WorldOriginMissions.missionCard(damaged),null,
   'historically retargeted catalog building cannot disguise the original crisis banner');
+
+// A background pressure scan must not silently replace a player's current
+// inspector selection. The affected origin is still recorded and the crisis
+// is still announced, but opening it/returning from a response is deliberate.
+{
+ const s={money:100,current:'other',population:40,solved:[]},w=new World(s);
+ ctx.window.state=s;w.select(3,0);const before=JSON.stringify(w.selected);
+ const first=R.scan(s,w,3000000);assert.equal(first.active,null);
+ const event=R.scan(s,w,3020000);assert.equal(event.triggered,true);
+ assert.notEqual(event.active.origin.x,3,'fixture must target another plot');
+ assert.equal(JSON.stringify(w.selected),before,'background crisis must not retarget the inspected building');
+ assert.equal(event.active.type,'grid_cascade');assert.ok(event.active.affected.length);
+}

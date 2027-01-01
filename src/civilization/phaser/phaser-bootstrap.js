@@ -130,8 +130,72 @@
     window.addEventListener('scroll',sync,options);
     for(const event of inputEvents)canvas.addEventListener(event,sync,options);
     sync();
-    return {dispose(){window.removeEventListener('scroll',sync,options);
-      for(const event of inputEvents)canvas.removeEventListener(event,sync,options)}};
+    // Phaser 3.90 also registers a window touchstart which allocates real
+    // input pointers for off-canvas HTML buttons. If their DOM is replaced
+    // mid-press, the matching bubbling touchend may never reach Phaser.
+    // Do not let UI touches become map gestures. Keep its canvas listeners,
+    // window end/cancel and desktop mouse lifecycle intact.
+    const touch=game.input?.touch;
+    if(touch?.onTouchStartWindow){
+      const listenerWindow=touch.isTop?window.top:window;
+      listenerWindow?.removeEventListener('touchstart',touch.onTouchStartWindow);
+    }
+    const touchEvents=['touchstart','touchmove','touchend','touchcancel'];
+    let endTimer=null,epoch=0;
+    const contacts=()=>Array.from(game.input?.pointers||[]).filter(p=>p.id!==0&&(p.active||p.isDown));
+    function abortGesture(pointers){
+      if(!pointers.length)return;
+      const ids=new Set(pointers.map(p=>p.id)),scene=game.scene?.getScene?.('CodeopolisCity'),city=C.phaserCity;
+      if(scene){
+        if(scene.drag&&ids.has(scene.drag.id)||scene.pinch){scene.drag=null;scene.pinch=null}
+        scene.groundTap=false;
+      }
+      // An abandoned native contact is cancellation, not a fabricated
+      // pointerup: never commit the dry preview, place or pay on recovery.
+      if(city?.placement?.down&&ids.has(city.placement.down.id))city.placement.abortPress?.();
+      if(city?.roads?.down&&ids.has(city.roads.down.id))city.roads.cancelStroke?.();
+    }
+    function reconcile(live){
+      const abandoned=contacts().filter(p=>!live.has(p.identifier));
+      abortGesture(abandoned);
+      for(const p of abandoned)p.reset();
+    }
+    function cancelTouches(){
+      epoch++;clearTimeout(endTimer);endTimer=null;
+      reconcile(new Set());
+    }
+    function nativeTouch(event){
+      if(event.isTrusted===false||!event.touches||!event.changedTouches)return;
+      const token=++epoch;clearTimeout(endTimer);endTimer=null;
+      const live=new Set(Array.from(event.touches).filter(t=>t.target===canvas).map(t=>t.identifier));
+      const changed=new Set(Array.from(event.changedTouches).map(t=>t.identifier));
+      if(event.type==='touchstart'){
+        // A changed identifier here is a NEW physical contact, even if
+        // the browser reused an ID from an abandoned earlier gesture.
+        for(const id of changed)live.delete(id);
+        reconcile(live);
+      }else if(event.type==='touchmove')reconcile(live);
+      else{
+        // While the real TouchManager is about to handle cancel, fence
+        // the map gesture itself so its pointerup cannot select/edit.
+        if(event.type==='touchcancel')abortGesture(contacts().filter(p=>changed.has(p.identifier)));
+        // Normal releases must reach Phaser first; only retire contacts
+        // whose native endpoint failed to do so. A newer event owns its
+        // own snapshot and cannot be reset by a late callback.
+        endTimer=setTimeout(()=>{endTimer=null;if(token===epoch)reconcile(live)},0);
+      }
+    }
+    const visibility=()=>{if(document.hidden)cancelTouches()};
+    for(const event of touchEvents)window.addEventListener(event,nativeTouch,options);
+    window.addEventListener('blur',cancelTouches,options);
+    document.addEventListener?.('visibilitychange',visibility,options);
+    return {cancelTouches,dispose(){
+      cancelTouches();window.removeEventListener('scroll',sync,options);
+      for(const event of inputEvents)canvas.removeEventListener(event,sync,options);
+      for(const event of touchEvents)window.removeEventListener(event,nativeTouch,options);
+      window.removeEventListener('blur',cancelTouches,options);
+      document.removeEventListener?.('visibilitychange',visibility,options);
+    }};
   }
   function fallback(reason){
     const p=C.phaserCity||pendingRenderer,canvas=p?.legacyCanvas||document.getElementById('cityCanvas');
@@ -145,7 +209,7 @@
     console.warn('Phaser city unavailable; retaining Canvas2D renderer.',reason);
     C.events.emit('civilization:phaser-fallback',{error:String(reason||'unknown renderer failure')});
   }
-  function setActive(active){const p=C.phaserCity;if(!p?.game)return;const scene=p.game.scene.getScene('CodeopolisCity');if(!scene)return;if(active){p.active=true;if(scene.scene.isSleeping())scene.scene.wake();if(scene.scene.isPaused())scene.scene.resume();p.game.loop.wake();p.resize?.();p.catalog?.render?.();p.manager?.render?.();p.editing?.render?.();p.roads?.render?.();p.services?.render?.();p.specializations?.render?.();p.construction?.render?.();p.buildingsDirectory?.render?.();p.planning?.render?.();p.guide?.render?.();p.resources?.render?.();p.districts?.render?.();C.LivingCityCitizens?.refresh?.()}else{p.buildingsDirectory?.close?.();if(p.roads?.stroke)p.roads.cancelStroke();if(scene.scene.isActive())scene.scene.sleep();p.game.loop.sleep()}p.active=!!active;if(active)C.CityVisualRefresh.resume()}
+  function setActive(active){const p=C.phaserCity;if(!p?.game)return;const scene=p.game.scene.getScene('CodeopolisCity');if(!scene)return;if(active){p.active=true;if(scene.scene.isSleeping())scene.scene.wake();if(scene.scene.isPaused())scene.scene.resume();p.game.loop.wake();p.resize?.();p.catalog?.render?.();p.manager?.render?.();p.editing?.render?.();p.roads?.render?.();p.services?.render?.();p.specializations?.render?.();p.construction?.render?.();p.buildingsDirectory?.render?.();p.planning?.render?.();p.guide?.render?.();p.resources?.render?.();p.districts?.render?.();C.LivingCityCitizens?.refresh?.()}else{p.buildingsDirectory?.close?.();p.inputSync?.cancelTouches?.();if(p.roads?.stroke)p.roads.cancelStroke();if(scene.scene.isActive())scene.scene.sleep();p.game.loop.sleep()}p.active=!!active;if(active)C.CityVisualRefresh.resume()}
   function sceneHealthy(scene){return!!scene?.layout&&!!scene?.input&&!!scene?.cameras?.main&&!!scene?.sys?.game?.canvas}
   // Hidden Code/City transitions can transiently collapse the host. A zero-area
   // drawing buffer is not a valid WebGL framebuffer; visible sizes still fit the host.
