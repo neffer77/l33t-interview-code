@@ -648,6 +648,51 @@ def verify_anytime_python_practice(browser,args):
                 touch(button('Back to Learn'));expect(grid).to_be_visible()
             structure_practice()
             assert ordinary()==fresh and missed_bytes()==[],'Structure matching on fresh city changed progress or due evidence'
+            def strategy_practice(full=True):
+                touch(button('Match a data structure'));touch(button('Match an algorithm strategy'))
+                expect(card).to_have_attribute('data-practice-mode','strategy')
+                touch(button('Ranges and boundaries · 4 cards' if full else 'Routes and repeated states · 2 cards'))
+                source=card.locator('[data-free-python-source]');marker=card.locator('[data-free-python-checkpoint]')
+                def choose(id,correct=True):
+                    touch(button('Show choices'))
+                    touch(card.locator(f'[data-free-python-choice="{id}"]'))
+                    expect(feedback).to_have_attribute('data-free-python-feedback','correct' if correct else 'incorrect')
+                if full:
+                    expect(source).to_have_attribute('data-free-python-source','strategy-sorted-pair')
+                    expect(marker).to_have_text('Checkpoint 1 of 2 · Invariant')
+                    expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                    expect(card).not_to_contain_text('Reference Python:')
+                    choose('discard-right',False);expect(feedback).to_contain_text('reduces the sum')
+                    next_node=button('Next checkpoint').element_handle()
+                    page.evaluate('()=>{renderLearning();renderLearning()}')
+                    assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                    touch(button('Retry'));choose('eliminate');touch(button('Next checkpoint'))
+                    expect(marker).to_have_text('Checkpoint 2 of 2 · Counterexample')
+                    expect(card).not_to_contain_text('Reference Python:')
+                    choose('outer',False);expect(card).to_contain_text('2 4');expect(card).to_contain_text('Reference Python:')
+                    touch(button('Retry'));choose('result');touch(button('Next'))
+                    expect(source).to_have_attribute('data-free-python-source','strategy-positive-window')
+                    choose('shrink');touch(button('Next checkpoint'));choose('result');touch(button('Next'))
+                    expect(source).to_have_attribute('data-free-python-source','strategy-signed-window')
+                    choose('shrink',False);expect(feedback).to_contain_text('negative amount')
+                    touch(button('Retry'));choose('keep-prefix');touch(button('Next checkpoint'))
+                    choose('result');expect(card).to_contain_text('4 + (−3)')
+                    touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','strategy-monotone')
+                    choose('first-true');touch(button('Next checkpoint'));choose('six',False)
+                    touch(button('Retry'));choose('result');expect(card).to_contain_text('Capacity eight')
+                    if args.out:page.screenshot(path=str(args.out/f'anytime-strategy-{width}x{height}.png'))
+                    touch(button('Finish round'));expect(card).to_contain_text('4 strategy cards')
+                else:
+                    expect(source).to_have_attribute('data-free-python-source','strategy-shortest-road')
+                    choose('dfs',False);expect(feedback).to_contain_text('long branch')
+                    touch(button('Retry'));choose('fifo-layers');touch(button('Next checkpoint'));choose('result')
+                    touch(button('Next'));expect(source).to_have_attribute('data-free-python-source','strategy-reuse-state')
+                    choose('visited',False);touch(button('Retry'));choose('reuse')
+                    touch(button('Next checkpoint'));choose('result');expect(card).to_contain_text('ways(n−1)+ways(n−2)')
+                    touch(button('Finish round'));expect(card).to_contain_text('2 strategy cards')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            strategy_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'Strategy matching changed fresh city or due evidence'
             def debugging_practice():
                 touch(button('Debug the code'));expect(card).to_have_attribute('data-practice-mode','debugging')
                 touch(button('Mixed debugging · 8 cards'))
@@ -1022,6 +1067,10 @@ def verify_anytime_python_practice(browser,args):
             expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','need-fifo')
             touch(button('Show choices'));touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^deque$')))
             expect(feedback).to_have_attribute('data-free-python-feedback','correct');touch(button('Back to Learn'))
+            assert missed_bytes()==saved and ordinary()==baseline
+            # Cold reopen with the genuine due operation: a new algorithm
+            # selection cannot settle that review or mutate ordinary drafts.
+            strategy_practice(full=False)
             assert missed_bytes()==saved and ordinary()==baseline
             # Debugging practice remains unscored even with an exact due
             # operation and two existing same-mission drafts.
