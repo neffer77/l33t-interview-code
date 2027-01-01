@@ -2,12 +2,13 @@
 // reward, mastery or delayed-recall APIs. The round is local to this page.
 (()=>{
   'use strict';
-  const prediction=window.CodeopolisApproachPractice?.anytimeOperations,completion=window.CodeopolisApproachPractice?.completionOperations,structure=window.CodeopolisApproachPractice?.structureOperations,debugging=window.CodeopolisApproachPractice?.debuggingOperations,tracing=window.CodeopolisApproachPractice?.traceOperations;
+  const prediction=window.CodeopolisApproachPractice?.anytimeOperations,completion=window.CodeopolisApproachPractice?.completionOperations,structure=window.CodeopolisApproachPractice?.structureOperations,debugging=window.CodeopolisApproachPractice?.debuggingOperations,tracing=window.CodeopolisApproachPractice?.traceOperations,sampler=window.CodeopolisApproachPractice?.practiceSampler;
+  const models={prediction,completion,structure,debugging,tracing},modeTitle={prediction:'Predict',completion:'Complete',structure:'Match',debugging:'Debug',tracing:'Trace'};
   let model=prediction,mode='prediction';
   const typedMode=()=>mode==='completion'||mode==='structure';
   const mixedLabel=()=>mode==='tracing'?'Mixed tracing · 6 cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
   if(!model)return;
-  let root=null,screen='home',topic='mixed',cards=[],index=0,checkpoint=0,revealed=false,answer=null,draft='';
+  let root=null,screen='home',topic='mixed',cards=[],index=0,checkpoint=0,revealed=false,answer=null,draft='',quick=null;
   const el=(tag,cls,text)=>{
     const n=document.createElement(tag);
     if(cls)n.className=cls;
@@ -26,11 +27,20 @@
   }
   function start(id){
     const next=model.round(id);if(!next.length)return;
-    topic=id;cards=next;index=0;checkpoint=0;revealed=false;answer=null;draft='';screen='question';render(true);
+    quick=null;topic=id;cards=next;index=0;checkpoint=0;revealed=false;answer=null;draft='';screen='question';render(true);
+  }
+  function currentQuickMode(){if(quick){mode=quick.entries[index].mode;model=models[mode]}}
+  function startQuick(round=0){
+    const entries=sampler?.round(round);if(!entries?.length)return;
+    quick={round,entries,evidence:{}};cards=entries.map(e=>e.card);index=0;checkpoint=0;revealed=false;answer=null;draft='';
+    currentQuickMode();screen='question';render(true);
+  }
+  function recordQuick(correct){
+    if(quick)quick.evidence=sampler.record(quick.evidence,index+':'+checkpoint,correct,revealed);
   }
   function render(focus=false){
     if(!root)return;
-    root.dataset.screen=screen;root.dataset.practiceMode=mode;
+    root.dataset.screen=screen;root.dataset.practiceMode=mode;root.dataset.practiceSession=quick?'sampler':'single';
     const title=el('h3',null,'Python Practice');title.id='anytimePythonTitle';title.tabIndex=-1;
     const head=el('div','pp-top');head.append(title);
     if(screen!=='home')head.append(button('Back to Learn','back'));
@@ -40,6 +50,7 @@
     if(screen==='home'){
       const lead=el('p','pp-prompt','Predict Python output, complete an operation, match a data structure, repair a buggy line, or trace intermediate state.');
       const controls=el('div','free-python-controls');
+      if(sampler)controls.append(button('Practice sampler · 5 cards','sample',{primary:true}));
       controls.append(button('Mixed practice · 15 cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'),button('Trace the code','tracing'));
       nodes.push(lead,controls);
     }else if(screen==='topics'){
@@ -52,6 +63,16 @@
       }
       nodes.push(label,topics,button(mixedLabel(),'start',{id:'mixed',primary:true}));
       focusTarget=label;
+    }else if(screen==='done'&&quick){
+      const summary=sampler.summary(quick.evidence),done=el('h4','pp-prompt','Sampler complete. Five cards, seven answer steps.');done.tabIndex=-1;
+      const details=el('div','pp-subtle');details.dataset.freePythonSampleSummary='';details.setAttribute('role','status');
+      details.append(el('p',null,'First responses correct: '+summary.firstCorrect+' of '+summary.attempted+'.'),
+        el('p',null,'Correct first responses typed before choices: '+summary.firstCorrectWithoutChoices+'.'),
+        el('p',null,'Steps using choices: '+summary.usedChoices+' · Steps retried: '+summary.retried+'.'),
+        el('p',null,'Latest responses correct: '+summary.latestCorrect+' of '+summary.attempted+'.'),
+        el('p',null,'Practice only. This is not a mastery rating; no streak or reward.'));
+      nodes.push(done,details,button('Try the other sampler','sample-next',{primary:true}),button('Repeat this sampler','sample-repeat'));
+      focusTarget=done;
     }else if(screen==='done'){
       const done=el('p','pp-prompt','Round complete. You practiced '+cards.length+' '+(mode==='tracing'?(cards.length===1?'trace':'traces'):mode==='debugging'?(cards.length===1?'bug repair':'bug repairs'):mode==='structure'?(cards.length===1?'structure match':'structure matches'):mode==='completion'?(cards.length===1?'completion':'completions'):(cards.length===1?'prediction':'predictions'))+'.');
       done.tabIndex=-1;nodes.push(done,button('Practice this round again','start',{id:topic,primary:true}),button('Choose a topic','topics'));
@@ -59,7 +80,7 @@
     }else{
       const card=cards[index];
       const traceStep=mode==='tracing'?card.checkpoints[checkpoint]:null,question=traceStep||card;
-      const name=topic==='mixed'?(mode==='tracing'?'Mixed tracing':mode==='debugging'?'Mixed debugging':mode==='structure'?'Mixed structure match':mode==='completion'?'Mixed code completion':'Mixed practice'):model.topics.find(t=>t.id===topic)?.title;
+      const name=quick?'Sampler · '+modeTitle[mode]:topic==='mixed'?(mode==='tracing'?'Mixed tracing':mode==='debugging'?'Mixed debugging':mode==='structure'?'Mixed structure match':mode==='completion'?'Mixed code completion':'Mixed practice'):model.topics.find(t=>t.id===topic)?.title;
       const number=el('p','pp-eyebrow',name+' · '+(index+1)+' of '+cards.length);
       const heading=el('h4','free-python-question',card.title);heading.tabIndex=-1;
       const code=el('pre','pp-stack-before');code.dataset.freePythonSource=card.source;code.append(el('code',null,mode==='debugging'?card.before.split('\n').map((line,i)=>String(i+1).padStart(2,' ')+'  '+line).join('\n'):card.before));
@@ -128,18 +149,21 @@
           focusTarget=feedback;
         }else focusTarget=choices.firstElementChild;
       }
-      nodes.push(button('Choose a topic','topics'));
+      if(!quick)nodes.push(button('Choose a topic','topics'));
     }
     root.replaceChildren(...nodes);
     gridVisibility(root.parentElement);
     if(focus)focusTarget?.focus();
   }
-  function submitCompletion(value){if(!typedMode()||screen!=='question'||answer!=null||!value.trim())return;answer=value;draft=value;render(true)}
+  function submitCompletion(value){if(!typedMode()||screen!=='question'||answer!=null||!value.trim())return;answer=value;draft=value;recordQuick(model.check(cards[index],value).correct);render(true)}
   function click(event){
     const control=event.target.closest('button[data-free-python-action]');
     if(!control||control.disabled||!root.contains(control))return;
     const {freePythonAction:action,freePythonId:id}=control.dataset;
-    if(action==='back'){screen='home';mode='prediction';model=prediction;render(true);return}
+    if(action==='back'){quick=null;screen='home';mode='prediction';model=prediction;render(true);return}
+    if(action==='sample'){startQuick(0);return}
+    if(action==='sample-next'&&quick&&screen==='done'){startQuick(quick.round+1);return}
+    if(action==='sample-repeat'&&quick&&screen==='done'){startQuick(quick.round);return}
     if(action==='predictionTopics'){mode='prediction';model=prediction;screen='topics';render(true);return}
     if(action==='complete'&&completion){mode='completion';model=completion;screen='topics';render(true);return}
     if(action==='structure'&&structure){mode='structure';model=structure;screen='topics';render(true);return}
@@ -152,13 +176,13 @@
     if(action==='completion-choice'&&typedMode()&&revealed&&answer==null){const choice=cards[index].choices[Number(id)];if(choice)submitCompletion(choice[0]);return}
     if(action==='reveal'&&!revealed){revealed=true;render(true);return}
     if(action==='answer'&&revealed&&answer==null&&(mode==='tracing'?cards[index].checkpoints[checkpoint]:cards[index]).choices.some(c=>c[0]===id)){
-      answer=id;render(true);return;
+      answer=id;recordQuick(id===(mode==='tracing'?cards[index].checkpoints[checkpoint]:cards[index]).correct);render(true);return;
     }
     if(action==='retry'&&answer!=null){revealed=false;answer=null;draft='';render(true);return}
     if(action==='next'&&answer!=null){
       if(mode==='tracing'&&checkpoint+1<cards[index].checkpoints.length){checkpoint++;revealed=false;answer=null;draft=''}
       else if(index+1===cards.length)screen='done';
-      else{index++;checkpoint=0;revealed=false;answer=null;draft=''}
+      else{index++;checkpoint=0;revealed=false;answer=null;draft='';currentQuickMode()}
       render(true);
     }
   }

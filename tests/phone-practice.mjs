@@ -3303,3 +3303,41 @@ for(const c of tracing.variants){
 }
 assert.deepEqual(operationStorage,practiceBytes,'Tracing must never mutate scheduled evidence');
 console.log('Code tracing: six novel snippets, 18 independently executed intermediate checkpoints and precise distinct distractors: OK');
+
+// Five cards switch between the existing independently verified models.
+// Three trace checkpoints stay explicit, rather than counting a trace as
+// only one response or awarding unearned first-attempt credit.
+const sampler=window.CodeopolisApproachPractice.practiceSampler;
+assert.ok(sampler,'Learn needs a bounded interleaved five-card sampler');
+const expected=['prediction','completion','structure','debugging','tracing'];
+const sourceModels={prediction:window.CodeopolisApproachPractice.anytimeOperations,
+  completion:window.CodeopolisApproachPractice.completionOperations,
+  structure:window.CodeopolisApproachPractice.structureOperations,
+  debugging:window.CodeopolisApproachPractice.debuggingOperations,
+  tracing:window.CodeopolisApproachPractice.traceOperations};
+let allSources=[];
+for(let round=0;round<2;round++){
+  const cards=sampler.round(round);
+  assert.deepEqual(plain(cards.map(x=>x.mode)),expected);
+  assert.equal(cards.length,5);
+  assert.equal(new Set(cards.map(x=>x.card.source)).size,5);
+  assert.equal(cards.reduce((n,x)=>n+(x.card.checkpoints?.length||1),0),7);
+  for(const x of cards)assert.strictEqual(x.card,sourceModels[x.mode].variants.find(c=>c.source===x.card.source));
+  allSources.push(...cards.map(x=>x.card.source));
+}
+assert.equal(new Set(allSources).size,10,'two sets no repeated source');
+assert.deepEqual(plain(sampler.round(2).map(x=>x.card.source)),plain(sampler.round(0).map(x=>x.card.source)));
+assert.deepEqual(plain(sampler.round(-1)),[]);
+assert.deepEqual(plain(sampler.round(NaN)),[]);
+let evidence={};
+evidence=sampler.record(evidence,'0:0',false,true);
+evidence=sampler.record(evidence,'0:0',true,true);
+assert.deepEqual(plain(evidence['0:0']),{firstCorrect:false,firstUsedChoices:true,attempts:2,lastCorrect:true,usedChoices:true});
+evidence=sampler.record(evidence,'1:0',true,false);
+evidence=sampler.record(evidence,'2:0',false,false);
+evidence=sampler.record(evidence,'2:0',true,true);
+evidence=sampler.record(evidence,'4:0',true,true);
+evidence=sampler.record(evidence,'4:1',false,true);
+assert.deepEqual(plain(sampler.summary(evidence)),{attempted:5,firstCorrect:2,firstCorrectWithoutChoices:1,usedChoices:4,retried:2,latestCorrect:4});
+assert.deepEqual(operationStorage,practiceBytes,'Mixed sampler does not write scheduled evidence');
+console.log('Python practice sampler: two disjoint five-card mixed-mode sets, seven distinct response steps, immutable first attempt and honest choices/retry accounting: OK');
