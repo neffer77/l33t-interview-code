@@ -619,7 +619,7 @@ def verify_anytime_python_practice(browser,args):
             assert ordinary()==fresh and missed_bytes()==[],'Debugging on fresh city changed progress or due evidence'
             def tracing_practice():
                 touch(button('Trace the code'));expect(card).to_have_attribute('data-practice-mode','tracing')
-                touch(button('Mixed tracing · 6 cards'))
+                touch(button('Mixed tracing · 8 cards'))
                 step=card.locator('[data-free-python-checkpoint]')
                 source=card.locator('[data-free-python-source]')
                 expect(source).to_have_attribute('data-free-python-source','trace-counts')
@@ -667,6 +667,60 @@ def verify_anytime_python_practice(browser,args):
                 touch(button('Back to Learn'));expect(grid).to_be_visible()
             tracing_practice()
             assert ordinary()==fresh and missed_bytes()==[],'Tracing on fresh city changed progress or due evidence'
+            def frontier_practice(full=True):
+                page.evaluate("""()=>{window.__frontierNative=null;document.addEventListener('click',e=>{
+                  const b=e.target.closest('[data-free-python-action]');if(b)window.__frontierNative={trusted:e.isTrusted,action:b.dataset.freePythonAction};
+                },{once:true,capture:true})}""")
+                touch(button('Trace the code'))
+                assert page.evaluate('()=>window.__frontierNative')=={'trusted':True,'action':'tracing'}
+                touch(button('BFS frontier and heap priority · 2 cards'))
+                source=card.locator('[data-free-python-source]');step=card.locator('[data-free-python-checkpoint]')
+                expect(source).to_have_attribute('data-free-python-source','trace-bfs')
+                expect(source).to_contain_text('q.popleft()')
+                expect(source).to_contain_text('seen.add(nxt)')
+                def answer(marker,key,result,correct=True,reason=None):
+                    expect(step).to_have_text(f'Checkpoint {"ABC".index(marker)+1} of 3 · {marker}')
+                    expect(card.locator('[data-free-python-choice]')).to_have_count(0)
+                    touch(button('Show choices'))
+                    choice=card.locator(f'[data-free-python-choice="{key}"]')
+                    touch(choice)
+                    expect(feedback).to_have_attribute('data-free-python-feedback','correct' if correct else 'incorrect')
+                    expect(card.locator('pre').last).to_have_text(result)
+                    if reason:expect(feedback).to_contain_text(reason)
+                answer('A','reverse',"('A', ['B', 'C'])",False,'neighbor order')
+                next_node=button('Next checkpoint').element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                touch(button('Retry'))
+                answer('A','fifo',"('A', ['B', 'C'])")
+                touch(button('Next checkpoint'))
+                answer('B','late-mark',"('B', ['C', 'D'], True)",False,'marked when it is enqueued')
+                touch(button('Retry'))
+                answer('B','mark-on-enqueue',"('B', ['C', 'D'], True)")
+                touch(button('Next checkpoint'))
+                answer('C','duplicate',"('C', ['D'])",False,'second edge cannot enqueue')
+                touch(button('Retry'))
+                answer('C','skip-duplicate',"('C', ['D'])")
+                touch(button('Next'))
+                expect(source).to_have_attribute('data-free-python-source','trace-heap')
+                expect(source).to_contain_text('heap = [2, 7, 4]')
+                answer('A','sorted-claim','(2, False)',False,'need not be in sorted order')
+                touch(button('Retry'));answer('A','root-only','(2, False)')
+                if not full:
+                    touch(button('Back to Learn'));expect(grid).to_be_visible();return
+                touch(button('Next checkpoint'))
+                answer('B','replace-root','(1, 4)',False,'inserts rather than replaces')
+                touch(button('Retry'));answer('B','new-min','(1, 4)')
+                touch(button('Next checkpoint'))
+                answer('C','peek','(1, 2, [2, 4, 7])',False,'rather than merely reading')
+                touch(button('Retry'));answer('C','pop-min','(1, 2, [2, 4, 7])')
+                if args.out:
+                    args.out.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(args.out/f'anytime-frontier-priority-{width}x{height}.png'))
+                touch(button('Finish round'));expect(card).to_contain_text('2 traces')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            frontier_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'BFS/heap trace changed fresh city progress or due evidence'
             def scaling_practice():
                 page.evaluate("""()=>{window.__scaleNative=null;document.addEventListener('click',e=>{
                   const b=e.target.closest('[data-free-python-action]');if(b)window.__scaleNative={trusted:e.isTrusted,action:b.dataset.freePythonAction};
@@ -914,6 +968,10 @@ def verify_anytime_python_practice(browser,args):
             expect(card.locator('[data-free-python-checkpoint]')).to_have_text('Checkpoint 2 of 3 · B')
             touch(button('Back to Learn'))
             assert missed_bytes()==saved and ordinary()==baseline
+            # Cold reopened BFS/heap trace is independent of a real,
+            # simultaneously due operation and both existing coding drafts.
+            frontier_practice(full=False)
+            assert ordinary()==baseline and missed_bytes()==saved
             # Cold due boundary: a distinct growth answer cannot consume
             # the exact scheduled operation or mutate the two saved drafts.
             touch(button('Scale the code'));touch(button('Nested and triangular pairs · 2 cards'))
@@ -955,7 +1013,7 @@ def verify_anytime_python_practice(browser,args):
                 tab('learning');touch(button('Mixed practice · 15 cards'))
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'anytime-python-practice-{width}x{height}.png'))
-            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching, debugging, sequential checkpoint tracing, concrete Count/Growth scaling and interleaved sampler, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
+            print(f'{width}x{height}: fresh City → Learn anytime mixed/topic native prediction, typed completion, structure matching, debugging, sequential checkpoint tracing including BFS frontier/heap priority, concrete Count/Growth scaling and interleaved sampler, optional choices, wrong/right Retry/Next, same input/feedback across real Learn redraw, cold reopen, actual old due bytes before/at deadline, current job/drafts and ordinary ledger unchanged: OK',flush=True)
 
 
 def verify_dictionary_operations(browser,args):

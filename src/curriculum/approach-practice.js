@@ -4871,7 +4871,7 @@
   // Trace actual intermediate state in order. All examples and snapshots
   // are fixed authored Python, never evaluated from learner input.
   const traceOperations=(()=>{
-    const topics=[{id:'containers',title:'Dictionaries and stacks'},{id:'search',title:'Pointers and search'},{id:'recurrence',title:'Recursion and dynamic programming'}];
+    const topics=[{id:'containers',title:'Dictionaries and stacks'},{id:'search',title:'Pointers and search'},{id:'recurrence',title:'Recursion and dynamic programming'},{id:'frontier-priority',title:'BFS frontier and heap priority'}];
     const step=(line,marker,expression,prompt,correct,choices)=>({line,marker,expression,prompt,correct,choices});
     const trace=(source,topic,title,before,checkpoints)=>({source,topic,title,before,checkpoints});
     const variants=[
@@ -4922,7 +4922,23 @@
           step(5,'B','row','At B, what is row after updating index 2?','second',[
             ['old','[2, 5, 4, 4]','Index 1 already holds the new count five, not its old count three.'],['second','[2, 5, 6, 4]','Correct. Add the newly updated left count five to the old current count one.'],['replace','[2, 5, 5, 4]','The old count at index 2 still contributes one.']]),
           step(7,'C','row','At C, what is row after updating index 3?','third',[
-            ['old','[2, 5, 6, 5]','The left count is now six, not its original value one.'],['third','[2, 5, 6, 10]','Correct. The old current count four plus the new left count six gives ten.'],['left','[2, 5, 6, 6]','The update includes both paths, not just the left count.']])])
+            ['old','[2, 5, 6, 5]','The left count is now six, not its original value one.'],['third','[2, 5, 6, 10]','Correct. The old current count four plus the new left count six gives ten.'],['left','[2, 5, 6, 6]','The update includes both paths, not just the left count.']])]),
+      trace('trace-bfs','frontier-priority','Search roads without duplicate visits',
+        'from collections import deque\nroads = {"A": ["B", "C"], "B": ["D"], "C": ["D"]}\nq = deque(["A"])\nseen = {"A"}\n\ndef expand():\n    node = q.popleft()\n    for nxt in roads.get(node, []):\n        if nxt not in seen:\n            seen.add(nxt)\n            q.append(nxt)\n    return node\n\nnode = expand()\n# A\nnode = expand()\n# B\nnode = expand()\n# C',[
+          step(15,'A','(node, list(q))','At A, which node was removed and what is the queue from front to back?','fifo',[
+            ['reverse',"('A', ['C', 'B'])",'append joins the right end in neighbor order; B enters before C.'],['fifo',"('A', ['B', 'C'])",'Correct. A leaves from the front, then B and C are added in that order.'],['retain',"('A', ['A', 'B', 'C'])",'popleft removes A as well as returning it; A is no longer in the queue.']]),
+          step(17,'B','(node, list(q), "D" in seen)','At B, what is (node, queue, whether D is seen)? Discovery is recorded on enqueue.','mark-on-enqueue',[
+            ['late-mark',"('B', ['C', 'D'], False)",'D must be marked when it is enqueued, not when it eventually leaves the queue.'],['lifo',"('C', ['B', 'D'], True)",'That would remove C from the back. popleft is FIFO and removes B first.'],['mark-on-enqueue',"('B', ['C', 'D'], True)",'Correct. B leaves, D is marked and enqueued; C remains waiting at the front.']]),
+          step(19,'C','(node, list(q))','At C, which node was removed and what is the remaining queue? C also links to D.','skip-duplicate',[
+            ['duplicate',"('C', ['D', 'D'])",'D was marked before it entered from B, so the second edge cannot enqueue it again.'],['wrong-end',"('D', ['C'])",'D is the newest entry. FIFO removes the older C first, unlike pop.'],['skip-duplicate',"('C', ['D'])",'Correct. C leaves; its shared neighbor D is already seen and remains queued exactly once.']])]),
+      trace('trace-heap','frontier-priority','The urgent repair moves to the front',
+        'import heapq\nheap = [2, 7, 4]  # already a valid min-heap\n# A\nheapq.heappush(heap, 1)\n# B\nremoved = heapq.heappop(heap)\n# C',[
+          step(3,'A','(heap[0], heap == sorted(heap))','At A, what is (next priority, is the entire list sorted)?','root-only',[
+            ['sorted-claim','(2, True)','The root is the smallest, but the siblings 7 and 4 need not be in sorted order.'],['last-is-min','(4, False)','Python heapq uses a min-heap; the next priority is at index zero, not the last index.'],['root-only','(2, False)','Correct. A min-heap guarantees the smallest element at the root; the underlying list is not necessarily sorted.']]),
+          step(5,'B','(heap[0], len(heap))','At B, what is (next priority, number of waiting repairs)?','new-min',[
+            ['old-root','(2, 4)','heappush restores the heap invariant, so the new smaller priority becomes the root.'],['new-min','(1, 4)','Correct. A new priority 1 becomes the minimum and all four entries are retained.'],['replace-root','(1, 3)','heappush inserts rather than replaces; the earlier three repairs still exist.']]),
+          step(7,'C','(removed, heap[0], sorted(heap))','At C, what is (removed, next priority, sorted remaining priorities)?','pop-min',[
+            ['peek','(1, 1, [1, 2, 4, 7])','heappop removes the minimum rather than merely reading heap[0]; one repair leaves.'],['max','(7, 1, [1, 2, 4])','A standard Python min-heap removes the lowest priority value, not the highest.'],['pop-min','(1, 2, [2, 4, 7])','Correct. 1 is removed, 2 is the new minimum. sorted is only for displaying the remaining values, not a promise about heap layout.']])])
     ];
     function round(id){return id==='mixed'?variants.slice():variants.filter(c=>c.topic===id);}
     return {topics,variants,round};

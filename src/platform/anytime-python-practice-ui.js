@@ -7,7 +7,7 @@
   let model=prediction,mode='prediction';
   const typedMode=()=>mode==='completion'||mode==='structure';
   const checkpointMode=()=>mode==='tracing'||mode==='scaling';
-  const mixedLabel=()=>mode==='scaling'?'Mixed scaling · 6 cards':mode==='tracing'?'Mixed tracing · 6 cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
+  const mixedLabel=()=>mode==='scaling'?'Mixed scaling · 6 cards':mode==='tracing'?'Mixed tracing · '+tracing.round('mixed').length+' cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
   if(!model)return;
   let root=null,screen='home',topic='mixed',cards=[],index=0,checkpoint=0,revealed=false,answer=null,draft='',quick=null;
   const el=(tag,cls,text)=>{
