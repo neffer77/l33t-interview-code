@@ -201,6 +201,13 @@ def primary_need(page,kind,output,label):
     assert any(not x['own'] and x['toolbar'] for x in layering['previous']),layering
     assert all(x['own'] for x in layering['now']),layering
     print('Exact same-lane Ionic old layer RED / current layer GREEN:',page.viewport_size,layering,flush=True)
+    caption_layout=need.evaluate("""b=>{const c=b.querySelector('[data-citizen-count]'),old=c.textContent;
+      const metrics=()=>({content:c.textContent,width:c.scrollWidth,client:c.clientWidth});
+      const current=metrics();let previous;
+      try{c.textContent='City · '+old;previous=metrics()}finally{c.textContent=old}
+      return {current,previous,restored:metrics()};}""")
+    print('Actual caption lane compact vs former longer title',page.viewport_size,caption_layout,flush=True)
+    assert caption_layout['current']==caption_layout['restored'] and caption_layout['current']['width']<=caption_layout['current']['client']+1,caption_layout
     evidence=need.evaluate("""b=>{const C=Codeopolis,g=C.game,w=g.world,m=C.PopulationSimulation.summary(g.state,w),r=b.getBoundingClientRect(),
       h=b.closest('ion-header'),hr=h.getBoundingClientRect(),home=h.querySelector('[data-codeopolis-home]'),more=h.querySelector('#codeopolisMoreButton'),
       a=home.getBoundingClientRect(),z=more.getBoundingClientRect(),q=C.CitizenNeeds.snapshot(g.state,w),
@@ -208,7 +215,7 @@ def primary_need(page,kind,output,label):
       text=b.querySelector('[data-citizen-reason]'),count=b.querySelector('[data-citizen-count]');
       return {q,x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
         title:h.querySelector('#codeopolisIonicTitle').textContent,aria:b.getAttribute('aria-label'),count:count.textContent,reason:text.textContent,
-        readable:[text,count].every(el=>el.scrollWidth<=el.clientWidth+1),
+        readable:[text,count].every(el=>el.scrollWidth<=el.clientWidth+1),lineWidths:[text,count].map(el=>[el.scrollWidth,el.clientWidth]),
         owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)))),
         inLane:r.left>=a.right+5&&r.right<=z.left-5&&r.top>=hr.top&&r.bottom<=hr.bottom+1,
         homeOwn:own(home,a),moreOwn:own(more,z),actual:[m.population,m.happiness,m.jobs,m.housingCapacity],

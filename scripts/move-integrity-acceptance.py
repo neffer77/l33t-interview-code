@@ -144,11 +144,42 @@ def move_checks(page,site,out,*,resumed=False):
     print('More opened',flush=True)
     spec_button=page.locator('.p1f-spec-fab')
     expect(spec_button).to_be_visible()
-    page.wait_for_function('''()=>{const b=document.querySelector('.p1f-spec-fab');if(!b)return false;const r=b.getBoundingClientRect();return r.width>0&&r.height>0&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}''',timeout=15000)
-    box=spec_button.evaluate('''b=>{const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y)),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,180)}}''')
-    print('Specialization hit',box,flush=True)
-    assert box['owned'],box
+    # The expanded dock is a scrolling tray: the sticky Less footer must
+    # win overlapping rows. Scroll the actual Specialize button into the
+    # visible region above it instead of waiting forever on a clipped center
+    # (or restoring its former elevated z-index, which stole Less touches).
+    inspect_spec="""()=>{const b=document.querySelector('.p1f-spec-fab'),d=b?.closest('.hud-dock'),f=d?.querySelector('.hud-dock-more');
+      if(!b||!d||!f)return null;
+      const r=b.getBoundingClientRect(),dr=d.getBoundingClientRect(),fr=f.getBoundingClientRect();
+      const points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>{const px=r.x+r.width*x,py=r.y+r.height*y,o=document.elementFromPoint(px,py);
+        return {x:px,y:py,own:b.contains(o),owner:o?.outerHTML.slice(0,180)}}));
+      return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:points.every(p=>p.own),points,
+        rect:[r.x,r.y,r.width,r.height],dock:[dr.x,dr.y,dr.width,dr.height],footer:[fr.x,fr.y,fr.width,fr.height],
+        scroll:[d.scrollTop,d.scrollHeight,d.clientHeight],z:getComputedStyle(b).zIndex,footerZ:getComputedStyle(f).zIndex,
+        safe:r.top>=dr.top&&r.bottom<=Math.min(fr.top,dr.bottom)};}"""
+    before_spec=page.evaluate(inspect_spec)
+    print('Specialization before real dock scroll',before_spec,flush=True)
+    spec_button.evaluate("""b=>{const d=b.closest('.hud-dock'),f=d.querySelector('.hud-dock-more'),
+      r=b.getBoundingClientRect(),dr=d.getBoundingClientRect(),fr=f.getBoundingClientRect();
+      const safeCenter=(dr.top+Math.min(dr.bottom,fr.top))/2;
+      d.scrollTop+=r.top+r.height/2-safeCenter;}""")
+    try:
+        page.wait_for_function("""()=>{const b=document.querySelector('.p1f-spec-fab'),d=b?.closest('.hud-dock'),f=d?.querySelector('.hud-dock-more');
+          if(!b||!d||!f)return false;const r=b.getBoundingClientRect(),dr=d.getBoundingClientRect(),fr=f.getBoundingClientRect();
+          return Math.min(r.width,r.height)>=44&&r.top>=dr.top&&r.bottom<=Math.min(fr.top,dr.bottom)&&
+            [.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))));
+        }""",timeout=10000)
+    except Exception:
+        print('Specialization after dock scroll blocked',page.evaluate(inspect_spec),flush=True)
+        capture(page,out,'specialization-hit-blocked.png')
+        raise
+    box=page.evaluate(inspect_spec)
+    print('Specialization after real dock scroll',box,flush=True)
+    assert box['owned'] and box['safe'] and min(box['w'],box['h'])>=44,box
+    before_touch=page.evaluate('()=>window.__moveDockTrace.length')
     page.touchscreen.tap(box['x'],box['y'])
+    spec_trace=page.evaluate('n=>window.__moveDockTrace.slice(n)',before_touch)
+    assert [e['type'] for e in spec_trace]==['pointerdown','pointerup','click'] and all(e['trusted'] and 'p1f-spec-fab' in e['cls'] for e in spec_trace),spec_trace
     print('Specialize opened',flush=True)
     spec_panel=page.locator('.p1f-spec-panel')
     spec_panel.get_by_role('button',name=re.compile('Community Campus')).tap(timeout=8000)

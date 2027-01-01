@@ -322,6 +322,8 @@ run('src/civilization/population-simulation.js');
   const state={money:1000,population:2,happiness:60,energy:5,buildings:['house','park','grid'],world:{width:8,height:6,migrated:true}};
   const w=new(C.get('WorldSystem'))(state);C.game={state,world:w};
   if(!C.CitizenNeeds?.snapshot)throw Error('Primary City requires a real citizen-needs snapshot');
+  if(C.CitizenNeeds.caption?.({population:0,happiness:73})!=='0 residents · 73% ☺'||C.CitizenNeeds.caption?.({population:1,happiness:100})!=='1 resident · 100% ☺')throw Error('Primary City caption must fit the narrow title lane without losing either metric');
+
   const request=()=>{
     // Existing live simulation normalizes operation/supply/crisis metadata on
     // the first model read after a new plot. Prime that ordinary service read

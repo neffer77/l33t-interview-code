@@ -52,7 +52,8 @@
   }
   const needKey=r=>r&&JSON.stringify([r.kind,r.buildId||null,r.target?.id,r.target?.x,r.target?.y,r.target?.placedAt]);
   const sameNeed=(a,b)=>!!a&&!!b&&needKey(a)===needKey(b);
-  C.CitizenNeeds={snapshot:citizenNeed,same:sameNeed};
+  const citizenCaption=r=>r.population+' '+(r.population===1?'resident':'residents')+' · '+r.happiness+'% ☺';
+  C.CitizenNeeds={snapshot:citizenNeed,same:sameNeed,caption:citizenCaption};
   class CityServicesUI{
     constructor(host,world){this.host=host;this.world=world;this.install();this.bind();this.render()}
     install(){
@@ -164,7 +165,7 @@
       if(!visible)return;
       if(!b.dataset.ready)this.layoutNeed();
       const put=(selector,text)=>{const el=b.querySelector(selector);if(el.textContent!==text)el.textContent=text};
-      put('[data-citizen-count]','City · '+r.population+' '+(r.population===1?'resident':'residents')+' · '+r.happiness+'% ☺');
+      put('[data-citizen-count]',citizenCaption(r));
       const name=r.target?.name==='Housing Block'?'House':r.target?.name==='Recovery Park'?'Park':r.target?.name;
       const more=r.count>1?' +'+(r.count-1):'';
       const planRoad=r.kind==='road'&&C.phaserCity?.roads?.canStartServiceLot?.(r.target);
