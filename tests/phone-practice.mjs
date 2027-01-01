@@ -3178,20 +3178,22 @@ console.log('Missed Python operation recall: exact day gate, genuine wrong-only 
 // for each real source-specific operation. No state/storage is supplied.
 const freePractice=window.CodeopolisApproachPractice.anytimeOperations;
 assert.ok(freePractice,'Learn must expose Python practice without an earlier miss');
-assert.equal(freePractice.variants.length,15);
-assert.deepEqual(plain(freePractice.variants.map(v=>v.source).sort()),plain(missed.cards.map(c=>c.id).sort()));
+const lookupSources=['list-enumerate','list-index-map','list-prior-index','list-seen-set','list-frequency'];
+assert.deepEqual(plain(freePractice.round('list-lookups').map(c=>c.source)),lookupSources);
+assert.equal(freePractice.variants.length,20);
+assert.deepEqual(plain(freePractice.variants.map(v=>v.source).sort()),plain([...missed.cards.map(c=>c.id),...lookupSources].sort()));
 const grouped=freePractice.topics.flatMap(t=>freePractice.round(t.id).map(v=>v.source));
-assert.deepEqual(plain(grouped.slice().sort()),plain(missed.cards.map(c=>c.id).sort()));
+assert.deepEqual(plain(grouped.slice().sort()),plain([...missed.cards.map(c=>c.id),...lookupSources].sort()));
 const mixed=freePractice.round('mixed');
-assert.equal(mixed.length,15);assert.equal(new Set(mixed.map(v=>v.source)).size,15);
+assert.equal(mixed.length,20);assert.equal(new Set(mixed.map(v=>v.source)).size,20);
 assert.ok(mixed.slice(0,freePractice.topics.length).every((v,i,a)=>a.findIndex(w=>w.topic===v.topic)===i),'interleave distinct topic families before returning to a family');
 assert.deepEqual(plain(freePractice.round('not-a-topic')),[]);
 const practiceBytes=new Map(operationStorage);
 for(const v of mixed){
   const old=missed.cards.find(c=>c.id===v.source),expected=v.choices.find(c=>c[0]===v.correct);
-  assert.ok(old&&expected&&v.choices.length===3&&v.title&&v.before);
-  assert.notEqual(v.before,old.before,'No exact due prediction exposed in free practice');
-  assert.notEqual(expected[1],old.choices.find(c=>c[0]===old.correct)[1],'distinct actual output');
+  assert.ok((old||lookupSources.includes(v.source))&&expected&&v.choices.length===3&&v.title&&v.before);
+  if(old){assert.notEqual(v.before,old.before,'No exact due prediction exposed in free practice');
+    assert.notEqual(expected[1],old.choices.find(c=>c[0]===old.correct)[1],'distinct actual output');}
   assert.equal(new Set(v.choices.map(c=>c[0])).size,3);
   assert.equal(new Set(v.choices.map(c=>c[1])).size,3);
   assert.ok(v.choices.every(c=>c[2].length>=20),'each choice gives actual Python explanation');
@@ -3199,13 +3201,14 @@ for(const v of mixed){
   assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),expected[1],v.source);
 }
 assert.deepEqual(operationStorage,practiceBytes,'Free registry never changes scheduled recall evidence');
-console.log('Anytime Python Practice: 15 distinct source-mapped executable snippets, interleaved mixed + seven complete topic families, exact output and unchanged due bytes: OK');
+console.log('Anytime Python Practice: 15 source-mapped plus 5 list-lookup executable snippets, interleaved mixed + eight complete topic families, exact output and unchanged due bytes: OK');
 
 // Complete code: separate fixed templates; never evaluate submitted text.
 const completion=window.CodeopolisApproachPractice.completionOperations;
 assert.ok(completion,'Learn needs optional typed Python completion');
-assert.equal(completion.variants.length,15);
-assert.deepEqual(plain(completion.variants.map(c=>c.source).sort()),plain(missed.cards.map(c=>c.id).sort()));
+assert.equal(completion.variants.length,20);
+assert.deepEqual(plain(completion.round('list-lookups').map(c=>c.source)),lookupSources);
+assert.deepEqual(plain(completion.variants.map(c=>c.source).sort()),plain([...missed.cards.map(c=>c.id),...lookupSources].sort()));
 for(const c of completion.round('mixed')){
   assert.equal(c.before.split('___').length,2,c.source);
   assert.notEqual(c.before,freePractice.variants.find(v=>v.source===c.source).before);
@@ -3224,8 +3227,48 @@ for(const c of completion.round('mixed')){
   assert.equal(completion.check(c,'__import__("os").system("echo nope")').correct,false);
   assert.equal(completion.check(c,c.accepted[0]+'\nprint(88)').correct,false);
 }
+// Run the actual five reference operations on bounded varied inputs, not
+// just the displayed examples. Linear scans are an independent oracle for
+// latest index, previous occurrence (None vs 0), membership and counts.
+const lookupCases=[[]];
+for(let n=1;n<=6;n++){const extend=(a)=>{if(a.length===n){lookupCases.push(a);return;}for(const x of [-1,0,1])extend([...a,x]);};extend([]);}
+const templates=completion.round('list-lookups').map(c=>{
+  let source=c.before.replace('___',c.accepted[0]).replace(/^nums = .*\n/,'nums = list(input_nums)\n');
+  if(c.source==='list-enumerate')source=source.replace('for i, value','pairs = []\nfor i, value').replace('print(i, value)','pairs.append([i, value])')+'\nresult = pairs';
+  else source=source.replace(/print\(.*\)$/,({ 'list-index-map':'result = positions',
+    'list-prior-index':'result = earlier','list-seen-set':'result = sorted(seen)','list-frequency':'result = counts'})[c.source]);
+  return source;
+});
+const lookupExecution=spawnSync('python',['-c',`import json,sys
+payload=json.load(sys.stdin)
+programs=[compile(s,"lookup","exec") for s in payload["templates"]]
+out=[]
+for a in payload["cases"]:
+    row=[]
+    for p in programs:
+        scope={"input_nums":a}
+        exec(p,scope)
+        assert scope["nums"] == a
+        row.append(scope["result"])
+    out.append(row)
+print(json.dumps(out))`],{input:JSON.stringify({templates,cases:lookupCases}),encoding:'utf8',maxBuffer:8*1024*1024});
+assert.equal(lookupExecution.status,0,lookupExecution.stderr);
+const lookupOracle=lookupCases.map(a=>{
+  const pairs=[],latest={},previous=[],counts={},unique=[];
+  for(let i=0;i<a.length;i++){
+    const x=a[i];pairs.push([i,x]);let old=null;
+    for(let j=i-1;j>=0;j--)if(a[j]===x){old=j;break;}
+    previous.push(old);
+    if(!unique.includes(x))unique.push(x);
+    latest[x]=i;
+    counts[x]=a.filter(y=>y===x).length;
+  }
+  return [pairs,latest,previous,unique.sort((x,y)=>x-y),counts];
+});
+assert.deepEqual(JSON.parse(lookupExecution.stdout),lookupOracle);
+console.log('List-to-lookup: '+lookupCases.length+' bounded arrays × five actual reference operations; independent linear previous-index oracle including zero, repeated/negative/empty, original list preserved: OK');
 assert.deepEqual(operationStorage,practiceBytes,'Completion never changes scheduled evidence');
-console.log('Complete the code: 15 distinct operation templates, executable reference/equivalent/wrong-form oracle, pure bounded checker: OK');
+console.log('Complete the code: 20 distinct operation templates, executable reference/equivalent/wrong-form oracle, pure bounded checker: OK');
 
 // Match requirement to structure without revealing the code before answering.
 const match=window.CodeopolisApproachPractice.structureOperations;

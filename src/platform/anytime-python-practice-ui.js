@@ -7,7 +7,7 @@
   let model=prediction,mode='prediction';
   const typedMode=()=>mode==='completion'||mode==='structure';
   const checkpointMode=()=>mode==='tracing'||mode==='scaling';
-  const mixedLabel=()=>mode==='scaling'?'Mixed scaling · 6 cards':mode==='tracing'?'Mixed tracing · '+tracing.round('mixed').length+' cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · 15 cards':'Mixed practice · 15 cards';
+  const mixedLabel=()=>mode==='scaling'?'Mixed scaling · 6 cards':mode==='tracing'?'Mixed tracing · '+tracing.round('mixed').length+' cards':mode==='debugging'?'Mixed debugging · 8 cards':mode==='structure'?'Mixed structure match · 9 cards':mode==='completion'?'Mixed code completion · '+completion.round('mixed').length+' cards':'Mixed practice · '+prediction.round('mixed').length+' cards';
   if(!model)return;
   let root=null,screen='home',topic='mixed',cards=[],index=0,checkpoint=0,revealed=false,answer=null,draft='',quick=null;
   const el=(tag,cls,text)=>{
@@ -52,7 +52,7 @@
       const lead=el('p','pp-prompt','Predict Python output, complete an operation, match a data structure, repair a buggy line, trace intermediate state, or reason about how work scales.');
       const controls=el('div','free-python-controls');
       if(sampler)controls.append(button('Practice sampler · 5 cards','sample',{primary:true}));
-      controls.append(button('Mixed practice · 15 cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'),button('Trace the code','tracing'),button('Scale the code','scaling'));
+      controls.append(button('Mixed practice · '+prediction.round('mixed').length+' cards','start',{id:'mixed',primary:true}),button('Choose a topic','predictionTopics'),button('Complete the code','complete',{primary:false}),button('Match a data structure','structure'),button('Debug the code','debugging'),button('Trace the code','tracing'),button('Scale the code','scaling'));
       nodes.push(lead,controls);
     }else if(screen==='topics'){
       const label=el('h4',null,mode==='scaling'?'Scale the code · Choose a topic':mode==='tracing'?'Trace the code · Choose a topic':mode==='debugging'?'Debug the code · Choose a topic':mode==='structure'?'Match a data structure · Choose a need':mode==='completion'?'Complete the code · Choose a topic':'Choose a topic');label.tabIndex=-1;
