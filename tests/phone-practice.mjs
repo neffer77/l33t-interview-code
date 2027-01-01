@@ -3226,3 +3226,23 @@ for(const c of completion.round('mixed')){
 }
 assert.deepEqual(operationStorage,practiceBytes,'Completion never changes scheduled evidence');
 console.log('Complete the code: 15 distinct operation templates, executable reference/equivalent/wrong-form oracle, pure bounded checker: OK');
+
+// Match requirement to structure without revealing the code before answering.
+const match=window.CodeopolisApproachPractice.structureOperations;
+assert.ok(match,'Anytime practice must support need→structure selection');
+assert.equal(match.variants.length,9);assert.equal(match.topics.length,6);
+assert.equal(new Set(match.round('mixed').map(c=>c.source)).size,9);
+assert.deepEqual(plain(match.topics.flatMap(t=>match.round(t.id).map(c=>c.source)).sort()),plain(match.variants.map(c=>c.source).sort()));
+assert.equal(match.round('bogus').length,0);
+for(const c of match.variants){
+  assert.ok(c.goal.length>40&&c.explanation.length>25&&c.choices.length===3);
+  assert.equal(new Set(c.choices.map(x=>x[0])).size,3);
+  assert.ok(c.choices.every(x=>x[1].length>20));
+  for(const answer of c.accepted)assert.equal(match.check(c,' '+answer.toUpperCase()+' ').correct,true,c.source);
+  for(const [answer] of c.choices.filter(x=>!c.accepted.includes(x[0])))assert.equal(match.check(c,answer).correct,false,c.source);
+  assert.equal(match.check(c,'__import__("os").system("echo nope")').correct,false);
+  const r=spawnSync('python',['-c',c.before],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),c.output,c.source);
+}
+assert.deepEqual(operationStorage,practiceBytes,'Structure matching never changes scheduled evidence');
+console.log('Structure matching: nine novel concrete needs, six topic groups, bounded typed aliases, plausible distractors, executable examples: OK');

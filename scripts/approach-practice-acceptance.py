@@ -538,6 +538,41 @@ def verify_anytime_python_practice(browser,args):
                 touch(button('Back to Learn'));expect(grid).to_be_visible()
             complete_practice()
             assert ordinary()==fresh and missed_bytes()==[],'Typed practice on untouched city changed progress or due evidence'
+            def structure_practice():
+                touch(button('Match a data structure'));expect(card).to_have_attribute('data-practice-mode','structure')
+                touch(button('Mixed structure match · 9 cards'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','need-exists')
+                expect(card).to_contain_text('whether each ID was already seen')
+                expect(card.locator('pre')).to_have_count(0)
+                expect(card.locator('[data-free-python-completion-choice]')).to_have_count(0)
+                field=card.locator('#freePythonCompletion')
+                touch(field);page.keyboard.type('list');touch(button('Check structure'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+                expect(feedback).to_contain_text('must typically scan')
+                expect(card).to_contain_text('"P9" in seen')
+                expect(card).to_contain_text('True 2')
+                next_node=button('Next').element_handle()
+                page.evaluate('()=>{renderLearning();renderLearning()}')
+                assert next_node.evaluate("b=>b.isConnected&&b===document.querySelector('#anytimePythonPractice [data-free-python-action=next]')")
+                touch(button('Retry'));expect(field).to_have_value('');expect(card.locator('pre')).to_have_count(0)
+                touch(field);page.keyboard.type('hash set');touch(button('Check structure'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Next'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','need-count')
+                touch(button('Choose a topic'));touch(button('Location · 2 cards'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','need-index')
+                touch(button('Show choices'));touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^list$')))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct');expect(card).to_contain_text('slots[2]')
+                touch(button('Next'))
+                expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','need-reverse-index')
+                touch(button('Show choices'));touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^set$')))
+                expect(feedback).to_have_attribute('data-free-python-feedback','incorrect');expect(feedback).to_contain_text('cannot store')
+                touch(button('Retry'));touch(field);page.keyboard.type('dictionary');touch(button('Check structure'))
+                expect(feedback).to_have_attribute('data-free-python-feedback','correct')
+                touch(button('Finish round'));expect(card).to_contain_text('2 structure matches')
+                touch(button('Back to Learn'));expect(grid).to_be_visible()
+            structure_practice()
+            assert ordinary()==fresh and missed_bytes()==[],'Structure matching on fresh city changed progress or due evidence'
             # Deliberately create real same-job partial drafts and one genuine
             # old missed operation. Practice must not disturb either record.
             tab('challenge')
@@ -586,6 +621,7 @@ def verify_anytime_python_practice(browser,args):
             if shell.get_attribute('data-view')!='learning':tab('learning')
             expect(card).to_have_attribute('data-screen','home')
             expect(button('Mixed practice · 15 cards')).to_be_visible()
+            expect(button('Match a data structure')).to_be_visible()
             assert missed_bytes()==saved
             tab('stats')
             due_card=page.locator('#missedOperationProgress')
@@ -611,6 +647,17 @@ def verify_anytime_python_practice(browser,args):
             touch(card.locator('#freePythonCompletion'));page.keyboard.type('positions[10]')
             touch(button('Check code'));expect(feedback).to_have_attribute('data-free-python-feedback','correct')
             touch(button('Back to Learn'))
+            assert missed_bytes()==saved and ordinary()==baseline
+            # The new structure practice also stays entirely separate at the
+            # exact deadline with an existing typed and Assemble draft.
+            touch(button('Match a data structure'));touch(button('Order · 2 cards'))
+            touch(card.locator('#freePythonCompletion'));page.keyboard.type('queue');touch(button('Check structure'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','incorrect')
+            touch(button('Retry'));touch(card.locator('#freePythonCompletion'));page.keyboard.type('stack');touch(button('Check structure'))
+            expect(feedback).to_have_attribute('data-free-python-feedback','correct');touch(button('Next'))
+            expect(card.locator('[data-free-python-source]')).to_have_attribute('data-free-python-source','need-fifo')
+            touch(button('Show choices'));touch(card.locator('[data-free-python-completion-choice]').filter(has_text=re.compile(r'^deque$')))
+            expect(feedback).to_have_attribute('data-free-python-feedback','correct');touch(button('Back to Learn'))
             assert missed_bytes()==saved and ordinary()==baseline
             tab('stats')
             expect(due_card).to_contain_text('1 operation due')
