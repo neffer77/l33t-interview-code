@@ -290,9 +290,12 @@
       // Prefer the genuine roof, stacking only as far as nearby free
       // space permits. Side slots are bounded to the actual sprite; never
       // move the camera or hide the warning/venue/roof to create room.
+      // A crowded roof/side can have a free immediately below-art lane;
+      // apply the same sprite, road, badge, viewport and touch protections.
       const candidates=[[centerX,above],[centerX,above-h-gap],[centerX,above-2*(h+gap)],
         [art.x-gap-w/2,centerY+h/2],[art.x+art.width+gap+w/2,centerY+h/2],
-        [art.x-gap-w/2,above],[art.x+art.width+gap+w/2,above]];
+        [art.x-gap-w/2,above],[art.x+art.width+gap+w/2,above],
+        [centerX,art.y+art.height+gap+h],[art.x-gap-w/2,art.y+art.height+gap+h],[art.x+art.width+gap+w/2,art.y+art.height+gap+h]];
       for(const [x,y] of candidates){
         if(!free({x:x-w/2,y:y-h,width:w,height:h}))continue;
         label.setPosition(x,y).setVisible(true);return;

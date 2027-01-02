@@ -93,6 +93,20 @@ assert.equal(refreshing.terrainSprites.length,0);
   hit={tagName:'BUTTON'};cam.scrollX=1;s.layoutSelectedPlotName();
   assert.equal(name.visible,false,'if nearby label is over a HUD or other control use the existing inspector instead');
   hit=canvas;cam.scrollX=0;s.layoutSelectedPlotName();assert.equal(name.visible,true);
+  // Crowded far map, analogous to real narrow 390px roof with existing
+  // service and venue labels above and other roofs at both sides. The
+  // immediate below-roof lane is free; no need to obscure prior art.
+  cam.zoom=1;cam.scrollX=0;cam.scrollY=0;
+  const barriers=[
+    {x:0,y:0,width:320,height:115},
+    {x:0,y:115,width:120,height:95},
+    {x:200,y:115,width:120,height:95}
+  ].map(rect=>({type:'Text',depth:10020,active:true,visible:true,getBounds:()=>rect}));
+  s.children.list.push(...barriers);s.layoutSelectedPlotName();
+  assert.equal(name.visible,true,'crowded roof and side labels must not suppress a genuinely free immediately below-roof lane');
+  assert.ok(name.getBounds().y>=art.getBounds().y+art.getBounds().height+5,'below-roof gap is preserved');
+  assert.ok(!barriers.some(o=>overlaps(name.getBounds(),o.getBounds())),'all existing obstacles remain visible');
+  s.children.list=s.children.list.filter(o=>!barriers.includes(o));s.layoutSelectedPlotName();
   s.world.world.tool.mode='road';s.layoutSelectedPlotName();assert.equal(name.visible,false,'no selection name interferes during road editing');
   s.world.world.tool.mode='inspect';s.layoutSelectedPlotName();assert.equal(name.visible,true);
   s.world.world.selected=null;s.layoutSelectedPlotName();assert.equal(name.active,false,'no stale retired name on deselection');
