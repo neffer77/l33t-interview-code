@@ -213,9 +213,22 @@
       const def=C.BuildingRegistry.definition(this.world,tool.buildingId),title=this.hud?.querySelector('[data-placement-title]');
       if(title)title.textContent=starter?`Tap an empty tile to place ${def.name}`:`${moving?'↔️ Move':'🏗️ Place'} ${def.name} · ${def.footprint.w}×${def.footprint.h}`;
       this.idleStatus();this.syncConfirm();
-      try{if(typeof switchTab==='function')switchTab('city')}catch{}
-      requestAnimationFrame(()=>{const shell=document.querySelector('#codeopolisIonicShell');if(shell)shell.dataset.view='city'});
+      this.showCityForPlacement();
       this.refreshPreview();
+    }
+    showCityForPlacement(){
+      const shell=document.querySelector('#codeopolisIonicShell');
+      const active=shell?.dataset.view||document.querySelector('.tabs button.active[data-tab]')?.dataset.tab;
+      // A City Move/Build is already on its actual interaction surface.
+      // Rewriting that same tab schedules lifecycle resize and can cancel
+      // an otherwise valid first touch immediately after the tool opens.
+      if(active==='city')return;
+      try{if(typeof switchTab==='function')switchTab('city')}catch{}
+      if(shell?.dataset.view==='city')return;
+      requestAnimationFrame(()=>{
+        const current=document.querySelector('#codeopolisIonicShell');
+        if(this.tool().mode==='building'&&current&&current.dataset.view!=='city')current.dataset.view='city';
+      });
     }
     pointerTile(p){const wp=p.positionToCamera(this.scene.cameras.main),q=this.scene.fromWorld?this.scene.fromWorld(wp.x,wp.y):this.iso.fromWorld(wp.x,wp.y,this.layout);return q}
     updatePreview(p){const tool=this.tool();if(tool.mode!=='building'||!tool.buildingId){this.clearPreview();return}const tile=this.pointerTile(p);if(this.lastTile&&tile.x===this.lastTile.x&&tile.y===this.lastTile.y)return;this.lastTile=tile;this.drawPreview(tile.x,tile.y,tool.buildingId)}

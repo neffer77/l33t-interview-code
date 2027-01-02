@@ -72,6 +72,26 @@ placement.fitMoveHud();assert.equal(vars.get('--city-move-clipped-bottom'),'50px
 hostRect={width:390,height:397,top:48,bottom:445};placement.fitMoveHud();assert.equal(vars.get('--city-move-clipped-bottom'),'0px');
 hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(vars.has('--city-move-clipped-bottom'),false);
 
+// A Move begins on the already-visible City. Redundant navigation rewrites
+// hidden classes/data-view and schedules lifecycle resize, which is a real
+// cancellation boundary for any newly held dry pointer. Do not navigate
+// there again; a genuine non-City paid placement still needs the handoff.
+{
+  let view='city',legacy='city',shellPresent=true,nav=0,frames=[];
+  const shell={dataset:{get view(){return view},set view(v){view=v}}};
+  const oldQuery=doc.querySelector;
+  doc.querySelector=q=>q==='#codeopolisIonicShell'?(shellPresent?shell:null):q.includes('button.active')?{dataset:{tab:legacy}}:null;
+  pctx.switchTab=()=>{nav++;view='city';legacy='city'};
+  pctx.requestAnimationFrame=f=>frames.push(f);
+  placement.world={world:{tool:{mode:'building',buildingId:'park'}}};
+  placement.showCityForPlacement();
+  assert.equal(nav,0,'City Move must not enqueue a redundant navigation/lifecycle resize');
+  assert.equal(frames.length,0,'no redundant shell data-view write');
+  shellPresent=false;placement.showCityForPlacement();assert.equal(nav,0,'desktop current City also remains stable');
+  shellPresent=true;view='challenge';placement.showCityForPlacement();assert.equal(nav,1,'actual Code-to-City route preserved');
+  for(const f of frames.splice(0))f();assert.equal(view,'city');
+  doc.querySelector=oldQuery;
+}
 // Actual placement controller input callbacks must draw a dry footprint on
 // press, not wait for a hover that a touchscreen does not have.
 {

@@ -693,19 +693,64 @@ def check_park_visitor(page,out,mode):
     if details.is_visible():directory_touch(page,details)
     directory_touch(page,manager.get_by_role('button',name=re.compile('Move')))
     placement=page.locator('.p1-placement-hud');expect(placement).to_contain_text('Move Recovery Park')
+    # Actual City move must not be a second City navigation. Wait only for
+    # the real held-tool geometry to settle before choosing the native
+    # target, not for a fabricated preview or repeated touch.
+    R14.observe_placement(page)
+    page.evaluate("""()=>{const p=Codeopolis.phaserCity.placement,s=p.scene,log=window.__parkMoveBoundary={events:[],frames:{key:null,count:0}};
+      for(const type of ['pointerdown','pointerup','pointercancel','touchcancel'])document.addEventListener(type,e=>{
+        if(log.events.length<60)log.events.push({type,trusted:e.isTrusted,pointer:e.pointerType,target:e.target.tagName,cls:String(e.target.className),x:e.clientX,y:e.clientY});},true);
+      s.scale.on('resize',()=>log.events.push({type:'resize',down:p.down&&{...p.down}}));
+      Codeopolis.events.on('world:tool',()=>log.events.push({type:'tool',tool:p.tool()}));
+      window.__parkMoveRead=()=>{const c=s.game.canvas,r=c.getBoundingClientRect(),q=s.scale.canvasBounds,cam=s.cameras.main,h=p.hud.getBoundingClientRect();
+        return {rect:[r.left,r.top,r.width,r.height],bounds:[q.left,q.top,q.width,q.height],page:[scrollX,scrollY],
+          camera:[cam.scrollX,cam.scrollY,cam.zoom,cam.width,cam.height],hud:[h.left,h.top,h.width,h.height],
+          pan:cam.panEffect.isRunning,zoom:cam.zoomEffect.isRunning,pinch:!!s.pinch,input:s.input.enabled,
+          pointers:s.input.manager.pointers.map(k=>({id:k.id,down:k.isDown})),down:p.down,tool:p.tool(),target:p.previewTarget,impact:p.impactPreview};};
+    }""")
+    try:
+        page.wait_for_function("""()=>{const a=window.__parkMoveRead(),f=window.__parkMoveBoundary.frames;
+          if(a.pan||a.zoom||a.pinch||!a.input||a.down||a.pointers.some(p=>p.down)||a.tool.mode!=='building'||a.tool.buildingId!=='park')return false;
+          const key=JSON.stringify([a.rect,a.bounds,a.camera,a.hud]);
+          f.count=key===f.key?f.count+1:0;f.key=key;return f.count>=6;}""",timeout=8000)
+    except Exception:
+        print('Park Move real input readiness failure',page.viewport_size,mode,page.evaluate('()=>({geometry:window.__parkMoveRead(),events:window.__parkMoveBoundary.events})'),flush=True)
+        raise
     candidates=R14.aimed_map_points(page)
     target=next((p for p in candidates if (p['x'],p['y'])!=(park['x'],park['y']) and page.evaluate(
         "p=>!Codeopolis.game.world.neighbors(p.x,p.y).some(n=>Codeopolis.game.world.tile(n.x,n.y)?.road)",p)),None)
     assert target,('No genuine visible disconnected relocation tile',park,candidates)
     # Preserve the existing actual resident/visitor payoff route and also
     # prove the ordinary non-generator predicts its own lost road access.
+    # Confirm the detached, read-only model is capable of the requested
+    # forecast before the one real native touch. This is not a UI action.
+    planned=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.placement.scene,c=s.game.canvas,r=c.getBoundingClientRect(),cam=s.cameras.main,
+      model=JSON.stringify({state,edit:w.ensureEditState()}),tile=s.fromWorld(...(()=>{const q=cam.getWorldPoint((p.px-r.left)*s.scale.baseSize.width/r.width,(p.py-r.top)*s.scale.baseSize.height/r.height);return [q.x,q.y]})()),
+      prediction=w.previewRelocationImpact('park',p.x,p.y);
+      return {prediction,unchanged:model===JSON.stringify({state,edit:w.ensureEditState()}),tile,owned:document.elementFromPoint(p.px,p.py)===c,geometry:window.__parkMoveRead()};}""",target)
+    assert planned['owned'] and planned['tile']['x']==target['x'] and planned['tile']['y']==target['y'] and planned['unchanged'],planned
+    f=planned['prediction'];assert f and f['id']=='park' and f['placedAt']==park['placedAt'] and f['before']['roadConnected'] and not f['after']['roadConnected'],planned
     device=page.context.new_cdp_session(page)
-    device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':target['px'],'y':target['py'],'id':1}]})
-    expect(placement.locator('[data-placement-impact]')).to_contain_text('Road access lost')
-    park_preview=page.evaluate('()=>Codeopolis.phaserCity.placement.impactPreview')
-    assert park_preview['id']=='park' and park_preview['placedAt']==park['placedAt'] and park_preview['before']['roadConnected'] and not park_preview['after']['roadConnected'],park_preview
-    assert stable_state()==stable
-    device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    released=False
+    try:
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':target['px'],'y':target['py'],'id':1}]})
+        expect(placement.locator('[data-placement-impact]')).to_contain_text('Road access lost')
+        park_preview=page.evaluate('()=>Codeopolis.phaserCity.placement.impactPreview')
+        assert park_preview==f,(planned,park_preview)
+        trace=page.evaluate('()=>({native:window.__r14Placement,events:window.__parkMoveBoundary.events,geometry:window.__parkMoveRead()})')
+        assert any(e['trusted'] and e['type']=='touch' and e['canvas'] for e in trace['native']['dom']),trace
+        assert any(e['tile']['x']==target['x'] and e['tile']['y']==target['y'] and e['canPlace']['ok'] for e in trace['native']['phaser']),trace
+        assert trace['geometry']['down'] and trace['geometry']['target']['ok'] and trace['geometry']['impact']==f,trace
+        assert stable_state()==stable
+        device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});released=True
+        print('Exact held native Park Move: unchanged detached preflight, trusted mapped tile and matching forecast before commit',page.viewport_size,mode,planned,trace,flush=True)
+    except Exception:
+        print('Park Move forecast native failure diagnostic',page.viewport_size,mode,target,planned,page.evaluate('()=>({native:window.__r14Placement,events:window.__parkMoveBoundary.events,geometry:window.__parkMoveRead()})'),flush=True)
+        snap(page,out,f'park-move-forecast-failure-{page.viewport_size["width"]}-{mode}.png')
+        raise
+    finally:
+        if not released:device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+        device.detach()
     expect(placement).to_be_hidden();close_manager(page)
     moved=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return {id:t?.buildingId,placedAt:t?.placedAt,road:w.buildingServiceStatus(p.x,p.y)?.roadConnected}}""",target)
     assert moved=={'id':'park','placedAt':park['placedAt'],'road':False},moved
