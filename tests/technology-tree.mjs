@@ -59,3 +59,54 @@ l.research=120;
 run("buyTech('energy'); buyTech('energy')");
 if(l.research!==0||l.tech.join()!=='arrays,energy'||read()!==null||l.money!==450||l.buildings.join()!=='house')throw Error('Grid Engineering should spend exactly once without buying a Wind Farm');
 console.log('Wind Farm legacy research guidance: exact prerequisite, deficit, and explicit one-time purchases: ok');
+
+// Independent model fixture reproduces the owner's apparent 5/24 wallet
+// and 11-more-earned mismatch using the actual resource, registry, research
+// and purchase code. No fixture credits are described as human/earned play.
+{
+  const model={events:{emit(){},on(){}},AgeProgression:{current:s=>({level:s.eraLevel})},
+    ConceptMastery:{all:s=>s.mastery},CurriculumDistricts:{summary:()=>({trade:{maturity:{level:1}}})}};
+  const context=vm.createContext({window:{Codeopolis:model}});
+  for(const file of ['src/progression/concept-resources.js','src/progression/multi-resource-economy.js',
+    'src/civilization/building-registry.js','src/progression/resource-gated-buildings.js',
+    'src/progression/technology-tree.js','src/civilization/building-catalog-ui.js'])
+    vm.runInContext(fs.readFileSync(file,'utf8'),context);
+  const state={eraLevel:1,tech:['arrays','maps'],money:936,buildings:[],
+    learningResources:{balances:{trade:5,materials:26},earned:{trade:13,materials:26}},
+    mastery:[{concept:{district:'arrays'},level:{level:2}},{concept:{district:'hash'},level:{level:2}}]};
+  const def={id:'market',name:'Hash Market',district:'hash',cost:320,requiresTech:'maps'};
+  const world={buildingDef:()=>def,placedBuildings:()=>[],inventory:()=>state.buildings.includes('market')?[{id:'market',count:1}]:[]};
+  model.ConceptResources.ensure(state);model.ResourceGatedBuildings.install();model.TechnologyTree.install(state);
+  const legacy={unlocked:true,cost:70,balance:0,missingPrerequisites:[]};
+  const info=()=>{const row=model.BuildingRegistry.status(world,state,'market'),indexed=model.TechnologyTree.status(state,'indexed_data');
+    return {row,indexed,display:model.BuildingCatalogUI.marketDecision(row,indexed,legacy,state.learningResources.earned)}};
+  const check=(v,msg)=>{if(!v)throw Error(msg)};
+  let x=info();
+  check(x.row.affordable&&!!x.row.locked&&!x.display.ready,'wallet can already afford building even while lifetime/research gates lock');
+  check(x.indexed.requirements.find(r=>r.type==='resource').have===5&&x.row.resourceGate.earned===13,'actual independent wallet and lifetime gate inputs');
+  check(x.display.wallet.text.includes('5 / 24')&&x.display.wallet.text.includes('19 more needed in wallet')&&
+    x.display.lifetime[0].text.includes('13 / 24')&&x.display.lifetime[0].text.includes('11 more to earn'),'exact distinct owner-screen counts');
+  const saved=JSON.stringify(state);
+  check(!model.MultiResourceEconomy.purchaseBuilding(world,state,'market').ok&&JSON.stringify(state)===saved,'locked Build cannot charge or grant inventory');
+  check(!model.TechnologyTree.research(state,'indexed_data').ok&&JSON.stringify(state)===saved,'locked review/research cannot consume wallet');
+  // Explicit actual model research and resource transactions (fixture only).
+  state.eraLevel=2;state.mastery.push({concept:{district:'structures'},level:{level:2}});
+  check(model.TechnologyTree.research(state,'foundational_engineering').ok,'actual foundational research');
+  model.ConceptResources.award(state,{source:'model-fixture',rewardOverride:{resourceId:'trade',amount:19}});
+  check(state.learningResources.balances.trade===24&&state.learningResources.earned.trade===32,'actual award increases both independently');
+  x=info();check(x.indexed.researchable&&x.display.wallet.met&&x.display.lifetime[0].met,'actual prerequisites and lifetime met');
+  check(model.TechnologyTree.research(state,'indexed_data').ok,'explicit concept research');
+  x=info();
+  check(x.indexed.unlocked&&state.learningResources.balances.trade===0&&state.learningResources.earned.trade===32,'research spends wallet not lifetime earned');
+  check(!x.row.locked&&!x.row.affordable&&x.display.action==='Build · Need supplies'&&x.display.wallet.met&&x.display.lifetime[0].met,'unlocked research not the same as funded construction');
+  const insufficient=JSON.stringify(state);
+  check(!model.MultiResourceEconomy.purchaseBuilding(world,state,'market').ok&&JSON.stringify(state)===insufficient,'no premature purchase when wallet spent on research');
+  model.ConceptResources.award(state,{source:'model-fixture',rewardOverride:{resourceId:'trade',amount:4}});
+  x=info();check(x.display.action==='Build'&&x.display.ready,'separate actual building quote ready');
+  const money=state.money,materials=state.learningResources.balances.materials;
+  const bought=model.MultiResourceEconomy.purchaseBuilding(world,state,'market');
+  check(bought.ok&&state.money===money-176&&state.learningResources.balances.trade===0&&state.learningResources.balances.materials===materials-2,'explicit Build exact independent quote debit');
+  check(info().display.action==='Place owned ×1','paid inventory explicit Place, not a new research purchase');
+  const paid=JSON.stringify(state);check(model.MultiResourceEconomy.purchaseBuilding(world,state,'market').owned&&JSON.stringify(state)===paid,'paid inventory does not charge twice');
+  console.log('Hash Market actual model fixture: 5/24 wallet vs 13/24 lifetime; locked rejection, research consumes wallet only, independent purchase and no double debit.');
+}

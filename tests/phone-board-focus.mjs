@@ -21,7 +21,7 @@ function harness({sameBoard=true,enabled=true,view='challenge',userMoves=false}=
     if(userMoves)doc.activeElement={other:true};
   }},document:doc,active:old,returnFocus:null,returnFrame:0,liveChallenge:()=>mission,performance:{now:()=>100},
     getComputedStyle:()=>({visibility:'visible'}),requestAnimationFrame:f=>{events.push(f);return events.length},cancelAnimationFrame(){},
-    bindWriteTouch(){},bindApproachWriteTouch(){},mount(){},MutationObserver:class{observe(){}},queueMicrotask:f=>f()});
+    bindWriteTouch(){},bindApproachWriteTouch(){},captureMissedRetryAnchor(){return null},mount(){},MutationObserver:class{observe(){}},queueMicrotask:f=>f()});
   vm.runInContext(restore+boot+';globalThis.restore=restoreReturnFocus;globalThis.setup=boot;',ctx);
   ctx.schedule=()=>{ctx.active=next;ctx.restore(next)};
   ctx.setup();
@@ -195,25 +195,29 @@ for(const fixture of [
 // passive replacement; the release point still belongs to the same action.
 const approachTouchSource=source.slice(source.indexOf('  function approachWriteIdentity('),source.indexOf('  function boot()'));
 assert.ok(approachTouchSource.includes('function bindApproachWriteTouch'),'Approach Write Python requires a bounded trusted return handoff');
-function approachTouchHarness(){
-  let owner={},mission='two-sum',job='',tab='challenge',hit=null,finishes=0,clock=0;
+function approachTouchHarness(action='approach-write'){
+  let owner={},mission='two-sum',job='',tab='challenge',hit=null,finishes=0,retries=0,clock=0,mock=false;
+  let record={sourceAt:100,first:{at:86500100,answer:'two-two'},latest:{at:86500100,answer:'two-two'}};
   const handlers={},timers=new Map(),doc={body:{dataset:{codeopolisView:'challenge'}},
     addEventListener(type,f){(handlers[type]||=[]).push(f)},querySelector(){return {dataset:{view:tab}}},elementFromPoint(){return hit}};
   const createView=(prep={mode:'missed-card',id:'dictionary-order',revealed:true,retry:false})=>{
-    const button={dataset:{ppAction:'approach-write'},disabled:false,isConnected:true,closest(){return this}};
+    const button={dataset:{ppAction:action},disabled:false,isConnected:true,closest(selector){return selector.includes(action)||selector==='button'?this:null}};
     const approach={hidden:false,isConnected:true,contains:b=>b===button,querySelector(){return button}};
     return {parent:{id:mission},prep,prepContext:job,approach,editor:{isConnected:true,focus(){}},button};
   };
   const original=createView();hit=original.button;
   const ctx=vm.createContext({document:doc,state:owner,active:original,liveChallenge:()=>({id:mission}),prepContext:()=>job,
     performance:{now:()=>clock},setTimeout:f=>{timers.set(++clock,f);return clock},clearTimeout:id=>timers.delete(id),
+    storage:()=>null,R:{load:()=>record},timedMockActive:()=>mock,
+    showMissedCard(v,id,revealed,retry){assert.equal(id,'dictionary-order');assert.equal(revealed,false);assert.equal(retry,true);retries++;v.prep={mode:'missed-card',id,revealed,retry}},
     closeApproach(v){finishes++;v.prep=null;v.approach.hidden=true;}});
   vm.runInContext(approachTouchSource+';bindApproachWriteTouch();',ctx);
   const fire=(type,target=hit,extra={})=>{const e={target,isTrusted:true,isPrimary:true,pointerType:'touch',pointerId:1,clientX:10,clientY:10,detail:1,
     preventDefault(){},stopImmediatePropagation(){},...extra};for(const f of handlers[type]||[])f(e)};
   return {original,fire,replace(prep){ctx.active.button.isConnected=false;ctx.active.approach.isConnected=false;ctx.active.editor.isConnected=false;ctx.active=createView(prep);hit=ctx.active.button;return ctx.active},
     changeJob(){job='other'},changeTab(){tab='city'},changeOwner(){ctx.state={}},changeMission(){mission='valid-parens'},wrongHit(){hit={closest(){return null}}},
-    tick(){for(const f of [...timers.values()])f()},finishCount:()=>finishes};
+    tick(){for(const f of [...timers.values()])f()},finishCount:()=>finishes,retryCount:()=>retries,record:()=>JSON.stringify(record),
+    changeRecord(){record={...record,latest:{at:86500101,answer:'zero-two'}}},enterMock(){mock=true},differentAction(){hit.dataset.ppAction='missed-reveal'}};
 }
 {
   const h=approachTouchHarness();h.fire('pointerdown');const next=h.replace();
@@ -228,6 +232,55 @@ for(const stale of ['different-prep','job','tab','owner','mission','different-po
   h.fire('pointerup');h.tick();assert.equal(h.finishCount(),0,'stale/cancelled press cannot return: '+stale);
 }
 console.log('Approach Write Python native press: exact same owner/job/prep, actual release hit, redraw and one-shot; stale route/cancel/drag rejected.');
+
+// A delayed Retry uses a disposable button too. It must hide all choices
+// only after the same live card, durable answer and native release match.
+{
+  const h=approachTouchHarness('missed-retry'),before=h.record();
+  h.fire('pointerdown');const next=h.replace();
+  h.fire('pointerup',h.original.button);h.fire('click',next.button);h.tick();
+  assert.equal(h.retryCount(),1,'same exact missed Retry survives detached same-card native release exactly once');
+  assert.equal(h.finishCount(),0);assert.equal(h.record(),before);
+}
+for(const stale of ['different-prep','job','tab','owner','mission','record','mock','different-point','different-action','cancel','drag']){
+  const h=approachTouchHarness('missed-retry');h.fire('pointerdown');h.replace(stale==='different-prep'?{mode:'job'}:undefined);
+  if(stale==='job')h.changeJob();if(stale==='tab')h.changeTab();if(stale==='owner')h.changeOwner();if(stale==='mission')h.changeMission();
+  if(stale==='record')h.changeRecord();if(stale==='mock')h.enterMock();if(stale==='different-point')h.wrongHit();if(stale==='different-action')h.differentAction();
+  if(stale==='cancel')h.fire('pointercancel');if(stale==='drag')h.fire('pointermove',undefined,{clientX:80});
+  h.fire('pointerup');h.tick();assert.equal(h.retryCount(),0,'stale/cancelled missed Retry cannot activate: '+stale);
+}
+console.log('Missed Retry native handoff: same route and first/latest record, actual release action, one-shot; stale/mock/retarget/cancel rejected.');
+
+// Same-card missed feedback lives in a scrolling Code panel. A short
+// intermediate typed card clamps its scrollTop during a full redraw. The
+// replacement must keep the visible Retry anchored, not retarget the touch.
+{
+  const chunk=source.slice(source.indexOf('  function approachWriteIdentity('),source.indexOf('  function bindApproachWriteTouch('));
+  function make(){
+    const owner={},parent={id:'two-sum'},prep={mode:'missed-card',id:'dictionary-order',revealed:true,retry:false};
+    let tab='challenge',record={sourceAt:100,first:{at:86500100,answer:'wrong'},latest:{at:86500100,answer:'wrong'}};
+    const scroll={isConnected:true,scrollTop:470,clientWidth:300,clientHeight:280,getBoundingClientRect:()=>({left:4,top:50,width:300,height:280})};
+    const create=()=>{const button={isConnected:true,disabled:false,dataset:{ppAction:'missed-retry'},getBoundingClientRect:()=>({left:20,top:650-scroll.scrollTop,width:200,height:44})};
+      return {parent,prep,prepContext:'',approach:{hidden:false,isConnected:true,querySelector:()=>button},editor:{isConnected:true},button};};
+    const doc={body:{dataset:{codeopolisView:'challenge'}},querySelector:s=>s==='#challengeTab'?scroll:{dataset:{view:tab}},elementFromPoint:(x,y)=>ctx.active.button};
+    const ctx=vm.createContext({document:doc,state:owner,active:create(),liveChallenge:()=>parent,prepContext:()=>'',R:{load:()=>record},storage:()=>null,timedMockActive:()=>false});
+    vm.runInContext(chunk+';globalThis.capture=captureMissedRetryAnchor;globalThis.restore=restoreMissedRetryAnchor;',ctx);
+    return {ctx,scroll,replace(){ctx.active=create();scroll.scrollTop=120;},tab:()=>{tab='city'},record:()=>{record={...record,latest:{at:86500101,answer:'changed'}}},owner:()=>{ctx.state={}}};
+  }
+  for(const stale of ['none','tab','record','owner','viewport']){
+    const h=make(),anchor=h.ctx.capture(h.ctx.active);
+    assert.ok(anchor,'visible same-card Retry must capture an exact anchor before short intermediate card clamps scroll');
+    h.replace();
+    if(stale==='tab')h.tab();
+    if(stale==='record')h.record();
+    if(stale==='owner')h.owner();
+    if(stale==='viewport')h.scroll.clientHeight=240;
+    h.ctx.restore(anchor,h.ctx.active);
+    assert.equal(h.scroll.scrollTop,stale==='none'?470:120,'only exact unchanged card and viewport restore visible anchor: '+stale);
+  }
+  console.log('Same-card missed Retry anchor: exact scroll restoration after short-card clamp; stale tab, record, owner and resized viewport rejected.');
+}
+
 
 {
   const chunk=source.slice(source.indexOf('  function applyEditorPlan('),source.indexOf('  function syncEditorRecovery('));

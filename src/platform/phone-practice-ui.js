@@ -2061,45 +2061,80 @@
     },true);
   }
 
-  // A genuine approach-return gesture can straddle a passive same-job
-  // Challenge redraw, unlike the disposable button carrying its click.
-  // Transfer only the exact route and only if the release still hits the
-  // same visible Write Python control; never accept a different lesson,
-  // job, editor owner, gesture or tab.
-  function approachWriteIdentity(view) {
+  // A genuine approach-return or delayed retry gesture can straddle a
+  // passive same-job Challenge redraw, unlike the disposable button
+  // carrying its click. Transfer only the exact route, durable recall
+  // record and same visible action; never submit an answer or transfer a
+  // different lesson, job, editor owner, gesture or tab.
+  function approachWriteIdentity(view,action='approach-write') {
     const tab = document.querySelector('#codeopolisIonicShell')?.dataset.view
       || document.querySelector('.tabs button.active[data-tab]')?.dataset.tab
       || document.body.dataset.codeopolisView || 'challenge';
     if (tab !== 'challenge' || !view?.prep || view.approach.hidden || !view.approach.isConnected
         || !view.editor.isConnected || view.parent.id !== liveChallenge()?.id
         || view.prepContext !== prepContext(view.parent.id)) return null;
-    return { owner: state, mission: view.parent.id, context: view.prepContext, route: JSON.stringify(view.prep) };
+    let recall=null;
+    if(action==='missed-retry'){
+      const prep=view.prep,record=R?.load(storage('localStorage'),prep.id);
+      if(prep.mode!=='missed-card'||prep.retry||timedMockActive()||!record?.first)return null;
+      recall=JSON.stringify(record);
+    }else if(action!=='approach-write')return null;
+    return { owner: state, mission: view.parent.id, context: view.prepContext, route: JSON.stringify(view.prep),action,recall };
+  }
+
+  // The base renderer temporarily replaces the long result with a much
+  // shorter typed card. Its Code scrollport can clamp scrollTop even if
+  // the same missed operation is restored in the following microtask.
+  // Preserve the visible Retry anchor only for that exact result.
+  function captureMissedRetryAnchor(view) {
+    const mark=approachWriteIdentity(view,'missed-retry');
+    const scroll=document.querySelector('#challengeTab');
+    const b=mark&&view.approach.querySelector('[data-pp-action="missed-retry"]');
+    if(!scroll?.isConnected||!b?.isConnected||b.disabled)return null;
+    const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    if(hit!==b&&!b.contains(hit))return null;
+    return {mark,scroll,top:r.top,left:r.left,width:scroll.clientWidth,height:scroll.clientHeight};
+  }
+  function restoreMissedRetryAnchor(anchor,view) {
+    if(!anchor)return;
+    const {mark,scroll}=anchor,live=approachWriteIdentity(view,'missed-retry');
+    if(!live||mark.owner!==live.owner||mark.mission!==live.mission||mark.context!==live.context||
+       mark.route!==live.route||mark.recall!==live.recall||!scroll.isConnected||
+       scroll!==document.querySelector('#challengeTab')||scroll.clientWidth!==anchor.width||scroll.clientHeight!==anchor.height)return;
+    const b=view.approach.querySelector('[data-pp-action="missed-retry"]');
+    if(!b?.isConnected||b.disabled)return;
+    const r=b.getBoundingClientRect();
+    if(Math.abs(r.left-anchor.left)>1)return;
+    scroll.scrollTop+=r.top-anchor.top;
   }
 
   function bindApproachWriteTouch() {
     let press=null,released=null,completed=null,wait=null;
     const near=(p,e)=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<=12;
     const clear=()=>{clearTimeout(wait);wait=null;released=null};
-    const target=e=>e?.closest?.('button[data-pp-action="approach-write"]');
+    const target=e=>e?.closest?.('button[data-pp-action="approach-write"],button[data-pp-action="missed-retry"]');
     function matches(mark) {
-      const live=approachWriteIdentity(active);
+      const live=approachWriteIdentity(active,mark.action);
       return !!live&&mark.owner===live.owner&&mark.mission===live.mission
-        &&mark.context===live.context&&mark.route===live.route;
+        &&mark.context===live.context&&mark.route===live.route&&mark.recall===live.recall;
     }
-    function owns(x,y){
+    function owns(mark,x,y){
       const b=target(document.elementFromPoint(x,y));
-      return !!b&&!b.disabled&&b.isConnected&&active?.approach.contains(b);
+      return !!b&&b.dataset.ppAction===mark.action&&!b.disabled&&b.isConnected&&active?.approach.contains(b);
     }
     function finish(mark){
       clear();
-      if(!matches(mark)||!owns(mark.x,mark.y))return false;
+      if(!matches(mark)||!owns(mark,mark.x,mark.y))return false;
       completed={x:mark.x,y:mark.y,id:mark.id,at:performance.now()};
-      const view=active;closeApproach(view,false);view.editor.focus();return true;
+      const view=active;
+      if(mark.action==='missed-retry')showMissedCard(view,view.prep.id,false,true);
+      else{closeApproach(view,false);view.editor.focus()}
+      return true;
     }
     document.addEventListener('pointerdown',e=>{
       clear();press=null;completed=null;
       if(!e.isTrusted||e.pointerType!=='touch'||!e.isPrimary)return;
-      const b=target(e.target),identity=approachWriteIdentity(active);
+      const b=target(e.target),identity=b&&approachWriteIdentity(active,b.dataset.ppAction);
       if(identity&&b&&!b.disabled&&active.approach.contains(b))
         press={...identity,id:e.pointerId,x:e.clientX,y:e.clientY};
     },true);
@@ -2108,7 +2143,7 @@
     document.addEventListener('pointerup',e=>{
       if(press?.id!==e.pointerId)return;
       const p=press;press=null;
-      if(!e.isTrusted||!near(p,e)||!matches(p)||!owns(e.clientX,e.clientY))return;
+      if(!e.isTrusted||!near(p,e)||!matches(p)||!owns(p,e.clientX,e.clientY))return;
       released={...p,x:e.clientX,y:e.clientY,at:performance.now()};
       const token=released;wait=setTimeout(()=>{if(released===token)finish(token)},100);
     },true);
@@ -2157,7 +2192,14 @@
         const target = kind==='editor' ? editor : kind==='board-run' ? boardRun : entry;
         const boardIntent = kind==='board-run' ? {exercise:active.exercise.id,scope:active.scope} : {};
         if (returnFocus?.mission !== parentId) clearReturnFocus();
+        const retryAnchor=captureMissedRetryAnchor(active);
         const result = render.apply(this, args);
+        if(retryAnchor)queueMicrotask(()=>{
+          // Mount now if the actual same card was replaced. Do not wait
+          // for an animation frame or allow an old gesture to retarget.
+          if(!active?.editor.isConnected)mount();
+          restoreMissedRetryAnchor(retryAnchor,active);
+        });
         if (kind && target && !target.isConnected && document.activeElement === document.body) {
           returnFocus = {mission:parentId,kind,...boardIntent,until:performance.now()+3000};
           schedule();
