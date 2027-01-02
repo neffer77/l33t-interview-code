@@ -1224,9 +1224,10 @@
   // Every card renders each original object once. An arrow identifies
   // the actual next reference rather than implying a copied value or
   // a finished merged prefix whose old links were already detached.
-  function mergeListFigure(graph,after=false,reverse=false) {
+  function mergeListFigure(graph,after=false,mode="mergeLists") {
     const fig=el('figure','pp-merge-figure');
     fig.dataset.mergeListFigure=after?'after':'before';
+    if(graph.example)fig.dataset.listExample=graph.example;
     const pointers=el('div','pp-merge-pointers');
     const names=n=>n==null?'None':n==='S'?'S (dummy)':n;
     for(const [variable,target] of Object.entries(graph.refs)){
@@ -1244,15 +1245,16 @@
         el('span','pp-merge-edge','next → '+names(next)));
       nodes.append(card);
     }
-    fig.append(el('figcaption','pp-subtle',after?'Correct operation · actual pointer state':'Before · actual node identities'),pointers,nodes);
-    if(!after)fig.append(el('p','pp-merge-legend','Letters identify objects, not values. Each arrow is a real next reference.'));
-    else fig.append(el('p','pp-merge-legend',reverse?'Only the existing nodes and references are used; no new node is created.':'The original shipment nodes are reused. S, when shown, is only the temporary dummy.'));
+    fig.append(el('figcaption','pp-subtle',(after?'Correct operation · actual pointer state':'Before · actual node identities')+(graph.example?' · '+graph.example:'')),pointers,nodes);
+    if(!graph.nodes.length)fig.append(el('p','pp-merge-legend','No nodes in this chain.'));
+    if(!after&&graph.nodes.length)fig.append(el('p','pp-merge-legend','Letters identify objects, not values. Each arrow is a real next reference.'));
+    else if(after)fig.append(el('p','pp-merge-legend',mode==='middleList'?'Only variable references move; all original next links remain unchanged.':mode==='reverseList'?'Only the existing nodes and references are used; no new node is created.':'The original shipment nodes are reused. S, when shown, is only the temporary dummy.'));
     if(Object.hasOwn(graph,'condition')){
       const condition=el('p','pp-merge-result','Loop condition: '+(graph.condition?'True':'False'));
       condition.dataset.mergeListCondition=String(graph.condition);fig.append(condition);
     }
     if(Object.hasOwn(graph,'returned')){
-      const returned=el('p','pp-merge-result','Returned reference → '+names(graph.returned)+(reverse?' (the new head).':' (not the dummy).'));
+      const returned=el('p','pp-merge-result','Returned reference → '+names(graph.returned)+(mode==='middleList'?' (the original middle node).':mode==='reverseList'?' (the new head).':' (not the dummy).'));
       returned.dataset.mergeListReturned=graph.returned??'None';fig.append(returned);
     }
     return fig;
@@ -1275,7 +1277,7 @@
     before.append(el('code', null, step.before));
     const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question)];
-    if(step.listTrace)children.push(mergeListFigure(step.listTrace.before,false,mode==='reverseList'));
+    if(step.listTrace){children.push(mergeListFigure(step.listTrace.before,false,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.before,false,mode));}
     else children.push(el('p', 'pp-subtle', 'Before'), before);
     if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
     if(step.treePath)children.push(bstPathFigure(step.treePath));
@@ -1312,7 +1314,7 @@
         children.push(status, resultTitle, trace, actions);
       }
       if(step.treePath)children.push(bstPathOutcome(step.treePath));
-      if(step.listTrace)children.push(mergeListFigure(step.listTrace.after,true,mode==='reverseList'));
+      if(step.listTrace){children.push(mergeListFigure(step.listTrace.after,true,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.after,true,mode));}
       if(picked!==step.correct){
         const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
         if(row){

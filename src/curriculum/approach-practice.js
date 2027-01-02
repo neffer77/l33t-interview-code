@@ -3635,11 +3635,26 @@
       ['both-one', 'Advance both references by one until one reaches the end', 'They will always occupy the same position, so they do not reveal where the middle is.'],
     ],
   };
+  // The same four original objects remain linked throughout. Fast/slow
+  // rebind variables; unlike reversal, no operation changes a next edge.
+  function middleListTrace(nodes,refs,operation,example) {
+    const before={nodes,refs,...(example?{example}:{})},after={nodes:nodes.map(n=>[...n]),refs:{...refs},...(example?{example}:{})};
+    const next=node=>nodes.find(n=>n[0]===node)?.[2]??null;
+    switch(operation){
+      case 'seed':after.refs.slow=after.refs.fast=refs.head;break;
+      case 'guard':after.condition=refs.fast!==null&&next(refs.fast)!==null;break;
+      case 'slow':after.refs.slow=next(refs.slow);break;
+      case 'fast':after.refs.fast=next(next(refs.fast));break;
+      case 'finish':after.returned=refs.slow;break;
+    }
+    return {before,after};
+  }
   const middleListOps = operations([
     {
       id: 'seed', title: 'Start both references at the same head',
       question: 'Which declaration means both pointers refer to the very first original node, or both are None for an empty chain?',
       before: 'head → A(0) → B(4) → C(0) → D(2) → None', correct: 'both-head',
+      listTrace: middleListTrace([['A',0,'B'],['B',4,'C'],['C',0,'D'],['D',2,null]],{head:'A'},'seed'),
       choices: [
         ['both-next', 'slow = fast = head.next', 'Starting both at the second node shifts the result. For one node this returns None; for empty input accessing head.next crashes.', 'wrong: starts at B instead of A'],
         ['both-head', 'slow = fast = head', 'Yes. Both variables initially refer to the same original node, not copies. Moving a reference later does not change a node link. Empty input sets both to None.', 'slow → A; fast → A'],
@@ -3650,6 +3665,7 @@
       id: 'guard', title: 'Require fast and its next node before taking two steps',
       question: 'The loop reads fast.next.next. Which Python condition uses short-circuit evaluation so it also works for empty and one-node inputs?',
       before: 'empty: fast = None\none node: fast → A → None', correct: 'safe-two-step',
+      listTrace: {...middleListTrace([],{slow:null,fast:null},'guard','Empty chain'),alternate:middleListTrace([['A',0,null]],{slow:'A',fast:'A'},'guard','One node')},
       choices: [
         ['unsafe-order', 'while fast.next is not None and fast is not None:', 'Python and evaluates the left side first. With fast = None, evaluating fast.next already raises AttributeError before the second check runs.', 'wrong: reads None.next'],
         ['safe-two-step', 'while fast is not None and fast.next is not None:', 'Yes. If fast is None, Python skips the right-hand check. If fast is the final node, fast.next is None. In either case stop; otherwise the second next reference can be read safely, and may itself be None.', 'empty or one node: loop skipped'],
@@ -3660,6 +3676,7 @@
       id: 'slow', title: 'Advance the slow reference by exactly one node',
       question: 'Starting at A, what is the slow-pointer assignment? The entire chain must remain intact; A and C happen to contain the same value.',
       before: 'slow → A(0) → B(4) → C(0) → D(2); fast → A', correct: 'slow-one',
+      listTrace: middleListTrace([['A',0,'B'],['B',4,'C'],['C',0,'D'],['D',2,null]],{slow:'A',fast:'A'},'slow'),
       choices: [
         ['slow-two', '    slow = slow.next.next', 'This moves slow as quickly as fast, losing the middle relationship. On a two-node input it would reach None instead of the second node.', 'wrong: slow → C'],
         ['slow-one', '    slow = slow.next', 'Yes. Slow now refers to original B. This rebinds the variable without changing A.next or any other link.', 'slow → B; original links unchanged'],
@@ -3670,6 +3687,7 @@
       id: 'fast', title: 'Advance the fast reference by two nodes',
       question: 'Slow is now B after the first step. Fast still refers to A. Which line moves fast to C, allowing it to reach the end roughly twice as quickly?',
       before: 'slow → B(4); fast → A(0) → B(4) → C(0) → D(2)', correct: 'fast-two',
+      listTrace: middleListTrace([['A',0,'B'],['B',4,'C'],['C',0,'D'],['D',2,null]],{slow:'B',fast:'A'},'fast'),
       choices: [
         ['fast-one', '    fast = fast.next', 'Both pointers would move at the same pace, leaving slow near the last node instead of the middle. In the four-node example the result would be D.', 'wrong: fast → B'],
         ['fast-two', '    fast = fast.next.next', 'Yes. Fast moves to C while slow is at B. On the next iteration fast becomes None and slow reaches C, the second middle. On an odd chain fast stops at its final node.', 'fast → C; slow → B; next step slow → C, fast = None'],
@@ -3680,9 +3698,10 @@
       id: 'finish', title: 'Return the middle node, not its value or the fast pointer',
       question: 'A four-node chain has completed two iterations. Slow is C and fast is None. Which return yields the original C node and its suffix, and also works when the input is empty?',
       before: 'A(0) → B(4) → C(0) → D(2) → None; slow → C; fast = None', correct: 'return-node',
+      listTrace: middleListTrace([['A',0,'B'],['B',4,'C'],['C',0,'D'],['D',2,null]],{slow:'C',fast:null},'finish'),
       choices: [
         ['return-value', 'return slow.val', 'Returning 0 gives only the stored value and loses the actual node and suffix. It also fails on empty input.', 'wrong: returns integer 0'],
-        ['return-node', 'return slow', 'Yes. Return C itself with C.next still pointing to D. Even length returns the second middle; empty returns None. O(n) time and O(1) extra space: two references, no node modification or allocation.', 'returns original C → D → None; empty returns None'],
+        ['return-node', 'return slow', 'Yes. Return C itself with C.next still pointing to D. Even length returns the second middle; empty returns None and one node returns that same node. O(n) time and O(1) extra space: two references, no node modification or allocation.', 'returns original C → D → None; empty returns None'],
         ['return-fast', 'return fast', 'Fast is at the end of the route (or None), not its middle. For the four-node route it returns None.', 'wrong: returns None'],
       ],
     },
