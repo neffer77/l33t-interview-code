@@ -135,5 +135,12 @@ ok(!byX(4).issues.length&&byX(4).notes.includes('Production paused')&&!byX(5).is
 const attentionUI=Object.create(Directory.prototype);attentionUI.world=attentionWorld;attentionUI.select={value:'attention'};attentionUI.render=()=>{};attentionUI.close=()=>{throw Error('resolved stale attention must not close')};
 attentionWorld.select=()=>{throw Error('resolved stale attention must not navigate')};supplies[1]={state:'running',outputStorage:[{id:'infrastructure',expected:2,stored:248,capacity:250,fits:2}]};
 ok(!attentionUI.locate(byX(1)),'resolved attention row must revalidate current exact need before Locate');
+ok(typeof Directory.attentionCaption==='function','count must have compact visible and full accessible captions');
+if(typeof Directory.attentionCaption==='function'){
+  const zero=Directory.attentionCaption(0),one=Directory.attentionCaption(1),many=Directory.attentionCaption(125);
+  ok(zero.text==='🏘️ Buildings'&&zero.aria==='Buildings','zero issues is regular Buildings entry');
+  ok(one.text==='🏘️ Buildings · 1!'&&one.aria==='Buildings, 1 needs attention','compact actual singular count, full accessible reason');
+  ok(many.text==='🏘️ Buildings · 125!'&&many.aria==='Buildings, 125 need attention'&&many.text.length<25,'bounded short label stays compact at large map counts');
+}
 console.log('Directory commissioned attention: exact storage headroom, maintenance, pause/queue exclusion and resolved stale action.');
 if(failures.length){console.error('CONSTRUCTION QUEUE TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('Construction queue passed: builder slots, queuing, progress, code boosts, move protection, renderer metadata, and persistence verified.');

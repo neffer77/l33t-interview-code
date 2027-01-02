@@ -52,6 +52,11 @@ assert.match(s,/\.hud-dock\.hud-dock-open>\.hud-dock-more\s*\{[^}]*flex:0 0 100%
 // Old Economy z75 and Buildings z72 were above sticky Less z3 at 320px.
 // Neutralize standalone elevation on docked rows only, not their visibility.
 assert.match(s,/\.hud-dock\.hud-dock-open>\*:not\(\.hud-dock-more\)\s*\{[^}]*z-index:auto!important/,'expanded dock rows must not paint above the sticky Less footer');
+// The prior actual 320px Buildings target top y137 crossed Customize's
+// native y102..144 lane. Even a compact label must not depend on font width.
+assert.match(s,/\.phaser-city-host:has\(>\.r12-custom-fab\):not\(:has\(>\.p1-road-hud\.show\)\)>\.hud-dock-open\s*\{[^}]*box-sizing:border-box[^}]*max-height:calc\(100% - 116px\)/,'expanded short-phone dock needs a reserved native Customize lane');
+const shortHost=287,footerInset=8,oldTop=shortHost-footerInset-(shortHost-96),newTop=shortHost-footerInset-(shortHost-116);
+assert.ok(oldTop<54+44&&newTop>=62+44,'old lane overlaps even 44px Customize; corrected top clears both native offsets');
 
 const guardStart=s.indexOf('  function bindClearActivation('),guardEnd=s.indexOf('  function ensureMapClear(',guardStart);
 assert(guardStart>=0&&guardEnd>guardStart,'Clear activation must verify the actual pointer press');

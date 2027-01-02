@@ -27,6 +27,7 @@
           level:world.buildingLevel?.(b.x,b.y)||1,status:job?.status||'complete',issues:[...new Set(issues)],issueKinds:[...new Set(issueKinds)],notes};
       }).sort((a,b)=>a.name.localeCompare(b.name)||a.y-b.y||a.x-b.x);
     }
+    static attentionCaption(count){return count?{text:'🏘️ Buildings · '+count+'!',aria:'Buildings, '+count+(count===1?' needs attention':' need attention')}:{text:'🏘️ Buildings',aria:'Buildings'}}
     static filter(rows,filter){return rows.filter(r=>filter==='all'||filter==='construction'&&r.status!=='complete'||filter==='attention'&&r.status==='complete'&&r.issues.length||filter==='complete'&&r.status==='complete'||filter==='type:'+r.id)}
     static matches(world,row){const t=world.tile(row.x,row.y);return !!t&&t.buildingId===row.id&&t.placedAt===row.placedAt}
     constructor(host,world){this.host=host;this.world=world;this.rows=new Map();this.opened=false;this.install();this.bind();this.render()}
@@ -119,8 +120,12 @@
         const all=CityBuildingsUI.model(this.world),attention=CityBuildingsUI.filter(all,'attention').length;
         if(this.fab.dataset.attentionCount!==String(attention)){
           this.fab.dataset.attentionCount=String(attention);
-          text(this.fab,attention?'🏘️ Buildings · '+attention+(attention===1?' needs help':' need help'):'🏘️ Buildings');
-          this.fab.setAttribute('aria-label',attention?'Buildings, '+attention+(attention===1?' needs attention':' need attention'):'Buildings');
+          const caption=CityBuildingsUI.attentionCaption(attention);
+          // Keep the compact dock label out of the native Customize FAB's
+          // lane on short phones; expose identical full meaning to AT.
+          text(this.fab,caption.text);
+          this.fab.setAttribute('aria-label',caption.aria);
+          this.fab.classList.toggle('warn',attention>0);
         }
         if(!this.opened)return;
         const types=[...new Map(all.map(r=>[r.id,r.name]))];

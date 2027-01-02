@@ -428,9 +428,29 @@ def directory_touch(page,button):
     assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
     page.touchscreen.tap(hit['x'],hit['y'])
 
-def open_directory(page,filter_value='all'):
+def open_directory(page,filter_value='all',layout_proof=False):
     fab=page.locator('#cityBuildingsFab')
+    if layout_proof:
+        more=page.locator('.hud-dock-more')
+        if more.get_attribute('aria-expanded')=='true':directory_touch(page,more)
+        custom=page.locator('.r12-custom-fab');expect(custom).to_be_visible()
+        custom_hit=custom.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};}""")
+        assert custom_hit['owned'],custom_hit
     if not fab.is_visible():page.locator('.hud-dock-more').tap()
+    if layout_proof:
+        fab.scroll_into_view_if_needed()
+        proof=fab.evaluate("""b=>{const d=b.closest('.hud-dock'),custom=document.querySelector('.r12-custom-fab'),n=+b.dataset.attentionCount,original=b.textContent,scroll=d.scrollTop;
+          const inspect=e=>{const r=e.getBoundingClientRect(),points=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)));
+            return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],owned:points.every(p=>e.contains(p)),owners:points.map(p=>p?.id||p?.className),readable:e.scrollWidth<=e.clientWidth+1};};
+          const compact=inspect(b),other=inspect(custom);let previous;
+          try{b.textContent='🏘️ Buildings · '+n+(n===1?' needs help':' need help');d.scrollTop=scroll;previous=inspect(b)}
+          finally{b.textContent=original;d.scrollTop=scroll}
+          const dr=d.getBoundingClientRect(),cr=custom.getBoundingClientRect();
+          return {n,compact,previous,restored:inspect(b),custom:other,clearance:dr.top-cr.bottom,aria:b.getAttribute('aria-label'),scroll:[scroll,d.scrollTop]};}""")
+        assert proof['n']>0 and proof['compact']['text']==f'🏘️ Buildings · {proof["n"]}!' and str(proof['n']) in proof['aria'] and 'attention' in proof['aria'],proof
+        assert proof['compact']['rect'][2]<proof['previous']['rect'][2] and proof['restored']['owned'] and proof['restored']['readable'] and min(proof['restored']['rect'][2:])>=44,proof
+        if page.viewport_size['height']<=550:assert proof['clearance']>=-1,proof
+        print('Actual old-wide vs compact Buildings attention at same dock scroll; genuine Customize hit retained:',page.viewport_size,custom_hit,proof,flush=True)
     directory_touch(page,fab)
     panel=page.locator('#cityBuildingsPanel');expect(panel).to_be_visible()
     expect(panel.get_by_role('heading',name='Buildings')).to_be_visible()
@@ -445,7 +465,7 @@ def directory_state(page):
         camera:[cam.scrollX,cam.scrollY,cam.zoom],selected:w.world.selected,tool:w.world.tool};}""")
 
 def check_directory_completed(page,lots,out,mode):
-    before=directory_state(page);panel=open_directory(page)
+    before=directory_state(page);panel=open_directory(page,layout_proof=True)
     assert directory_state(page)==before,'Opening directory must not choose plot or reposition camera'
     expect(panel.locator('.city-buildings-row')).to_have_count(len(before['plots']))
     assert any(p[0] in ('park','house') for p in before['plots']),before
