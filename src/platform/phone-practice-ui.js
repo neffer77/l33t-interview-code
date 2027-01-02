@@ -1224,7 +1224,7 @@
   // Every card renders each original object once. An arrow identifies
   // the actual next reference rather than implying a copied value or
   // a finished merged prefix whose old links were already detached.
-  function mergeListFigure(graph,after=false) {
+  function mergeListFigure(graph,after=false,reverse=false) {
     const fig=el('figure','pp-merge-figure');
     fig.dataset.mergeListFigure=after?'after':'before';
     const pointers=el('div','pp-merge-pointers');
@@ -1246,13 +1246,13 @@
     }
     fig.append(el('figcaption','pp-subtle',after?'Correct operation · actual pointer state':'Before · actual node identities'),pointers,nodes);
     if(!after)fig.append(el('p','pp-merge-legend','Letters identify objects, not values. Each arrow is a real next reference.'));
-    else fig.append(el('p','pp-merge-legend','The original shipment nodes are reused. S, when shown, is only the temporary dummy.'));
+    else fig.append(el('p','pp-merge-legend',reverse?'Only the existing nodes and references are used; no new node is created.':'The original shipment nodes are reused. S, when shown, is only the temporary dummy.'));
     if(Object.hasOwn(graph,'condition')){
       const condition=el('p','pp-merge-result','Loop condition: '+(graph.condition?'True':'False'));
       condition.dataset.mergeListCondition=String(graph.condition);fig.append(condition);
     }
     if(Object.hasOwn(graph,'returned')){
-      const returned=el('p','pp-merge-result','Returned reference → '+names(graph.returned)+' (not the dummy).');
+      const returned=el('p','pp-merge-result','Returned reference → '+names(graph.returned)+(reverse?' (the new head).':' (not the dummy).'));
       returned.dataset.mergeListReturned=graph.returned??'None';fig.append(returned);
     }
     return fig;
@@ -1275,7 +1275,7 @@
     before.append(el('code', null, step.before));
     const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question)];
-    if(step.listTrace)children.push(mergeListFigure(step.listTrace.before));
+    if(step.listTrace)children.push(mergeListFigure(step.listTrace.before,false,mode==='reverseList'));
     else children.push(el('p', 'pp-subtle', 'Before'), before);
     if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
     if(step.treePath)children.push(bstPathFigure(step.treePath));
@@ -1312,7 +1312,7 @@
         children.push(status, resultTitle, trace, actions);
       }
       if(step.treePath)children.push(bstPathOutcome(step.treePath));
-      if(step.listTrace)children.push(mergeListFigure(step.listTrace.after,true));
+      if(step.listTrace)children.push(mergeListFigure(step.listTrace.after,true,mode==='reverseList'));
       if(picked!==step.correct){
         const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
         if(row){

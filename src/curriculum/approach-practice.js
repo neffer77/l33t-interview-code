@@ -3698,11 +3698,28 @@
       ['swap-head-tail', 'Exchange only the first and last node values', 'That changes values rather than the chain direction, and does not reverse intermediate nodes in longer lists.'],
     ],
   };
+  // The examples use object identities, not values. A and C both hold 0.
+  // One step changes only the link or reference actually assigned by Python.
+  function reverseListTrace(nodes,refs,operation) {
+    const before={nodes,refs},after={nodes:nodes.map(n=>[...n]),refs:{...refs}};
+    const current=after.nodes.find(n=>n[0]===refs.head);
+    switch(operation){
+      case 'seed':after.refs.previous=null;break;
+      case 'guard':after.condition=refs.head!==null;break;
+      case 'save':after.refs.next_node=current[2];break;
+      case 'reverse':current[2]=refs.previous;break;
+      case 'previous':after.refs.previous=refs.head;break;
+      case 'advance':after.refs.head=refs.next_node;break;
+      case 'finish':after.returned=refs.previous;break;
+    }
+    return {before,after};
+  }
   const reverseListOps = operations([
     {
       id: 'seed', title: 'Start with an empty reversed prefix',
       question: 'Before processing A(0) → B(2) → C(0), the reversed prefix contains no nodes. Which declaration will also make the original first node terminate at None?',
       before: 'head → A(0) → B(2) → C(0) → None; reversed prefix empty', correct: 'empty-prefix',
+      listTrace: reverseListTrace([['A',0,'B'],['B',2,'C'],['C',0,null]],{head:'A'},'seed'),
       choices: [
         ['prefix-head', 'previous = head', 'That starts with A already in the reversed chain. Reversing its first link would make A point to itself.', 'wrong: A.next would point to A'],
         ['empty-prefix', 'previous = None', 'Yes. The first reversed link points to None, making A the eventual tail. An empty input already has the correct reversed prefix.', 'previous = None; head → A'],
@@ -3713,6 +3730,7 @@
       id: 'guard', title: 'Process each actual node, including zero-valued nodes',
       question: 'The current A node contains 0. Which guard still processes it, yet stops safely before reading a missing node?',
       before: 'head → A(0) → B(2); previous = None', correct: 'node-guard',
+      listTrace: reverseListTrace([['A',0,'B'],['B',2,null]],{head:'A',previous:null},'guard'),
       choices: [
         ['value-guard', 'while head and head.val:', 'A is a real node even though its value is zero. This condition skips the entire remaining chain here.', 'wrong: stops at A(0)'],
         ['node-guard', 'while head is not None:', 'Yes. Test the reference, not its value. The loop processes all nodes including the last, and skips an empty input.', 'loop enters for A(0)'],
@@ -3723,6 +3741,7 @@
       id: 'save', title: 'Save the original next reference before editing',
       question: 'We are about to redirect A.next to previous. Which line preserves access to unprocessed B and C before that original link disappears?',
       before: 'previous = None; head → A(0) → B(2) → C(0)', correct: 'save-next',
+      listTrace: reverseListTrace([['A',0,'B'],['B',2,'C'],['C',0,null]],{previous:null,head:'A'},'save'),
       choices: [
         ['save-value', '    next_node = head.next.val', 'This saves an integer value, not a node. It also raises AttributeError when the next reference is None.', 'wrong: saves integer 2'],
         ['save-next', '    next_node = head.next', 'Yes. Save the actual next object before rewiring. That one reference still leads to the untouched B → C suffix.', 'next_node → B → C'],
@@ -3733,6 +3752,7 @@
       id: 'reverse', title: 'Redirect the current node to the reversed prefix',
       question: 'A is already processed. B is current and C is saved. Which assignment makes the exact B node point back to A?',
       before: 'previous → A(0) → None; head → B(2) → C(0); next_node → C', correct: 'reverse-link',
+      listTrace: reverseListTrace([['A',0,null],['B',2,'C'],['C',0,null]],{previous:'A',head:'B',next_node:'C'},'reverse'),
       choices: [
         ['forward-link', '    head.next = next_node', 'That leaves the original forward link unchanged. B never joins the reversed prefix.', 'wrong: B.next still C'],
         ['reverse-link', '    head.next = previous', 'Yes. B now points to A. The saved next_node still points to C, so no original node has been lost.', 'B → A → None; next_node → C'],
@@ -3743,6 +3763,7 @@
       id: 'previous', title: 'Advance the reversed prefix to the node just linked',
       question: 'B now points back to A. Which statement makes the reversed-prefix reference lead to both processed nodes?',
       before: 'previous → A; head → B → A → None; next_node → C', correct: 'advance-prefix',
+      listTrace: reverseListTrace([['A',0,null],['B',2,'A'],['C',0,null]],{previous:'A',head:'B',next_node:'C'},'previous'),
       choices: [
         ['prefix-suffix', '    previous = next_node', 'C is not processed yet. This loses the head of the reversed prefix and can create a self-loop in the next iteration.', 'wrong: previous → unprocessed C'],
         ['advance-prefix', '    previous = head', 'Yes. The reversed prefix now begins at the actual B node, followed by A. The two equal-valued A and C nodes are distinct objects.', 'previous → B → A → None'],
@@ -3753,6 +3774,7 @@
       id: 'advance', title: 'Move to the saved unprocessed suffix',
       question: 'The current B.next now points backwards to A. Which statement moves head forward to original C, rather than revisiting an already reversed node?',
       before: 'previous → B → A → None; head → B; next_node → C', correct: 'advance-suffix',
+      listTrace: reverseListTrace([['A',0,null],['B',2,'A'],['C',0,null]],{previous:'B',head:'B',next_node:'C'},'advance'),
       choices: [
         ['follow-edited-link', '    head = head.next', 'B.next was just reversed, so this goes back to A instead of forward to C. The original suffix would be skipped or processed incorrectly.', 'wrong: head → A'],
         ['advance-suffix', '    head = next_node', 'Yes. Follow the saved original link to C. When the saved reference is None, the next loop test will stop.', 'head → C; previous → B → A → None'],
@@ -3763,9 +3785,10 @@
       id: 'finish', title: 'Return the reversed head after the suffix is exhausted',
       question: 'All nodes are processed. A and C both contain 0, but C is now the first actual node. Which return preserves its original identity and works for an empty input?',
       before: 'head = None; previous → C(0) → B(2) → A(0) → None', correct: 'return-prefix',
+      listTrace: reverseListTrace([['A',0,null],['B',2,'A'],['C',0,'B']],{head:null,previous:'C'},'finish'),
       choices: [
         ['return-head', 'return head', 'head is None when processing finishes, so a nonempty list would incorrectly return an empty chain.', 'wrong: returns None'],
-        ['return-prefix', 'return previous', 'Yes. Return the actual C node, not a value or a copied chain. For empty input previous is None. Each node is processed once: O(n) time and O(1) extra space, rewiring existing next references without allocating nodes.', 'returns C → B → A → None; empty input returns None'],
+        ['return-prefix', 'return previous', 'Yes. Return the actual C node, not a value or a copied chain. For empty input previous is None; for one node it returns that same node with next = None. Each node is processed once: O(n) time and O(1) extra space, rewiring existing next references without allocating nodes.', 'returns C → B → A → None; empty input returns None'],
         ['return-value', 'return previous.val', 'This returns only the first integer, not the ListNode and its remaining chain. It also fails on empty input.', 'wrong: returns just 0'],
       ],
     },
