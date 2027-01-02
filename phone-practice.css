@@ -370,6 +370,21 @@
 .pp-merge-result { color:#e8e1c5; font-weight:700; }
 
 /* Exact component DFS state: seen is a marked vertex, not a stack item. */
+/* Real small indexed grid; seen is distinct from cell value and the FIFO
+   frontier. Labels remain legible without relying on color or hit targets. */
+.pp-island-grid{display:grid;gap:.25rem;min-width:0}
+.pp-island-row{display:flex;gap:.25rem;align-items:stretch;min-width:0}
+.pp-island-axis{font:.65rem/1.3 ui-monospace,monospace;align-self:center;flex:0 0 1.5rem}
+.pp-island-cell{min-width:0;flex:1 1 0;padding:.3rem .15rem;border:1px solid #56816e;border-radius:.4rem;background:#17382f;display:flex;flex-direction:column;align-items:center;gap:.18rem;font:.68rem/1.22 system-ui;text-align:center;overflow-wrap:anywhere}
+.pp-island-cell[data-island-value="0"]{background:#17344f;border-color:#507fa8}
+.pp-island-cell[data-island-mark="seen"]{border:2px solid #a6e0bc;background:#233f35}
+.pp-island-cell[data-island-current],.pp-island-cell[data-island-neighbor]{outline:2px solid #f5d58c;outline-offset:-3px}
+.pp-island-cell strong{font:.7rem/1.1 ui-monospace,monospace}
+.pp-island-reference{color:#ffe4a3}
+.pp-island-probes{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.3rem}
+.pp-island-probe{padding:.2rem .4rem;border:1px solid var(--pp-border);border-radius:.35rem;font:.7rem/1.25 ui-monospace,monospace;overflow-wrap:anywhere}
+.pp-island-probe[data-island-accepted="true"]{border-color:#79d6a4}
+.pp-island-probe[data-island-accepted="false"]{border-color:#e2af85}
 .pp-component-roads,.pp-component-state p { margin:.25rem 0; font:.72rem/1.28 ui-monospace,monospace; overflow-wrap:anywhere; }
 .pp-component-node[data-component-seen="seen"] { border-color:#83c6ac; background:#213a36; }
 .pp-component-node[data-component-seen="unseen"] { border-style:dashed; }
