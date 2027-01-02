@@ -375,3 +375,42 @@ console.log('Exact commissioned producer recipe pause: no charge, separate produ
  traceWindow.__recipeTouchCleanup();assert.equal(doc.listeners.length,0);
  console.log('Exact trusted inspect trace: RED former once-bubble consumed by nested dock click; GREEN actual observer preserves original before/after and cleanup');
 }
+
+// Cold acceptance must wait for the real model wrappers, not just the
+// independently loaded population simulation. Reproduce the exact
+// partial vs fully installed Housing service projection from the failed
+// protected check: 20 baseline + raw 25, then 20 + round(25 * .5).
+{
+  class HousingWorld{
+    constructor(s){this.state=s;this.house={x:6,y:4,id:'house',tile:{buildingId:'house',placedAt:42}};}
+    placedBuildings(){return [this.house]}
+    tile(x,y){return x===6&&y===4?this.house.tile:null}
+    anchorFor(x,y){return {x,y}}
+    buildingDef(){return {name:'Housing Block',populationCapacity:25}}
+    buildingLevel(){return 1}
+    neighbors(){return []}
+    roadTiles(){return []}
+    adjacencyStatus(){return {roadConnected:false}}
+    buildingEffects(){return {population:25,energy:0,happiness:0,moneyRate:0,researchRate:0}}
+  }
+  const isolated={events:{on(){},emit(){}},get:n=>n==='WorldSystem'?HousingWorld:null,register(n,v){this[n]=v}};
+  const sandbox={window:{Codeopolis:isolated},Date,setTimeout,clearTimeout};
+  vm.createContext(sandbox);
+  for(const f of ['src/progression/concept-resources.js','src/civilization/city-services.js','src/civilization/city-supply-model.js','src/civilization/city-supply-runtime.js','src/civilization/city-supply-chain.js'])vm.runInContext(fs.readFileSync(f,'utf8'),sandbox);
+  const s={money:200,population:6,buildings:['house'],populationSimulation:{installed:true}};
+  isolated.ConceptResources.ensure(s);
+  const w=new HousingWorld(s);
+  isolated.CityServices.install();
+  assert.equal(w.cityServiceSummary().housingCapacity,45);
+  assert.ok(s.populationSimulation.installed&&!w.__r9SupplyChainInstalled,'population alone can report a partial service profile');
+  isolated.CitySupplyChain.install(s,w);
+  assert.equal(w.serviceProfile(6,4).supply.state,'disconnected');
+  assert.equal(w.serviceProfile(6,4).supplyMultiplier,.5);
+  assert.equal(w.cityServiceSummary().housingCapacity,33);
+  const before=JSON.stringify(isolated.ConceptResources.balances(s)),plot=JSON.stringify(w.placedBuildings());
+  s.buildings.push('house'); // paid inventory fixture, not a new placed plot
+  assert.equal(w.cityServiceSummary().housingCapacity,33);
+  assert.equal(JSON.stringify(w.placedBuildings()),plot);
+  assert.equal(JSON.stringify(isolated.ConceptResources.balances(s)),before);
+  console.log('Housing partial readiness RED 45 vs fully installed 33; exact real disconnected supply modifier, paid inventory adds no places or model resources.');
+}

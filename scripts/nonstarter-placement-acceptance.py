@@ -1612,17 +1612,62 @@ def check_selected_plot_name(page,site,mode,out):
         traces=page.evaluate('()=>window.__selectedNameGestures.slice(-8)')
         assert (actual[2]>pose[2] if expand else actual[2]<pose[2]),(pose,actual,fingers,traces)
         assert any(t['type']=='touchstart' and t['trusted'] and len(t['points'])==2 for t in traces) and any(t['type']=='touchmove' and t['trusted'] and len(t['points'])==2 for t in traces),(traces,pose,actual)
-        # The actual world point underneath the midpoint cannot jump by a
-        # whole tile simply from changing zoom. The focused source test
-        # separately proves exact unbounded anchor invariance.
-        print('Native selected-name pinch projection:',{'pose':pose,'actual':actual,'anchor':anchor,'after':after_anchor,'fingers':fingers,'trace':traces},flush=True)
-        assert abs(anchor[0]-after_anchor[0])<32 and abs(anchor[1]-after_anchor[1])<32,(anchor,after_anchor,pose,actual,fingers,traces)
+        # The centered anchor must stay fixed unless the actual map extent
+        # forces a clamp. A zoom-out can make the whole map narrower than
+        # the viewport; then the only correct camera is centered on it.
+        geom=page.evaluate("""p=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect();
+          return {point:[(p.x-r.left)*cam.width/r.width,(p.y-r.top)*cam.height/r.height],viewport:[cam.width,cam.height],world:[s.layout.worldWidth,s.layout.worldHeight],round:cam.roundPixels};}""",fingers)
+        expected=[];unbounded=[]
+        for coord,screen,view,extent in zip(anchor,geom['point'],geom['viewport'],geom['world']):
+            shown=view/actual[2];ideal=coord-view/2-(screen-view/2)/actual[2]
+            unbounded.append(ideal)
+            edge=(shown-view)/2
+            framed=extent/2-view/2 if shown>=extent else min(max(ideal,edge),extent-shown+edge)
+            expected.append(int(framed//1) if geom['round'] else framed)
+        print('Native selected-name pinch projection:',{'pose':pose,'actual':actual,'anchor':anchor,'after':after_anchor,'fingers':fingers,'trace':traces,'geometry':geom,'ideal':unbounded,'expected':expected},flush=True)
+        assert all(abs(x-y)<=2 for x,y in zip(actual[:2],expected)),(anchor,after_anchor,pose,actual,geom,expected,traces)
+    def settled_layout():
+        page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,k=JSON.parse(s.selectedPlotLayoutKey||'[]');
+          return s.selectedPlotLabel?.active&&k[9]===c.zoom&&k[10]===c.scrollX&&k[11]===c.scrollY;}""",timeout=8000)
+        frame()
+    def near_proof():
+        # A hidden name is correct only if *every* nearby slot really
+        # collides/clips/is occluded. Reframe with genuine native input to
+        # prove visible near text, never assign the camera/selection state.
+        settled_layout();q=read()
+        if q['visible']:return proof()
+        for _ in range(3):
+            print('Selected-name near actual safe fallback:',q,flush=True)
+            assert q['selection']=={'x':lot['x'],'y':lot['y']} and q['lotAt']==lot['placedAt'] and q['text']==lot['name'] and q['tool']=='inspect' and q['slots'] and all(not s['legal'] for s in q['slots']),q
+            assert durable()==before,(before,durable())
+            candidates=[s for s in q['slots'] if not s['collision']]
+            assert candidates,('No collision-free near candidate to frame',q)
+            r=q['canvas'];cx=r['x']+r['width']/2;cy=r['y']+r['height']/2
+            def delta(s):
+                x,y,right,bottom=s['screen'];return cx-(x+right)/2,cy-(y+bottom)/2
+            dx,dy=delta(min(candidates,key=lambda s:sum(abs(v) for v in delta(s))))
+            clamp=lambda v,lim:round(min(lim,max(-lim,v)))
+            dx,dy=clamp(dx,round(r['width']*.30)),clamp(dy,round(r['height']*.30))
+            assert abs(dx)+abs(dy)>8,q
+            gesture=page.evaluate("""d=>{const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect();
+              for(let y=r.top+12;y<r.bottom-12;y+=8)for(let x=r.left+12;x<r.right-12;x+=8)
+                if([0,.25,.5,.75,1].every(f=>document.elementFromPoint(x+d[0]*f,y+d[1]*f)===c))return [{x,y},{x:x+d[0],y:y+d[1]}];return null;}""",[dx,dy])
+            assert gesture,('No real native camera pan corridor',dx,dy,q)
+            pose=camera()
+            device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[gesture[0]]});frame()
+            device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[gesture[1]]});frame()
+            device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});frame()
+            after=camera();trace=page.evaluate('()=>window.__selectedNameGestures.slice(-5)')
+            assert after!=pose and any(t['type']=='touchmove' and t['trusted'] and len(t['points'])==1 for t in trace),(pose,after,gesture,trace)
+            settled_layout();q=read()
+            if q['visible']:return proof()
+        raise AssertionError(('Native near framing still has no safe visible label',q))
     try:
         # If initial framing is already at minimum, first move toward near.
         if camera()[2]<=.57:pinch(True)
         pinch(False);far=proof()
         snap(page,out,f'selected-name-far-{page.viewport_size["width"]}-{mode}.png')
-        pinch(True);near=proof()
+        pinch(True);near=near_proof()
         assert near['camera'][2]>far['camera'][2],(near,far)
         snap(page,out,f'selected-name-near-{page.viewport_size["width"]}-{mode}.png')
         gesture=page.evaluate("""()=>{const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect();
