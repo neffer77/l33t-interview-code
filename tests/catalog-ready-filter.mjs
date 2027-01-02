@@ -250,3 +250,39 @@ assert.equal(unlocked.beforeStatus,'Locked · Research required');assert.equal(u
 const priorStarter=C.ManualConstructionLoop;C.ManualConstructionLoop={starterOffer:()=>true};
 assert.equal(B.currentGoalReceipt(plannedState,planWorld,unlocked),null,'starter route supersedes any malformed old ordinary goal');C.ManualConstructionLoop=priorStarter;
 console.log('Goal receipt: precise before/current quote, genuine relevant payout vs passive drift, partial/locked/ready and stale same-id replacement; no writes.');
+
+// Hash Market has an actual Build/Place identity even while research or
+// funding is locked. Wallet research and lifetime milestones are different.
+{
+  const r={def:{id:'market',name:'Hash Market',district:'hash',cost:320},economyCost:{money:176,resources:{trade:4,materials:2}},
+    locked:'Learn more first: 11 more Trade earned',owned:0,affordable:true,missing:{resources:{}},
+    resourceGate:{gate:{resourceId:'trade',minEarned:24,minDistrictLevel:1,support:{materials:8}},earned:13,districtLevel:1,locked:true}};
+  const tech={unlocked:false,researchable:false,requirements:[
+    {type:'age',have:1,need:2,met:false},{type:'tech',id:'foundational_engineering',met:false},
+    {type:'mastery',have:1,need:2,level:2,branch:'data',met:false},{type:'resource',id:'trade',have:5,need:24,met:false}]};
+  C.TechnologyTree={BY_ID:{foundational_engineering:{name:'Foundational Engineering'}}};
+  const city={unlocked:true,cost:70,balance:110,missingPrerequisites:[]};
+  const read=()=>C.BuildingCatalogUI.marketDecision(r,tech,city,{trade:13,materials:26});
+  const before=JSON.stringify({r,tech,city});
+  const m=read();
+  assert.equal(m.action,'Build · Locked');assert.equal(m.ready,false);
+  assert.equal(m.wallet.text,'Trade in wallet for Indexed Data: 5 / 24 · 19 more needed in wallet');
+  assert.equal(m.lifetime[0].text,'Lifetime Trade earned: 13 / 24 · 11 more to earn');
+  assert.equal(m.lifetime[1].text,'Trade district level: 1 / 1');
+  assert.equal(m.lifetime[2].text,'Lifetime Materials earned: 26 / 8');
+  assert.equal(m.city,'City Research: Hash Infrastructure · Researched');
+  assert.equal(m.indexed,'Concept Tech: Indexed Data · Locked');
+  assert.ok(m.requirements.some(x=>x.text==='Age: 1 / 2'&&!x.met));
+  assert.ok(m.requirements.some(x=>x.text==='Foundational Engineering'&&!x.met));
+  assert.ok(m.requirements.some(x=>x.text==='Data concepts at mastery 2+: 1 / 2'&&!x.met));
+  assert.equal(JSON.stringify({r,tech,city}),before);
+  tech.unlocked=true;tech.requirements[3].have=0;tech.requirements[3].met=false;
+  r.resourceGate.earned=27;r.resourceGate.locked=false;r.locked=null;r.affordable=false;
+  const funded=C.BuildingCatalogUI.marketDecision(r,tech,city,{trade:27,materials:26});
+  assert.equal(funded.wallet.text,'Trade in wallet: 0 · Indexed Data already researched');
+  assert.equal(funded.wallet.met,true);assert.equal(funded.lifetime[0].text,'Lifetime Trade earned: 27 / 24');
+  assert.equal(funded.action,'Build · Need supplies');assert.equal(funded.ready,false);
+  r.affordable=true;assert.equal(read().action,'Build');
+  r.owned=1;assert.equal(read().action,'Place owned ×1');
+  console.log('Hash Market: distinct actual wallet and lifetime progress, explicit Build/Place identity, no gate mutation.');
+}

@@ -7,7 +7,7 @@
     if(r.type==='age')return `Age ${r.need} · current Age ${r.have}`;
     if(r.type==='tech')return C.TechnologyTree.BY_ID[r.id]?.name||r.id;
     if(r.type==='mastery')return `${r.need} concept${r.need===1?'':'s'} at mastery ${r.level}+ · ${r.have}/${r.need} in ${branchName[r.branch]||r.branch}`;
-    if(r.type==='resource')return `${r.need} ${resourceName(r.id)} · ${r.have} available`;
+    if(r.type==='resource')return `${r.need} ${resourceName(r.id)} · ${r.have} available in wallet`;
     return 'Requirement';
   }
   class TechnologyTreeUI{
@@ -98,7 +98,7 @@
       const rows=this.market&&typeof cityResearchPath==='function'?cityResearchPath('maps'):[];
       const focused=this.market?['indexed_data','foundational_engineering']:[];
       const first=focused.flatMap(id=>snap.nodes.filter(n=>n.tech.id===id)),rest=snap.nodes.filter(n=>!focused.includes(n.tech.id));
-      const html=(this.market?'<p>Two research gates. City Research and Trade are separate; building supplies and learning milestones are extra.</p><h3>Concept Tech · Indexed Data</h3>':'<p>Earn resources and concept experience through coding. Research only when the requirements are met.</p>')+
+      const html=(this.market?'<p>Two research gates. City Research and spendable wallet Trade are separate. Lifetime earned Trade is a different unlock milestone; spending does not reduce it. Building supplies are a separate purchase.</p><h3>Concept Tech · Indexed Data</h3>':'<p>Earn resources and concept experience through coding. Research only when the requirements are met.</p>')+
         first.map(n=>this.conceptCard(n)).join('')+
         (rows.length?'<h3>City Research · Hash Infrastructure</h3>'+rows.map(r=>this.legacyCard(r)).join(''):'')+
         (this.market?'<h3>Other concept technology</h3>':'')+rest.map(n=>this.conceptCard(n)).join('');

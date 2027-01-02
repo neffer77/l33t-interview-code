@@ -28,6 +28,37 @@
         missing:row.owned?'':named(row.missing||{}),status,
         action:row.locked?'Locked':row.owned?`Place owned ×${row.owned}`:row.affordable?'Build':'Need supplies'};
     }
+    // Hash Market has independent purchase, research-wallet and lifetime
+    // milestones. This presentation is derived from authoritative read-only
+    // statuses, never substitutes one threshold for another or unlocks a gate.
+    static marketAction(row){
+      const ready=BuildingCatalogUI.ready(row),quote=BuildingCatalogUI.ordinaryQuote(row);
+      return (row.owned?'Place owned ×'+row.owned:'Build')+(ready?'':' · '+quote.status);
+    }
+    static marketDecision(row,indexed,cityGate,earned={}){
+      const ready=BuildingCatalogUI.ready(row),
+        name=id=>C.ConceptResources?.RESOURCE_DEFS?.[id]?.name||id,
+        meter=(label,have,need,verb)=>({text:label+': '+have+' / '+need+
+          (have<need?' · '+(need-have)+(verb==='wallet'?' more needed in wallet':' more to earn'):''),met:have>=need});
+      const requirements=(indexed.requirements||[]).filter(r=>r.type!=='resource').map(r=>{
+        if(r.type==='age')return {key:'age',text:'Age: '+r.have+' / '+r.need,met:r.met};
+        if(r.type==='tech')return {key:r.id,text:C.TechnologyTree?.BY_ID?.[r.id]?.name||r.id,met:r.met};
+        return {key:'mastery',text:'Data concepts at mastery '+r.level+'+: '+r.have+' / '+r.need,met:r.met};
+      });
+      const resource=indexed.requirements?.find(r=>r.type==='resource'),
+        wallet=resource?(indexed.unlocked?{text:name(resource.id)+' in wallet: '+resource.have+' · Indexed Data already researched',met:true}:
+          meter(name(resource.id)+' in wallet for Indexed Data',resource.have,resource.need,'wallet')):null;
+      const rg=row.resourceGate,g=rg?.gate,lifetime=g?[
+        {key:g.resourceId,...meter('Lifetime '+name(g.resourceId)+' earned',rg.earned,g.minEarned,'earn')},
+        {key:'district',text:name(g.resourceId)+' district level: '+rg.districtLevel+' / '+g.minDistrictLevel,met:rg.districtLevel>=g.minDistrictLevel},
+        ...Object.entries(g.support||{}).map(([id,need])=>({key:id,...meter('Lifetime '+name(id)+' earned',Number(earned[id])||0,need,'earn')}))
+      ]:[];
+      const action=BuildingCatalogUI.marketAction(row);
+      return {action,ready,wallet,lifetime,requirements:indexed.unlocked?[]:requirements,
+        indexed:'Concept Tech: Indexed Data · '+(indexed.unlocked?'Unlocked':indexed.researchable?'Ready to research':'Locked'),
+        city:'City Research: Hash Infrastructure · '+(cityGate.unlocked?'Researched':
+          cityGate.cost+' Research · '+cityGate.balance+' available'+(cityGate.missingPrerequisites?.length?' · Requires '+cityGate.missingPrerequisites.join(', '):''))};
+    }
     // A bookmark for the next ordinary building, never a reservation,
     // a saved price, or a learning-job origin. Read the real current quote.
     static buildPlan(state,world){
@@ -152,7 +183,15 @@
           background:#1d372f;color:#e3f5e8;font:11px/1.3 system-ui}
         .p1-wind-materials progress{width:100%;height:6px;accent-color:#91dda8}
         .p1-wind-research,.p1-wind-training,.p1-market-tech{min-height:44px;white-space:normal;overflow-wrap:anywhere}
-        .p1-building-learning[data-market-research]{font-size:12px;line-height:1.35}
+        .p1-market-actions{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:6px;align-items:stretch}
+        .p1-market-actions:not(:has(.p1-market-tech)){grid-template-columns:1fr}
+        .p1-market-actions>button{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+        .p1-building-learning[data-market-research]{font:14px/1.35 system-ui;display:grid;gap:5px}
+        [data-market-research] [data-met="false"]{color:#ffcfba}
+        [data-market-research] [data-met="true"]{color:#bdeccb}
+        [data-market-research] .p1-market-lifetime{border-top:1px solid #49636d;padding-top:6px}
+        @media(max-width:360px){.p1-market-actions{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:5px}.p1-market-actions>button{padding:5px;font-size:13px!important}}
+
         .p1-market-tech:focus-visible,.p1-build-fab:focus-visible,
         .p1-catalog .p1-catalog-close:focus-visible{outline:2px solid #f0c95a;outline-offset:2px}
         @media(prefers-reduced-motion:no-preference){
@@ -531,22 +570,31 @@
           <span>Materials to spend: ${meter.balance} · Build cost: ${meter.cost} Materials</span>
           </section>`:'',
         research=!comparing&&d.id==='solar'&&typeof windFarmResearch==='function'&&windFarmResearch(),
-        market=!comparing&&d.id==='market'&&typeof cityResearchPath==='function'&&C.TechnologyTree?.status?.(this.state,'indexed_data'),
+        marketCard=!comparing&&d.id==='market',
+        market=marketCard&&typeof cityResearchPath==='function'&&C.TechnologyTree?.status?.(this.state,'indexed_data'),
         cityGate=market&&cityResearchPath('maps').at(-1),
-        // On the return from Indexed Data, the focused title and the primary
-        // research action must fit in the shortest phone sheet without scrolling.
-        marketReview=market&&cityGate?`<button type="button" class="p3-learning-action p1-market-tech">Review Indexed Data</button>`:'',
-        marketGates=market&&cityGate?`<section class="p1-building-learning" data-market-research>
-          <b>Two research gates</b><br>City Research: Hash Infrastructure · ${cityGate.unlocked?'Researched':`${cityGate.cost} Research · ${cityGate.balance} available${cityGate.missingPrerequisites.length?' · Requires '+escapeText(cityGate.missingPrerequisites.join(', ')):''}`}<br>
-          Concept Tech: Indexed Data · ${market.unlocked?'Unlocked':market.researchable?'Ready to research':'Locked'}${!market.unlocked?`<br><small>${market.requirements.filter(r=>!r.met).map(r=>escapeText(r.type==='age'?`Age ${r.have}/${r.need}`:r.type==='mastery'?`${r.have}/${r.need} concepts at mastery ${r.level}+`:r.type==='resource'?`${r.have}/${r.need} ${C.ConceptResources?.RESOURCE_DEFS?.[r.id]?.name||r.id}`:C.TechnologyTree.formatMissing(r))).join(' · ')||'All requirements met'}</small>`:''}
-          </section>`:'',
+        // Keep the real Build action alongside the separate review action,
+        // not at the bottom of a long list of unlock requirements.
+        marketDecision=market&&cityGate?BuildingCatalogUI.marketDecision(s,market,cityGate,this.state.learningResources?.earned):null,
+        marketReview=marketDecision?'<button type="button" class="p3-learning-action p1-market-tech">Review Indexed Data</button>':'',
+        marketGates=marketDecision?'<section class="p1-building-learning" data-market-research>'+
+          '<b>Two research gates</b><div data-market-city>'+escapeText(marketDecision.city)+'</div>'+
+          '<div data-market-indexed>'+escapeText(marketDecision.indexed)+'</div>'+
+          (marketDecision.wallet?'<div data-market-wallet-trade data-met="'+marketDecision.wallet.met+'">'+escapeText(marketDecision.wallet.text)+'</div>':'')+
+          (marketDecision.wallet&&!marketDecision.wallet.met?'<div>Earn supplies opens available City jobs. Choose one that pays Trade.</div>':'')+
+          marketDecision.requirements.map(r=>'<div data-market-indexed-requirement="'+escapeText(r.key)+'" data-met="'+r.met+'">'+(r.met?'✓ ':'○ ')+escapeText(r.text)+'</div>').join('')+
+          (marketDecision.lifetime.length?'<div class="p1-market-lifetime"><b>Separate lifetime unlock milestones</b><div>Spending does not reduce lifetime earned.</div></div>'+
+            marketDecision.lifetime.map(r=>'<div data-market-lifetime="'+escapeText(r.key)+'" data-met="'+r.met+'">'+escapeText(r.text)+'</div>').join(''):'')+
+          '</section>':'',
         housingQuote=!comparing&&d.id==='house'&&!this.panel.classList.contains('hidden')&&C.MultiResourceEconomy?.previewHousing?.(this.world)?.build,
         housingPreview=housingQuote?`<div class="p1-building-learning" data-housing-preview><b>Housing estimate</b><br>Example completed home at tile ${housingQuote.x}, ${housingQuote.y}: capacity ${housingQuote.before.capacity} → ${housingQuote.after.capacity}; shortage ${housingQuote.before.shortage} → ${housingQuote.after.shortage} at ${housingQuote.before.residents} residents. Buying alone does not create residents or usable housing. Location, supply and migration can change the estimate.</div>`:'',
         name=`${d.name}${highlight?' ✨':''}`,
         label=comparing
           ?`<div class="p1-building-title">${starter?`<span class="p1-starter-emoji" aria-hidden="true">${d.icon}</span>`:d.icon} ${name}</div>`
           :`<div class="p1-building-title p1-catalog-title" data-catalog-art="${d.id}" ${this.reviewId===d.id?'tabindex="-1"':''}><span class="p1-catalog-emoji" aria-hidden="true">${d.icon}</span><span class="p1-catalog-name">${name}</span></div>`;
-      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${marketReview}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}${comparing?'':' tiles'}</span><span class="p1-building-chip">${d.district}</span>${comparing?(!disabled?`<span class="p1-building-chip p1-building-ready">${s.owned?'Paid · Place':'Ready'}</span>`:''):`<span class="p1-building-chip ${disabled?'p1-building-blocked':'p1-building-ready'}">${goal&&!disabled?(s.owned?'Paid goal · Place':'Goal ready'):quote.status}</span>`}</div>`}${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):comparing?costText:`<b>${s.owned?'Inventory':'Build cost'}</b><div data-catalog-cost>${escapeText(quote.cost)}</div>${quote.missing?`<div class="p1-building-missing ${s.locked?'':'p1-building-reason'}" data-catalog-missing><b>Still needed:</b> ${escapeText(quote.missing)}</div>`:''}`}</div>${housingPreview}${marketGates}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(comparing&&!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:comparing?'':`aria-label="${escapeText(quote.action)} · ${escapeText(d.name)}"`} ${disabled?'disabled':''}>${shortAction}</button>${allowPlan?`${plannedId===d.id?`<div class="p1-catalog-goal-status" data-build-plan-status="${d.id}">Your build goal</div>`:''}<button type="button" class="p1-catalog-goal" data-plan-building="${d.id}" aria-pressed="${plannedId===d.id}" aria-label="${plannedId===d.id?'Remove build goal: ':'Plan building: '}${escapeText(d.name)}">${plannedId===d.id?'Remove goal':'Plan this build'}</button>`:''}</article>`};
+      const costMarkup=`<div class="p1-building-cost">${starter?starterCostText(cost,s.owned):comparing?costText:`<b>${s.owned?'Inventory':'Build cost'}</b><div data-catalog-cost>${escapeText(quote.cost)}</div>${quote.missing?`<div class="p1-building-missing ${s.locked?'':'p1-building-reason'}" data-catalog-missing><b>Still needed:</b> ${escapeText(quote.missing)}</div>`:''}`}</div>`;
+      const buildAction=`<button class="p1-building-action" data-build-id="${d.id}" ${starter?`aria-label="${resume||((disabled?action:verb)+' '+d.name)}"`:comparing?'':`aria-label="${escapeText(marketCard?BuildingCatalogUI.marketAction(s):quote.action)} · ${escapeText(d.name)}"`} ${disabled?'disabled':''}>${escapeText(marketCard?BuildingCatalogUI.marketAction(s):shortAction)}</button>`;
+      return `<article ${resume?'data-starter-paid':''} ${!comparing&&this.reviewId===d.id?`data-review-card="${d.id}"`:''} class="p1-building-card ${disabled?'locked':''} ${highlight}">${starter?`<div class="p1-starter-heading" data-starter-art="${d.id}">${label}</div>`:label}${marketCard?`<div class="p1-market-actions">${buildAction}${marketReview}</div>${costMarkup}`:""}${progress}${wallet}${starter?`<div class="p1-building-desc">${d.desc}</div>${preview?`<div class="p1-starter-job-preview"><b>City job:</b> check ${preview.target}</div>`:''}`:`<div class="p1-building-meta"><span class="p1-building-chip">${d.footprint.w}×${d.footprint.h}${comparing?'':' tiles'}</span><span class="p1-building-chip">${d.district}</span>${comparing?(!disabled?`<span class="p1-building-chip p1-building-ready">${s.owned?'Paid · Place':'Ready'}</span>`:''):`<span class="p1-building-chip ${disabled?'p1-building-blocked':'p1-building-ready'}">${goal&&!disabled?(s.owned?'Paid goal · Place':'Goal ready'):quote.status}</span>`}</div>`}${starter?'':`<div class="p1-building-desc">${d.desc||'Civilization infrastructure.'}</div>`}${marketCard?'':costMarkup}${housingPreview}${marketGates}${s.locked?`<div class="p1-building-reason">🔒 ${s.locked}</div>`:(comparing&&!s.owned&&!s.affordable?`<div class="p1-building-reason">Missing ${missing}</div>`:'')}${research?`<div class="p1-building-learning">Research: ${research.step.name}${research.shortage?` · ${research.shortage} more Research needed`:''}</div><button type="button" class="p3-learning-action p1-wind-research">Review Wind Farm research</button>`:''}${learning}${training||''}${marketCard?'':buildAction}${allowPlan?`${plannedId===d.id?`<div class="p1-catalog-goal-status" data-build-plan-status="${d.id}">Your build goal</div>`:''}<button type="button" class="p1-catalog-goal" data-plan-building="${d.id}" aria-pressed="${plannedId===d.id}" aria-label="${plannedId===d.id?'Remove build goal: ':'Plan building: '}${escapeText(d.name)}">${plannedId===d.id?'Remove goal':'Plan this build'}</button>`:''}</article>`};
       const review=!comparing&&list.find(s=>s.def.id===this.reviewId);
       const rest=comparing?list.filter(s=>!pair.includes(s)):review?[review,...list.filter(s=>s!==review)]:list;
       const starterHTML=comparing?`<section class="p1-starter-choices" aria-label="First building options">${ordered.map(s=>renderCard(s,true)).join('')}</section>`:'';
