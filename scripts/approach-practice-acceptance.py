@@ -3151,12 +3151,43 @@ def verify_window_operations(browser,args):
                 expect(button).to_be_visible();expect(button).to_be_enabled()
                 button.scroll_into_view_if_needed()
                 hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-                  const target=document.elementFromPoint(x,y);
-                  window.__lastWindowTouch=null;b.addEventListener('click',e=>window.__lastWindowTouch={trusted:e.isTrusted},{capture:true,once:true});
-                  return {x,y,w:r.width,h:r.height,owned:b.contains(target)};}""")
+                  const target=document.elementFromPoint(x,y),action=b.dataset.ppAction,key=b.dataset.ppId||null;
+                  const trace=window.__lastWindowTouch={events:[],action,key,mission:state.current};
+                  // Write/Keep typed draft consumes the native click at
+                  // document capture. Window capture observes the true
+                  // contact first, even if it never reaches the button.
+                  const record=e=>{const t=e.target.closest?.('button'),physical=document.elementFromPoint(e.clientX,e.clientY);
+                    const row={type:e.type,trusted:e.isTrusted,pointer:e.pointerType,id:e.pointerId,x:e.clientX,y:e.clientY,
+                      same:t===b,action:t?.dataset.ppAction||null,key:t?.dataset.ppId||null,physical:b.contains(physical),
+                      mission:state.current};trace.events.push(row);queueMicrotask(()=>row.prevented=e.defaultPrevented)};
+                  for(const type of ['pointerdown','pointerup','pointercancel','click'])window.addEventListener(type,record,true);
+                  trace.cleanup=()=>{for(const type of ['pointerdown','pointerup','pointercancel','click'])window.removeEventListener(type,record,true)};
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(target),action,key};}""")
                 assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
-                page.touchscreen.tap(hit['x'],hit['y'])
-                assert page.evaluate('()=>window.__lastWindowTouch?.trusted') is True,hit
+                try:
+                    page.touchscreen.tap(hit['x'],hit['y'])
+                    keep=hit['action']=='write-no-copy'
+                    if keep:
+                        expect(editor).to_be_visible(timeout=5000)
+                    else:
+                        page.wait_for_function("()=>window.__lastWindowTouch.events.some(e=>e.type==='click')")
+                    trace=page.evaluate('()=>{const {cleanup,...v}=window.__lastWindowTouch;return v}')
+                    events=trace['events'];down=[e for e in events if e['type']=='pointerdown'];up=[e for e in events if e['type']=='pointerup'];click=[e for e in events if e['type']=='click']
+                    assert len(down)==len(up)==1 and not any(e['type']=='pointercancel' for e in events), (hit,trace)
+                    for e in down+up:
+                        assert e['trusted'] and e['pointer']=='touch' and e['same'] and e['physical'] and e['action']==hit['action'] and e['key']==hit['key'] and e['mission']==trace['mission'] and abs(e['x']-hit['x'])<=2 and abs(e['y']-hit['y'])<=2,(hit,trace)
+                    assert down[0]['id']==up[0]['id'],(hit,trace)
+                    if keep:
+                        # A real same-target release may be completed by
+                        # the existing 100ms no-click fallback or consumed
+                        # compatibility click. Require exact editor outcome
+                        # above, and any actual click must be genuine.
+                        assert len(click)<=1 and all(e['trusted'] and abs(e['x']-hit['x'])<=2 and abs(e['y']-hit['y'])<=2 and e['mission']==trace['mission'] for e in click),(hit,trace)
+                        print('Native Keep typed draft exact gesture and editor transition (document capture owns compatibility click)',width,hit,trace,flush=True)
+                    else:
+                        assert len(click)==1 and click[0]['trusted'] and click[0]['same'] and click[0]['action']==hit['action'] and click[0]['key']==hit['key'],(hit,trace)
+                finally:
+                    page.evaluate('()=>window.__lastWindowTouch.cleanup()')
             def action(name):return panel.get_by_role('button',name=name,exact=True)
             def check_graphic(roles,left,right,previous):
                 fig=panel.locator('[data-window-boundary]');expect(fig).to_be_visible()

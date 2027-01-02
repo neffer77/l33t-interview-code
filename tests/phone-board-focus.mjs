@@ -228,6 +228,41 @@ for(const fixture of [
   console.log(fixture.title+' actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
 }
 
+// Exact runtime touch capture: Keep typed draft intentionally consumes
+// the compatibility click at document capture before the button listener.
+// A window capture observer sees the trusted gesture without changing it.
+{
+  const sourcePart=source.slice(source.indexOf('  function bindWriteTouch()'),source.indexOf('  // A genuine approach-return'));
+  const handlers={},timers=new Map();let calls=0,copyArg=null,latest=0;
+  const button={dataset:{ppAction:'write-no-copy'},disabled:false,isConnected:true,closest(){return this}};
+  const mission={id:'longest-substring'},view={exercise:mission,parent:mission,
+    editor:{isConnected:true},panel:{hidden:false,contains:n=>n===button}};
+  const doc={addEventListener(type,fn){(handlers[type]||=[]).push(fn)}};
+  const ctx=vm.createContext({document:doc,active:view,liveChallenge:()=>mission,
+    performance:{now:()=>100},setTimeout(fn){timers.set(++latest,fn);return latest},clearTimeout(id){timers.delete(id)},
+    writePython(v,force,copy){assert.equal(v,view);assert.equal(force,false);calls++;copyArg=copy}});
+  vm.runInContext(sourcePart+';bindWriteTouch();',ctx);
+  const observed=[],buttonClicks=[];
+  const dispatch=type=>{
+    const event={type,isTrusted:true,isPrimary:true,pointerType:'touch',pointerId:17,clientX:99,clientY:178,detail:1,target:button,
+      preventDefault(){this.defaultPrevented=true},stopImmediatePropagation(){this.stopped=true}};
+    // DOM capture order: window -> document -> target.
+    observed.push({type:event.type,action:event.target.dataset.ppAction,trusted:event.isTrusted});
+    for(const fn of handlers[type]||[]){fn(event);if(event.stopped)break}
+    if(type==='click'&&!event.stopped)buttonClicks.push(event);
+    return event;
+  };
+  dispatch('pointerdown');dispatch('pointerup');
+  const click=dispatch('click');
+  assert.equal(calls,1);assert.equal(copyArg,false,'Keep typed draft must not copy the board');
+  assert.ok(click.stopped&&click.defaultPrevented,'Runtime deliberately consumes native compatibility click');
+  assert.equal(buttonClicks.length,0,'RED historical target-only test observer misses real successful click');
+  assert.deepEqual(observed.map(x=>x.type),['pointerdown','pointerup','click']);
+  assert.ok(observed.every(x=>x.action==='write-no-copy'&&x.trusted),'GREEN window capture observes exact same-action native gesture');
+  assert.equal(timers.size,0,'No duplicate fallback write');
+}
+console.log('Actual Keep typed draft touch dispatch: target-only capture cannot observe intentionally consumed native click; window capture sees exact trusted down/up/click once, no copy.');
+
 // A real press on the approach Write Python button must survive an exact
 // passive replacement; the release point still belongs to the same action.
 const approachTouchSource=source.slice(source.indexOf('  function approachWriteIdentity('),source.indexOf('  function boot()'));
