@@ -1298,7 +1298,7 @@ def verify_missed_operation_recall(browser,args,width,height):
           f.count=owned&&f.key===key&&f.node===b?f.count+1:0;f.key=key;f.node=b;return f.count>=6;
         }""",timeout=8000)
         retry_hit=page.evaluate("""()=>{const b=window.__missedRetryFrames.node,r=b.getBoundingClientRect();window.__missedRetryNode=b;
-          return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))))}}""")
+          return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,scroll:document.querySelector('#challengeTab').scrollTop,top:r.top,owned:[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))))}}""")
         assert retry_hit['owned'] and min(retry_hit['w'],retry_hit['h'])>=44,retry_hit
         retry_device=ctx.new_cdp_session(page)
         retry_ended=False;retry_changed=None
@@ -1309,10 +1309,10 @@ def verify_missed_operation_recall(browser,args,width,height):
             assert press['trusted'] and press['pointer']=='touch' and press['same'] and press['target']==press['hit']=='missed-retry',(retry_hit,press)
             page.evaluate('()=>renderChallenge()')
             page.wait_for_function("""()=>!window.__missedRetryNode.isConnected&&!!document.querySelector('[data-approach-practice] [data-pp-action="missed-retry"]')""",timeout=5000)
-            retry_changed=page.evaluate("""p=>{const b=document.elementFromPoint(p.x,p.y)?.closest?.('button');
-              return {detached:!window.__missedRetryNode.isConnected,hit:b?.dataset.ppAction||null,current:state.current,
+            retry_changed=page.evaluate("""p=>{const b=document.elementFromPoint(p.x,p.y)?.closest?.('button'),live=document.querySelector('[data-approach-practice] [data-pp-action=\"missed-retry\"]'),s=document.querySelector('#challengeTab');
+              return {detached:!window.__missedRetryNode.isConnected,hit:b?.dataset.ppAction||null,current:state.current,scroll:s.scrollTop,top:live?.getBoundingClientRect().top,scrollHeight:s.scrollHeight,clientHeight:s.clientHeight,
                 route:document.querySelector('[data-approach-practice]')?.dataset.ppSection,events:window.__missedRetryEvents};}""",retry_hit)
-            assert retry_changed['detached'] and retry_changed['hit']=='missed-retry' and retry_changed['current']=='two-sum' and retry_changed['route']=='missed-card',retry_changed
+            assert retry_changed['detached'] and retry_changed['hit']=='missed-retry' and retry_changed['current']=='two-sum' and retry_changed['route']=='missed-card' and abs(retry_changed['top']-retry_hit['top'])<=1,(retry_hit,retry_changed)
             assert record()==failed and ledger()==before
             retry_device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});retry_ended=True
             expect(panel.locator('[data-missed-choice]')).to_have_count(0)

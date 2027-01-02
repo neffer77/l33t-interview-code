@@ -21,7 +21,7 @@ function harness({sameBoard=true,enabled=true,view='challenge',userMoves=false}=
     if(userMoves)doc.activeElement={other:true};
   }},document:doc,active:old,returnFocus:null,returnFrame:0,liveChallenge:()=>mission,performance:{now:()=>100},
     getComputedStyle:()=>({visibility:'visible'}),requestAnimationFrame:f=>{events.push(f);return events.length},cancelAnimationFrame(){},
-    bindWriteTouch(){},bindApproachWriteTouch(){},mount(){},MutationObserver:class{observe(){}},queueMicrotask:f=>f()});
+    bindWriteTouch(){},bindApproachWriteTouch(){},captureMissedRetryAnchor(){return null},mount(){},MutationObserver:class{observe(){}},queueMicrotask:f=>f()});
   vm.runInContext(restore+boot+';globalThis.restore=restoreReturnFocus;globalThis.setup=boot;',ctx);
   ctx.schedule=()=>{ctx.active=next;ctx.restore(next)};
   ctx.setup();
@@ -250,6 +250,36 @@ for(const stale of ['different-prep','job','tab','owner','mission','record','moc
   h.fire('pointerup');h.tick();assert.equal(h.retryCount(),0,'stale/cancelled missed Retry cannot activate: '+stale);
 }
 console.log('Missed Retry native handoff: same route and first/latest record, actual release action, one-shot; stale/mock/retarget/cancel rejected.');
+
+// Same-card missed feedback lives in a scrolling Code panel. A short
+// intermediate typed card clamps its scrollTop during a full redraw. The
+// replacement must keep the visible Retry anchored, not retarget the touch.
+{
+  const chunk=source.slice(source.indexOf('  function approachWriteIdentity('),source.indexOf('  function bindApproachWriteTouch('));
+  function make(){
+    const owner={},parent={id:'two-sum'},prep={mode:'missed-card',id:'dictionary-order',revealed:true,retry:false};
+    let tab='challenge',record={sourceAt:100,first:{at:86500100,answer:'wrong'},latest:{at:86500100,answer:'wrong'}};
+    const scroll={isConnected:true,scrollTop:470,clientWidth:300,clientHeight:280,getBoundingClientRect:()=>({left:4,top:50,width:300,height:280})};
+    const create=()=>{const button={isConnected:true,disabled:false,dataset:{ppAction:'missed-retry'},getBoundingClientRect:()=>({left:20,top:650-scroll.scrollTop,width:200,height:44})};
+      return {parent,prep,prepContext:'',approach:{hidden:false,isConnected:true,querySelector:()=>button},editor:{isConnected:true},button};};
+    const doc={body:{dataset:{codeopolisView:'challenge'}},querySelector:s=>s==='#challengeTab'?scroll:{dataset:{view:tab}},elementFromPoint:(x,y)=>ctx.active.button};
+    const ctx=vm.createContext({document:doc,state:owner,active:create(),liveChallenge:()=>parent,prepContext:()=>'',R:{load:()=>record},storage:()=>null,timedMockActive:()=>false});
+    vm.runInContext(chunk+';globalThis.capture=captureMissedRetryAnchor;globalThis.restore=restoreMissedRetryAnchor;',ctx);
+    return {ctx,scroll,replace(){ctx.active=create();scroll.scrollTop=120;},tab:()=>{tab='city'},record:()=>{record={...record,latest:{at:86500101,answer:'changed'}}},owner:()=>{ctx.state={}}};
+  }
+  for(const stale of ['none','tab','record','owner','viewport']){
+    const h=make(),anchor=h.ctx.capture(h.ctx.active);
+    assert.ok(anchor,'visible same-card Retry must capture an exact anchor before short intermediate card clamps scroll');
+    h.replace();
+    if(stale==='tab')h.tab();
+    if(stale==='record')h.record();
+    if(stale==='owner')h.owner();
+    if(stale==='viewport')h.scroll.clientHeight=240;
+    h.ctx.restore(anchor,h.ctx.active);
+    assert.equal(h.scroll.scrollTop,stale==='none'?470:120,'only exact unchanged card and viewport restore visible anchor: '+stale);
+  }
+  console.log('Same-card missed Retry anchor: exact scroll restoration after short-card clamp; stale tab, record, owner and resized viewport rejected.');
+}
 
 
 {

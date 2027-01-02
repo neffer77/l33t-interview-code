@@ -2082,6 +2082,32 @@
     return { owner: state, mission: view.parent.id, context: view.prepContext, route: JSON.stringify(view.prep),action,recall };
   }
 
+  // The base renderer temporarily replaces the long result with a much
+  // shorter typed card. Its Code scrollport can clamp scrollTop even if
+  // the same missed operation is restored in the following microtask.
+  // Preserve the visible Retry anchor only for that exact result.
+  function captureMissedRetryAnchor(view) {
+    const mark=approachWriteIdentity(view,'missed-retry');
+    const scroll=document.querySelector('#challengeTab');
+    const b=mark&&view.approach.querySelector('[data-pp-action="missed-retry"]');
+    if(!scroll?.isConnected||!b?.isConnected||b.disabled)return null;
+    const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    if(hit!==b&&!b.contains(hit))return null;
+    return {mark,scroll,top:r.top,left:r.left,width:scroll.clientWidth,height:scroll.clientHeight};
+  }
+  function restoreMissedRetryAnchor(anchor,view) {
+    if(!anchor)return;
+    const {mark,scroll}=anchor,live=approachWriteIdentity(view,'missed-retry');
+    if(!live||mark.owner!==live.owner||mark.mission!==live.mission||mark.context!==live.context||
+       mark.route!==live.route||mark.recall!==live.recall||!scroll.isConnected||
+       scroll!==document.querySelector('#challengeTab')||scroll.clientWidth!==anchor.width||scroll.clientHeight!==anchor.height)return;
+    const b=view.approach.querySelector('[data-pp-action="missed-retry"]');
+    if(!b?.isConnected||b.disabled)return;
+    const r=b.getBoundingClientRect();
+    if(Math.abs(r.left-anchor.left)>1)return;
+    scroll.scrollTop+=r.top-anchor.top;
+  }
+
   function bindApproachWriteTouch() {
     let press=null,released=null,completed=null,wait=null;
     const near=(p,e)=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<=12;
@@ -2166,7 +2192,14 @@
         const target = kind==='editor' ? editor : kind==='board-run' ? boardRun : entry;
         const boardIntent = kind==='board-run' ? {exercise:active.exercise.id,scope:active.scope} : {};
         if (returnFocus?.mission !== parentId) clearReturnFocus();
+        const retryAnchor=captureMissedRetryAnchor(active);
         const result = render.apply(this, args);
+        if(retryAnchor)queueMicrotask(()=>{
+          // Mount now if the actual same card was replaced. Do not wait
+          // for an animation frame or allow an old gesture to retarget.
+          if(!active?.editor.isConnected)mount();
+          restoreMissedRetryAnchor(retryAnchor,active);
+        });
         if (kind && target && !target.isConnected && document.activeElement === document.body) {
           returnFocus = {mission:parentId,kind,...boardIntent,until:performance.now()+3000};
           schedule();
