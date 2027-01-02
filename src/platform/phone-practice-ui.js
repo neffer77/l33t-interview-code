@@ -1104,6 +1104,8 @@
     const body = revealed ? [choices, status] : [el('p', 'pp-think', 'Think of your answer before showing the choices.')];
     const boundary = prompt.boundary ? shelfBoundaryFigure(prompt.boundary) : null;
     if(answer!=null&&prompt.boundary)body.push(shelfBoundaryOutcome(prompt.boundary));
+    const tree=prompt.treePath?bstPathFigure(prompt.treePath):null;
+    if(answer!=null&&prompt.treePath)body.push(bstPathOutcome(prompt.treePath));
     if (answer != null && prompt.trace) {
       const trace = el('details', 'pp-preview');
       const source = el('pre', null);
@@ -1111,7 +1113,7 @@
       trace.append(el('summary', null, 'See the Python trace'), source);
       body.push(trace);
     }
-    view.approach.replaceChildren(top, nav, ...context, el('p', 'pp-prompt', prompt.prompt), ...(boundary?[boundary]:[]), ...body, nextMode,
+    view.approach.replaceChildren(top, nav, ...context, el('p', 'pp-prompt', prompt.prompt), ...(boundary?[boundary]:[]), ...(tree?[tree]:[]), ...body, nextMode,
       el('p', 'pp-think', prompt.jobBrief
         ? 'Optional practice. Only passing the Python tests earns city rewards.'
         : 'Choice reveal counts as help on this problem. Only passing the Python tests earns city rewards.'),
@@ -1153,6 +1155,45 @@
       el('p','pp-shelf-branch','If target > '+value+': lo = '+(mid+1)+', hi = '+hi+'. No candidates left.'),
       el('p','pp-shelf-branch','If target < '+value+': lo = '+lo+', hi = '+(mid-1)+'. No candidates left.'),
       el('p','pp-shelf-rule','while lo <= hi keeps searching when the pointers meet. On a miss the bounds cross, and the loop ends.'));
+    return out;
+  }
+
+  // Real path from the exact existing lesson; the candidate remains
+  // neutral until a response. Other tree branches are intentionally omitted.
+  function bstPathFigure({values,branches,frame}) {
+    const [root,parent,child]=values,[first,second]=branches;
+    const fig=el('figure','pp-bst-path');fig.dataset.bstPath='';
+    const diagram=el('div','pp-bst-diagram');
+    diagram.dataset.bstFirst=first;diagram.setAttribute('role','img');
+    diagram.setAttribute('aria-label','Tree path only: root '+root+', '+first+' child '+parent+', then '+second+' child '+child+'. Current recursive frame '+(frame==='child'?child:parent)+'.');
+    const node=(kind,v)=>{
+      const n=el('div','pp-bst-node');n.dataset.bstNode=kind;n.dataset.bstValue=String(v);
+      if(kind===frame)n.dataset.bstFrame='';
+      n.append(el('strong',null,String(v)),el('span',null,kind==='root'?'Root':kind===frame?'Current frame':kind==='child'?'Next child':'Parent'));
+      return n;
+    };
+    const edge=(kind,dir)=>{
+      const n=el('span','pp-bst-edge',dir==='right'?'↘ right':'↙ left');
+      n.dataset.bstEdge=kind;n.dataset.bstBranch=dir;return n;
+    };
+    diagram.append(node('root',root),edge('first',first),node('parent',parent),edge('second',second),node('child',child));
+    const text=frame==='child'?'Follow the complete ancestor path to the current frame.':'Current parent frame '+parent+'; follow its '+second+' branch to '+child+'.';
+    fig.append(el('figcaption','pp-subtle','Ancestor path · other branches omitted'),diagram,el('p','pp-bst-legend',text));
+    return fig;
+  }
+  function bstPathOutcome({values,branches}) {
+    const [root,parent,key]=values;
+    let lo=null,hi=null;
+    for(const [i,d] of branches.entries()){
+      if(d==='left')hi=hi==null?values[i]:Math.min(hi,values[i]);
+      else lo=lo==null?values[i]:Math.max(lo,values[i]);
+    }
+    const bound=n=>n==null?'None':String(n),valid=(lo==null||key>lo)&&(hi==null||key<hi);
+    const out=el('section','pp-bst-outcome');out.dataset.bstPathOutcome='';out.dataset.bstLo=bound(lo);out.dataset.bstHi=bound(hi);out.dataset.bstValid=String(valid);
+    const check=valid?'Both strict comparisons pass.':lo!=null&&key<=lo?key+' ≤ '+lo+' violates the inherited lower bound.':key+' ≥ '+hi+' violates the inherited upper bound.';
+    out.append(el('h4',null,'Actual inherited bounds'),el('p',null,'valid(child, '+bound(lo)+', '+bound(hi)+')'),
+      el('p',null,check+' '+(valid?'This key fits the interval.':'Reject this subtree.')),
+      el('p','pp-subtle','Root '+root+' and parent '+parent+' both constrain the child. The endpoints are excluded.'));
     return out;
   }
 
@@ -1199,6 +1240,7 @@
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question),
       el('p', 'pp-subtle', 'Before'), before];
     if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
+    if(step.treePath)children.push(bstPathFigure(step.treePath));
     if (revealed) children.push(choices);
     else children.push(el('p', 'pp-think', 'Predict the Python code before showing the choices.'),
       button('Show choices', 'operation-reveal', { style: 'pp-button pp-primary' }));
@@ -1231,6 +1273,7 @@
         if (canRetry) actions.append(button('Try this step again', 'operation-retry'));
         children.push(status, resultTitle, trace, actions);
       }
+      if(step.treePath)children.push(bstPathOutcome(step.treePath));
       if(picked!==step.correct){
         const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
         if(row){

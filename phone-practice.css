@@ -333,3 +333,26 @@
 .pp-window-cell[data-window-state="future"] .pp-window-char { border-style:dashed; }
 .pp-window-cell[data-window-previous] .pp-window-marker { color:#ffd9a7; }
 .pp-window-legend { margin:.3rem 0 0; font-size:.72rem; line-height:1.25; color:#b8cbdb; }
+
+/* Compact path (not a full tree). Every node and selected branch remains
+   readable on the short phone; no green/red verdict before response. */
+.pp-bst-path { margin:.55rem 0; padding:.4rem; min-width:0; border:1px solid var(--pp-border); border-radius:.65rem; background:#0b1725; }
+.pp-bst-diagram { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:auto 1.05rem auto 1.05rem auto; justify-items:center; align-items:center; max-width:100%; }
+.pp-bst-node { min-width:0; width:min(100%,5.5rem); box-sizing:border-box; display:grid; gap:1px; justify-items:center; padding:2px 3px; border:1px solid #5a7187; border-radius:7px; background:#203044; color:#e4edf7; text-align:center; }
+.pp-bst-node strong { font:800 .95rem/1.12 ui-monospace,monospace; }
+.pp-bst-node span { font:650 .61rem/1.16 system-ui; overflow-wrap:anywhere; }
+.pp-bst-node[data-bst-frame] { border-color:#ffd166; color:#ffe6a5; }
+.pp-bst-node[data-bst-node="root"] { grid-area:1/2; }
+.pp-bst-node[data-bst-node="parent"] { grid-row:3; }
+.pp-bst-node[data-bst-node="child"] { grid-area:5/2; }
+.pp-bst-diagram[data-bst-first="right"] [data-bst-node="parent"] { grid-column:3; }
+.pp-bst-diagram[data-bst-first="left"] [data-bst-node="parent"] { grid-column:1; }
+.pp-bst-edge { color:#c6d8e5; font:700 .66rem/1.05 system-ui; white-space:nowrap; align-self:center; }
+.pp-bst-edge[data-bst-edge="first"] { grid-row:2; }
+.pp-bst-edge[data-bst-edge="second"] { grid-row:4; }
+.pp-bst-diagram[data-bst-first="right"] .pp-bst-edge { grid-column:2/4; }
+.pp-bst-diagram[data-bst-first="left"] .pp-bst-edge { grid-column:1/3; }
+.pp-bst-legend { margin:.25rem 0 0; color:#b8cbdb; font-size:.72rem; line-height:1.25; }
+.pp-bst-outcome { margin:.55rem 0; padding:.5rem; background:#142435; border:1px solid #435d75; border-radius:.6rem; color:#e3edf7; min-width:0; }
+.pp-bst-outcome h4,.pp-bst-outcome p { margin:.2rem 0; overflow-wrap:anywhere; }
+.pp-bst-outcome h4 { font-size:.9rem; }

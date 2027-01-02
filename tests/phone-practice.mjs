@@ -838,6 +838,47 @@ assert.equal(validateBstBrief.correct,'ancestor-bounds');
 const validateBstOps=approach.validateBstOps;
 assert.deepEqual(Array.from(validateBstOps.steps,s=>s.correct),['carry-bounds','empty-valid','strict-lower','strict-upper','left-tighten','right-tighten','root-unbounded']);
 const validateBstParts=validateBstOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const bstPaths=[validateBstBrief,...validateBstOps.steps.filter(s=>['lower','upper','left','right'].includes(s.id))].map(s=>s.treePath);
+assert.ok(bstPaths.every(Boolean),'Existing ancestor and duplicate operations need concrete tree paths, not another drill');
+assert.deepEqual(Array.from(bstPaths,p=>Array.from(p.values)),[[10,15,6],[10,15,10],[10,15,15],[10,15,6],[10,5,12]]);
+const pathOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from itertools import product
+paths=json.loads(sys.argv[1])
+def independent(p):
+    v=p['values'];dirs=p['branches'];current=v[-1]
+    # Every right turn adds a strict lower bound from that ancestor;
+    # every left turn adds a strict upper bound independently.
+    lowers=[node for node,d in zip(v,dirs) if d=='right']
+    uppers=[node for node,d in zip(v,dirs) if d=='left']
+    lo=max(lowers) if lowers else None
+    hi=min(uppers) if uppers else None
+    valid=all(current>n for n in lowers) and all(current<n for n in uppers)
+    return lo,hi,valid
+def propagate(p):
+    lo=hi=None
+    for n,d in zip(p['values'],p['branches']):
+        if d=='left':hi=n
+        else:lo=n
+    n=p['values'][-1]
+    return lo,hi,(lo is None or n>lo) and (hi is None or n<hi)
+for p in paths:
+    assert independent(p)==propagate(p)
+    assert not independent(p)[2]
+    root,parent,child=p['values']
+    if child not in (root,parent):
+        assert (child<parent if p['branches'][1]=='left' else child>parent)
+count=0
+for root,parent,probe in product(range(-3,4),repeat=3):
+    for d in ('left','right'):
+        if not (parent<root if d=='left' else parent>root):continue
+        for second in ('left','right'):
+            p={'values':[root,parent,probe],'branches':[d,second]}
+            assert independent(p)==propagate(p)
+            count+=1
+print(count,'independent ancestor-bound path cases including strict equality and zero/negative limits')
+`,JSON.stringify(bstPaths)],{encoding:'utf8'});
+assert.equal(pathOracle.status,0,pathOracle.stderr);console.log(pathOracle.stdout.trim());
 const validateBstOracle=spawnSync('python3',['-c',String.raw`
 import json,sys
 from itertools import product

@@ -176,6 +176,14 @@ for(const fixture of [
   const controls=()=>flat(view.approach).filter(n=>n.tag==='button');
   function press(node){assert.ok(node);ctx.click(view,{target:node})}
   ctx.show(view,view.parent.id);
+  if(fixture.mode==='validateBst'){
+    const fig=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'bstPath'));
+    assert.ok(fig,'Existing actual Validate BST prompt must show the real ancestor path');
+    const nodes=flat(fig).filter(n=>Object.hasOwn(n.dataset||{},'bstNode'));
+    assert.deepEqual(nodes.map(n=>n.dataset.bstValue),['10','15','6']);
+    assert.deepEqual(flat(fig).filter(n=>Object.hasOwn(n.dataset||{},'bstBranch')).map(n=>n.dataset.bstBranch),['right','left']);
+    assert.ok(!flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},'bstPathOutcome')),'No computed bound result before response');
+  }
   if(fixture.id==='binary-search'){
     const graphic=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'shelfBoundary'));
     assert.ok(graphic,'The actual rendered shelf prompt must include a visual array');
@@ -187,6 +195,10 @@ for(const fixture of [
   assert.equal(controls().filter(b=>b.dataset.ppAction==='operation-open').length,0,'Require approach answer first');
   press(controls().find(b=>b.dataset.ppAction==='approach-reveal'));
   press(controls().find(b=>b.dataset.approachChoice===fixture.approach));
+  if(fixture.mode==='validateBst'){
+    const outcome=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'bstPathOutcome'));
+    assert.deepEqual([outcome?.dataset.bstLo,outcome?.dataset.bstHi,outcome?.dataset.bstValid],['10','15','false']);
+  }
   if(fixture.id==='binary-search'){
     const outcome=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'shelfOutcome'));
     assert.ok(outcome,'Only an actual response produces worked conditional example');
@@ -202,6 +214,22 @@ for(const fixture of [
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  if(fixture.mode==='validateBst'){
+    const diagram=()=>flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'bstPath'));
+    const outcome=()=>flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'bstPathOutcome'));
+    const next=()=>press(controls().find(b=>b.dataset.ppAction==='operation-next'));
+    const answer=k=>{press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));press(controls().find(b=>b.dataset.validateBstChoice===k));};
+    next();answer('empty-valid');next();
+    assert.ok(diagram()&&!outcome());
+    answer('lower-equality');assert.deepEqual([outcome().dataset.bstLo,outcome().dataset.bstHi,outcome().dataset.bstValid],['10','15','false']);
+    next();answer('strict-upper');next();assert.ok(diagram()&&!outcome());
+    answer('drop-lower');assert.equal(outcome().dataset.bstValid,'false');
+    press(controls().find(b=>b.dataset.ppAction==='operation-retry'));assert.ok(diagram()&&!outcome(),'Retry hides actual evaluated path again');
+    press(controls().find(b=>b.dataset.validateBstChoice==='left-tighten'));next();
+    const nodes=flat(diagram()).filter(n=>Object.hasOwn(n.dataset||{},'bstNode'));
+    assert.deepEqual(nodes.map(n=>n.dataset.bstValue),['10','5','12']);assert.ok(!outcome());
+    answer('right-tighten');assert.deepEqual([outcome().dataset.bstLo,outcome().dataset.bstHi,outcome().dataset.bstValid],['5','10','false']);
+  }
   if(fixture.mode==='lastIndexWindow'){
     press(controls().find(b=>b.dataset.ppAction==='operation-next'));
     const check=(left,right,previous,roles)=>{
