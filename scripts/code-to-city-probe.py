@@ -2225,7 +2225,31 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     expect(ordinary.get_by_role('group',name='Practice challenges')).not_to_be_attached()
     expect(ordinary.locator('[data-pp-city-job]')).not_to_be_attached()
     assert page.evaluate("() => !Codeopolis.game.state.r4Construction.neighborhoodJob")
-    ordinary.get_by_role('button',name='Keep typed draft',exact=True).tap()
+    # No Stock pieces have been placed yet in this actual ordinary visit.
+    # The new explicit Keep affordance only exists when there is something
+    # to transfer; the empty board's Write Python must preserve everything.
+    expect(ordinary.locator('[data-pp-piece]')).to_have_count(0)
+    expect(ordinary.get_by_role('button',name='Keep typed draft',exact=True)).to_have_count(0)
+    empty_state = """()=>{const s=Codeopolis.game.state,M=CodeopolisPhonePractice;return {
+      current:s.current,board:M.load(localStorage,M.get('max-profit'),'mission'),typed:s.attempts['max-profit']??null,
+      source:s.assemblyEditorSources?.['max-profit']??null,backup:M.editorBackups(s,'max-profit'),
+      origin:s.r4Construction.neighborhoodJob??null,solved:s.solved,xp:s.xp,history:s.history,mastery:s.mastery,
+      reward:s.codingRewards?.history,resources:Codeopolis.ConceptResources.balances(s)};}"""
+    empty_before=page.evaluate(empty_state)
+    assert empty_before['current']=='max-profit' and empty_before['board']['order']==[] and empty_before['source'] is None and empty_before['backup']==[] and empty_before['origin'] is None,empty_before
+    prior_typed=editor.input_value()
+    action=ordinary.get_by_role('button',name='Write Python',exact=True)
+    action.scroll_into_view_if_needed()
+    hit=action.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+      owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+    assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+    action.evaluate("""b=>{window.__emptyBoardReturn=null;b.addEventListener('pointerdown',e=>window.__emptyBoardReturn={trusted:e.isTrusted,type:e.pointerType},{once:true,capture:true})}""")
+    page.touchscreen.tap(hit['x'],hit['y'])
+    expect(ordinary).to_be_hidden();expect(editor).to_have_value(prior_typed)
+    assert page.evaluate('()=>window.__emptyBoardReturn')=={'trusted':True,'type':'touch'}
+    after_empty=page.evaluate(empty_state)
+    assert after_empty==empty_before,(empty_before,after_empty)
+    print('Fresh ordinary Max Profit board: actual empty persisted order, owned Write Python, no origin/draft/provenance/reward change',hit,empty_before,flush=True)
     R14.switch_view(page,'city')
     page.evaluate("({x,y})=>Codeopolis.game.world.select(x,y)",placed)
     expect(next_button).to_be_visible()
