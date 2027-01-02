@@ -175,9 +175,23 @@ for(const fixture of [
   const controls=()=>flat(view.approach).filter(n=>n.tag==='button');
   function press(node){assert.ok(node);ctx.click(view,{target:node})}
   ctx.show(view,view.parent.id);
+  if(fixture.id==='binary-search'){
+    const graphic=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'shelfBoundary'));
+    assert.ok(graphic,'The actual rendered shelf prompt must include a visual array');
+    const cells=flat(graphic).filter(n=>Object.hasOwn(n.dataset||{},'shelfIndex'));
+    assert.deepEqual(cells.map(n=>[n.dataset.shelfIndex,n.dataset.shelfState]),[['0','eliminated'],['1','eliminated'],['2','eliminated'],['3','eliminated'],['4','candidate'],['5','eliminated']]);
+    assert.equal(flat(graphic).filter(n=>Object.hasOwn(n.dataset||{},'shelfPointer')).length,1);
+    assert.ok(!flat(graphic).some(n=>Object.hasOwn(n.dataset||{},'shelfOutcome')),'Do not render answer before an attempt');
+  }
   assert.equal(controls().filter(b=>b.dataset.ppAction==='operation-open').length,0,'Require approach answer first');
   press(controls().find(b=>b.dataset.ppAction==='approach-reveal'));
   press(controls().find(b=>b.dataset.approachChoice===fixture.approach));
+  if(fixture.id==='binary-search'){
+    const outcome=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'shelfOutcome'));
+    assert.ok(outcome,'Only an actual response produces worked conditional example');
+    const lines=flat(outcome).map(n=>n.textContent||'').join(' ');
+    for(const text of ['return 4','lo = 5','hi = 3','while lo <= hi'])assert.ok(lines.includes(text),text);
+  }
   const launch=controls().find(b=>b.dataset.ppAction==='operation-open'&&b.dataset.ppId===fixture.mode);
   assert.equal(launch?.textContent,fixture.label,'Preserve readable BST acronym on actual accessible launch button');
   press(launch);

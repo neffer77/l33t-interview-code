@@ -630,6 +630,7 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
     expect(editor).to_have_value(draft)
     page.get_by_role('button', name='Think first', exact=True).tap()
     expect(page.locator('[data-approach-practice] [data-chosen]')).to_have_count(1)
+    shelf_graphic(page,page.locator('[data-approach-practice]'),True)
     page.locator('[data-approach-practice]').get_by_role('button', name='Write Python', exact=True).tap()
     expect(editor).to_have_value(draft)
     expect(submit).to_be_enabled(timeout=60000)
@@ -740,6 +741,51 @@ def supply_shelf_job(page, placed, previous, editor, submit, back, entry, out, f
     earned_plot_upgrade(page,placed,[*old_items,shelf],out)
 
 
+def shelf_graphic(page,card,answer=False):
+    # The original question still owns the actual response. This read-only
+    # diagram never contains choices, match result, or code update pre-answer.
+    figure=card.locator('[data-shelf-boundary]');expect(figure).to_be_visible()
+    figure.scroll_into_view_if_needed()
+    geometry=figure.evaluate("""fig=>{const r=fig.getBoundingClientRect(),grid=fig.querySelector('.pp-shelf-cells'),g=grid.getBoundingClientRect(),scroll=document.querySelector('#challengeTab'),
+      sr=scroll.getBoundingClientRect(),rows=[...fig.querySelectorAll('[data-shelf-index]')].map(cell=>{
+        const q=cell.getBoundingClientRect(),index=cell.querySelector('.pp-shelf-index'),value=cell.querySelector('.pp-shelf-value'),ptr=cell.querySelector('.pp-shelf-pointer');
+        return {i:index.textContent,v:value.textContent,state:cell.dataset.shelfState,ptr:ptr.textContent,
+          x:q.left,right:q.right,w:q.width,color:getComputedStyle(value).color,bg:getComputedStyle(value).backgroundColor,
+          fit:cell.scrollWidth<=cell.clientWidth+1&&ptr.scrollWidth<=ptr.clientWidth+1};});
+      return {rows,figure:[r.left,r.right],grid:[g.left,g.right],scroller:[sr.left,sr.right],viewport:innerWidth,
+        noOverflow:scroll.scrollWidth<=scroll.clientWidth+1&&fig.scrollWidth<=fig.clientWidth+1,
+        label:grid.getAttribute('aria-label'),pointer:fig.querySelector('[data-shelf-pointer]')?.parentElement.dataset.shelfIndex,
+        noButtons:!fig.querySelector('button,input,select,a')};}""")
+    assert geometry['noOverflow'] and geometry['noButtons'] and geometry['pointer']=='4',geometry
+    assert geometry['figure'][0]>=max(0,geometry['scroller'][0])-1 and geometry['figure'][1]<=min(geometry['viewport'],geometry['scroller'][1])+1,geometry
+    assert geometry['grid'][0]>=geometry['figure'][0] and geometry['grid'][1]<=geometry['figure'][1],geometry
+    rows=geometry['rows']
+    assert [(r['i'],r['v'],r['state']) for r in rows]==[(str(i),str(v),'candidate' if i==4 else 'eliminated') for i,v in enumerate([-1,0,3,5,9,12])],geometry
+    assert all(r['fit'] and r['w']>0 for r in rows) and all(a['right']<=b['x'] for a,b in zip(rows,rows[1:])),geometry
+    assert rows[4]['ptr']=='lo↓ hi↓' and all(not r['ptr'] for i,r in enumerate(rows) if i!=4),geometry
+    assert rows[4]['bg']!=rows[0]['bg'] and rows[4]['color']!=rows[0]['color'] and 'Both lo and hi point to index 4' in geometry['label'],geometry
+    outcome=card.locator('[data-shelf-outcome]')
+    if answer:
+        expect(outcome).to_contain_text('return 4')
+        expect(outcome).to_contain_text('lo = 5, hi = 4')
+        expect(outcome).to_contain_text('lo = 4, hi = 3')
+        expect(outcome).to_contain_text('while lo <= hi')
+    else:expect(outcome).to_have_count(0)
+    print('Actual indexed shelf graphic geometry, no answer leak before attempt, same pointer and contrasting candidate',page.viewport_size,answer,geometry,flush=True)
+    return geometry
+
+def shelf_graphic_touch(page,card,choice):
+    button=card.locator('[data-approach-choice="'+choice+'"]')
+    button.scroll_into_view_if_needed()
+    hit=button.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+      own:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}}""")
+    assert min(hit['w'],hit['h'])>=44 and hit['own'],hit
+    page.evaluate("""()=>{window.__shelfGraphicPress=null;document.addEventListener('pointerdown',e=>{
+      window.__shelfGraphicPress={trusted:e.isTrusted,type:e.pointerType,key:e.target.closest?.('[data-approach-choice]')?.dataset.approachChoice||null};},{capture:true,once:true})}""")
+    page.touchscreen.tap(hit['x'],hit['y'])
+    assert page.evaluate('()=>window.__shelfGraphicPress')=={'trusted':True,'type':'touch','key':choice}
+    expect(card.locator('[data-approach-choice="'+choice+'"]')).to_have_attribute('data-chosen','')
+
 def shelf_python_operations(page,editor,placed,draft,out):
     # Actual earned depot-to-shelf origin, before the existing real
     # hidden-reject and accepted Assemble checks. No injected job or award.
@@ -759,6 +805,7 @@ def shelf_python_operations(page,editor,placed,draft,out):
     expect(card).to_contain_text('Supply shelf lookup')
     expect(card.locator('[data-approach-choice]')).to_have_count(0)
     expect(card.get_by_role('button',name='Practice shelf binary search operations')).to_have_count(0)
+    shelf_graphic(page,card)
     write.tap();expect(editor).to_have_value(draft);assert not page.evaluate(seen)
     assert state_without_passive_cash()==before
     entry.tap();card.get_by_role('button',name='Assemble',exact=True).tap()
@@ -768,7 +815,14 @@ def shelf_python_operations(page,editor,placed,draft,out):
     partial=state_without_passive_cash();assert partial['board']['order']==['bounds']
     assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
     entry.tap();card.get_by_role('button',name='Show choices',exact=True).tap()
-    card.locator('[data-approach-choice="check-and-move"]').tap()
+    shelf_graphic(page,card)
+    due_bytes=lambda:page.evaluate("()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('codeopolis.missedOperation.v1.')))")
+    due_before=due_bytes()
+    choice='keep-midpoint' if placed['id']=='house' else 'check-and-move'
+    shelf_graphic_touch(page,card,choice)
+    expect(card.get_by_role('status')).to_contain_text('same shelf 4' if choice=='keep-midpoint' else 'discard shelf 4')
+    shelf_graphic(page,card,True)
+    assert due_bytes()==due_before and state_without_passive_cash()==partial
     launch=card.get_by_role('button',name='Practice shelf binary search operations',exact=True)
     expect(launch).to_have_attribute('data-pp-id','shelf');launch.tap()
     def choose(key):
@@ -800,6 +854,14 @@ def shelf_python_operations(page,editor,placed,draft,out):
     expect(card.get_by_role('status')).to_contain_text('O(log n) time and O(1) extra space')
     assert state_without_passive_cash()==partial,'Shelf operations altered actual origin, drafts, progress or reward ledger'
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-operations-{page.viewport_size["width"]}.png')))
+    # The actual cold retry above must preserve the first visual-boundary
+    # answer. Revisit after completing all seven operations, not by replacing
+    # the in-progress retry step or resubmitting the answer.
+    card.get_by_role('button',name='This job',exact=True).tap()
+    expect(card.locator('[data-approach-choice="'+choice+'"]')).to_have_attribute('data-chosen','')
+    shelf_graphic(page,card,True)
+    if out:page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-graphic-{page.viewport_size["width"]}.png')))
+    assert state_without_passive_cash()==partial
     card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
     board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
     assert state_without_passive_cash()==partial
@@ -835,6 +897,7 @@ def shelf_boundary_recall(page, editor, placed, draft, out):
     expect(editor).not_to_be_visible()
     expect(card.locator('[data-approach-choice]')).to_have_count(0)
     expect(card.get_by_role('status')).not_to_be_attached()
+    shelf_graphic(page,card)
     assert not page.evaluate(seen), 'Opening without looking at options is not assisted exposure'
     write.tap()
     expect(editor).to_be_focused()
@@ -850,10 +913,12 @@ def shelf_boundary_recall(page, editor, placed, draft, out):
     assert all(h >= 44 for h in choices.evaluate_all('items => items.map(b => b.getBoundingClientRect().height)'))
     expect(choices.first).to_be_focused()
     expect(card.get_by_role('status')).to_be_empty()
-    card.locator(f'[data-approach-choice="{answer}"]').tap()
+    shelf_graphic(page,card)
+    shelf_graphic_touch(page,card,answer)
     expect(card.get_by_role('status')).to_contain_text('same shelf 4' if answer == 'keep-midpoint' else 'discard shelf 4')
     expect(card.get_by_role('status')).to_be_focused()
     expect(card.locator('[data-approach-choice="stop-at-equal"]')).to_be_disabled()
+    shelf_graphic(page,card,True)
     if out:
         page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-recall-feedback{out.suffix}')))
     write.tap()

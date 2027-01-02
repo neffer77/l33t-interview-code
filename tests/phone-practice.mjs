@@ -2622,6 +2622,19 @@ assert.equal(approach.getForChallenge('binary-search', 'Supply shelf lookup'), s
 assert.equal(approach.getForChallenge('valid-parens', null), stackRep);
 assert.equal(approach.prompts.some(entry => entry.id === 'binary-search'), false, 'Not a generic practice-carousel item');
 assert.match(shelfRep.prompt, /shelf 4/);
+assert.ok(shelfRep.boundary,'The City shelf question needs an actual illustrative indexed range');
+assert.deepEqual(Array.from(shelfRep.boundary.values),[-1,0,3,5,9,12]);
+assert.deepEqual([shelfRep.boundary.lo,shelfRep.boundary.hi],[4,4]);
+const {values,lo,hi}=shelfRep.boundary,mid=Math.floor((lo+hi)/2);
+assert.equal(mid,4);assert.equal(values[mid],9);
+for(const target of [8,9,10]){
+  let left=lo,right=hi,found=-1;
+  if(values[mid]===target)found=mid;
+  else if(values[mid]<target)left=mid+1;
+  else right=mid-1;
+  assert.equal(found,values.indexOf(target));assert.equal(left>right,target!==9);
+}
+
 assert.deepEqual([...shelfRep.choices.map(([id]) => id)].sort(), ['check-and-move', 'keep-midpoint', 'stop-at-equal']);
 for (const [choice, , feedback] of shelfRep.choices) {
   assert.match(feedback, /shelf 4|the same shelf/);
