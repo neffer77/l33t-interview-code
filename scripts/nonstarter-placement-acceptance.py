@@ -1468,11 +1468,73 @@ def check_crew_queue(page,paid,out,mode):
     print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, no premature upkeep/wear or repair, cold identity and commissioned upkeep: OK',flush=True)
 
 
+def check_live_supply_source(page,origin,kind,out,mode):
+    # Isolated, previously earned and paid Farm. The only fixture change
+    # for its shortage is downward, through actual resource spend. Later
+    # source labs are the existing disclosed model-placed capacity fixture.
+    close_manager(page)
+    setup=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.game.state,M=C.CitySupplyModel;
+      const read=()=>({xp:s.xp,solved:s.solved,reward:s.codingRewards.history,attempts:s.attempts,current:s.current,owned:s.buildings});
+      const before=JSON.stringify(read()),balance=C.ConceptResources.balances(s),spend={};
+      for(const id of ['compute','research'])if(balance[id]>0)spend[id]=balance[id];
+      if(Object.keys(spend).length&&!C.ConceptResources.spend(s,spend,'test:source-shortfall').ok)return {error:spend};
+      persist(false);
+      return {at:w.tile(p.x,p.y).placedAt,st:w.buildingSupplyStatus(p.x,p.y),spend,unchanged:before===JSON.stringify(read()),placed:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y,at:b.tile.placedAt}))};}""",origin)
+    assert setup.get('unchanged') and setup['at']==origin['placedAt'] and setup['st']['state']=='shortage' and setup['st']['missing']['compute']==1,setup
+    if kind=='catalog':assert not any(p['id']=='lab' for p in setup['placed']),setup
+    else:assert any(p['id']=='lab' for p in setup['placed']),setup
+    # Exact state is saved; cold reload must not invent supply or erase the
+    # current producer identity. No study/reward claimed for fixture setup.
+    cold(page);close_manager(page)
+    fab=page.locator('.r9ef')
+    if not fab.is_visible():page.locator('.hud-dock-more').tap()
+    directory_touch(page,fab)
+    economy=page.locator('#r9Economy');expect(economy).to_be_visible()
+    row=economy.locator(f'[data-r9-plot="solar:{origin["x"]}:{origin["y"]}:{origin["placedAt"]}"]')
+    expect(row).to_have_attribute('data-r9-supply-state','shortage')
+    source=page.evaluate("p=>Codeopolis.phaserCity.economy.sourceOffer(p)",origin)
+    assert source['kind']==kind and source['id']=='lab' and source['resource']=='compute' and source['quantity']==2,source
+    expect(row.locator('.r9source')).to_contain_text('Local Compute source:')
+    expect(row.locator('.r9source')).to_contain_text(source['name'])
+    expect(row.locator('.r9source')).to_contain_text('up to 2 Compute per eligible cycle')
+    action=row.locator('[data-r9-source]');expect(action).to_have_attribute('data-r9-source-kind',kind)
+    if kind=='plot':
+        assert any(p['id']==source['id'] and p['x']==source['x'] and p['y']==source['y'] and p['at']==source['placedAt'] for p in setup['placed']),source
+        expect(row.locator('.r9source')).to_contain_text(f'tile {source["x"]}, {source["y"]}')
+    page.evaluate("""()=>{const C=Codeopolis,ui=C.phaserCity.economy,w=C.game.world,cam=C.phaserCity.roads.scene.cameras.main,raw=ui.reviewSource;
+      const read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),solved:state.solved,current:state.current,attempts:state.attempts,
+        owned:state.buildings,reward:state.codingRewards.history,tiles:w.world.tiles,selected:w.world.selected,tool:w.world.tool,goal:state.learningCity?.purchaseGoal,camera:[cam.scrollX,cam.scrollY,cam.zoom]});
+      window.__sourceReview=null;window.__sourceTap=null;
+      document.addEventListener('pointerdown',e=>{const b=e.target.closest?.('[data-r9-source]');if(b)window.__sourceTap={trusted:e.isTrusted,type:e.pointerType,id:b.dataset.r9SourceId,kind:b.dataset.r9SourceKind};},{once:true,capture:true});
+      ui.reviewSource=function(issue,source){const before=read();try{const ok=raw.call(this,issue,source);window.__sourceReview={ok,issue,source,unchanged:before===read()};return ok}finally{ui.reviewSource=raw}};}""")
+    directory_touch(page,action)
+    native=page.evaluate('()=>window.__sourceTap');proof=page.evaluate('()=>window.__sourceReview')
+    assert native=={'trusted':True,'type':'touch','id':'lab','kind':kind} and proof['ok'] and proof['unchanged'] and proof['source']==source,(native,proof,source)
+    assert all(proof['issue'][k]==origin[k] for k in origin),proof
+    if kind=='catalog':
+        expect(economy).to_be_hidden();catalog=page.locator('#p1BuildingCatalog');expect(catalog).to_be_visible()
+        card=catalog.locator('[data-review-card="lab"]');expect(card).to_be_visible()
+        expect(card).to_contain_text(source['name'])
+        # The existing actual locked/unaffordable quote remains authoritative.
+        expect(card.locator('[data-build-id="lab"]')).to_have_count(1)
+        snap(page,out,f'supply-source-catalog-{page.viewport_size["width"]}-{mode}.png')
+        directory_touch(page,catalog.get_by_role('button',name='Close building catalog',exact=True))
+        expect(catalog).to_be_hidden()
+    else:
+        key=f'{source["id"]}:{source["x"]}:{source["y"]}:{source["placedAt"]}'
+        candidate=economy.locator(f'[data-r9-plot="{key}"][data-r9-review]');expect(candidate).to_be_visible()
+        assert candidate.evaluate("""r=>{const q=r.querySelector('strong').getBoundingClientRect(),b=r.closest('.r9body').getBoundingClientRect();return q.top>=b.top-1&&q.top<b.bottom&&q.left>=b.left&&q.right<=b.right}"""),source
+        snap(page,out,f'supply-source-existing-{page.viewport_size["width"]}-{mode}.png')
+        directory_touch(page,economy.get_by_role('button',name='Done',exact=True));expect(economy).to_be_hidden()
+    print('Actual paid Wind Farm shortage, source from real recipe; cold exact source/catalog, trusted action nine points and unchanged quote/wallet/drafts/model:',page.viewport_size,mode,kind,source,native,flush=True)
+
+
 def check_paid_plot_capacity_review(page,target_lamp,out,mode):
     # Isolated test city, after all genuine paid/crew/park routes. Additional
     # completed research labs use real placement/footprint and service rules,
     # not synthetic population, economy, a completed judge, or fake mastery.
     # The selected Farm remains the same previously earned, paid, cold lot.
+    check_live_supply_source(page,target_lamp,'catalog',out,mode)
     close_manager(page)
     setup=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.game.state;
       const evidence=()=>JSON.stringify({solved:s.solved,current:s.current,attempts:s.attempts,reward:s.codingRewards.history,money:s.money,resources:C.ConceptResources.balances(s)});
@@ -1538,6 +1600,7 @@ def check_paid_plot_capacity_review(page,target_lamp,out,mode):
     snap(page,out,f'plot-capacity-review-{page.viewport_size["width"]}-{mode}.png')
     directory_touch(page,services.get_by_role('button',name='Close services',exact=True));expect(services).to_be_hidden()
     print('Actual paid commissioned plot service multiplier and capacity review, cold-earned city, native exact plot and unchanged wallet/drafts/model/camera:',page.viewport_size,mode,expected,evidence,flush=True)
+    check_live_supply_source(page,target_lamp,'plot',out,mode)
 
 def check_dry_paid_preview(page,paid,mode,out):
     hud=page.locator('.p1-placement-hud')

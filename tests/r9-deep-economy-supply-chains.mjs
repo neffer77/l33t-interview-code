@@ -82,6 +82,36 @@ assert.equal(sheet.reviewShortage(issue),false,'resolved shortage cue is no long
 assert.equal(reviewOpened,null);
 console.log('Map shortage review: exact live placed issue, no selection, debit, or auto-job.');
 
+// A missing input can also be resolved through genuine city production.
+// The exact source is a named real producer or the existing catalog quote,
+// not an invented grant, auto-purchase, new job, or selected map tile.
+{
+ const f={money:100,population:0,solved:[],attempts:{current:'kept draft'},buildings:['solar']};
+ C.ConceptResources.ensure(f);const w=new W(f,['solar']);
+ w.world={tool:{mode:'inspect'},selected:null};w.items[0].tile.placedAt=12;
+ const origin={id:'solar',x:0,y:1,placedAt:12},v=Object.assign(Object.create(C.CityEconomyUI.prototype),{state:f,world:w,open:true,render(){},closePanel(){this.open=false},focusReview(key){this.focused=key;return true}});
+ const purchases=[],old=C.phaserCity;C.phaserCity={catalog:{open:(tile,options)=>purchases.push(options.reviewId)}};
+ assert.equal(typeof v.sourceOffer,'function','Real shortage needs a way to review the producer');
+ let source=v.sourceOffer(origin);
+ assert.equal(source.resource,'compute');assert.equal(source.id,'lab');assert.equal(source.kind,'catalog');assert.equal(source.quantity,2);
+ const snapshot=JSON.stringify(f);
+ assert.equal(v.reviewSource(origin,source),true);assert.deepEqual(purchases,['lab']);assert.equal(JSON.stringify(f),snapshot);
+ // Current same-name source (including cold durable placedAt), not a stale
+ // quote when the missing input already has an actual producer.
+ v.open=true;w.roads=w.roads.filter(p=>p.x!==2);w.items.push({id:'lab',x:2,y:1,def:{name:'Compute Lab'},tile:{buildingId:'lab',placedAt:20,footprint:{w:1,h:1}}});
+ assert.equal(v.reviewSource(origin,source),false,'new source invalidates old catalog action');
+ source=v.sourceOffer(origin);assert.equal(source.kind,'plot');assert.equal(source.placedAt,20);assert.equal(source.state,'disconnected');
+ assert.equal(v.reviewSource(origin,source),true);assert.equal(v.focused,'lab:2:1:20');
+ assert.equal(JSON.stringify(f),snapshot);assert.equal(w.world.selected,null);
+ w.items[1].tile.placedAt=21;assert.equal(v.reviewSource(origin,source),false,'replacement must not inherit old action');
+ delete w.items[1].tile.placedAt;assert.equal(v.sourceOffer(origin),null,'legacy unidentified source is not falsely called unbuilt');
+ w.items[1].tile.placedAt=21;source=v.sourceOffer(origin);w.world.tool.mode='road';assert.equal(v.reviewSource(origin,source),false);
+ w.world.tool.mode='inspect';C.CitySupplyModel.grant(f,{compute:1},'test:actual-shortfall-resolved');
+ assert.equal(v.sourceOffer(origin),null);assert.equal(v.reviewSource(origin,source),false);
+ C.phaserCity=old;
+}
+console.log('Economy source review: real recipe producer, current exact plot/catalog, stale replacement/changed shortage/road guards and no spend or selection: OK');
+
 // Actual stored output, not the recipe maximum, is the last producer receipt.
 const productionState={money:20,population:0};C.ConceptResources.ensure(productionState);
 const productionWorld=new W(productionState,['market']);const plot=productionWorld.items[0];plot.tile.placedAt=123;
