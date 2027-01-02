@@ -326,6 +326,40 @@ assert.equal(histogramBrief.correct,'monotonic-start-stack');
 const histogramOps=approach.histogramOps;
 assert.deepEqual(Array.from(histogramOps.steps,s=>s.correct),['empty-stack-best','sentinel-copy','start-right','pop-taller','inherit-start','exclusive-width','push-pair','return-best']);
 const histogramParts=histogramOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+// Each existing same-job operation earns its own actual Python state
+// diagram; the model is an independent expected snapshot, not a screenshot
+// invented from final code. Unknown earlier heights remain null.
+const histogramDiagrams=histogramOps.steps.map((step,i)=>({i,code:histogramParts[i],diagram:step.histogramTrace}));
+assert.ok(histogramDiagrams.every(d=>d.diagram?.before?.heights&&d.diagram?.after?.heights),'All eight histogram cards need actual bar / stack state');
+const histogramDiagramOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,textwrap
+cards=json.loads(sys.argv[1])
+for card in cards:
+ i,code,d=card['i'],textwrap.dedent(card['code']),card['diagram'];a,b=d['before'],d['after']
+ assert a['heights']==b['heights'],(i,a,b)
+ ns={k:v for k,v in a.items() if k in ('heights','right','height','start','top','best')}
+ if 'stack' in a:ns['stack']=[tuple(v) for v in a['stack']]
+ if i==1:
+    exec('scan=[]\n'+code+'\n    scan.append((right,height))',ns)
+    assert list(map(list,ns['scan']))==b['scan'] and ns['heights']==a['heights']
+ elif i==3:
+    exec('popped=[]\n'+code+'\n    popped.append(stack.pop())',ns)
+    assert list(map(list,ns['popped']))==b['popped']
+ elif i==7:
+    exec('def finish(best):\n    '+code,ns)
+    assert ns['finish'](a['best'])==b['returned']
+ else:
+    exec(code,ns)
+ for k in ('stack','start','top','best'):
+    if k in b:assert (list(map(list,ns[k])) if k=='stack' else ns[k])==b[k],(i,k,ns,b)
+ if i==5:
+    r=b['rectangle'];assert r['width']==a['right']-a['start'] and r['height']==a['top']
+    assert r['area']==r['width']*r['height']==ns['best']==10
+    assert all(v is not None and v>=r['height'] for v in a['heights'][r['start']:r['end']])
+    assert a['heights'][r['end']]<r['height']
+print('Eight independent CPython histogram diagrams: exact sentinel, LIFO pops, inherited start, exclusive span and maximum; original heights preserved.')
+`,JSON.stringify(histogramDiagrams)],{encoding:'utf8'});
+assert.equal(histogramDiagramOracle.status,0,histogramDiagramOracle.stderr);console.log(histogramDiagramOracle.stdout.trim());
 const histogramOracle=spawnSync('python3',['-c',String.raw`
 import json,sys,itertools
 parts=json.loads(sys.argv[1]);body='def largest_rectangle_area(heights):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())

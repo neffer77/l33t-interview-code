@@ -1356,6 +1356,58 @@
     return fig;
   }
 
+  function histogramFigure(data,after=false){
+    const fig=el('figure','pp-merge-figure pp-histogram-figure');
+    fig.dataset.histogramFigure=after?'after':'before';
+    fig.append(el('figcaption','pp-subtle',after?'Correct operation · actual Python state':'Before · indexed lot heights'));
+    const bars=el('div','pp-histogram-bars'),values=data.scan?data.scan.map(v=>v[1]):data.heights;
+    for(const [i,v] of values.entries()){
+      const bar=el('div','pp-histogram-bar'),graphic=el('div','pp-histogram-columns'),column=el('span','pp-histogram-column');
+      bar.dataset.histogramIndex=String(i);bar.dataset.histogramValue=v==null?'unknown':String(v);
+      column.dataset.histogramHeight=v==null?'unknown':String(v);
+      if(data.scan&&i===data.heights.length)bar.dataset.histogramSentinel='';
+      if(data.right===i)bar.dataset.histogramRight='';
+      if(data.start===i)bar.dataset.histogramStart='';
+      if(data.rectangle&&i>=data.rectangle.start&&i<data.rectangle.end){
+        const fill=el('span','pp-histogram-finalized');fill.dataset.histogramHeight=String(data.rectangle.height);
+        bar.dataset.histogramInRectangle='';column.append(fill);
+      }
+      graphic.append(column);
+      bar.append(el('strong','pp-histogram-value',v==null?'?':String(v)),graphic,el('span','pp-subtle','i '+i));
+      if(Object.hasOwn(bar.dataset,'histogramSentinel'))bar.append(el('small','pp-histogram-tag','Sentinel'));
+      if(data.right===i)bar.append(el('small','pp-histogram-tag','Right'));
+      if(data.start===i)bar.append(el('small','pp-histogram-tag','Start'));
+      bars.append(bar);
+    }
+    if(!values.length)bars.append(el('span','pp-subtle','[] · no real lots'));
+    fig.append(bars);
+    if(data.heights.some(v=>v==null))fig.append(el('p','pp-merge-legend','? = earlier height not supplied in this snapshot.'));
+    if(data.scan)fig.append(el('p','pp-merge-legend','Trailing 0 is a temporary sentinel, not an input lot.'));
+    const state=el('div','pp-component-state');
+    const add=(name,value,text)=>{const p=el('p',null,text);p.dataset[name]=JSON.stringify(value);state.append(p)};
+    const pair=p=>'('+p.join(', ')+')';
+    if(data.stack){
+      const stack=el('div','pp-component-stack');stack.dataset.histogramStack=JSON.stringify(data.stack);
+      stack.append(el('span','pp-subtle',data.topOnly?'stack · shown top pair only':'stack · (start, height), last item is top'));
+      const cells=el('div','pp-component-stack-cells');
+      for(const [i,p] of data.stack.entries()){
+        const item=el('span','pp-component-stack-item',pair(p)+(i===data.stack.length-1?' ↑ top':''));
+        item.dataset.histogramStackPair=JSON.stringify(p);cells.append(item);
+      }
+      if(!data.stack.length)cells.append(el('span','pp-subtle',data.topOnly?'Shown top removed; earlier entries unknown':'[] · empty'));
+      stack.append(cells);state.append(stack);
+    }
+    for(const key of ['right','height','start','top','best'])if(Object.hasOwn(data,key))
+      add('histogram'+key[0].toUpperCase()+key.slice(1),data[key],key+' = '+data[key]);
+    if(data.popped)add('histogramPopped',data.popped,'Popped top first: '+data.popped.map(pair).join(' → '));
+    if(data.rectangle){const r=data.rectangle;
+      add('histogramRectangle',r,'Finalized lots '+r.start+'–'+(r.end-1)+': width '+r.width+' × height '+r.height+' = '+r.area+'. Right '+r.end+' is excluded.');
+    }
+    if(Object.hasOwn(data,'returned'))add('histogramReturned',data.returned,'Returns maximum area '+data.returned);
+    if(state.childElementCount)fig.append(state);
+    return fig;
+  }
+
   function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false, revealed = false) {
     const drill = drills[mode];
     if (!drill?.model || view.parent.id !== drill.id || !approachFor(drill.id) || A.answer(state, drill.id) == null) {
@@ -1377,6 +1429,7 @@
     else if(step.componentTrace)children.push(componentFigure(step.componentTrace.before));
     else children.push(el('p', 'pp-subtle', 'Before'), before);
     if(step.gridTrace)children.push(islandGridFigure(step.gridTrace.before));
+    if(step.histogramTrace)children.push(histogramFigure(step.histogramTrace.before));
     if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
     if(step.treePath)children.push(bstPathFigure(step.treePath));
     if (revealed) children.push(choices);
@@ -1415,6 +1468,7 @@
       if(step.listTrace){children.push(mergeListFigure(step.listTrace.after,true,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.after,true,mode));}
       if(step.componentTrace)children.push(componentFigure(step.componentTrace.after,true));
       if(step.gridTrace)children.push(islandGridFigure(step.gridTrace.after,true));
+      if(step.histogramTrace)children.push(histogramFigure(step.histogramTrace.after,true));
       if(picked!==step.correct){
         const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
         if(row){

@@ -3592,6 +3592,42 @@ def verify_minimum_operations(browser,args):
 
 
 
+def histogram_diagram(panel,phase,heights,stack=None,right=None,start=None,height=None,top=None,best=None,popped=None,rectangle=None,returned=None,sentinel=None,top_only=False):
+    figure=panel.locator(f'[data-histogram-figure="{phase}"]')
+    expect(figure).to_be_visible();figure.scroll_into_view_if_needed()
+    rendered=figure.evaluate("""f=>{const r=f.getBoundingClientRect(),s=document.querySelector('#challengeTab'),sr=s.getBoundingClientRect();
+      const bars=[...f.querySelectorAll('[data-histogram-index]')],items=[...f.querySelectorAll('[data-histogram-stack-pair]')];
+      const fit=n=>{const b=n.getBoundingClientRect();return b.width>=20&&b.height>16&&n.scrollWidth<=n.clientWidth+1&&b.left>=r.left-1&&b.right<=r.right+1};
+      const read=k=>{const n=f.querySelector('[data-histogram-'+k+']');return n?JSON.parse(n.getAttribute('data-histogram-'+k)):null};
+      return {indices:bars.map(b=>Number(b.dataset.histogramIndex)),heights:bars.map(b=>b.dataset.histogramValue==='unknown'?null:Number(b.dataset.histogramValue)),
+        heightsPx:bars.map(b=>b.querySelector('.pp-histogram-column').getBoundingClientRect().height),
+        sentinel:bars.filter(b=>Object.hasOwn(b.dataset,'histogramSentinel')).map(b=>Number(b.dataset.histogramIndex)),
+        current:bars.filter(b=>Object.hasOwn(b.dataset,'histogramRight')).map(b=>Number(b.dataset.histogramIndex)),
+        starts:bars.filter(b=>Object.hasOwn(b.dataset,'histogramStart')).map(b=>Number(b.dataset.histogramIndex)),
+        filled:bars.filter(b=>Object.hasOwn(b.dataset,'histogramInRectangle')).map(b=>({index:Number(b.dataset.histogramIndex),height:b.querySelector('.pp-histogram-finalized').getBoundingClientRect().height})),
+        stack:read('stack'),items:items.map(n=>JSON.parse(n.dataset.histogramStackPair)),stackTop:items.at(-1)?.textContent||null,
+        right:read('right'),start:read('start'),height:read('height'),top:read('top'),best:read('best'),popped:read('popped'),rectangle:read('rectangle'),returned:read('returned'),
+        fit:bars.every(fit)&&items.every(fit)&&r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
+        overflow:s.scrollWidth>s.clientWidth+1||f.scrollWidth>f.clientWidth+1,interactive:!!f.querySelector('button,input,select,a'),text:f.textContent};}""")
+    assert rendered['indices']==list(range(len(heights))) and rendered['heights']==heights,rendered
+    assert rendered['sentinel']==([] if sentinel is None else [sentinel]),rendered
+    assert rendered['current']==([] if right is None else [right]) and rendered['starts']==([] if start is None else [start]),rendered
+    assert (rendered['stack'],rendered['right'],rendered['start'],rendered['height'],rendered['top'],rendered['best'],rendered['popped'],rendered['rectangle'],rendered['returned'])==(stack,right,start,height,top,best,popped,rectangle,returned),rendered
+    assert rendered['items']==(stack or []) and rendered['fit'] and not rendered['overflow'] and not rendered['interactive'],rendered
+    for v,px in zip(heights,rendered['heightsPx']):assert abs(px-(24 if v is None else max(2,8*v+1)))<=2,rendered
+    if stack:assert rendered['stackTop']==f'({stack[-1][0]}, {stack[-1][1]}) ↑ top',rendered
+    if top_only:assert 'shown top pair only' in rendered['text'],rendered
+    if any(v is None for v in heights):assert 'not supplied' in rendered['text'],rendered
+    if rectangle:
+        assert [b['index'] for b in rendered['filled']]==list(range(rectangle['start'],rectangle['end'])),rendered
+        assert all(abs(b['height']-rectangle['height']*8)<=1 for b in rendered['filled']),rendered
+        assert 'Right 4 is excluded' in rendered['text']
+    else:assert not rendered['filled']
+    if phase=='before':
+        assert 'Correct operation' not in rendered['text']
+        expect(panel.locator('[data-histogram-figure="after"]')).to_have_count(0)
+
+
 def verify_histogram_operations(browser,args):
     for width,height in ((320,390),(390,500)):
         with PHONE.mobile_context(browser,width,height,args.runtime_cache) as ctx:
@@ -3629,7 +3665,7 @@ def verify_histogram_operations(browser,args):
             def boundary():
                 return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
                   daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
-                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1'),due:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).map(k=>[k,localStorage.getItem(k)]))})""")
             before=progress(page); ledger=boundary()
             entry.tap()
             panel.get_by_role('button',name='Show choices',exact=True).tap()
@@ -3655,26 +3691,35 @@ def verify_histogram_operations(browser,args):
                     window.__histogramChoiceTouch={trusted:e.isTrusted,key:b?.dataset.histogramChoice};},{once:true,capture:true});}""")
                 page.touchscreen.tap(hit['x'],hit['y'])
                 assert page.evaluate('()=>window.__histogramChoiceTouch')=={'trusted':True,'key':key}
+            histogram_diagram(panel,'before',[])
             expect(choices).to_have_count(0); reveal.tap(); choose('dict-stack')
+            histogram_diagram(panel,'after',[],stack=[],best=0)
             expect(trace).to_contain_text('wrong: dictionary has no append')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('empty-stack-best');expect(trace).to_contain_text('stack = []; best = 0')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[2,4,4])
             expect(choices).to_have_count(0); reveal.tap(); choose('no-sentinel')
+            histogram_diagram(panel,'after',[2,4,4,0],sentinel=3)
             expect(trace).to_contain_text('wrong: final tall rectangles remain open')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('sentinel-copy');expect(trace).to_contain_text('scan (0,2),(1,4),(2,4),(3,0); input unchanged')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[1,None,3],stack=[[0,1]],right=2,height=3)
             expect(choices).to_have_count(0); reveal.tap(); choose('start-zero')
+            histogram_diagram(panel,'after',[1,None,3],stack=[[0,1]],right=2,height=3,start=2)
             expect(trace).to_contain_text('wrong: start = 0')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('start-right');expect(trace).to_contain_text('start = 2')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[1,None,5,6,2],stack=[[0,1],[2,5],[3,6]],right=4,height=2)
             expect(choices).to_have_count(0); reveal.tap(); choose('pop-once')
+            histogram_diagram(panel,'after',[1,None,5,6,2],stack=[[0,1]],right=4,height=2,popped=[[3,6],[2,5]])
             expect(trace).to_contain_text('wrong: height 5 remains open')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('pop-taller');expect(trace).to_contain_text('pop 6, then 5; stop at height 1')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[None,None,None,6,2],stack=[[3,6]],right=4,height=2,start=4,top_only=True)
             expect(choices).to_have_count(0); reveal.tap(); choose('discard-start')
             expect(trace).to_contain_text('wrong: start stays 4')
             page.reload(wait_until='domcontentloaded')
@@ -3682,20 +3727,30 @@ def verify_histogram_operations(browser,args):
             PHONE.show_challenge(page)
             expect(trace).to_contain_text('wrong: start stays 4')
             expect(panel.get_by_role('status')).to_contain_text('can miss the answer')
+            histogram_diagram(panel,'after',[None,None,None,6,2],stack=[],right=4,height=2,start=3,top=6,top_only=True)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('inherit-start');expect(trace).to_contain_text('start = 3; top = 6')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[None,None,5,6,2],right=4,height=2,start=2,top=5,best=6)
             expect(choices).to_have_count(0); reveal.tap(); choose('inclusive-width')
+            rectangle={'start':2,'end':4,'height':5,'width':2,'area':10}
+            histogram_diagram(panel,'after',[None,None,5,6,2],right=4,height=2,start=2,top=5,best=10,rectangle=rectangle)
             expect(trace).to_contain_text('wrong: area 15')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(panel.locator('[data-histogram-figure="after"]')).to_have_count(0)
             choose('exclusive-width');expect(trace).to_contain_text('best = max(6, 5*2) = 10')
+            histogram_diagram(panel,'after',[None,None,5,6,2],right=4,height=2,start=2,top=5,best=10,rectangle=rectangle)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[2,1,2],stack=[],right=1,height=1,start=0)
             expect(choices).to_have_count(0); reveal.tap(); choose('push-right')
+            histogram_diagram(panel,'after',[2,1,2],stack=[[0,1]],right=1,height=1,start=0)
             expect(trace).to_contain_text('wrong: pair (1,1) loses index 0')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('push-pair');expect(trace).to_contain_text('stack = [(0,1)]')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            histogram_diagram(panel,'before',[2,1,5,6,2,3],best=10)
             expect(choices).to_have_count(0); reveal.tap(); choose('return-top-height')
+            histogram_diagram(panel,'after',[2,1,5,6,2,3],best=10,returned=10)
             expect(trace).to_contain_text('wrong: last popped height, not area')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('return-best');expect(trace).to_contain_text('returns 10; empty returns 0')

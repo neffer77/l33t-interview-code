@@ -385,6 +385,25 @@
 .pp-island-probe{padding:.2rem .4rem;border:1px solid var(--pp-border);border-radius:.35rem;font:.7rem/1.25 ui-monospace,monospace;overflow-wrap:anywhere}
 .pp-island-probe[data-island-accepted="true"]{border-color:#79d6a4}
 .pp-island-probe[data-island-accepted="false"]{border-color:#e2af85}
+/* Actual unit-width histogram bars. Unknown historical heights are
+   explicitly dashed, a sentinel is not a real lot, and the finalized
+   rectangle fills only the bars strictly before the shorter right edge. */
+.pp-histogram-bars{display:flex;gap:.2rem;min-width:0;align-items:stretch}
+.pp-histogram-bar{display:flex;flex:1 1 0;min-width:0;align-items:center;flex-direction:column;gap:.18rem;text-align:center;font:.68rem/1.2 system-ui;overflow-wrap:anywhere}
+.pp-histogram-columns{height:52px;display:flex;align-items:flex-end;justify-content:center;width:100%;border-bottom:1px solid #557384}
+.pp-histogram-column{position:relative;display:block;width:90%;height:calc(var(--hist-height,0)*8px + 1px);background:#397a89;border:1px solid #79b7c8;border-radius:3px 3px 0 0;box-sizing:border-box}
+.pp-histogram-column[data-histogram-height="unknown"]{height:24px;background:transparent;border:1px dashed #aabcc8}
+.pp-histogram-finalized{position:absolute;bottom:0;left:0;right:0;height:calc(var(--hist-height,0)*8px);background:#77ce9e;border-top:1px solid #d6f6aa}
+.pp-histogram-figure [data-histogram-height="1"]{--hist-height:1}
+.pp-histogram-figure [data-histogram-height="2"]{--hist-height:2}
+.pp-histogram-figure [data-histogram-height="3"]{--hist-height:3}
+.pp-histogram-figure [data-histogram-height="4"]{--hist-height:4}
+.pp-histogram-figure [data-histogram-height="5"]{--hist-height:5}
+.pp-histogram-figure [data-histogram-height="6"]{--hist-height:6}
+.pp-histogram-value{font:.72rem/1.15 ui-monospace,monospace}
+.pp-histogram-tag{color:#ffe4a3;font-size:.62rem;overflow-wrap:anywhere}
+.pp-histogram-bar[data-histogram-right] .pp-histogram-columns,.pp-histogram-bar[data-histogram-start] .pp-histogram-columns{outline:1px solid #e6c486;outline-offset:-1px}
+.pp-histogram-bar[data-histogram-sentinel] .pp-histogram-column{border-style:dashed;border-color:#f1ce92}
 .pp-component-roads,.pp-component-state p { margin:.25rem 0; font:.72rem/1.28 ui-monospace,monospace; overflow-wrap:anywhere; }
 .pp-component-node[data-component-seen="seen"] { border-color:#83c6ac; background:#213a36; }
 .pp-component-node[data-component-seen="unseen"] { border-style:dashed; }

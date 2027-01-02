@@ -221,6 +221,20 @@ for(const fixture of [
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  if(fixture.mode==='histogram'){
+    const figure=phase=>flat(view.approach).find(n=>n.dataset.histogramFigure===phase);
+    const read=(phase,key)=>flat(figure(phase)).find(n=>Object.hasOwn(n.dataset,key))?.dataset[key];
+    assert.equal(read('before','histogramStack'),undefined);
+    assert.equal(read('after','histogramStack'),'[]');assert.equal(read('after','histogramBest'),'0');
+    press(controls().find(b=>b.dataset.ppAction==='operation-next'));
+    assert.ok(!figure('after'));assert.ok(!flat(figure('before')).some(n=>Object.hasOwn(n.dataset,'histogramSentinel')));
+    press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
+    press(controls().find(b=>b.dataset.histogramChoice==='no-sentinel'));
+    const bars=flat(figure('after')).filter(n=>Object.hasOwn(n.dataset,'histogramValue'));
+    assert.deepEqual(bars.map(n=>n.dataset.histogramValue),['2','4','4','0']);
+    assert.equal(bars.find(n=>Object.hasOwn(n.dataset,'histogramSentinel')).dataset.histogramIndex,'3');
+    press(controls().find(b=>b.dataset.ppAction==='operation-retry'));assert.ok(!figure('after'));
+  }
   if(fixture.mode==='islandBfs'){
     const figure=phase=>flat(view.approach).find(n=>n.dataset.islandGridFigure===phase);
     const read=(phase,key)=>flat(figure(phase)).find(n=>Object.hasOwn(n.dataset,key))?.dataset[key];
