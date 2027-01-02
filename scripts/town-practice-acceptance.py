@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify one ordinary judged Code job makes the Town Center's count move."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 import json
@@ -225,7 +226,14 @@ def run_desktop(browser,args):
             catalog.locator('[data-build-id="house"]').click()
             page.wait_for_function("() => Codeopolis.game.world.world.tool?.buildingId==='house'")
             for target in TOWN.CITY.aimed_map_points(page)[:16]:
-                page.mouse.click(target['px'],target['py'])
+                chosen=tap_build(page,target,mouse=True,allow_rejection=True)
+                if chosen:
+                    # In this exact desktop starter route Phaser sees native
+                    # mouseup on the HTML Build button as pointerupoutside.
+                    # It must preserve the same ghost until the real click.
+                    boundary=page.evaluate('()=>window.__desktopBuildBoundary')
+                    assert any(e['same'] and e['target'] and e['mouse'] for e in boundary['outside']),boundary
+                    print('Exact desktop starter Build survives actual outside mouse release',boundary,flush=True)
                 try:
                     page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1",timeout=1200)
                     break

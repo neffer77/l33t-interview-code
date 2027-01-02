@@ -26,15 +26,16 @@
     .phaser-city-host>.p1-guide,.phaser-city-host>.p1-guide-reopen,.phaser-city-host>.p3-city-nav,.phaser-city-host>.phase44-transfer-generalization,.phaser-city-host>.phase44-learning-objectives,.phaser-city-host>.phase44-interleaving,.phaser-city-host>.phase44-ages,.phaser-city-host>.phase44-p2-integration-panel,.phaser-city-host>.p6-civ-status{display:none!important}
     .phaser-city-host>.r12-custom-fab,.phaser-city-host>.r13-campaign-fab,.phaser-city-host>.p1-build-fab{z-index:120!important}
     .phaser-city-host.r14-empty-land > :not(canvas){display:none!important}
-    .phaser-city-host.r14-build-ready > :not(canvas):not(.p1-catalog):not(.p1-placement-hud--starter){display:none!important}
+    .phaser-city-host.r14-build-ready > :not(canvas):not(.p1-catalog):not(.p1-placement-hud--starter):not(.p1-placement-hud--paid){display:none!important}
     .phaser-city-host.r14-build-ready > .p1-catalog.hidden{display:none!important}
     /* During the first paid placement, restore just the existing placement UI.
-       The caption is over the map without intercepting taps; Cancel is actionable. */
+       The caption is over the map without intercepting taps; Build and Cancel are actionable. A valid ordinary paid inventory tool retains its own HUD even if the first-run shell is still build-ready (e.g. a legacy save). */
     .phaser-city-host.r14-build-ready .p1-placement-hud--starter{
-      bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;pointer-events:none!important;
+      bottom:calc(env(safe-area-inset-bottom,0px) + 10px + var(--city-move-clipped-bottom,0px))!important;pointer-events:none!important;
       font-size:14px!important;border-color:#68b985!important}
     .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-status]:empty{display:none}
-    .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-cancel]{
+    .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-cancel],
+    .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-confirm]{
       min-height:44px!important;flex:none;pointer-events:auto;touch-action:manipulation}
     /* The desktop toolbar is outside the isolated Phaser host. Reserve its
        52px row, 10px inset and 8px gap instead of fighting stacking order. */
@@ -43,7 +44,7 @@
         bottom:calc(env(safe-area-inset-bottom,0px) + 70px)!important}
     }
     body.r14-first-run-state .codeopolis-mobile-city-peek>.city-summary,body.r14-first-run-state .codeopolis-mobile-city-peek>.section-title{display:none!important}
-    .phaser-city-host.r14-first-run [class*="-fab"],.phaser-city-host.r14-first-run [class*="-hud"]:not(.p1-placement-hud--starter),.phaser-city-host.r14-first-run .phase44-camera-controls{display:none!important}
+    .phaser-city-host.r14-first-run [class*="-fab"],.phaser-city-host.r14-first-run [class*="-hud"]:not(.p1-placement-hud--starter):not(.p1-placement-hud--paid),.phaser-city-host.r14-first-run .phase44-camera-controls{display:none!important}
     body.r14-view-challenge #phase29InterviewDay,body.r14-view-challenge #phase30Remediation{display:none!important}
     @media(max-width:899px){
       .phaser-city-host{border-radius:0!important}

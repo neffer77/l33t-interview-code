@@ -29,6 +29,9 @@ console.log('Map clear: explicit guarded toggle, collapse and restore focus, no 
 // The actual #676 D screenshot showed the entire dock hidden with
 // Show controls after the intended More/Less collapse. Give expanded Less
 // its own stable row and reject a retargeted Clear touch between down/click.
+// The desktop legacy toolbar is a sibling outside the isolated Phaser host.
+// Reserve the toolbar row instead of increasing a nested z-index.
+assert.match(s,/\.city-stage:has\(> #cityToolbar\)>\.phaser-city-host>\.p1-road-hud\s*\{[^}]*bottom:70px!important/,'desktop Road confirmation must clear the external legacy toolbar');
 assert.match(s,/\.hud-dock\.hud-dock-open>\.hud-dock-more\s*\{[^}]*flex:0 0 100%[^}]*min-height:44px/,'expanded Less needs exclusive full-width 44px footer');
 // A static flex item still forms a stacking context with its legacy z-index.
 // Old Economy z75 and Buildings z72 were above sticky Less z3 at 320px.
@@ -80,7 +83,8 @@ hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(v
     scale:{on:(k,f)=>scale.set(k,f)},events:{on:(k,f)=>sceneEvents.set(k,f)}};
   const ctrl=Object.assign(Object.create(C.PlacementController.prototype),{world,scene,
     pointerTile:p=>({x:p.x,y:p.y}),drawPreview:(x,y,id)=>calls.push(['preview',x,y,id]),
-    clearPreview:()=>calls.push(['clear']),setHudStatus(){},confirm:p=>calls.push(['commit',p.x,p.y])});
+    clearPreview(){this.stagedPlacement=null;calls.push(['clear'])},setHudStatus(){},confirm:p=>calls.push(['commit',p.x,p.y]),confirmTile:p=>calls.push(['commit',p.x,p.y]),
+    stagePlacement:(x,y,id)=>calls.push(['stage',x,y,id])});
   ctrl.bind();
   const p=(id,x,y,extra={})=>({id,x,y,wasTouch:true,isDown:true,...extra});
   const a=p(1,4,5);
@@ -88,26 +92,35 @@ hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(v
   assert.deepEqual(calls.at(-1),['preview',4,5,'solar'],'touch press must show exact dry preview immediately');
   assert.equal(calls.some(c=>c[0]==='commit'),false);
   callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
-  assert.deepEqual(calls.at(-1),['commit',4,5],'same release confirms exactly once');
+  assert.deepEqual(calls.at(-1),['stage',4,5,'solar'],'same release stages but cannot commit');
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'tap is selection only');
   callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1);
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0);
   callbacks.get('pointerdown')(a);callbacks.get('pointerup')(p(1,5,5,{isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'different tile cannot confirm unseen target');
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'different tile cannot confirm unseen target');
   callbacks.get('pointerdown')(a);callbacks.get('pointermove')(p(1,20,5));
   callbacks.get('pointerup')(p(1,20,5,{isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'pan cannot place');
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'pan cannot place');
   callbacks.get('pointerdown')(a);const b=p(2,7,8);scene.input.manager.pointers=[a,b];
   callbacks.get('pointerdown')(b);callbacks.get('pointerup')(p(2,7,8,{isDown:false}));
   callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'pinch cannot place either finger');
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'pinch cannot place either finger');
   scene.input.manager.pointers=[a];callbacks.get('pointerdown')(a);
   callbacks.get('pointerup')(p(1,4,5,{event:{type:'touchcancel'},isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'native touchcancel cannot place');
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'native touchcancel cannot place');
+  // Phaser's window mouseup emits pointerupoutside even for a DOM
+  // button press with no active map contact. Staged Build must remain
+  // stable through the separate native button press/up/click.
+  const selected={x:4,y:5,id:'solar'};ctrl.stagedPlacement=selected;
+  callbacks.get('pointerupoutside')(p(0,4,5,{isDown:false,wasTouch:false}));
+  assert.equal(ctrl.stagedPlacement,selected,'unrelated desktop DOM button release must not cancel staged selection');
   callbacks.get('pointerdown')(a);callbacks.get('pointerupoutside')(p(1,4,5,{isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'outside release cannot place');
+  assert.equal(ctrl.down,null);assert.equal(ctrl.stagedPlacement,null);
+
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'outside release cannot place');
   callbacks.get('pointerdown')(a);scale.get('resize')();
   callbacks.get('pointerup')(p(1,4,5,{isDown:false}));
-  assert.equal(calls.filter(c=>c[0]==='commit').length,1,'resize invalidates dry target');
+  assert.equal(calls.filter(c=>c[0]==='commit').length,0,'resize invalidates dry target');
   console.log('Placement dry press, exact release, pan, pinch, native cancel/outside and resize: OK');
 }
 
@@ -133,4 +146,29 @@ hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(v
     'No road · +15 housing capacity · 2 power demand · 1 worker demand');
   assert.equal(format({id:'park',roadConnected:true,happiness:2,powerDemand:2,powerConnected:false,workerDemand:2}),
     'Road connected · +2 happiness contribution · no powered road · 2 power demand · 2 worker demand');
+}
+
+// The exact staged paid identity, current owner, count and legality are
+// rechecked independently of the pointer that originally chose the ghost.
+{
+  const C=pctx.window.Codeopolis;C.events={emit:()=>{}};
+  const owner={},model={tool:{mode:'building',buildingId:'solar'}};
+  let count=1,legal=true,placed=[];
+  const world={world:model,state:owner,inventory:()=>[{id:'solar',count}],
+    canPlaceBuilding:()=>({ok:legal,reason:legal?null:'Occupied'})};
+  const ctrl=Object.assign(Object.create(C.PlacementController.prototype),{world,drawPreview(){},syncConfirm(){},
+    haptic(){},setHudStatus(){},confirmTile(p){placed.push([p.x,p.y]);count--}});
+  assert.equal(ctrl.stagePlacement(4,5,'solar'),true);
+  const first=ctrl.stagedPlacement;
+  assert.equal(placed.length,0);assert.equal(count,1);
+  ctrl.stagePlacement(6,7,'solar');
+  assert.equal(ctrl.confirmStaged(first),false,'a stale press cannot confirm a different ghost');
+  assert.equal(placed.length,0);
+  legal=false;assert.equal(ctrl.confirmStaged(),false);assert.equal(placed.length,0);
+  legal=true;ctrl.stagePlacement(4,5,'solar');count=2;
+  assert.equal(ctrl.confirmStaged(),false);assert.equal(placed.length,0);
+  ctrl.stagePlacement(4,5,'solar');assert.equal(ctrl.confirmStaged(),true);
+  assert.deepEqual(placed,[[4,5]]);assert.equal(count,1);
+  assert.equal(ctrl.confirmStaged(),false);assert.equal(placed.length,1);
+  console.log('Exact paid staged identity, changed inventory and blocked revalidation, one explicit Build only: OK');
 }

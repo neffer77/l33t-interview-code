@@ -4,6 +4,7 @@
 The fixture owns one late-game kit; this is not a test of earning the unlock.
 The player still places it with a real phone tap and inspects a footprint cell.
 """
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 import json
@@ -608,7 +609,7 @@ def run(browser, args):
         target = choose_target(page, landmark_id)
         assert target, f"no uncovered map tile round-trips to a legal 2×2 plot: {CITY.diagnostics(page)}"
         index = page.evaluate("() => window.__landmarkPlacement.length")
-        page.touchscreen.tap(target["px"], target["py"])
+        tap_build(page,target,allow_rejection=True)
         try:
             event = page.wait_for_function("i => window.__landmarkPlacement[i]", arg=index,
                                            polling=50, timeout=12000).json_value()

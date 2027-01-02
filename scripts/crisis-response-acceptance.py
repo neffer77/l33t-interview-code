@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Earn a city, open an actual crisis, then exercise its exact coding response."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 from pathlib import Path
@@ -98,7 +99,7 @@ def play(page,url,out):
         expect(hud).to_contain_text('Place Housing Block')
         R14.wait_city(page)
         points=R14.aimed_map_points(page);assert points
-        site=points[0];page.touchscreen.tap(site['px'],site['py'])
+        site=points[0];tap_build(page,site)
         expect(hud).to_be_hidden()
     # Actual simulation ticks, not injected crisis or save.
     fab=page.locator('.r11-crisis-fab')

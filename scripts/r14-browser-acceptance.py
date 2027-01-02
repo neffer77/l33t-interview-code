@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse, json, time
 from pathlib import Path
-from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright, expect, TimeoutError as PlaywrightTimeoutError
 from startup_diagnostics import watch_startup, startup_failure
 
 VIEWPORTS={'phone_portrait':(390,844),'phone_landscape':(844,390),'tablet':(834,1112),'desktop':(1440,1000),'wide_desktop':(1920,1080)}
@@ -171,6 +172,27 @@ def manual_first_build(page, evidence):
           window.__r14PlacementFrame=frame?.key===key?{key,count:frame.count+1}:{key,count:1};
           return window.__r14PlacementFrame.count>=3;
         }""",timeout=8000)
+        # This broad viewport geometry fixture intentionally awards resources
+        # and preloads inventory, not a judged first starter. Do not change its
+        # honest eligibility to reveal the only real confirmation control.
+        # The active ordinary paid placement must remain reachable while the
+        # first-run shell still reports build-ready.
+        paid_hud=page.locator('.p1-placement-hud--paid')
+        expect(paid_hud).to_be_visible()
+        fixture=paid_hud.evaluate("""h=>{
+          const C=Codeopolis,w=C.game.world,s=C.game.state;
+          const inspect=b=>{const r=b.getBoundingClientRect();return {
+            w:r.width,h:r.height,owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}};
+          return {buildReady:h.parentElement.classList.contains('r14-build-ready'),paid:h.classList.contains('p1-placement-hud--paid'),
+            starterOffer:C.ManualConstructionLoop.starterOffer(s,w),suppliesIssued:!!s.r4Construction.starterSuppliesIssued,
+            tool:w.world.tool,buildingCount:w.placedBuildings().length,
+            confirm:{...inspect(h.querySelector('[data-placement-confirm]')),disabled:h.querySelector('[data-placement-confirm]').disabled},
+            cancel:inspect(h.querySelector('[data-placement-cancel]'))};
+        }""")
+        assert fixture['buildReady'] and fixture['paid'] and not fixture['starterOffer'] and not fixture['suppliesIssued'],fixture
+        assert fixture['tool']=={'mode':'building','buildingId':'house'} and fixture['buildingCount']==0,fixture
+        assert fixture['confirm']['disabled'] and all(fixture[k]['owned'] and min(fixture[k]['w'],fixture[k]['h'])>=44 for k in ('confirm','cancel')),fixture
+        print('R14 nonjudged paid inventory under build-ready shell retains both real controls:',evidence.parent.name,fixture,flush=True)
         settled=assert_steady_camera_clamp(page)
         print(f"Stable first-placement camera {evidence.parent.name}: stationary clamp preserves the painted world hit: OK",flush=True)
         # Re-read the live projection for each attempt. Keep the older blind
@@ -182,7 +204,7 @@ def manual_first_build(page, evidence):
             if not pt:
                 break
             attempted[(round(pt['px']),round(pt['py']))]=pt
-            page.mouse.click(pt['px'],pt['py'])
+            tap_build(page,pt,mouse=True,allow_rejection=True)
             try:
                 page.wait_for_function("()=>Codeopolis.game.world.placedBuildings().length===1",
                                        polling=50,timeout=1500)

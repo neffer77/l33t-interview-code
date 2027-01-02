@@ -61,6 +61,12 @@ assert.match(acceptance,/Non-city panels consume City viewport/,'external interv
 assert.match(acceptance,/Economy status renders an object instead of a numeric warning count/,'object-string economy regressions must fail player acceptance');
 assert.match(acceptance,/r14-empty-land > :not\(canvas\)/,'empty-land City must suppress every non-renderer Phaser overlay');
 assert.match(acceptance,/r14-build-ready > :not\(canvas\):not\(\.p1-catalog\)/,'build-ready City must keep only the renderer and Build catalog');
+// An ordinary paid inventory tool can legitimately coexist with the first
+// build-ready shell (e.g. a legacy save or the explicit R14 geometry fixture).
+// Never hide its only confirmation action or falsely classify it as a
+// judged starter. The empty land and unrelated HUD guards stay unchanged.
+assert.match(acceptance,/r14-build-ready > :not\(canvas\):not\(\.p1-catalog\):not\(\.p1-placement-hud--starter\):not\(\.p1-placement-hud--paid\)\s*\{display:none!important\}/,'build-ready must allow the active paid placement HUD');
+assert.match(acceptance,/r14-first-run \[class\*="-hud"\]:not\(\.p1-placement-hud--starter\):not\(\.p1-placement-hud--paid\)/,'first-run guard must not override paid placement visibility');
 assert.match(acceptance,/r14-first-run-state/,'first-run state must suppress migrated legacy City chrome');
 assert.match(acceptance,/codingViewportHealthy/,'coding viewport acceptance must be explicit and reusable');
 assert.match(acceptance,/Coding surface is too small for/,'undersized code/editor surfaces must fail acceptance');
@@ -79,7 +85,11 @@ for(const shot of ['01-empty-land.png','02-coding-mission.png','03-build-ready.p
 assert.match(harness,/manual_first_build/,'browser acceptance must exercise a manual first placement');
 assert.match(harness,/placedBuildings\(\)\.length===1/);
 assert.match(harness,/visible_map_points/,'pointer acceptance must drive real visible map screen points');
-assert.match(harness,/page\.mouse\.click\(pt\['px'\],pt\['py'\]\)/,'first construction must still be pointer-driven');
+assert.match(harness,/tap_build\(page,pt,mouse=True,allow_rejection=True\)/,'first construction must still be pointer-driven and explicitly confirmed');
+const mapConfirm=readFileSync('scripts/map_confirmation.py','utf8');
+assert.match(mapConfirm,/page\.mouse\.click\(point\['px'\],point\['py'\]\)/);
+assert.match(mapConfirm,/owned_confirm\(page,'\[data-placement-confirm\]',mouse\)/);
+assert.match(mapConfirm,/unchanged_selection\(before,durable\(page\)\)/);
 assert.match(harness,/expandCity/);
 assert.match(harness,/camera bounds stale after expansion/);
 assert.match(harness,/service_workers='block'/,'acceptance must not pass because of a stale service-worker cache');

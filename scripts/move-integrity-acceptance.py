@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Actual paid Park + judged neighborhood jobs, then move/cancel/reload/undo."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 from pathlib import Path
@@ -355,7 +356,7 @@ def build_actual_park(page,url,*,through_shelf=True):
     expect(hud).to_contain_text('Tap an empty tile to place Recovery Park')
     starter.R14.wait_city(page)
     points=starter.R14.aimed_map_points(page);assert points
-    site=points[0];page.touchscreen.tap(site['px'],site['py'])
+    site=points[0];tap_build(page,site)
     expect(hud).to_be_hidden()
     page.wait_for_function("({x,y})=>Codeopolis.game.world.tile(x,y)?.buildingId==='park'&&!Codeopolis.game.world.constructionJobAt(x,y)",arg=site,timeout=45000)
     page.locator('.r4-start-panel').get_by_role('button',name='Start next coding job',exact=True).tap()

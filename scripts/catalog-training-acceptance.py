@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Earn a real city and exercise eligible exact catalog jobs, with and without a crisis."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse, importlib.util, re, copy, json
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -152,7 +153,7 @@ def prepare_crisis(p):
         cat=open_catalog(p);press(p,cat.locator('[data-build-id="house"]'))
         hud=p.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Housing Block')
         R14.wait_city(p);points=R14.aimed_map_points(p);assert points
-        p.touchscreen.tap(points[0]['px'],points[0]['py']);expect(hud).to_be_hidden()
+        tap_build(p,points[0]);expect(hud).to_be_hidden()
     fab=p.locator('.r11-crisis-fab');expect(fab).to_be_visible(timeout=135000)
     manager=p.locator('#p1BuildingManager')
     if manager.is_visible():press(p,manager.get_by_role('button',name='Close',exact=True))
@@ -633,7 +634,7 @@ def purchase_funding(b,args,storage,quote,resource="trade"):
             p.evaluate("()=>{window.__resumeDebits=[];Codeopolis.events.on('economy:spent',e=>{if(/^(building|upgrade):/.test(e.source||''))window.__resumeDebits.push(e)})}")
             touch(card.locator('[data-build-id]'),'data-build-id');expect(hud).to_contain_text('Place Housing Block')
             points=R14.aimed_map_points(p);assert points
-            site=points[0];p.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+            site=points[0];tap_build(p,site);expect(hud).to_be_hidden()
             final=snap(p)
             assert final['owned']==paid['owned'] and len(final['placed'])==len(paid['placed'])+1 and ['house',site['x'],site['y']] in final['placed'],final
             assert p.evaluate('()=>window.__resumeDebits')==[],'Paid inventory must not be charged on resume/placement'
@@ -672,7 +673,7 @@ def upgrade_coin_funding(b,args,storage,quote):
             touch(card.locator('[data-build-id]'))
             hud=p.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Housing Block')
             points=R14.aimed_map_points(p);assert points
-            site=points[0];p.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+            site=points[0];tap_build(p,site);expect(hud).to_be_hidden()
             target={'x':site['x'],'y':site['y']}
             p.wait_for_function("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return t?.buildingId==='house'&&!w.constructionJobAt(p.x,p.y)}""",arg=target,timeout=60000)
             def read():

@@ -124,9 +124,11 @@
         z-index:130!important;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;
         pointer-events:none!important
       }
-      .phaser-city-host.p1-moving-building>.p1-placement-hud--move{bottom:calc(env(safe-area-inset-bottom,0px) + 10px + var(--city-move-clipped-bottom,0px))!important}
+      .phaser-city-host.p1-moving-building>.p1-placement-hud--move,
+      .phaser-city-host.p1-placing-paid-building>.p1-placement-hud--paid{bottom:calc(env(safe-area-inset-bottom,0px) + 10px + var(--city-move-clipped-bottom,0px))!important}
       .p1-placement-hud--move [data-placement-cancel],
-      .p1-placement-hud--paid [data-placement-cancel]{
+      .p1-placement-hud--paid [data-placement-cancel],
+      .p1-placement-hud--paid [data-placement-confirm]{
         min-height:44px!important;flex:none;pointer-events:auto;touch-action:manipulation
       }
       /* Move owns the canvas and its own Cancel strip, including after a
@@ -147,6 +149,12 @@
         .phaser-city-host.p1-placing-paid-building>.p1-placement-hud--paid{bottom:70px!important}
         .phaser-city-host.p1-moving-building>[class*="-fab"],
         .phaser-city-host.p1-placing-paid-building>[class*="-fab"]{visibility:hidden}
+      }
+      /* The desktop legacy toolbar is a sibling outside the isolated Phaser
+         host. As for paid placement, reserve its 52px row, 10px inset and
+         8px gap; z-index inside the host cannot unblock the final action. */
+      @media(min-width:900px){
+        .city-stage:has(> #cityToolbar)>.phaser-city-host>.p1-road-hud{bottom:70px!important}
       }
       /* Roads is a contextual strip, not another action in the scrolling dock.
          Use the actual wrapped height, including changes when More opens. */
