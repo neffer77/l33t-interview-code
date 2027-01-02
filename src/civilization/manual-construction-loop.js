@@ -494,8 +494,9 @@ function installUI(state,world){
     // A front-most catalog owns its controls; the starter card must not
     // intercept Close on a short phone. Restore it when back on the map.
     const catalogOpen=!!host.querySelector('#p1BuildingCatalog:not(.hidden)');
+    const directoryOpen=!!host.querySelector('#cityBuildingsPanel:not([hidden])');
     const inspectorOpen=document.body.classList.contains('codeopolis-ionic-mobile')&&C.phaserCity?.manager?.isOpen?.();
-    const visible=city&&inspection&&!catalogOpen&&!inspectorOpen;
+    const visible=city&&inspection&&!catalogOpen&&!directoryOpen&&!inspectorOpen;
     const hide=()=>{if(panel.style.display!=='none')panel.style.display='none';highlight(null)};
     if(!visible){hide();return;}
     // On the built phone map the restored job card and the resource strip

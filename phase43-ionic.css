@@ -173,6 +173,14 @@ body.codeopolis-ionic-mobile:has(#codeopolisIonicShell[data-view]:not([data-view
   pointer-events:none;
 }
 
+/* Buildings is another explicit foreground sheet. Its child z-index
+   cannot cover the body-level starter portal inside the isolated map.
+   Visibility follows the live directory state in the same frame. */
+body:has(#phaserCityHost > #cityBuildingsPanel:not([hidden])) .r4-start-panel {
+  visibility:hidden;
+  pointer-events:none;
+}
+
 /* Keep both actual first-house actions above the City dock on short phones;
    preserve the full job explanation and 44px targets without stacking two rows. */
 @media(max-width:400px) and (max-height:420px) {

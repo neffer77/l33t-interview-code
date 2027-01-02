@@ -2850,6 +2850,51 @@ def check_venue_geometry(page,plot,out=None,phase='paid'):
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-venue-geometry-{phase}.png')))
     print(f'Actual {page.viewport_size} {phase} venue geometry: five readable noninteractive nonoverlapping ISO signs outside real paid art/roads, no wallet/plot/camera changes; Comfort={proof["motion"]}',proof,flush=True)
 
+def reveal_street_activity(page,line):
+    # Real native scroll of the selected Details pane. We never force
+    # visibility, touch through a blocker, or programmatically scroll the
+    # map. Preserve full-text fit and show exactly which surface owns it.
+    def geometry():
+        return line.evaluate("""el=>{const r=el.getBoundingClientRect(),pane=el.closest('.p1-plot-details'),p=pane.getBoundingClientRect();
+          const full=r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1,
+            center=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),own=el.contains(center);
+          const direction=r.bottom>p.bottom+1?-1:1;
+          let drag=null;
+          for(const f of [.68,.5,.34])for(const x of [p.left+p.width*.5,p.left+p.width*.25,p.left+p.width*.75]){
+            const a={x:Math.round(x),y:Math.round(p.top+p.height*(direction<0?.84:.16))},
+              b={x:a.x,y:Math.round(a.y+direction*p.height*f)};
+            if(Math.abs(a.y-b.y)<24)continue;
+            if([0,.25,.5,.75,1].every(t=>pane.contains(document.elementFromPoint(a.x,a.y+(b.y-a.y)*t)))){drag=[a,b];break}
+          }
+          return {line:r.toJSON(),pane:p.toJSON(),full,own,owner:center?.className||center?.tagName,scroll:pane.scrollTop,
+            client:pane.clientHeight,total:pane.scrollHeight,drag,details:el.closest('#p1BuildingManager').className};}""")
+    readings=[]
+    device=page.context.new_cdp_session(page)
+    try:
+        for _ in range(8):
+            g=geometry();readings.append(g)
+            if g['full'] and g['own']:
+                # Let genuine inertial scrolling settle before using the
+                # exact final hit. A transient full line is not evidence.
+                page.evaluate('()=>{window.__streetScrollStable={key:null,count:0}}')
+                page.wait_for_function("""()=>{const el=document.querySelector('#p1BuildingManager:not(.hidden) [data-street-activity]'),pane=el?.closest('.p1-plot-details');
+                  if(!el||!pane)return false;const r=el.getBoundingClientRect(),f=window.__streetScrollStable,key=JSON.stringify([r.x,r.y,r.width,r.height,pane.scrollTop,pane.clientHeight]);
+                  f.count=f.key===key?f.count+1:0;f.key=key;return f.count>=6}""",timeout=4000)
+                settled=geometry();readings.append(settled)
+                if not settled['full'] or not settled['own']:continue
+                assert settled['client']>=44,readings
+                print('Actual native Housing Details scroll geometry:',page.viewport_size,readings,flush=True)
+                return settled
+            assert g['client']>=44 and g['client']>=g['line']['height'] and g['drag'],('Housing Details has no readable/owned native scroll region',readings)
+            a,b=g['drag'];device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[a]})
+            for f in [.25,.5,.75,1]:
+                device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':a['x'],'y':round(a['y']+(b['y']-a['y'])*f)}]})
+                page.evaluate('()=>new Promise(done=>requestAnimationFrame(done))')
+            device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+        raise AssertionError(('Actual native scroll never exposed full Housing status',readings,geometry()))
+    finally:device.detach()
+
 def check_road_planner(page, plot, out, reduced):
     fab = page.locator('#p1RoadFab')
     hud = page.locator('.p1-road-hud')
@@ -3705,14 +3750,28 @@ def check_road_planner(page, plot, out, reduced):
         buildings.tap()
         directory=page.locator('#cityBuildingsPanel')
         expect(directory).to_be_visible()
+        expect(receipt).not_to_be_visible()
+        # Back restores the exact starter receipt instead of losing its job.
+        directory.get_by_role('button',name='Back',exact=True).tap()
+        expect(directory).not_to_be_visible();expect(receipt).to_be_visible()
+        if not buildings.is_visible():more.tap()
+        buildings.tap();expect(directory).to_be_visible();expect(receipt).not_to_be_visible()
         row=directory.get_by_role('button',name=f'Locate Housing Block at plot {plot["x"]}, {plot["y"]}',exact=True)
-        row.tap()
+        row.scroll_into_view_if_needed()
+        hit=row.evaluate("""b=>{const r=b.getBoundingClientRect(),hits=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)));
+          return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:hits.every(p=>b.contains(p)),owners:hits.map(p=>p?.className||p?.tagName)}}""")
+        assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+        page.touchscreen.tap(hit['x'],hit['y'])
+        expect(directory).not_to_be_visible()
         expect(inspector).to_be_visible()
+        fixed_rows=lambda:inspector.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-job-history,:scope > .p1-manager-next-job')].map(el=>({text:el.textContent,shown:el.getClientRects().length>0}))""")
+        collapsed=fixed_rows()
         details=inspector.get_by_role('button',name='Details',exact=True)
         if details.is_visible():details.tap()
+        assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
         line=inspector.locator('[data-street-activity]')
         expect(line).to_have_attribute('data-street-activity',kind,timeout=8000)
-        line.scroll_into_view_if_needed()
+        reveal_street_activity(page,line)
         actual=line.evaluate("""el=>{const r=el.getBoundingClientRect(),p=el.closest('.p1-plot-details').getBoundingClientRect(),s=Codeopolis.phaserCity.manager.selected();
           return {kind:el.dataset.streetActivity,text:el.textContent,lot:[s.tile.buildingId,s.x,s.y],
             fit:r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1,
@@ -3720,8 +3779,12 @@ def check_road_planner(page, plot, out, reduced):
         assert actual['lot']==['house',plot['x'],plot['y']] and actual['fit'] and actual['own'],actual
         if kind=='single-road':expect(line).to_contain_text('another connected road cell')
         else:expect(line).to_contain_text('Connect a road')
+        less=inspector.get_by_role('button',name='Less',exact=True)
+        expect(less).to_be_visible();less.tap();expect(line).not_to_be_visible()
+        expect(inspector.get_by_role('button',name='Details',exact=True)).to_be_visible()
+        assert fixed_rows()==collapsed,(collapsed,fixed_rows())
         close_plot.tap()
-        expect(inspector).not_to_be_visible()
+        expect(inspector).not_to_be_visible();expect(receipt).to_be_visible()
         print('Genuine Housing street inspector after native road edit/Undo',page.viewport_size,actual,flush=True)
     if phone_art:
         before_inspect=page.evaluate(road_state)

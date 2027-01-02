@@ -532,10 +532,12 @@ def check_park_visitor(page,out,mode):
         directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
         manager=page.locator('#p1BuildingManager')
         details=manager.get_by_role('button',name='Details',exact=True)
-        if details.is_visible():directory_touch(page,details)
+        fixed_rows=lambda:manager.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-job-history,:scope > .p1-manager-next-job')].map(el=>({text:el.textContent,shown:el.getClientRects().length>0}))""")
+        collapsed=fixed_rows()
+        if details.is_visible():directory_touch(page,details);assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
         line=manager.locator('[data-street-activity]')
         expect(line).to_have_attribute('data-street-activity',kind,timeout=8000)
-        line.scroll_into_view_if_needed()
+        move.starter.reveal_street_activity(page,line)
         measured=line.evaluate("""el=>{const r=el.getBoundingClientRect(),pane=el.closest('.p1-plot-details'),p=pane.getBoundingClientRect(),m=el.closest('#p1BuildingManager');
           const selected=Codeopolis.phaserCity.manager.selected();
           return {text:el.textContent,kind:el.dataset.streetActivity,lot:{id:selected.tile.buildingId,x:selected.x,y:selected.y,placedAt:selected.tile.placedAt},
@@ -560,6 +562,9 @@ def check_park_visitor(page,out,mode):
             directory_touch(page,hud.get_by_role('button',name='Done',exact=True));close_manager(page)
         else:
             assert measured['actions']==0,measured
+            less=manager.get_by_role('button',name='Less',exact=True)
+            if less.is_visible():
+                directory_touch(page,less);expect(line).not_to_be_visible();assert fixed_rows()==collapsed,(collapsed,fixed_rows())
             close_manager(page)
         assert stable_state()==stable
         print('Housing inspector exact street projection, no fabricated occupancy, deliberate existing road action only:',page.viewport_size,mode,measured,flush=True)

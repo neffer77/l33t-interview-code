@@ -45,6 +45,15 @@
         .p1-plot-peek.p1-park-upgrade-details-open>.p1-manager-job-history,
         .p1-plot-peek.p1-park-upgrade-details-open>.p1-manager-next-job{display:none}
       }
+      @media(max-height:550px) and (max-width:899px){
+        /* Housing Details is a deliberate expanded read/plan surface, not
+           a narrow sliver below nonshrinking earned receipts. Less returns
+           to the same intact neighborhood receipt and next job. */
+        .p1-plot-peek.p1-plot-expanded:has([data-street-activity]){
+          max-height:min(80dvh,calc(100% - var(--p1-plot-bottom,8px) - 16px))}
+        .p1-plot-peek.p1-plot-expanded:has([data-street-activity])>.p1-manager-job-history,
+        .p1-plot-peek.p1-plot-expanded:has([data-street-activity])>.p1-manager-next-job{display:none}
+      }
 
       .p1-production-receipt{display:grid;gap:3px;margin:8px 0;padding:9px;border:1px solid #6c9b7b;
         border-radius:9px;background:#1b3529;color:#d8f6e5;font:13px/1.35 system-ui}

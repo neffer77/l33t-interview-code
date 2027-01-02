@@ -7,6 +7,12 @@ const managerCSS=fs.readFileSync('src/civilization/building-management-ui.js','u
 assert.match(managerCSS,/}\.p1-manager-actions button\{[^}]*min-height:44px/,'ordinary inspector Move, Upgrade and Demolish need a 44px minimum even without tier preview');
 assert.match(managerCSS,/}\.p1-manager-close\{[^}]*min-width:44px;min-height:44px/,'ordinary inspector Close needs 44px in both directions');
 
+assert.match(managerCSS,/\.p1-plot-peek\.p1-plot-expanded:has\(\[data-street-activity\]\)>\.p1-manager-job-history,[\s\S]*?\.p1-plot-peek\.p1-plot-expanded:has\(\[data-street-activity\]\)>\.p1-manager-next-job\{display:none\}/,
+  'Short phone Housing Details must give its real scroll region room; Less restores the intact fixed receipts');
+const ionicCSS=fs.readFileSync('phase43-ionic.css','utf8');
+assert.match(ionicCSS,/body:has\(#phaserCityHost > #cityBuildingsPanel:not\(\[hidden\]\)\) \.r4-start-panel\s*\{\s*visibility:hidden;\s*pointer-events:none;/,
+  'A body-level starter receipt must not intercept the foreground directory while open');
+
 
 const card = {innerHTML:'', contains:element=>element===oldAction, querySelector:()=>null};
 let blurred = 0;
