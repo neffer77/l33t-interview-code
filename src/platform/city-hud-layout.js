@@ -234,6 +234,14 @@
          this expanded tray; the controls remain scrollable and reachable. */
       .hud-dock.hud-dock-open>*:not(.hud-dock-more){z-index:auto!important}
       .hud-dock.hud-dock-open{scroll-padding-bottom:49px}
+      /* Keep the independently native Customize control above a short
+         expanded dock, regardless of localized Buildings/currency widths.
+         The 8px bottom inset + 116px reserved lane leaves its top at
+         host y>=108px (Customize y54/62 + 44px). Collapsed/Campaign
+         behavior and the sticky Less action retain their existing lane. */
+      @media (max-width:899px) and (max-height:550px){
+        .phaser-city-host:has(>.r12-custom-fab):not(:has(>.p1-road-hud.show))>.hud-dock-open{box-sizing:border-box;max-height:calc(100% - 116px)}
+      }
       .hud-dock.hud-dock-open>.hud-dock-more{flex:0 0 100%;box-sizing:border-box;min-height:44px;
         position:sticky!important;bottom:0!important;z-index:3;margin:0!important;justify-content:center;background:#1d2c38}
       .hud-dock-more{min-width:44px;min-height:44px;padding:8px 12px;border:1px solid #35566a;

@@ -3756,6 +3756,7 @@ def check_road_planner(page, plot, out, reduced):
         expect(directory).not_to_be_visible();expect(receipt).to_be_visible()
         if not buildings.is_visible():more.tap()
         buildings.tap();expect(directory).to_be_visible();expect(receipt).not_to_be_visible()
+        directory.get_by_label('Filter buildings').select_option('all')
         row=directory.get_by_role('button',name=f'Locate Housing Block at plot {plot["x"]}, {plot["y"]}',exact=True)
         row.scroll_into_view_if_needed()
         hit=row.evaluate("""b=>{const r=b.getBoundingClientRect(),hits=[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)));

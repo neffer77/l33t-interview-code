@@ -349,6 +349,46 @@ def repair_route(browser,args,storage,site,width,height):
             return p.evaluate("""lot=>{const C=Codeopolis,g=C.game,w=g.world,s=g.state,t=w.tile(lot.x,lot.y),o=s.buildingOperations;
               return {at:t.placedAt,id:t.buildingId,level:w.buildingLevel(lot.x,lot.y),op:w.buildingOperationStatus(lot.x,lot.y),pending:o.pendingRepair,history:o.history,
               active:s.worldOriginMissions?.active||null,current:s.current,solved:[...s.solved],passes:s.codingRewards?.solves||0,owned:[...s.buildings],resources:C.ConceptResources.balances(s),attempt:s.attempts[s.current],board:CodeopolisPhonePractice.load(localStorage,CodeopolisPhonePractice.get(s.current),'mission')};}""",site)
+        def inspect_attention(expected_repair):
+            if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
+            fab=p.locator('#cityBuildingsFab')
+            p.wait_for_function("""()=>{const C=Codeopolis,w=C.game.world,rows=C.CityBuildingsUI.filter(C.CityBuildingsUI.model(w),'attention');
+              return document.querySelector('#cityBuildingsFab')?.dataset.attentionCount===String(rows.length);}""",timeout=15000)
+            def touch(control,selector):
+                control.scroll_into_view_if_needed()
+                hit=control.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                p.evaluate("""q=>{window.__attentionRepairTouch=null;document.addEventListener('pointerdown',e=>{const b=e.target.closest(q);if(b)window.__attentionRepairTouch={trusted:e.isTrusted,type:e.pointerType,at:b.dataset.placedAt||null};},{once:true,capture:true})}""",selector)
+                p.touchscreen.tap(hit['x'],hit['y'])
+                actual=p.evaluate('()=>window.__attentionRepairTouch')
+                assert actual and actual['trusted'] and actual['type']=='touch',(hit,actual)
+                return actual
+            if not fab.is_visible():p.locator('.hud-dock-more').tap()
+            before=current()
+            p.evaluate("""()=>{const C=Codeopolis,g=C.game,d=C.phaserCity.buildingsDirectory,read=()=>JSON.stringify([g.state.money,C.ConceptResources.balances(g.state),g.state.buildings,g.state.solved,g.state.attempts,g.state.assemblyEditorSources,g.state.current,g.state.codingRewards.history]);
+              window.__repairDirectoryLedger=[];for(const k of ['open','locate']){const old=d[k];d[k]=function(...args){const before=read();try{return old.apply(this,args)}finally{window.__repairDirectoryLedger.push({k,before,after:read()});d[k]=old}}}}""")
+            touch(fab,'#cityBuildingsFab')
+            panel=p.locator('#cityBuildingsPanel');expect(panel).to_be_visible()
+            count=int(fab.get_attribute('data-attention-count'))
+            assert not expected_repair or count>0,count
+            expect(panel.get_by_label('Filter buildings')).to_have_value('attention' if count else 'all')
+            if not expected_repair:panel.get_by_label('Filter buildings').select_option('all')
+            row=panel.get_by_role('button',name=f'Locate Recovery Park at plot {site["x"]}, {site["y"]}',exact=True)
+            expect(row).to_have_attribute('data-placed-at',str(wear['at']))
+            kinds=row.get_attribute('data-attention-kinds').split()
+            assert ('repair' in kinds)==expected_repair,(kinds,expected_repair)
+            if expected_repair:expect(row).to_contain_text('condition')
+            capture(p,args.out,f'directory-repair-attention-{width}-{expected_repair}.png')
+            native=touch(row,'.city-buildings-row');assert native['at']==str(wear['at']),native
+            expect(panel).to_be_hidden();expect(manager).to_be_visible()
+            assert p.evaluate('()=>Codeopolis.phaserCity.manager.selected().tile.placedAt')==wear['at']
+            trace=p.evaluate('()=>window.__repairDirectoryLedger')
+            assert [r['k'] for r in trace]==['open','locate'] and all(r['before']==r['after'] for r in trace),trace
+            after=current()
+            for k in ('at','id','level','current','solved','passes','owned','resources','attempt','board','pending','history'):assert before[k]==after[k],(k,before,after)
+            print('Exact earned Park maintenance through actual map directory, repair state and unchanged action boundary:',width,height,expected_repair,kinds,native,flush=True)
+            manager.get_by_role('button',name='Close',exact=True).tap()
+        inspect_attention(True)
         btn,hit=open_plot();offer=p.evaluate("lot=>Codeopolis.BuildingOperations.repairOffer(Codeopolis.game.state,Codeopolis.game.world,lot.x,lot.y)",site);assert offer['challenge'] and offer['placedAt']==wear['at'],offer
         challenge=offer['challenge'];cid=challenge['id'];title=challenge['title'];solution=p.evaluate("id=>referenceSolution(CHALLENGES.find(c=>c.id===id))",cid);assert solution,challenge
         before=current();p.evaluate("""()=>{window.__repairTouch=null;document.addEventListener('pointerdown',e=>{if(e.target.closest?.('[data-plot-repair-action]'))window.__repairTouch={trusted:e.isTrusted,type:e.pointerType};},{once:true,capture:true})}""")
@@ -396,6 +436,7 @@ def repair_route(browser,args,storage,site,width,height):
         capture(p,args.out,f'repair-receipt-{width}.png');reward.get_by_role('button',name='Review repaired plot',exact=True).tap();expect(shell).to_have_attribute('data-view','city');expect(manager).to_be_visible()
         assert p.evaluate("lot=>{const w=Codeopolis.game.world;return w.world.selected.x===lot.x&&w.world.selected.y===lot.y&&w.tile(lot.x,lot.y).placedAt===lot.at}",{**site,'at':wear['at']})
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p);cold=current();assert cold['history']==result['history'] and cold['passes']==result['passes'] and cold['at']==result['at'] and cold['board']==result['board'] and cold['attempt']==solved
+        inspect_attention(False)
         print(f'{width}×{height} actual earned commissioned Park, real upkeep condition fixture, trusted named repair, ordinary same-problem cancellation, wrong-judge rejection, same-origin reload, one actual judged repair/return and cold ledger: OK',flush=True)
 
 def route(browser,args):
