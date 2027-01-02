@@ -265,7 +265,7 @@ def verify_dispatch(browser, args):
         board.locator('[data-pp-tile]').first.tap()
         board.get_by_role('button', name='Add to end', exact=True).tap()
         piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         before = progress(page)
         rewards = lambda: page.evaluate("() => JSON.stringify([state.codingRewards, state.learningResources, state.approachPractice])")
         initial_rewards = rewards()
@@ -337,7 +337,7 @@ def verify_dispatch(browser, args):
 
         # The new case must wait for first dispatch feedback, not another
         # scenario or repeat. Move only the browser clock, never the saved date.
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         dispatch_record = lambda: page.evaluate("() => JSON.parse(localStorage.getItem('codeopolis.dispatchTransfer.v1'))")
         first_dispatch = dispatch_record()
         assert first_dispatch['began'] and first_dispatch['answer'] is None
@@ -985,7 +985,7 @@ def verify_anytime_python_practice(browser,args):
             touch(board.locator('[data-pp-tile]').first)
             touch(board.get_by_role('button',name='Add to end',exact=True))
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            touch(board.get_by_role('button',name='Write Python',exact=True))
+            touch(board.get_by_role('button',name='Keep typed draft',exact=True))
             name=lambda label:panel.get_by_role('button',name=label,exact=True)
             touch(page.get_by_role('button',name='Think first',exact=True))
             touch(name('Show choices'))
@@ -1134,7 +1134,7 @@ def verify_anytime_python_practice(browser,args):
             expect(editor).to_have_value(DRAFT)
             touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            touch(board.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(DRAFT)
+            touch(board.get_by_role('button',name='Keep typed draft',exact=True));expect(editor).to_have_value(DRAFT)
             assert ordinary()==baseline and missed_bytes()==saved
             if args.out:
                 tab('learning');touch(button('Mixed practice · 20 cards'))
@@ -1211,7 +1211,7 @@ def verify_missed_operation_recall(browser,args,width,height):
         touch(board.locator('[data-pp-tile]').first)
         touch(board.get_by_role('button',name='Add to end',exact=True))
         piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-        touch(board.get_by_role('button',name='Write Python',exact=True))
+        touch(board.get_by_role('button',name='Keep typed draft',exact=True))
         expect(editor).to_have_value(DRAFT)
         touch(page.get_by_role('button',name='Think first',exact=True))
         expect(name('Missed operations')).to_have_count(0)
@@ -1363,7 +1363,7 @@ def verify_missed_operation_recall(browser,args,width,height):
         assert record()==final and ledger()==before
         touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-        touch(board.get_by_role('button',name='Write Python',exact=True))
+        touch(board.get_by_role('button',name='Keep typed draft',exact=True))
         expect(editor).to_have_value(DRAFT)
         assert ledger()==before and record()==final,(before,ledger(),final,record())
         tab=shell.locator('ion-tab-button[data-tab="stats"]')
@@ -1395,7 +1395,7 @@ def verify_dictionary_layout(browser,args,width,height):
         board.locator('[data-pp-tile]').first.tap()
         board.get_by_role('button', name='Add to end', exact=True).tap()
         piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(DRAFT)
         baseline = progress(page)
         entry.tap()
@@ -1525,7 +1525,7 @@ def verify_dictionary_layout(browser,args,width,height):
         assert progress(page) == baseline
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(DRAFT)
         submit = page.get_by_role('button', name='Submit mission', exact=True)
         expect(submit).to_be_enabled(timeout=60000)
@@ -1566,7 +1566,7 @@ def verify_set_operations(browser, args):
         board.locator('[data-pp-tile]').first.tap()
         board.get_by_role('button', name='Add to end', exact=True).tap()
         piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
 
         def score():
@@ -1634,7 +1634,7 @@ def verify_set_operations(browser, args):
             page.screenshot(path=str(args.out / 'contains-duplicate-set-operations-390x500.png'))
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
 
         solution = "def contains_duplicate(nums):\n    seen = set()\n    for n in nums:\n        if n in seen:\n            return True\n        seen.add(n)\n    return False"
@@ -1675,7 +1675,7 @@ def verify_queue_operations(browser, args):
         board.locator('[data-pp-tile]').first.tap()
         board.get_by_role('button', name='Add to end', exact=True).tap()
         piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
 
         def score():
@@ -1691,7 +1691,7 @@ def verify_queue_operations(browser, args):
         panel.get_by_role('button', name='This job', exact=True).tap()
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
         assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'level-order')")
         assert score() == baseline
@@ -1744,7 +1744,7 @@ def verify_queue_operations(browser, args):
             page.screenshot(path=str(args.out / 'level-order-queue-390x500.png'))
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
         solution = """def level_order(root):
     from collections import deque
@@ -1802,7 +1802,7 @@ def verify_recursion_operations(browser, args):
         board.locator('[data-pp-tile]').first.tap()
         board.get_by_role('button', name='Add to end', exact=True).tap()
         piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
 
         def score():
@@ -1818,7 +1818,7 @@ def verify_recursion_operations(browser, args):
         panel.get_by_role('button', name='This job', exact=True).tap()
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
         assert not page.evaluate("() => Object.hasOwn(state.approachPractice || {}, 'max-depth-tree')")
         assert score() == baseline
@@ -1872,7 +1872,7 @@ def verify_recursion_operations(browser, args):
             page.screenshot(path=str(args.out / 'max-depth-recursion-390x500.png'))
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
         solution = """def max_depth(root):
     if root is None:
@@ -1978,7 +1978,7 @@ def verify_island_guards(browser, args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button', name='Add to end', exact=True).tap()
             piece = board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button', name='Write Python', exact=True).tap()
+            board.get_by_role('button', name='Keep typed draft', exact=True).tap()
             expect(editor).to_have_value(typed)
 
             def score():
@@ -2040,7 +2040,7 @@ def verify_island_guards(browser, args):
             assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
             panel.get_by_role('button', name='Assemble', exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', piece)
-            board.get_by_role('button', name='Write Python', exact=True).tap()
+            board.get_by_role('button', name='Keep typed draft', exact=True).tap()
             expect(editor).to_have_value(typed)
 
             if width == 390:
@@ -2096,7 +2096,7 @@ def verify_final_stack(browser, args):
         tab.locator('.pp-switch').get_by_role('button', name='Assemble', exact=True).tap()
         board.locator('[data-pp-tile="pairs"]').tap()
         board.get_by_role('button', name='Add to end', exact=True).tap()
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
         editor.blur()
 
@@ -2196,7 +2196,7 @@ def verify_final_stack(browser, args):
         expect(trace).to_have_count(0)
         panel.get_by_role('button', name='Assemble', exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece', 'pairs')
-        board.get_by_role('button', name='Write Python', exact=True).tap()
+        board.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(typed)
         editor.blur()
         booted.tap()
@@ -2264,7 +2264,7 @@ def verify_three_sum(browser, args):
             page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
             board.locator('[data-pp-tile="setup"]').tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(typed)
             def score():
                 return (progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})"))
@@ -2318,7 +2318,7 @@ def verify_three_sum(browser, args):
             assert score()==base,'Warmup must not issue city progress or credit'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece="setup"]')).to_have_count(1)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(typed)
             editor.fill(solution);editor.blur()
             submit=page.get_by_role('button',name='Submit mission',exact=True)
@@ -2402,12 +2402,12 @@ def verify_island_bfs(browser, args):
                 # click handler models a browser retarget outside that button.
                 page.evaluate('''()=>{
                   window.addEventListener('click',event=>{
-                    if(event.isTrusted&&event.target.closest?.('button[data-pp-action="write"]')){
+                    if(event.isTrusted&&event.target.closest?.('button[data-pp-action="write-no-copy"]')){
                       event.preventDefault();event.stopImmediatePropagation();
                     }
                   },{once:true,capture:true});
                 }''')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             try:
                 expect(board).not_to_be_visible(timeout=3000)
                 expect(editor).to_be_visible()
@@ -2495,7 +2495,7 @@ def verify_island_bfs(browser, args):
             assert score()==base
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(typed)
             editor.fill(solution);editor.blur()
             submit=page.get_by_role('button',name='Submit mission',exact=True)
@@ -2527,7 +2527,7 @@ def verify_heap_operations(browser, args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2560,7 +2560,7 @@ def verify_heap_operations(browser, args):
             assert progress(page)==before,'Heap operation practice must not earn a payout or Python mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: K Closest heap operations clue-first, wrong retry, real redraw, four concrete Python operations and both drafts with no coding rewards: OK',flush=True)
@@ -2584,7 +2584,7 @@ def verify_linked_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2615,7 +2615,7 @@ def verify_linked_operations(browser,args):
             assert progress(page)==before,'Linked-list practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Remove Nth four concrete pointer operations, head-removal correction and both drafts without coding reward: OK',flush=True)
@@ -2639,7 +2639,7 @@ def verify_schedule_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2670,7 +2670,7 @@ def verify_schedule_operations(browser,args):
             assert progress(page)==before,'Task Scheduler practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Task Scheduler four concrete frequency operations, span-only correction and both drafts without coding reward: OK',flush=True)
@@ -2694,7 +2694,7 @@ def verify_trie_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2725,7 +2725,7 @@ def verify_trie_operations(browser,args):
             assert progress(page)==before,'Implement Trie practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Implement Trie four concrete trie operations, prefix-only correction and both drafts without coding reward: OK',flush=True)
@@ -2749,7 +2749,7 @@ def verify_wildcard_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2789,7 +2789,7 @@ def verify_wildcard_operations(browser,args):
             assert progress(page)==before,'Design Add and Search Words practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Design Add and Search Words four concrete DFS operations, first-sibling correction and both drafts without coding reward: OK',flush=True)
@@ -2813,7 +2813,7 @@ def verify_median_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2844,7 +2844,7 @@ def verify_median_operations(browser,args):
             assert progress(page)==before,'Find Median from Data Stream practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Find Median from Data Stream four concrete heap operations, sign correction and both drafts without coding reward: OK',flush=True)
@@ -2868,7 +2868,7 @@ def verify_temperatures_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2904,7 +2904,7 @@ def verify_temperatures_operations(browser,args):
             assert progress(page)==before,'Daily Temperatures practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Daily Temperatures four concrete monotonic stack operations, equal-temperature correction and both drafts without coding reward: OK',flush=True)
@@ -2928,7 +2928,7 @@ def verify_course_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -2964,7 +2964,7 @@ def verify_course_operations(browser,args):
             assert progress(page)==before,'Course Schedule practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Course Schedule five concrete topological operations, reversed-edge correction and both drafts without coding reward: OK',flush=True)
@@ -2988,7 +2988,7 @@ def verify_coin_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -3025,7 +3025,7 @@ def verify_coin_operations(browser,args):
             assert progress(page)==before,'Coin Change practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Coin Change five concrete dynamic programming operations, Python negative-index correction and both drafts without coding reward: OK',flush=True)
@@ -3049,7 +3049,7 @@ def verify_window_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -3086,7 +3086,7 @@ def verify_window_operations(browser,args):
             assert progress(page)==before,'Sliding window practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Longest Substring five concrete sliding-window operations, while-versus-if correction and both drafts without coding reward: OK',flush=True)
@@ -3110,7 +3110,7 @@ def verify_min_window_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -3147,7 +3147,7 @@ def verify_min_window_operations(browser,args):
             assert progress(page)==before,'Minimum Window practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Minimum Window six concrete multiset sliding-window operations, presence-only correction and both drafts without coding reward: OK',flush=True)
@@ -3260,7 +3260,7 @@ def verify_valid_anagram_operations(browser,args):
             expect(board.get_by_role('heading',name='Valid Anagram',exact=True)).to_be_visible()
             board.locator('[data-pp-tile="length"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','length')
-            board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
             partial=boundary();assert partial['board']['order']==['length']
             assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
             entry.tap();panel.get_by_role('button',name='Show choices',exact=True).tap()
@@ -3292,7 +3292,7 @@ def verify_valid_anagram_operations(browser,args):
             assert boundary()==partial,'Optional frequency operations changed typed/Assemble/library drafts, learning evidence, progress or reward ledger'
             if args.out:page.screenshot(path=str(args.out/f'valid-anagram-{width}-trace.png'))
             panel.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','length')
-            board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
             assert boundary()==partial and page.evaluate("()=>!state.solved.includes('valid-anagram')")
             print(f'{width}x{height}: established Age III fixture (not earned age), actual judges earned Binary Search and Contains Duplicate prerequisites, genuine eligible Valid Anagram and trusted signed-frequency correction/reload; all drafts, skill and reward ledger unchanged: OK',flush=True)
 
@@ -3328,7 +3328,7 @@ def verify_minimum_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -3388,7 +3388,7 @@ def verify_minimum_operations(browser,args):
             assert boundary()==ledger,'Find Minimum in Rotated Sorted Array operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Find Minimum in Rotated Sorted Array six optional minimum-boundary operations, trusted strict guard, midpoint retention and value return correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -3426,7 +3426,7 @@ def verify_histogram_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -3510,7 +3510,7 @@ def verify_histogram_operations(browser,args):
             assert boundary()==ledger,'Largest Rectangle in Histogram operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Largest Rectangle in Histogram eight optional monotonic stack operations, trusted sentinel, repeated pops, inherited start and exclusive-width correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -3548,7 +3548,7 @@ def verify_last_stone_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -3643,7 +3643,7 @@ def verify_last_stone_operations(browser,args):
             assert boundary()==ledger,'Last Stone Weight operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Last Stone Weight seven optional heap smash operations, trusted heapify-return, sign, two-pop guard and cancellation correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -3735,7 +3735,7 @@ def verify_last_stone_operations(browser,args):
             touch(panel.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(draft)
             touch(page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True))
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            touch(board.get_by_role('button',name='Write Python',exact=True));expect(editor).to_have_value(draft)
+            touch(board.get_by_role('button',name='Keep typed draft',exact=True));expect(editor).to_have_value(draft)
             progress_tab()
             expect(progress_card).to_contain_text('1 operation due')
             expect(action).to_have_attribute('data-operation-id','lastStone-heapify')
@@ -3777,7 +3777,7 @@ def verify_middle_list_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -3846,7 +3846,7 @@ def verify_middle_list_operations(browser,args):
             assert boundary()==ledger,'Middle of the Linked List operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Middle of the Linked List five optional fast/slow pointer operations, trusted unsafe guard, mutation and second-middle correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -3884,7 +3884,7 @@ def verify_reverse_list_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -3963,7 +3963,7 @@ def verify_reverse_list_operations(browser,args):
             assert boundary()==ledger,'Reverse Linked List operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Reverse Linked List seven optional linked-list reversal operations, trusted prefix/None/saved-link/rewire/advance/return correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4001,7 +4001,7 @@ def verify_merge_lists_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4080,7 +4080,7 @@ def verify_merge_lists_operations(browser,args):
             assert boundary()==ledger,'Merge Two Sorted Lists operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Merge Two Sorted Lists seven optional linked-list merge operations, trusted sentinel/None/link/tail/remainder correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4118,7 +4118,7 @@ def verify_redundant_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4198,7 +4198,7 @@ def verify_redundant_operations(browser,args):
             assert boundary()==ledger,'Redundant Connection operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Redundant Connection eight optional Union Find operations, trusted setup/path/representative/size correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4235,7 +4235,7 @@ def verify_components_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4315,7 +4315,7 @@ def verify_components_operations(browser,args):
             assert boundary()==ledger,'Number of Connected Components operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Number of Connected Components eight optional adjacency/DFS operations, trusted list/direction/isolate/seen correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4351,7 +4351,7 @@ def verify_same_tree_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4420,7 +4420,7 @@ def verify_same_tree_operations(browser,args):
             assert boundary()==ledger,'Same Tree operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Same Tree five optional recursive equality operations, trusted None/value/shape/AND correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4456,7 +4456,7 @@ def verify_invert_tree_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4523,7 +4523,7 @@ def verify_invert_tree_operations(browser,args):
             assert boundary()==ledger,'Invert Binary Tree operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Invert Binary Tree five optional recursive mirror operations, trusted None/descendant/alias/return correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4559,7 +4559,7 @@ def verify_validate_bst_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4630,7 +4630,7 @@ def verify_validate_bst_operations(browser,args):
             assert boundary()==ledger,'Validate BST operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Validate BST seven optional recursive bound operations, trusted duplicate/ancestor-limit correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4666,7 +4666,7 @@ def verify_kth_bst_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4741,7 +4741,7 @@ def verify_kth_bst_operations(browser,args):
             assert boundary()==ledger,'Kth Smallest BST operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Kth Smallest BST seven optional inorder operations, trusted node/FIFO/rank/return correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4777,7 +4777,7 @@ def verify_lca_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4847,7 +4847,7 @@ def verify_lca_operations(browser,args):
             assert boundary()==ledger,'LCA operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: LCA six optional node-walk operations, trusted OR/equality/node-reference correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4883,7 +4883,7 @@ def verify_subsets_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -4943,7 +4943,7 @@ def verify_subsets_operations(browser,args):
             assert boundary()==ledger,'Subsets operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Subsets five optional include/exclude operations, trusted seed/alias/overwrite correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -4979,7 +4979,7 @@ def verify_palindrome_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5043,7 +5043,7 @@ def verify_palindrome_operations(browser,args):
             assert boundary()==ledger,'Palindrome operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Valid Palindrome seven optional two-pointer operations, trusted digit/case/early-return correction and reload, both draft modes and no rewards: OK',flush=True)
@@ -5079,7 +5079,7 @@ def verify_top_k_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5138,7 +5138,7 @@ def verify_top_k_operations(browser,args):
             assert boundary()==ledger,'Top K operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Top K Frequent eight optional Counter/min-heap operations, trusted priority correction/reload and strict cap, both draft modes and no rewards: OK',flush=True)
@@ -5174,7 +5174,7 @@ def verify_combo_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5246,7 +5246,7 @@ def verify_combo_operations(browser,args):
             assert boundary()==ledger,'Combination Sum operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Combination Sum nine optional backtracking operations, trusted touch correction, reload, copy-not-alias, unsorted skip, repeated use and undo before skip, both draft modes and no rewards: OK',flush=True)
@@ -5283,7 +5283,7 @@ def verify_kth_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5351,7 +5351,7 @@ def verify_kth_operations(browser,args):
             assert boundary()==ledger,'Kth Largest Element operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Kth Largest Element seven optional bounded min-heap operations, trusted touch correction, reload, fake zeros, strict capacity and root removal, duplicate negative ranks, both draft modes and no rewards: OK',flush=True)
@@ -5388,7 +5388,7 @@ def verify_meeting_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5448,7 +5448,7 @@ def verify_meeting_operations(browser,args):
             assert boundary()==ledger,'Meeting Rooms operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Meeting Rooms six optional interval operations, trusted touch correction, reload, touching boundaries and early acceptance, empty/single, both draft modes and no rewards: OK',flush=True)
@@ -5485,7 +5485,7 @@ def verify_oranges_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5560,7 +5560,7 @@ def verify_oranges_operations(browser,args):
             assert boundary()==ledger,'Rotting Oranges operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Rotting Oranges nine optional multi-source BFS operations, trusted touch correction, reload, wrong source, unbounded wave, negative wrap and duplicate enqueue, empty/unreachable, both draft modes and no rewards: OK',flush=True)
@@ -5597,7 +5597,7 @@ def verify_min_path_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5669,7 +5669,7 @@ def verify_min_path_operations(browser,args):
             assert boundary()==ledger,'Minimum Path Sum operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Minimum Path Sum eight optional minimum-path operations, trusted touch correction, reload, wrong boundary, reverse scan, raw neighbor and skipped weight, single-axis zero, both draft modes and no rewards: OK',flush=True)
@@ -5706,7 +5706,7 @@ def verify_partition_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5774,7 +5774,7 @@ def verify_partition_operations(browser,args):
             assert boundary()==ledger,'Partition Equal Subset Sum operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Partition Equal Subset Sum eight optional subset-sum operations, trusted touch correction, reload, wrong seed, reused item and overwritten old sums, odd totals and membership, both draft modes and no rewards: OK',flush=True)
@@ -5811,7 +5811,7 @@ def verify_lis_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5882,7 +5882,7 @@ def verify_lis_operations(browser,args):
             assert boundary()==ledger,'Longest Increasing Subsequence operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Longest Increasing Subsequence eight optional smallest tails operations, trusted touch correction, reload, wrong sort, duplicates and no-replace errors, minimal endings and empty input, both draft modes and no rewards: OK',flush=True)
@@ -5919,7 +5919,7 @@ def verify_paths_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -5987,7 +5987,7 @@ def verify_paths_operations(browser,args):
             assert boundary()==ledger,'Unique Paths operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Unique Paths seven optional rolling row operations, trusted touch correction, reload, reverse scan, overwrite and reset errors, single row/column boundary, both draft modes and no rewards: OK',flush=True)
@@ -6024,7 +6024,7 @@ def verify_decode_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6093,7 +6093,7 @@ def verify_decode_operations(browser,args):
             assert boundary()==ledger,'Decode Ways operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Decode Ways nine optional rolling DP operations, trusted touch correction, reload, zero/pair errors, simultaneous prefix counts, both draft modes and no rewards: OK',flush=True)
@@ -6130,7 +6130,7 @@ def verify_jump_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6195,7 +6195,7 @@ def verify_jump_operations(browser,args):
             assert boundary()==ledger,'Jump Game operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Jump Game seven optional operations, native touch correction, reload, unreachable guard, max not overwrite, last threshold and contrasting zero cases, both draft modes and no rewards: OK',flush=True)
@@ -6232,7 +6232,7 @@ def verify_container_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6290,7 +6290,7 @@ def verify_container_operations(browser,args):
             assert boundary()==ledger,'Container With Most Water operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Container With Most Water seven optional operations, native touch correction, reload, width, shorter-wall bound, either tie move and no-pair cases, both draft modes and no rewards: OK',flush=True)
@@ -6327,7 +6327,7 @@ def verify_anagram_group_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6380,7 +6380,7 @@ def verify_anagram_group_operations(browser,args):
             assert boundary()==ledger,'Group Anagrams operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Group Anagrams six optional operations, native touch correction, reload, tuple hashability, repeated letters, duplicates and empty cases, both draft modes and no rewards: OK',flush=True)
@@ -6417,7 +6417,7 @@ def verify_rotated_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6468,7 +6468,7 @@ def verify_rotated_operations(browser,args):
             assert boundary()==ledger,'Search in Rotated Sorted Array operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Search in Rotated Sorted Array seven optional operations, native touch correction, reload, left/right sorted boundaries, endpoints, singleton and absent cases, both draft modes and no rewards: OK',flush=True)
@@ -6505,7 +6505,7 @@ def verify_word_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6558,7 +6558,7 @@ def verify_word_operations(browser,args):
             assert boundary()==ledger,'Word Search operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Word Search seven optional operations, native touch correction, reload, ragged bounds, minimal ABB/BBA backtracking and classic cases, both draft modes and no rewards: OK',flush=True)
@@ -6595,7 +6595,7 @@ def verify_robber_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6646,7 +6646,7 @@ def verify_robber_operations(browser,args):
             assert boundary()==ledger,'House Robber operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: House Robber six optional operations, native touch correction, reload, empty/zero/one and mixed-parity cases, both draft modes and no rewards: OK',flush=True)
@@ -6683,7 +6683,7 @@ def verify_merge_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6737,7 +6737,7 @@ def verify_merge_operations(browser,args):
             assert boundary()==ledger,'Merge Intervals operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Merge Intervals six optional operations, native touch correction, reload, touching, nested and zero-length cases, both draft modes and no rewards: OK',flush=True)
@@ -6774,7 +6774,7 @@ def verify_product_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             page.wait_for_function('()=>!!Codeopolis.game?.state')
             def boundary():
@@ -6821,7 +6821,7 @@ def verify_product_operations(browser,args):
             assert boundary()==ledger,'Product operations must not change current job, resources, hint or scratch/dispatch unlocks'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
             print(f'{width}x{height}: Product of Array Except Self six optional operations, native touch correction, reload, one/two zero cases, both draft modes and no rewards: OK',flush=True)
@@ -6845,7 +6845,7 @@ def verify_subarray_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -6882,7 +6882,7 @@ def verify_subarray_operations(browser,args):
             assert progress(page)==before,'Minimum Size Subarray practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Minimum Size Subarray six concrete positive sum sliding-window operations, repeated shrink correction and both drafts without coding reward: OK',flush=True)
@@ -6906,7 +6906,7 @@ def verify_replacement_operations(browser,args):
             board.locator('[data-pp-tile]').first.tap()
             board.get_by_role('button',name='Add to end',exact=True).tap()
             piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece')
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             before=progress(page)
             page.get_by_role('button',name='Think first',exact=True).tap()
@@ -6943,7 +6943,7 @@ def verify_replacement_operations(browser,args):
             assert progress(page)==before,'Character Replacement practice must not pay coding rewards or count mastery'
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Character Replacement six concrete budget operations, equality guard correction and both drafts without coding reward: OK',flush=True)

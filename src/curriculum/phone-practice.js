@@ -1046,6 +1046,40 @@
     catch { return false; }
   }
 
+  // Handoff is a pure plan. Only the existing Code editor's same-job UI
+  // may persist it. Keep the six most recent unique typed drafts verbatim.
+  const editorBackupLimit = 6;
+  function editorBackups(state,id) {
+    const list=state?.assemblyTypedBackups?.[id];
+    return Array.isArray(list)?[...new Set(list.filter(value=>typeof value==='string'))].slice(0,editorBackupLimit):[];
+  }
+  function editorPlan(state,id,starter,current,request) {
+    const exercise=get(id);
+    if(!exercise||exercise.mode!=='tiles'||(!exercise.mission&&id!=='two-sum')||typeof current!=='string'||!request)return null;
+    const oldSource=state?.assemblyEditorSources?.[id],backups=editorBackups(state,id);
+    const restoring=Object.hasOwn(request,'restore');
+    const draft=restoring?request.restore:request.source;
+    if(typeof draft!=='string'||(restoring?typeof oldSource!=='string'||!backups.includes(draft):!draft))return null;
+    const source=restoring?oldSource:draft;
+    // The unchanged generated editor is already represented on its board;
+    // do not bury earlier typed work when tapping Write Python repeatedly.
+    const saveCurrent=current!==starter&&current!==draft&&current!==oldSource;
+    return {draft,source,backups:saveCurrent?[current,...backups.filter(v=>v!==current)].slice(0,editorBackupLimit):backups};
+  }
+
+  // These are narrow, source-grounded explanations after the real judge
+  // rejects a board. They do not assess correctness or change its verdict.
+  function sourceAdvice(id,source,failure) {
+    if(id!=='binary-search'||typeof source!=='string')return '';
+    const lines=source.split('\n'),at=text=>lines.findIndex(line=>line.trim()===text);
+    const mid=at('mid = (lo + hi) // 2'),loop=at('for _ in range(len(nums).bit_length()):');
+    if(/IndentationError|unexpected indent/i.test(String(failure))&&mid>=0&&(loop<0||mid<loop)&&/^ {8}/.test(lines[mid]))
+      return 'The mid line is indented as a loop body but appears before its loop. Move mid inside the search loop, after checking the range is not empty.';
+    const singleton=at('if lo == hi:'),found=at('if nums[mid] == target:');
+    if(singleton>=0&&found>=0&&singleton<found)return 'When lo equals hi, one index remains. Check that candidate before breaking; equality of the bounds does not mean the search is finished.';
+    return '';
+  }
+
   const boundedText = value => typeof value === 'string' ? value.slice(0, 180) : '';
   function verdict(result, expectedCount, privateCases) {
     if (!Number.isInteger(expectedCount) || expectedCount < 1 || !result || result.timedOut || result.fatal) {
@@ -1072,5 +1106,5 @@
     return { kind: failed.length ? 'fail' : 'pass', failed, count: expectedCount };
   }
 
-  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, resolveRoute, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, acceptedFingerprint, canCelebrateAcceptance, gapKeys, gapLimit, canInsertGapKey });
+  window.CodeopolisPhonePractice = Object.freeze({ challengeIds, coverage, resolveRoute, get, tileFor, fresh, restore, change, code, ready, load, save, clear, verdict, editorPlan, editorBackups, editorBackupLimit, sourceAdvice, acceptedFingerprint, canCelebrateAcceptance, gapKeys, gapLimit, canInsertGapKey });
 })(window);

@@ -107,7 +107,7 @@ def insertion_recall(browser,args,width,height,earned_storage):
         expect(board.get_by_role('heading',name=title,exact=True)).to_be_visible()
         board.locator('[data-pp-tile="bounds"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
         expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
-        board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+        board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
         partial=boundary();assert partial['board']['order']==['bounds']
         assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
         entry.tap();card.get_by_role('button',name='Show choices',exact=True).tap()
@@ -146,7 +146,7 @@ def insertion_recall(browser,args,width,height,earned_storage):
         assert page.evaluate("()=>state.approachPractice['search-insert']")== 'lower-bound-index'
         shot(page,args,f'age-one-search-insert-operations-{width}.png')
         card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
-        board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+        board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
         assert boundary()==partial
         print(f'{width}x{height}: genuinely unlocked Age I Search Insert Position, trusted lower-bound corrections/reload, both exact drafts and no independent progress, reward or spend: OK',flush=True)
 

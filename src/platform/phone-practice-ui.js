@@ -384,27 +384,79 @@
     return (sameMission(view) || sameStarter(view)) && view.exercise?.mode === 'tiles'
       && view.draft.order.length > 0 && view.parent.id === liveChallenge()?.id && view.editor.isConnected;
   }
-  function hasTypedChanges(view) {
-    const value = view.editor.value;
-    return value.trim() !== '' && value !== view.parent.starter
-      && value !== state.assemblyEditorSources?.[view.parent.id];
+  function applyEditorPlan(view,plan) {
+    if(!plan||view!==active||view.parent.id!==liveChallenge()?.id||!view.editor.isConnected)return false;
+    const id=view.parent.id,keys=['attempts','assemblyEditorSources','assemblyTypedBackups'];
+    const prior=keys.map(key=>[key,Object.hasOwn(state,key),state[key]]);
+    // Write one durable save containing all three parts before touching the
+    // visible editor. A storage failure leaves the prior typed draft intact.
+    state.attempts={...state.attempts,[id]:plan.draft};
+    state.assemblyEditorSources={...state.assemblyEditorSources,[id]:plan.source};
+    state.assemblyTypedBackups={...state.assemblyTypedBackups,[id]:plan.backups};
+    try{persist(false)}catch{
+      for(const [key,had,value] of prior)if(had)state[key]=value;else delete state[key];
+      return false;
+    }
+    view.editor.value=plan.draft;
+    // Existing input handling owns typed judge cancellation, neighborhood
+    // draft tracking and editor syntax updates. Do not bypass it.
+    view.editor.dispatchEvent(new Event('input',{bubbles:true}));
+    return true;
   }
+
+  function syncEditorRecovery(view) {
+    const region=view.recovery;
+    if(!region)return;
+    const id=view.parent.id,backups=M.editorBackups(state,id),assisted=typeof state.assemblyEditorSources?.[id]==='string';
+    const mock=!!mockScoring(view),key=JSON.stringify([backups,assisted,mock]);
+    if(view.recoveryKey===key)return;
+    view.recoveryKey=key;view.recoveryCopies=backups;
+    region.replaceChildren();region.hidden=!assisted&&!backups.length;
+    if(region.hidden)return;
+    if(assisted&&!mock)region.append(el('p','pp-subtle','Assemble-assisted Python. Editing or restoring a draft does not count as independent work.'));
+    if(backups.length){
+      const label=el('p','pp-subtle','Previous typed drafts saved for this mission (last '+M.editorBackupLimit+').');
+      region.append(label,button('Restore previous typed draft','restore-typed',{id:'0'}));
+      if(backups.length>1){
+        const versions=el('details','pp-preview');
+        versions.append(el('summary',null,'Older typed drafts'));
+        for(let i=1;i<backups.length;i++){
+          const preview=(backups[i].split('\n').find((line,j)=>j>0&&line.trim())||backups[i]||'(blank draft)').trim().slice(0,72);
+          versions.append(el('p','pp-subtle',preview),button('Restore typed draft '+(i+1),'restore-typed',{id:String(i)}));
+        }
+        region.append(versions);
+      }
+    }
+  }
+  function restoreTyped(view,index){
+    if(view.exercise||view.prep||view.scratchRound||view.switcher.hidden||!Number.isInteger(index))return;
+    const draft=view.recoveryCopies?.[index],current=M.editorBackups(state,view.parent.id);
+    if(typeof draft!=='string'||current[index]!==draft)return syncEditorRecovery(view);
+    const plan=M.editorPlan(state,view.parent.id,view.parent.starter,view.editor.value,{restore:draft});
+    if(!applyEditorPlan(view,plan)){
+      const note=el('p','pp-notice pp-notice--fail','This device could not save the restored draft. Your editor is unchanged.');
+      note.setAttribute('role','status');view.recovery.append(note);return;
+    }
+    syncEditorRecovery(view);view.editor.focus({preventScroll:true});
+  }
+
   function writePython(view, replace = false, carry = true) {
+    if (carry && canCarryDraft(view) && (!mockScoring(view) || replace)) {
+      const source=M.code(view.exercise,view.draft);
+      const plan=M.editorPlan(state,view.parent.id,view.parent.starter,view.editor.value,{source});
+      if(!applyEditorPlan(view,plan)){
+        setNotice(view,'Could not save the handoff. Your typed draft is unchanged; try again.','fail');
+        return;
+      }
+    }
     if ((sameMission(view) || sameStarter(view)) && view.exercise?.mode === 'tiles') {
       pendingBoardUndo = view.history.length ? {
         parent: view.parent.id, exercise: view.exercise, scope: view.scope,
         snapshot: JSON.stringify(view.draft), history: view.history.slice(),
       } : null;
     }
-    if (carry && canCarryDraft(view) && (replace || !hasTypedChanges(view))) {
-      const source = M.code(view.exercise, view.draft);
-      // Keep this provenance after edits and reload; from-scratch practice
-      // uses a separate editor and must not see these pieces.
-      (state.assemblyEditorSources ||= {})[view.parent.id] = source;
-      view.editor.value = source;
-      view.editor.dispatchEvent(new Event('input', { bubbles: true }));
-    }
     close(view);
+    syncEditorRecovery(view);
     if (!carry) view.editor.scrollIntoView({ block: 'nearest' });
   }
 
@@ -1311,22 +1363,23 @@
     heading.lastElementChild.dataset.ppTitle = '';
     bar.append(heading, write);
     panel.append(bar, view.mockBoard);
-    if (canCarryDraft(view) && (mock || hasTypedChanges(view))) {
+    let handoffHint=null;
+    if (canCarryDraft(view)) {
       const choice = el('div', 'pp-row pp-reset');
-      if (view.transferConfirm) {
-        if (mock) {
+      if(mock){
+        if (view.transferConfirm) {
           const warning = 'This will replace your Python draft. Submissions for this problem will be marked assisted and won’t count toward timed mocks.';
           choice.append(el('span', null, warning), button('Copy as assisted Python', 'transfer'),
             button('Keep typed draft', 'cancel-transfer'));
         } else {
-          choice.append(el('span', null, 'Replace your typed draft with these pieces?'),
-            button('Replace typed draft', 'transfer'), button('Keep typed draft', 'cancel-transfer'));
+          choice.append(el('span', 'pp-subtle', 'You can return to Python without copying these pieces.'),
+            button('Use assembled Python', 'confirm-transfer'));
         }
-      } else {
-        choice.append(el('span', 'pp-subtle', mock ? 'You can return to Python without copying these pieces.' : 'Write Python keeps your typed draft.'),
-          button('Use assembled Python', 'confirm-transfer'));
+      }else{
+        choice.append(el('span','pp-subtle','Write Python copies these pieces, even if unfinished. Your prior typed draft stays recoverable.'));
+        choice.append(button('Keep typed draft','write-no-copy',{style:'pp-button pp-quiet'}));
       }
-      panel.append(choice);
+      if(mock)panel.append(choice);else handoffHint=choice;
     }
     if (exercise.mode === 'tiles' && view.scope === 'library') {
       const group = el('div', 'pp-row pp-exercises');
@@ -1357,6 +1410,8 @@
     actions.setAttribute('aria-label', 'Run assembled Python');
     actions.append(button('Run examples', 'run'), button('Check solution', 'check', { style: 'pp-button pp-primary' }));
     panel.append(actions);
+    // Do not push the primary judge controls below the short-phone viewport.
+    if(handoffHint)panel.append(handoffHint);
     const result = el('div', 'pp-result');
     view.runNote = el('p', 'pp-subtle pp-run-note');
     view.saveNote = el('p', 'pp-subtle', view.saveBlocked ? 'This device could not save the draft.' : '');
@@ -1472,11 +1527,11 @@
       } else if (result?.status === 'visible' && failure) {
         setNotice(live, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
       } else if (result?.status === 'hidden') {
-        const check = live.exercise.hiddenCheck || 'Check nested pairs, empty input, and where the final return belongs.';
+        const check = M.sourceAdvice?.(challenge.id,source,'hidden') || live.exercise.hiddenCheck || 'Check nested pairs, empty input, and where the final return belongs.';
         setNotice(live, 'Examples passed, but another test failed. ' + check, 'fail');
       } else if (result?.status === 'busy') {
         setNotice(live, 'A Python submission is still running. Try again in a moment.');
-      } else setNotice(live, result?.message || 'Python did not finish all the tests. Try again.', 'fail');
+      } else setNotice(live, [result?.message || 'Python did not finish all the tests. Try again.',M.sourceAdvice?.(challenge.id,source,result?.message)].filter(Boolean).join(' '), 'fail');
     } catch {
       if (currentRun()) setNotice(active, 'Python could not complete this run. Try again.', 'fail');
     } finally {
@@ -1551,7 +1606,7 @@
         const failure = visible.failed[0];
         setNotice(view, 'Example ' + (failure.index + 1) + ' · Expected ' + failure.expected + '. Got ' + (failure.error || failure.actual) + '.', 'fail');
       } else if (visible.kind !== 'pass') {
-        setNotice(view, visible.detail || 'Python did not finish the examples. Try again.', 'fail');
+        setNotice(view, [visible.detail || 'Python did not finish the examples. Try again.',M.sourceAdvice?.(challenge.id,source,visible.detail)].filter(Boolean).join(' '), 'fail');
       } else if (!includePrivate) {
         setNotice(view, 'Examples passed. Check the solution when you’re ready.', 'pass');
       } else {
@@ -1584,6 +1639,7 @@
     if (!control || control.disabled) return;
     const { ppAction: action, ppId: id, ppIndex: index } = control.dataset;
     if (view !== active) return;
+    if(action==='restore-typed')return restoreTyped(view,Number(id));
     if (action === 'paid-starter') {
       construction()?.resumePaidStarter?.(city()?.state, city()?.world, view.parent.id, id, { focusPlacement: event.detail === 0 });
       return syncPaidStarter(view);
@@ -1705,7 +1761,7 @@
       return;
     }
     if (!view.exercise) return;
-    if (action === 'mock-python') return writePython(view, false, false);
+    if (action === 'mock-python' || action === 'write-no-copy') return writePython(view, false, false);
     if (action === 'write') return writePython(view);
     if (action === 'back-code') return close(view, false);
     if (action === 'confirm-transfer' || action === 'cancel-transfer') {
@@ -1873,6 +1929,7 @@
       addScratchEntry(active);
       updateScratch(active);
       updateButtons(active);
+      syncEditorRecovery(active);
       restoreReturnFocus(active);
       return;
     }
@@ -1903,15 +1960,16 @@
     mockEntry.hidden = true;
     switcher.append(openPractice, mockEntry,
       el('span', 'pp-subtle', hasTiles
-        ? (parent.id === STARTER ? CITY_BRIEF : board.mission
-          ? 'Finish this mission with code pieces instead of typing every line.'
+        ? (parent.id === STARTER ? CITY_BRIEF + ' Assemble keeps its own saved code pieces.' : board.mission
+          ? 'Assemble resumes the saved code pieces, not a conversion of your typed Python.'
           : 'Practice with code pieces instead of typing every line.')
         : 'Try code pieces on separate practice problems. This does not switch your current mission.'));
     if (hasTiles && board.library) switcher.append(button('Practice library', 'library-open', { style: 'pp-button pp-quiet' }));
     const paidStarter = button('', 'paid-starter', { style: 'pp-button pp-paid-starter' });
     paidStarter.dataset.ppPaidStarter = '';
     paidStarter.hidden = true;
-    const view = { parent, editor, card, panel, approach, switcher, paidStarter, openPractice, mockEntry, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
+    const recovery=el('section','pp-editor-recovery');recovery.hidden=true;switcher.append(recovery);
+    const view = { parent, editor, card, panel, approach, switcher, paidStarter, openPractice, mockEntry, recovery, ticket: 0, noticeValue: '', noticeTone: '', busy: false };
     active = view;
     panel.addEventListener('click', event => handleClick(view, event));
     switcher.addEventListener('click', event => handleClick(view, event));
@@ -1921,6 +1979,7 @@
     syncMockScoring(view);
     syncNeighborhoodBrief(view);
     syncPaidStarter(view);
+    syncEditorRecovery(view);
     addScratchEntry(view);
     const route = readRoute();
     if (previous?.scratchRound) showScratch(view, previous.scratchRound, false);
@@ -1968,15 +2027,15 @@
       if(p.view!==active||!p.view.exercise||p.view.panel.hidden||
           p.view.parent.id!==liveChallenge()?.id||!p.view.editor.isConnected)return false;
       completed={x:p.x,y:p.y,id:p.id,at:performance.now()};
-      writePython(p.view);
+      writePython(p.view,false,p.action==='write');
       return true;
     }
     document.addEventListener('pointerdown',e=>{
       clearRelease();completed=null;press=null;
       if(!e.isTrusted||e.pointerType!=='touch'||!e.isPrimary)return;
-      const button=e.target.closest?.('button[data-pp-action="write"]');
+      const button=e.target.closest?.('button[data-pp-action="write"],button[data-pp-action="write-no-copy"]');
       if(button&&!button.disabled&&active?.exercise&&active.panel.contains(button))
-        press={button,view:active,id:e.pointerId,x:e.clientX,y:e.clientY};
+        press={button,action:button.dataset.ppAction,view:active,id:e.pointerId,x:e.clientX,y:e.clientY};
     },true);
     document.addEventListener('pointermove',e=>{
       if(press?.id===e.pointerId&&!near(press,e))press=null;
@@ -1987,8 +2046,8 @@
       const p=press;press=null;
       if(!e.isTrusted||!near(p,e)||e.target.closest?.('button')!==p.button||
           p.view!==active||!p.view.exercise||p.view.panel.hidden||!p.view.editor.isConnected||
-          !p.button.isConnected||p.button.dataset.ppAction!=='write'||p.button.disabled)return;
-      released={view:p.view,x:e.clientX,y:e.clientY,id:e.pointerId,at:performance.now()};
+          !p.button.isConnected||p.button.dataset.ppAction!==p.action||p.button.disabled)return;
+      released={view:p.view,action:p.action,x:e.clientX,y:e.clientY,id:e.pointerId,at:performance.now()};
       const token=released;
       wait=setTimeout(()=>{if(released===token)finish(token)},100);
     },true);

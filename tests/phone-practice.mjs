@@ -3502,3 +3502,47 @@ evidence=sampler.record(evidence,'4:1',false,true);
 assert.deepEqual(plain(sampler.summary(evidence)),{attempted:5,firstCorrect:2,firstCorrectWithoutChoices:1,usedChoices:4,retried:2,latestCorrect:4});
 assert.deepEqual(operationStorage,practiceBytes,'Mixed sampler does not write scheduled evidence');
 console.log('Python practice sampler: two disjoint five-card mixed-mode sets, seven distinct response steps, immutable first attempt and honest choices/retry accounting: OK');
+
+// Same-job Assemble/Write Python handoff: exact current board source, prior
+// typed draft recoverable, no mutation until the UI's durable transaction.
+{
+  const exercise=M.get('binary-search');
+  const partial=full(exercise,['bounds','mid']);
+  const source=M.code(exercise,partial);
+  const starter='def search(nums, target):\n    pass';
+  const typed='def search(nums, target):\n    for i, n in enumerate(nums):\n        if n == target:\n            return i\n    return -1\n';
+  const s={attempts:{'binary-search':typed,'max-profit':'other draft'},assemblyEditorSources:{'max-profit':'other source'},solved:[]};
+  const bytes=JSON.stringify(s);
+  const plan=M.editorPlan?.(s,exercise.id,starter,typed,{source});
+  assert.ok(plan,'ordinary same-mission partial board must produce a recoverable editor plan');
+  assert.deepEqual(plain(plan),{draft:source,source,backups:[typed]});
+  assert.equal(JSON.stringify(s),bytes,'planning cannot mutate any save field');
+  const imported={...s,attempts:{...s.attempts,'binary-search':source},assemblyEditorSources:{...s.assemblyEditorSources,'binary-search':source},assemblyTypedBackups:{'binary-search':plan.backups}};
+  const nextSource=M.code(exercise,full(exercise,['bounds','loop','empty','mid']));
+  const second=M.editorPlan(imported,exercise.id,starter,source,{source:nextSource});
+  assert.deepEqual(plain(second.backups),[typed],'unchanged imported Python must not bury prior typed work');
+  const edited=source+'# new typed edit\n';
+  const third=M.editorPlan(imported,exercise.id,starter,edited,{source:nextSource});
+  assert.deepEqual(plain(third.backups),[edited,typed]);
+  const restore=M.editorPlan({...imported,assemblyTypedBackups:{'binary-search':third.backups}},exercise.id,starter,nextSource,{restore:typed});
+  assert.equal(restore.draft,typed);assert.equal(restore.source,source,'restoring cannot clear assisted provenance');
+  assert.ok(restore.backups.includes(edited)&&restore.backups.includes(typed),'recovery must retain earlier typed drafts');
+  assert.equal(M.editorPlan(imported,exercise.id,starter,source,{restore:'unlisted'}),null);
+  const blank=M.editorPlan(s,exercise.id,starter,'',{source});
+  assert.deepEqual(plain(blank.backups),[''],'an intentional blank typed draft is still an exact recoverable version');
+  const oldHistory=Array.from({length:6},(_,i)=>'draft-'+i);
+  const bounded=M.editorPlan({...s,assemblyTypedBackups:{'binary-search':oldHistory}},exercise.id,starter,typed,{source});
+  assert.deepEqual(plain(bounded.backups),[typed,...oldHistory.slice(0,5)]);
+  assert.equal(M.editorPlan(s,'missing',starter,typed,{source}),null);
+  assert.equal(M.editorPlan(s,exercise.id,starter,typed,{source:''}),null);
+  const failed=spawnSync('python3',['-c',source],{encoding:'utf8'});
+  assert.notEqual(failed.status,0);assert.match(failed.stderr,/IndentationError/);
+  assert.match(M.sourceAdvice?.(exercise.id,source,'IndentationError: unexpected indent')||'',/mid.*inside.*loop/i);
+  const wrong=M.code(exercise,full(exercise,['bounds','loop','empty','mid','singleton','found','narrow','miss']));
+  const bad=spawnSync('python3',['-c',wrong+'\nassert search([5],5)==-1'],{encoding:'utf8'});assert.equal(bad.status,0,bad.stderr);
+  assert.match(M.sourceAdvice(exercise.id,wrong,'hidden'),/one.*index.*check/i);
+  const correct=M.code(exercise,full(exercise,['bounds','loop','empty','mid','found','singleton','narrow','miss']));
+  assert.equal(M.sourceAdvice(exercise.id,correct,'hidden'),'');
+  assert.equal(M.sourceAdvice('max-profit',source,'IndentationError'),'');
+  console.log('Ordinary exact partial board handoff, bounded typed recovery and durable provenance planning; Python-confirmed indentation/singleton misconceptions: OK');
+}

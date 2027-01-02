@@ -391,7 +391,7 @@ def assemble_followup_job(page, placed, editor, draft, challenge_id, prior_recei
     overlay=page.locator('#rewardOverlay')
     check=panel.get_by_role('button',name='Check solution',exact=True)
     status=panel.get_by_role('status')
-    write=panel.get_by_role('button',name='Write Python',exact=True)
+    write=panel.get_by_role('button',name='Keep typed draft',exact=True)
     back=overlay.get_by_role('button',name='Back to your block →',exact=True)
     card=page.locator('#p1BuildingManager').get_by_role('region',name='Neighborhood jobs',exact=True)
     verify_receipts=[*prior_receipts,spec['receipt']]
@@ -763,7 +763,7 @@ def shelf_python_operations(page,editor,placed,draft,out):
     entry.tap();card.get_by_role('button',name='Assemble',exact=True).tap()
     board.locator('[data-pp-tile="bounds"]').tap();board.get_by_role('button',name='Add to end',exact=True).tap()
     expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
-    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
     partial=state_without_passive_cash();assert partial['board']['order']==['bounds']
     assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
     entry.tap();card.get_by_role('button',name='Show choices',exact=True).tap()
@@ -800,7 +800,7 @@ def shelf_python_operations(page,editor,placed,draft,out):
     assert state_without_passive_cash()==partial,'Shelf operations altered actual origin, drafts, progress or reward ledger'
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-shelf-operations-{page.viewport_size["width"]}.png')))
     card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','bounds')
-    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
     assert state_without_passive_cash()==partial
     page.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
     board.locator('[data-pp-piece="bounds"]').tap();board.get_by_role('button',name='Remove',exact=True).tap()
@@ -1498,7 +1498,7 @@ def assemble_first_win(page, editor, before):
     status = panel.get_by_role('status')
     panel.locator('[data-pp-tile="no"]').tap()
     panel.get_by_role('button', name='Add to end', exact=True).tap()
-    panel.get_by_role('button', name='Write Python', exact=True).tap()
+    panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
     expect(editor).to_have_value(draft)
     page.get_by_role('button', name='Think first', exact=True).tap()
     approach = page.locator('[data-approach-practice]')
@@ -1522,7 +1522,7 @@ def assemble_first_win(page, editor, before):
         assert failed[key] == before[key], (key, failed, before)
     panel.locator('[data-pp-piece="no"]').tap()
     panel.get_by_role('button',name='Place at end',exact=True).tap()
-    panel.get_by_role('button',name='Write Python',exact=True).tap()
+    panel.get_by_role('button',name='Keep typed draft',exact=True).tap()
     expect(editor).to_have_value(draft)
     page.get_by_role('button',name='Assemble',exact=True).tap()
     expect(panel.locator('[data-pp-piece]')).to_have_count(6)
@@ -1548,7 +1548,7 @@ def assemble_first_win(page, editor, before):
     replay = snapshot(page)
     for key in ('resources','starterGrants','solved','xp'):
         assert replay[key] == after[key], (key, after, replay)
-    panel.get_by_role('button',name='Write Python',exact=True).tap()
+    panel.get_by_role('button',name='Keep typed draft',exact=True).tap()
     expect(editor).to_have_value(draft)
     page.get_by_role('button',name='Assemble',exact=True).tap()
     return choose
@@ -1806,7 +1806,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     overlay = page.locator('#rewardOverlay')
     explanation = overlay.locator('[data-stack-guard-explanation]')
     back = overlay.get_by_role('button', name='Back to your block →', exact=True)
-    write = panel.get_by_role('button', name='Write Python', exact=True)
+    write = panel.get_by_role('button', name='Keep typed draft', exact=True)
     code_assemble = page.locator('#challengeTab .pp-switch').get_by_role('button', name='Assemble', exact=True)
     read = """() => {
       const s = state;
@@ -1888,8 +1888,7 @@ def assemble_neighborhood_job(page, placed, draft, editor, offer, plot_job, expe
     panel.get_by_role('button',name='Unindent',exact=True).tap()
     expect(tail).to_have_attribute('style',re.compile(r'--pp-indent:\s*0'))
     if copied:
-        panel.get_by_role('button',name='Use assembled Python',exact=True).tap()
-        panel.get_by_role('button',name='Replace typed draft',exact=True).tap()
+        panel.get_by_role('button',name='Write Python',exact=True).tap()
         expect(editor).to_have_value(re.compile(r'if not stack:'))
         page.locator('#challengeTab').get_by_role('button',name='Submit mission',exact=True).tap()
         expect(back).to_be_visible(timeout=25000)
@@ -2083,7 +2082,7 @@ def stock_running_minimum(page, editor, placed, draft, out, skip=False, operatio
     board.locator('[data-pp-tile="floor"]').tap()
     board.get_by_role('button',name='Add to end',exact=True).tap()
     expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','floor')
-    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
     partial=lesson_state();assert partial['board']['order']==['floor']
     assert {k:v for k,v in partial.items() if k!='board'}=={k:v for k,v in before.items() if k!='board'}
     entry.tap();launch=card.get_by_role('button',name='Practice running minimum operations',exact=True)
@@ -2122,7 +2121,7 @@ def stock_running_minimum(page, editor, placed, draft, out, skip=False, operatio
     assert lesson_state()==partial,'Stock operations changed actual origin, board, progress or reward ledger'
     if out:page.screenshot(path=str(out.with_name(f'{out.stem}-depot-running-minimum-{page.viewport_size["width"]}.png')))
     card.get_by_role('button',name='Assemble',exact=True).tap();expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece','floor')
-    board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(draft)
+    board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(draft)
     assert lesson_state()==partial
     # Restore the intentionally created partial board through its own controls
     # before the prior exact hidden-reject/accepted Assemble route begins.
@@ -2226,7 +2225,7 @@ def check_followup_assemble_chain(page, placed, placed_card, editor, submit, ent
     expect(ordinary.get_by_role('group',name='Practice challenges')).not_to_be_attached()
     expect(ordinary.locator('[data-pp-city-job]')).not_to_be_attached()
     assert page.evaluate("() => !Codeopolis.game.state.r4Construction.neighborhoodJob")
-    ordinary.get_by_role('button',name='Write Python',exact=True).tap()
+    ordinary.get_by_role('button',name='Keep typed draft',exact=True).tap()
     R14.switch_view(page,'city')
     page.evaluate("({x,y})=>Codeopolis.game.world.select(x,y)",placed)
     expect(next_button).to_be_visible()
@@ -4195,7 +4194,7 @@ def check_placement_reopen(page, shell, placed_card, editor, final, source, asse
     if assemble_piece:
         panel = page.locator('[data-phone-practice]')
         expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
-        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
     expect(editor).to_have_value(source)
     expect(page.locator('[data-pp-paid-starter]')).not_to_be_visible()
     if later_view == 'learning':
@@ -4561,7 +4560,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         switcher.get_by_role('button', name='Assemble', exact=True).tap()
         panel.locator('[data-pp-tile="no"]').tap()
         panel.get_by_role('button', name='Add to end', exact=True).tap()
-        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(source)
         editor.blur()
         page.reload(wait_until='domcontentloaded')
@@ -4573,7 +4572,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         expect(editor).to_have_value(source)
         switcher.get_by_role('button', name='Assemble', exact=True).tap()
         expect(panel.locator('[data-pp-piece="no"]')).to_be_visible()
-        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(source)
         editor.blur()
         if check_reopen:

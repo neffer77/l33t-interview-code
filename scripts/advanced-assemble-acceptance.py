@@ -1179,7 +1179,7 @@ def run(browser, url, id, out, configure=None, size=None):
           const observer=new MutationObserver(()=>snap('mutation'));observer.observe(document.querySelector('#challengeTab'),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class']});
           window.__stopWriteReturnTrace=()=>{controller.abort();observer.disconnect()};
         }''')
-        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
         try:
             expect(panel).not_to_be_visible()
             expect(editor).to_be_focused()
@@ -1555,11 +1555,10 @@ def run(browser, url, id, out, configure=None, size=None):
     # dedicated phone-editor tests still cover the Write Python touch path.
     expect(editor).to_have_value(draft)
     if id == 'level-order':
-        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_have_value(draft)
         assemble.tap()
-        panel.get_by_role('button', name='Use assembled Python', exact=True).tap()
-        panel.get_by_role('button', name='Replace typed draft', exact=True).tap()
+        panel.get_by_role('button', name='Write Python', exact=True).tap()
         expect(editor).to_have_value(level_source)
         transferred = snapshot()
         expected_transfer = {**accepted, 'typed': level_source}
@@ -1575,7 +1574,7 @@ def run(browser, url, id, out, configure=None, size=None):
         context.close()
         return
     if id == 'subsets':
-        panel.get_by_role('button', name='Write Python', exact=True).tap()
+        panel.get_by_role('button', name='Keep typed draft', exact=True).tap()
         expect(editor).to_be_visible()
         editor.fill('def subsets(nums):\n    out = [[]]\n    for value in nums:\n        out += [part + [value] for part in out]\n    return out\n')
         repeat_submit=tab.get_by_role('button',name='Re-submit',exact=True)

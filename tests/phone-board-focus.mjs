@@ -228,3 +228,27 @@ for(const stale of ['different-prep','job','tab','owner','mission','different-po
   h.fire('pointerup');h.tick();assert.equal(h.finishCount(),0,'stale/cancelled press cannot return: '+stale);
 }
 console.log('Approach Write Python native press: exact same owner/job/prep, actual release hit, redraw and one-shot; stale route/cancel/drag rejected.');
+
+{
+  const chunk=source.slice(source.indexOf('  function applyEditorPlan('),source.indexOf('  function syncEditorRecovery('));
+  const make=(fail=false)=>{
+    const original={attempts:{'binary-search':'typed','other':'other'},assemblyEditorSources:{other:'other'},money:123,solved:[]};
+    let saved=null,events=0;
+    const editor={isConnected:true,value:'typed',dispatchEvent(){events++}};
+    const view={parent:{id:'binary-search'},editor};
+    const ctx=vm.createContext({state:original,active:view,liveChallenge:()=>view.parent,persist:()=>{if(fail)throw Error('quota');saved=JSON.stringify(original)},Event:class{}});
+    vm.runInContext(chunk+';globalThis.apply=applyEditorPlan;',ctx);
+    return {original,view,ctx,saved:()=>saved,events:()=>events};
+  };
+  const plan={draft:'invalid partial',source:'invalid partial',backups:['typed']};
+  const denied=make(true),before=JSON.stringify(denied.original);
+  assert.equal(denied.ctx.apply(denied.view,plan),false);
+  assert.equal(JSON.stringify(denied.original),before);assert.equal(denied.view.editor.value,'typed');assert.equal(denied.events(),0);
+  const ok=make();
+  assert.equal(ok.ctx.apply(ok.view,plan),true);
+  assert.equal(ok.view.editor.value,plan.draft);assert.equal(ok.events(),1);
+  assert.deepEqual(JSON.parse(ok.saved()),{attempts:{'binary-search':plan.draft,other:'other'},assemblyEditorSources:{other:'other','binary-search':plan.source},money:123,solved:[],assemblyTypedBackups:{'binary-search':['typed']}});
+  assert.equal(ok.ctx.apply({...ok.view},plan),false,'stale replaced card cannot transport another editor draft');
+  assert.equal(ok.events(),1);
+  console.log('Exact handoff persists draft, recoverable backup and assisted provenance together before editor input; quota rollback and stale-card rejection: OK');
+}

@@ -362,7 +362,7 @@ def repair_route(browser,args,storage,site,width,height):
         p.locator('#challengeTab .pp-switch').get_by_role('button',name='Assemble',exact=True).tap()
         board=p.locator('[data-phone-practice]');expect(board.get_by_role('heading',name=title,exact=True)).to_be_visible()
         board.locator('[data-pp-tile]').first.tap();board.get_by_role('button',name='Add to end',exact=True).tap()
-        piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece');board.get_by_role('button',name='Write Python',exact=True).tap();expect(editor).to_have_value(typed)
+        piece=board.locator('[data-pp-piece]').get_attribute('data-pp-piece');board.get_by_role('button',name='Keep typed draft',exact=True).tap();expect(editor).to_have_value(typed)
         saved=current();assert saved['board']['order']==[piece];tap_native_tab('Learn','learning')
         # The repair ranking and Learn's ordinary adaptive ranking are
         # independent. Choose a real playlist containing this exact eligible
