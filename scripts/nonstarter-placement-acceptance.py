@@ -1936,13 +1936,16 @@ def check_powered_road_receipt(page,setup,mode,out):
         return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world;return {current:state.current,solved:state.solved,owned:state.buildings,drafts:state.attempts,
           history:state.codingRewards.history,plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt,b.tile.level||1]).sort((a,b)=>a[2]-b[2]||a[1]-b[1])}}""")
     stable=durable()
-    page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,r=C.phaserCity.roads,raw=w.setRoad,undo=w.undoCityEdit,c=r.scene.game.canvas;
+    page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,r=C.phaserCity.roads,raw=w.setRoad,undo=w.undoCityEdit,forecast=r.forecastRoadAccess,c=r.scene.game.canvas;
       const read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),current:state.current,owned:state.buildings,drafts:state.attempts,history:state.codingRewards.history});
-      const trace=window.__powerRoadBoundary={edits:[],touches:[],debits:[]};
+      const trace=window.__powerRoadBoundary={edits:[],touches:[],debits:[],forecasts:[]};
       c.addEventListener('pointerdown',e=>trace.touches.push({trusted:e.isTrusted,type:e.pointerType}),true);
       w.setRoad=function(...args){const before=read(),result=raw.apply(this,args);trace.edits.push({kind:'road',args,ok:result.ok,unchanged:before===read()});return result};
       w.undoCityEdit=function(...args){const before=read(),result=undo.apply(this,args);trace.edits.push({kind:'undo',ok:result.ok,unchanged:before===read()});return result};
-      C.events.on('economy:spent',e=>trace.debits.push(e));window.__restorePowerRoad=()=>{w.setRoad=raw;w.undoCityEdit=undo};}""")
+      const dry=()=>JSON.stringify({ledger:read(),tiles:w.world.tiles,stats:w.world.stats,selected:w.world.selected,undo:w.ensureEditState().undo,
+        save:localStorage.getItem('codeopolis-save')});
+      r.forecastRoadAccess=function(...args){const before=dry(),result=forecast.apply(this,args);trace.forecasts.push({unchanged:before===dry(),result});return result};
+      C.events.on('economy:spent',e=>trace.debits.push(e));window.__restorePowerRoad=()=>{w.setRoad=raw;w.undoCityEdit=undo;r.forecastRoadAccess=forecast};}""")
     def receipt(connected):
         line=hud.locator('.p1-road-edge')
         expect(line).to_be_visible()
@@ -1959,13 +1962,42 @@ def check_powered_road_receipt(page,setup,mode,out):
         for x in target['remote']:assert any(b['x']==x['x'] and b['y']==x['y'] and b['road'] and b['power']==connected for b in proof['model']),proof
         assert stable==durable()
         return proof
+    def forecast_proof(connected):
+        line=hud.locator('.p1-road-forecast')
+        expect(line).to_be_visible()
+        proof=line.evaluate("""e=>{const r=e.getBoundingClientRect(),h=e.closest('.p1-road-hud'),p=Codeopolis.phaserCity.roads,
+          b=h.querySelector('.p1-road-confirm'),br=b.getBoundingClientRect(),done=h.querySelector('.p1-road-done'),dr=done.getBoundingClientRect();
+          const owned=(n,q)=>q.width>=44&&q.height>=44&&[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>n.contains(document.elementFromPoint(q.left+q.width*x,q.top+q.height*y))));
+          return {text:e.textContent,aria:e.getAttribute('aria-label'),effect:p.stagedImpact,loss:e.dataset.loss,
+            fit:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1,
+            static:getComputedStyle(e).animationName==='none'&&getComputedStyle(e).pointerEvents==='none',confirm:owned(b,br),done:owned(done,dr)};}""")
+        key='powerGained' if connected else 'powerLost'
+        assert {(x['id'],x['x'],x['y'],x['placedAt']) for x in proof['effect'][key]}==expected,proof
+        assert proof['fit'] and proof['static'] and proof['confirm'] and proof['done'],proof
+        assert ('Powered road gained:' if connected else 'Powered road lost:') in proof['aria'] and 'Forecast only' in proof['aria'] and 'not full grid capacity or building output' in proof['aria'],proof
+        assert ('Grid +' if connected else 'Grid −')+str(len(expected)) in proof['text'],proof
+        for x in target['lost']:assert f'{x["name"]} at plot {x["x"]}, {x["y"]}' in proof['aria'],proof
+        assert stable==durable()
+        return proof
+    def no_forecast():
+        expect(hud.locator('.p1-road-forecast')).to_be_hidden()
+        assert page.evaluate('()=>!Codeopolis.phaserCity.roads.stagedImpact')
     try:
         # The native tile release is only a staged preview; no new receipt
         # before the explicit Erase/Build button commits.
         page.touchscreen.tap(point['px'],point['py'])
         expect(hud.locator('.p1-road-confirm')).to_be_enabled()
         assert page.evaluate('()=>!Codeopolis.phaserCity.roads.roadOutcome&&window.__powerRoadBoundary.edits.length===0')
-        confirm_road(page,False)
+        preview_loss=forecast_proof(False)
+        snap(page,out,f'powered-road-dry-loss-{page.viewport_size["width"]}-{mode}.png')
+        # Pan discards the staged selection without writing a road/receipt.
+        directory_touch(page,hud.get_by_role('button',name='Pan map',exact=True))
+        no_forecast()
+        assert page.evaluate('()=>window.__powerRoadBoundary.edits.length===0')
+        directory_touch(page,hud.get_by_role('button',name='Resume painting',exact=True))
+        point=points([target])[0]['point'];assert point
+        page.touchscreen.tap(point['px'],point['py']);forecast_proof(False)
+        confirm_road(page,False);no_forecast()
         lost=receipt(False)
         snap(page,out,f'powered-road-loss-{page.viewport_size["width"]}-{mode}.png')
         directory_touch(page,page.locator('#p1UndoFab'))
@@ -1974,16 +2006,21 @@ def check_powered_road_receipt(page,setup,mode,out):
         point=points([target])[0]['point'];assert point,('Undo moved bridge out of real input ownership',target)
         tap_road(page,point['px'],point['py'],False);receipt(False)
         point=points([target])[0]['point'];assert point,('Erase moved bridge out of real input ownership',target)
-        tap_road(page,point['px'],point['py'],True);receipt(True)
+        page.touchscreen.tap(point['px'],point['py'])
+        preview_gain=forecast_proof(True)
+        snap(page,out,f'powered-road-dry-gain-{page.viewport_size["width"]}-{mode}.png')
+        confirm_road(page,True);no_forecast();receipt(True)
         trace=page.evaluate('()=>window.__powerRoadBoundary')
         assert len(trace['edits'])==4 and all(e['ok'] and e['unchanged'] for e in trace['edits']) and not trace['debits'],trace
-        assert len(trace['touches'])==3 and all(e=={'trusted':True,'type':'touch'} for e in trace['touches']),trace
+        assert len(trace['touches'])==4 and all(e=={'trusted':True,'type':'touch'} for e in trace['touches']),trace
+        assert trace['forecasts'] and all(f['unchanged'] for f in trace['forecasts']),trace
     finally:page.evaluate('()=>window.__restorePowerRoad()')
     directory_touch(page,done)
     assert page.evaluate('()=>!Codeopolis.phaserCity.roads.roadOutcome')
     cold(page)
-    assert durable()==stable and not page.evaluate('()=>!!Codeopolis.phaserCity.roads.roadOutcome')
-    print('Actual earned paid commissioned City, remote powered-road confirmed erase/add/Undo, native touches, exact names/identity, synchronous unchanged wallet/ledger, no cold replay (previous road topology fixture disclosed)',page.viewport_size,mode,target,lost,gained,trace,flush=True)
+    assert durable()==stable and not page.evaluate('()=>!!Codeopolis.phaserCity.roads.roadOutcome||!!Codeopolis.phaserCity.roads.stagedImpact')
+    expect(page.locator('.p1-road-forecast')).to_be_hidden()
+    print('Actual earned paid commissioned City, remote powered-road confirmed erase/add/Undo, native touches, exact names/identity, synchronous unchanged wallet/ledger, no cold replay (previous road topology fixture disclosed)',page.viewport_size,mode,target,preview_loss,preview_gain,lost,gained,trace,flush=True)
 
 
 def check_dry_move_impact(page,site,mode,out):
