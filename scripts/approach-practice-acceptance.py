@@ -4029,7 +4029,7 @@ def verify_reverse_list_operations(browser,args):
             def boundary():
                 return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
                   daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
-                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1'),due:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).map(k=>[k,localStorage.getItem(k)]))})""")
             before=progress(page); ledger=boundary()
             entry.tap()
             panel.get_by_role('button',name='Show choices',exact=True).tap()
@@ -4044,6 +4044,24 @@ def verify_reverse_list_operations(browser,args):
             choices=panel.locator('[data-reverse-list-choice]')
             trace=panel.locator('[data-reverse-list-trace]')
             reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            after=panel.locator('[data-merge-list-figure="after"]')
+            def diagram(phase,refs,links,values=None):
+                figure=panel.locator(f'[data-merge-list-figure="{phase}"]')
+                expect(figure).to_be_visible()
+                figure.scroll_into_view_if_needed()
+                info=figure.evaluate("""f=>{const r=f.getBoundingClientRect(),s=document.querySelector('#challengeTab'),sr=s.getBoundingClientRect();
+                  const check=n=>{const b=n.getBoundingClientRect();return b.width>25&&b.height>16&&n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1&&b.left>=r.left&&b.right<=r.right;};
+                  const ns=[...f.querySelectorAll('[data-merge-list-node]')],ps=[...f.querySelectorAll('[data-merge-list-ref]')];
+                  return {links:Object.fromEntries(ns.map(n=>[n.dataset.mergeListNode,n.dataset.mergeListNext])),values:Object.fromEntries(ns.map(n=>[n.dataset.mergeListNode,n.dataset.mergeListValue])),
+                    refs:Object.fromEntries(ps.map(n=>[n.dataset.mergeListRef,n.dataset.mergeListTarget])),unique:new Set(ns.map(n=>n.dataset.mergeListNode)).size===ns.length,
+                    fit:ns.every(check)&&ps.every(check)&&r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
+                    overflow:s.scrollWidth>s.clientWidth+1||f.scrollWidth>f.clientWidth+1,controls:!!f.querySelector('button,input,select,a'),text:f.textContent};}""")
+                assert info['refs']==refs and info['links']==links and info['unique'] and info['fit'] and not info['overflow'] and not info['controls'],info
+                if values is not None:assert info['values']==values,info
+                if phase=='before':
+                    assert 'Correct operation' not in info['text'],info
+                    expect(after).to_have_count(0)
+                return info
             def choose(key):
                 b=panel.locator(f'[data-reverse-list-choice="{key}"]')
                 b.scroll_into_view_if_needed()
@@ -4055,16 +4073,23 @@ def verify_reverse_list_operations(browser,args):
                     window.__reverseListChoiceTouch={trusted:e.isTrusted,key:b?.dataset.reverseListChoice};},{once:true,capture:true});}""")
                 page.touchscreen.tap(hit['x'],hit['y'])
                 assert page.evaluate('()=>window.__reverseListChoiceTouch')=={'trusted':True,'key':key}
+            chain={'A':'B','B':'C','C':'None'}
+            values={'A':'0','B':'2','C':'0'}
+            diagram('before',{'head':'A'},chain,values)
             expect(choices).to_have_count(0); reveal.tap(); choose('prefix-head')
             expect(trace).to_contain_text('wrong: A.next would point to A')
+            diagram('after',{'head':'A','previous':'None'},chain,values)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('empty-prefix');expect(trace).to_contain_text('previous = None; head → A')
+            diagram('after',{'head':'A','previous':'None'},chain,values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('value-guard')
             expect(trace).to_contain_text('wrong: stops at A(0)')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('node-guard');expect(trace).to_contain_text('loop enters for A(0)')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            diagram('before',{'previous':'None','head':'A'},chain,values)
             expect(choices).to_have_count(0); reveal.tap(); choose('save-value')
             expect(trace).to_contain_text('wrong: saves integer 2')
             page.reload(wait_until='domcontentloaded')
@@ -4072,28 +4097,42 @@ def verify_reverse_list_operations(browser,args):
             PHONE.show_challenge(page)
             expect(trace).to_contain_text('wrong: saves integer 2')
             expect(panel.get_by_role('status')).to_contain_text('not a node')
+            diagram('after',{'previous':'None','head':'A','next_node':'B'},chain,values)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('save-next');expect(trace).to_contain_text('next_node → B → C')
+            diagram('after',{'previous':'None','head':'A','next_node':'B'},chain,values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            refs={'previous':'A','head':'B','next_node':'C'}
+            diagram('before',refs,{'A':'None','B':'C','C':'None'},values)
             expect(choices).to_have_count(0); reveal.tap(); choose('forward-link')
             expect(trace).to_contain_text('wrong: B.next still C')
+            reversed_links={'A':'None','B':'A','C':'None'}
+            diagram('after',refs,reversed_links,values)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('reverse-link');expect(trace).to_contain_text('B → A → None; next_node → C')
+            diagram('after',refs,reversed_links,values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('prefix-suffix')
             expect(trace).to_contain_text('wrong: previous → unprocessed C')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('advance-prefix');expect(trace).to_contain_text('previous → B → A → None')
+            diagram('after',{'previous':'B','head':'B','next_node':'C'},reversed_links,values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('follow-edited-link')
             expect(trace).to_contain_text('wrong: head → A')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('advance-suffix');expect(trace).to_contain_text('head → C; previous → B → A → None')
+            diagram('after',{'previous':'B','head':'C','next_node':'C'},reversed_links,values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('return-head')
             expect(trace).to_contain_text('wrong: returns None')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('return-prefix');expect(trace).to_contain_text('empty input returns None')
+            diagram('after',{'head':'None','previous':'C'},{'A':'None','B':'A','C':'B'},values)
+            expect(after.locator('[data-merge-list-returned]')).to_have_attribute('data-merge-list-returned','C')
+            expect(panel.get_by_role('status')).to_contain_text('one node it returns that same node')
             expect(panel.get_by_role('status')).to_contain_text('O(n) time and O(1) extra space')
             if args.out:
                 args.out.mkdir(parents=True,exist_ok=True)

@@ -464,6 +464,42 @@ assert.equal(reverseListBrief.correct,'reverse-links');
 const reverseListOps=approach.reverseListOps;
 assert.deepEqual(Array.from(reverseListOps.steps,s=>s.correct),['empty-prefix','node-guard','save-next','reverse-link','advance-prefix','advance-suffix','return-prefix']);
 const reverseListParts=reverseListOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const reverseDiagrams=Array.from(reverseListOps.steps,step=>({id:step.id,code:step.choices.find(c=>c[0]===step.correct)[1],diagram:step.listTrace}));
+assert.ok(reverseDiagrams.every(s=>s.diagram),'all seven existing reversal cards need concrete original-identity diagrams');
+const reverseDiagramOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,textwrap
+steps=json.loads(sys.argv[1])
+class ListNode:
+    def __init__(self,val,next=None):self.val=val;self.next=next
+for step in steps:
+    before,after=step['diagram']['before'],step['diagram']['after']
+    original={k:ListNode(v) for k,v,_ in before['nodes']}
+    for k,v,n in before['nodes']:original[k].next=original[n] if n else None
+    env={k:original[n] if n else None for k,n in before['refs'].items()}
+    code=textwrap.dedent(step['code'])
+    if step['id']=='guard':
+        env['condition']=False
+        exec(code+'\n    condition=True\n    break',env)
+        assert env['condition']==after['condition']
+    elif step['id']=='finish':
+        exec('def result():\n    '+code,env)
+        assert env['result']() is original[after['returned']]
+    else:exec(code,env)
+    assert set(original)=={k for k,_,_ in after['nodes']}
+    for k,v,n in after['nodes']:
+        assert original[k].val==v and original[k].next is (original[n] if n else None),(step['id'],k,n)
+    for k,n in after['refs'].items():assert env[k] is (original[n] if n else None),(step['id'],k,n)
+    assert len(set(original.values()))==len(original)
+save=next(s['diagram'] for s in steps if s['id']=='save')
+assert 'next_node' not in save['before']['refs'] and save['after']['refs']['next_node']=='B'
+reverse=next(s['diagram'] for s in steps if s['id']=='reverse')
+assert ['B',2,'C'] in reverse['before']['nodes'] and ['B',2,'A'] in reverse['after']['nodes']
+assert reverse['after']['refs']['next_node']=='C'
+advance=next(s['diagram'] for s in steps if s['id']=='advance')
+assert advance['before']['refs']['head']=='B' and advance['after']['refs']['head']=='C'
+print('Seven independent CPython reverse diagram states: same object identities, exact next links and saved references.')
+`,JSON.stringify(reverseDiagrams)],{encoding:'utf8'});
+assert.equal(reverseDiagramOracle.status,0,reverseDiagramOracle.stderr);console.log(reverseDiagramOracle.stdout.trim());
 const reverseListOracle=spawnSync('python3',['-c',String.raw`
 import json,sys,itertools
 parts=json.loads(sys.argv[1]);body='def reverse_list(head):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
