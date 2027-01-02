@@ -127,4 +127,22 @@ const oldVisitor=parkLocals[0].sprite;
 reduced=true;parkLocals=L.spawn(scene,parkCity);
 assert.ok(!oldVisitor.active);assert.equal(parkLocals[0].sprite.visible,true);assert.equal(tweens.length,0);
 L.spawn(scene,{...parkCity,roads:[]});assert.equal(scene.livingCitizens.length,0);assert.equal(created,removed,'No stale visitor or shadow after road erase');
+// Inspector explanation must use exactly the shared local allocation and
+// distinguish model eligibility from per-home occupancy.
+const exact={id:'house',x:2,y:2,placedAt:1};
+const stateFor=(s,overrides={})=>({completed:true,roadConnected:true,population:s.populationSummary.population,reduced:false,...overrides});
+const explain=(s,overrides={},plot=exact)=>L.streetActivity(s,plot,stateFor(s,overrides),L.localPlans(s));
+assert.equal(explain(one).kind,'walking');
+assert.equal(explain(one,{reduced:true}).kind,'comfort');
+assert.equal(explain(one,{completed:false}).kind,'construction');
+assert.equal(explain(one,{roadConnected:false}).kind,'no-road');
+assert.equal(explain(one,{population:0}).kind,'population');
+assert.equal(explain(staticCity).kind,'single-road-shared');
+const staticOnly={...staticCity,buildings:[home(2,2,1)]};
+assert.equal(explain(staticOnly).kind,'single-road');
+assert.equal(explain(one,{}, {...exact,placedAt:99}).kind,'updating','never show prior plot identity');
+const many={...one,populationSummary:{population:1},roads:[{x:3,y:2},{x:4,y:2},{x:3,y:0},{x:4,y:0}],buildings:[home(2,2,1),home(2,0,2)]};
+assert.equal(explain(many).kind,'shared');
+assert.equal(explain(one,{projectionCurrent:false}).kind,'updating','do not label stale road projection as actual');
+assert.equal(explain(one).text.includes('occupancy'),false,'no per-home occupancy claim');
 console.log('Connected Recovery Park: real completion/access/happiness, shared disjoint budget, calm visitor and cleanup: OK');

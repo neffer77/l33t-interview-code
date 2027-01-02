@@ -45,6 +45,15 @@
         .p1-plot-peek.p1-park-upgrade-details-open>.p1-manager-job-history,
         .p1-plot-peek.p1-park-upgrade-details-open>.p1-manager-next-job{display:none}
       }
+      @media(max-height:550px) and (max-width:899px){
+        /* Housing Details is a deliberate expanded read/plan surface, not
+           a narrow sliver below nonshrinking earned receipts. Less returns
+           to the same intact neighborhood receipt and next job. */
+        .p1-plot-peek.p1-plot-expanded:has([data-street-activity]){
+          max-height:min(80dvh,calc(100% - var(--p1-plot-bottom,8px) - 16px))}
+        .p1-plot-peek.p1-plot-expanded:has([data-street-activity])>.p1-manager-job-history,
+        .p1-plot-peek.p1-plot-expanded:has([data-street-activity])>.p1-manager-next-job{display:none}
+      }
 
       .p1-production-receipt{display:grid;gap:3px;margin:8px 0;padding:9px;border:1px solid #6c9b7b;
         border-radius:9px;background:#1b3529;color:#d8f6e5;font:13px/1.35 system-ui}
@@ -58,6 +67,7 @@
       .p1-plot-service{margin:6px 0;color:#dce8df;font:13px/1.3 system-ui}
       .p1-plot-service .p1-adj-chip{font-size:12px}
       .p1-plot-service p{margin:4px 0}
+      .p1-plot-service [data-street-activity]{border-inline-start:2px solid #789e88;padding-inline-start:7px;color:#e3efdf;font:12px/1.4 system-ui}
       .p1-plot-service button{min-height:44px;width:100%;border:1px solid #80694b;border-radius:8px;
         padding:5px 9px;background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
       .p1-plot-repair button{min-height:44px;width:100%;border:1px solid #80694b;border-radius:8px;padding:5px 9px;background:#f3d08a;color:#271d12;font:750 13px system-ui;touch-action:manipulation}
@@ -158,6 +168,20 @@
           overscroll-behavior:contain}
       }
       @media(max-height:550px) and (max-width:899px){
+        /* An ordinary Housing quote is a separate, fixed sibling of the
+           details and action row. On short phones those rows can leave
+           just 27px for service controls. Use the existing Details/Less
+           switch only for this fixed-quote case; keep the original paid
+           quote and purchase actions intact on the collapsed surface.
+           Funding quotes already live in their own scrollable details. */
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-street-activity]) .p1-manager-head>div:first-child{min-width:0;flex:1}
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-street-activity]) .p1-plot-actions{display:flex;gap:5px;align-items:flex-start;flex:none}
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-street-activity]) .p1-plot-details-toggle{
+          display:block;min-width:44px;min-height:44px;padding:0 9px;border:1px solid #496474;border-radius:9px;background:#263845;color:#eef5f3;touch-action:manipulation}
+        .p1-manager-has-preview:not(.p1-plot-peek):not(.p1-plot-expanded):has(>.p1-upgrade-quote):has([data-street-activity])>.p1-plot-details{display:none}
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-upgrade-quote,
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-manager-actions{display:none}
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-plot-details{flex:1 1 auto;min-height:44px;overflow:auto;overscroll-behavior:contain}
         /* Keep the optional briefing and action side by side while the
            starter progress row is present. This also leaves room for a plot
            near the map edge, where the camera cannot pan any farther. */
@@ -197,6 +221,9 @@
       C.events.on('economy:resources-produced',refreshSupply);C.events.on('economy:enabled',refreshSupply);
       C.events.on('economy:plot-paused',e=>{const b=this.selected();if(this.isOpen()&&b?.x===e.x&&b?.y===e.y&&b.tile.placedAt===e.placedAt)this.render()});
       for(const event of ['population:updated','economy:cycle','economy:enabled'])C.events.on(event,()=>this.updatePlotServiceText());
+      C.events.on('living-city:citizens-rendered',()=>this.updateStreetActivity());
+      C.events.on('quality:preference',e=>{if(e.key==='reducedMotion')this.updateStreetActivity()});
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',()=>this.updateStreetActivity());
       for(const event of ['building:operations-updated','building:repaired','world:construction-started','building:operations-ready'])C.events.on(event,()=>this.updatePlotOperation());
       C.events.on('economy:building-produced',e=>{
         const b=this.selected();
@@ -724,11 +751,38 @@
       button.onclick=()=>{const latest=this.selected();if(!this.isOpen()||latest?.x!==b.x||latest?.y!==b.y||latest.tile.buildingId!==expected.id||latest.tile.placedAt!==expected.placedAt||this.world.world?.tool?.mode!=='inspect')return;
         const result=C.BuildingOperations.startRepairMission(this.state,this.world,b.x,b.y,expected);if(result.ok)this.close();else if(result.reason)this.notify(result.reason);};
     }
+    streetActivityFor(b,service,completed){
+      const L=C.LivingCityCitizens;
+      if(!L?.streetActivity||b.tile.buildingId==='camp'||!(service?.housingCapacity>0))return null;
+      const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity'),projection=scene?.world===this.world?scene.streetActivityProjection:null;
+      const lot={id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt};
+      const population=Math.max(0,Math.round(Number(this.state.population)||0));
+      const current={completed,roadConnected:service.roadConnected===true,population,reduced:L.reducedMotion(),
+        projectionCurrent:!!projection&&projection.roadSignature===L.streetRoadSignature(this.world.roadTiles?.())
+          &&L.populationFor(projection.snapshot)===L.populationFor({...projection.snapshot,populationSummary:{population}})};
+      return L.streetActivity(projection?.snapshot,lot,current,projection?.plans||[]);
+    }
+    updateStreetActivity(){
+      if(!this.isOpen()||!this.el?.querySelector('[data-street-activity]'))return;
+      if(this._closePress&&this.deferCloseRedraw())return;
+      const b=this.selected(),pane=this.el.querySelector('[data-street-activity]');
+      if(!b||!pane)return;
+      const complete=b.tile.constructionStatus==='complete'||!b.tile.constructionMs;
+      const model=this.streetActivityFor(b,this.world.buildingServiceStatus?.(b.x,b.y),complete&&!this.world.constructionJobAt?.(b.x,b.y));
+      if(!model)return;
+      this.paintStreetActivity(pane,model);
+    }
+    paintStreetActivity(node,model){
+      node.dataset.streetActivity=model.kind;
+      const text='Street activity: '+model.text;
+      if(node.textContent!==text)node.textContent=text;
+    }
     updatePlotServiceText(){
       if(this._plotPress&&!this._plotPress.invalid&&this.deferCloseRedraw())return;
       const pane=this.el?.querySelector('[data-plot-service]'),b=this.selected();
       if(!this.isOpen()||!pane||pane.hidden||!b)return;
-      const st=C.PlotServiceStatus?.describe(this.world.buildingServiceStatus?.(b.x,b.y),this.world.constructionProgress(b.tile)>=1);
+      const service=this.world.buildingServiceStatus?.(b.x,b.y),completed=this.world.constructionProgress(b.tile)>=1;
+      const st=C.PlotServiceStatus?.describe(service,completed);
       if(!st)return;
       for(const [key,text,warn] of [['road',st.road.label,st.road.warn],['power',st.power.label,st.power.warn],
         ['workers',st.workers+'% workforce',st.workers<100],['service',st.service+'% service',st.warn]]){
@@ -739,13 +793,16 @@
       if(issues){issues.hidden=!text;if(issues.textContent!==text)issues.textContent=text}
       const supply=pane.querySelector('[data-plot-service-supply]'),label=this.supplyStateLabel(this.world.buildingSupplyStatus?.(b.x,b.y));
       if(supply&&label&&supply.textContent!=='Production: '+label)supply.textContent='Production: '+label;
+      const activity=pane.querySelector('[data-street-activity]'),model=activity&&this.streetActivityFor(b,service,completed);
+      if(activity&&model)this.paintStreetActivity(activity,model);
     }
     describePlotService(plot){
       const pane=this.el.querySelector('[data-plot-service]'),b=this.selected();
       if(!pane||!b)return;
       const same=()=>{const selected=this.selected();return this.isOpen()&&selected?.x===plot.x&&selected?.y===plot.y
         &&selected.tile.buildingId===plot.id&&selected.tile.placedAt===plot.placedAt};
-      const st=C.PlotServiceStatus?.describe(this.world.buildingServiceStatus?.(b.x,b.y),this.world.constructionProgress(b.tile)>=1);
+      const service=this.world.buildingServiceStatus?.(b.x,b.y),completed=this.world.constructionProgress(b.tile)>=1;
+      const st=C.PlotServiceStatus?.describe(service,completed);
       if(!st){pane.hidden=true;return}
       pane.hidden=false;
       const chip=(key,text,warn)=>{const el=document.createElement('span');el.dataset.plotServiceChip=key;el.className='p1-adj-chip '+(warn?'warn':'on');el.textContent=text;return el};
@@ -754,6 +811,8 @@
       const title=document.createElement('strong');title.textContent='Plot services · Tile '+plot.x+', '+plot.y;
       pane.append(title,row);
       const issues=document.createElement('p');issues.dataset.plotServiceIssues='';issues.hidden=!st.issues.length;issues.textContent=st.issues.join(' · ');pane.append(issues);
+      const activity=this.streetActivityFor(b,service,completed);
+      if(activity){const line=document.createElement('p');this.paintStreetActivity(line,activity);pane.append(line)}
       const supply=this.world.buildingSupplyStatus?.(b.x,b.y);
       if(supply?.hasRecipe){const p=document.createElement('p');
         const label=this.supplyStateLabel(supply);

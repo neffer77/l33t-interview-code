@@ -527,6 +527,68 @@ def check_park_visitor(page,out,mode):
         panel=open_directory(page)
         directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
         close_manager(page)
+    def inspect_street(kind):
+        panel=open_directory(page)
+        directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
+        manager=page.locator('#p1BuildingManager')
+        details=manager.get_by_role('button',name='Details',exact=True)
+        fixed_rows=lambda:manager.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-job-history,:scope > .p1-manager-next-job,:scope > .p1-upgrade-quote,:scope > .p1-manager-actions')].map(el=>({kind:el.className,text:el.textContent,shown:el.getClientRects().length>0}))""")
+        collapsed=fixed_rows()
+        direct_quote=any('p1-upgrade-quote' in r['kind'] for r in collapsed)
+        def fixed_hits():
+            proof=manager.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-actions button,.p1-manager-close,.p1-plot-details-toggle')].map(b=>{const r=b.getBoundingClientRect();return {text:b.textContent,w:r.width,h:r.height,own:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}})""")
+            assert proof and all(min(r['w'],r['h'])>=44 and r['own'] for r in proof),proof
+            return proof
+        if direct_quote:
+            assert any('p1-manager-actions' in r['kind'] and r['shown'] for r in collapsed) and any('p1-upgrade-quote' in r['kind'] and r['shown'] for r in collapsed),collapsed
+            expect(details).to_be_visible()
+            initial_hits=fixed_hits()
+        opened=details.is_visible()
+        if opened:
+            directory_touch(page,details);assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
+        line=manager.locator('[data-street-activity]')
+        expect(line).to_have_attribute('data-street-activity',kind,timeout=8000)
+        move.starter.reveal_street_activity(page,line)
+        measured=line.evaluate("""el=>{const r=el.getBoundingClientRect(),pane=el.closest('.p1-plot-details'),p=pane.getBoundingClientRect(),m=el.closest('#p1BuildingManager');
+          const selected=Codeopolis.phaserCity.manager.selected();
+          return {text:el.textContent,kind:el.dataset.streetActivity,lot:{id:selected.tile.buildingId,x:selected.x,y:selected.y,placedAt:selected.tile.placedAt},
+            inside:r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1,
+            owned:m.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:el.scrollWidth<=el.clientWidth+1,
+            actions:m.querySelectorAll('[data-plot-service-action="road"]').length};}""")
+        assert measured['lot']==house and measured['inside'] and measured['owned'] and measured['fit'],measured
+        assert measured['text'].startswith('Street activity: '),measured
+        if kind=='no-road':
+            assert measured['actions']==1,measured
+            if opened:
+                less=manager.get_by_role('button',name='Less',exact=True)
+                directory_touch(page,less);expect(line).not_to_be_visible()
+                assert fixed_rows()==collapsed,(collapsed,fixed_rows())
+                if direct_quote:assert [x['text'] for x in fixed_hits()]==[x['text'] for x in initial_hits]
+                # Real second Details touch brings the exact Plan back,
+                # without modifying the quote, road or selected plot.
+                directory_touch(page,details);assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
+                move.starter.reveal_street_activity(page,line)
+            plan=manager.locator('[data-plot-service-action="road"]')
+            # Capture the actual synchronous Plan action boundary, not a
+            # wall-clock wallet comparison during legitimate farm ticks.
+            page.evaluate("""()=>{const C=Codeopolis,r=C.phaserCity.roads,w=C.game.world,raw=r.startServiceLot;
+              const read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),current:state.current,solved:state.solved,
+                owned:state.buildings,drafts:state.attempts,history:state.codingRewards.history,roads:w.roadTiles(),placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])});
+              window.__streetPlan=null;r.startServiceLot=function(lot,options){const before=read();try{const ok=raw.call(this,lot,options);
+                window.__streetPlan={lot,ok,before,after:read()};return ok;}finally{r.startServiceLot=raw}};}""")
+            directory_touch(page,plan);expect(hud).to_be_visible()
+            result=page.evaluate('()=>window.__streetPlan')
+            assert result and result['ok'] and result['lot']==house and result['before']==result['after'],result
+            directory_touch(page,hud.get_by_role('button',name='Done',exact=True));close_manager(page)
+        else:
+            assert measured['actions']==0,measured
+            less=manager.get_by_role('button',name='Less',exact=True)
+            if less.is_visible():
+                directory_touch(page,less);expect(line).not_to_be_visible();assert fixed_rows()==collapsed,(collapsed,fixed_rows())
+                if direct_quote:assert [x['text'] for x in fixed_hits()]==[x['text'] for x in initial_hits]
+            close_manager(page)
+        assert stable_state()==stable
+        print('Housing inspector exact street projection, intact ordinary quote/actions on Less, no fabricated occupancy, deliberate existing road action only:',page.viewport_size,mode,measured,collapsed,flush=True)
     locate_house();directory_touch(page,road)
     for _ in range(4):
         occupied=[e for e in page.evaluate(aim,house) if e['road']]
@@ -536,7 +598,9 @@ def check_park_visitor(page,out,mode):
         tap_road(page,point['point']['px'],point['point']['py'])
         page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=point,timeout=6000)
     assert not any(e['road'] for e in page.evaluate(aim,house))
-    directory_touch(page,hud.get_by_role('button',name='Done',exact=True));locate_park();directory_touch(page,road)
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True))
+    inspect_street('no-road')
+    locate_park();directory_touch(page,road)
     # Native exact erase of any already adjacent road (from the prior farm
     # recipe fixture), then choose a physically owned adjoining cell.
     for _ in range(4):
@@ -622,6 +686,41 @@ def check_park_visitor(page,out,mode):
     # Relocate the exact same paid Park to a real visible legal plot with no
     # adjacent road. The old graphic must not be left behind; a native Undo
     # restores the original instance and its genuine road visitor.
+    page.evaluate("""()=>{const p=Codeopolis.phaserCity.placement,s=p.scene,log=window.__parkMoveBoundary={events:[],frames:{key:null,count:0}};
+      const c=s.game.canvas,m=s.game.input,t=m.touch;
+      const summarize=el=>el&&{tag:el.tagName,id:el.id||null,cls:String(el.className||'').slice(0,160),canvas:el===c};
+      const pointers=()=>m.pointers.map(k=>({id:k.id,active:k.active,down:k.isDown,identifier:k.identifier,wasTouch:k.wasTouch}));
+      const state=()=>({manager:m.enabled,touch:t?.enabled,target:summarize(t?.target),scene:s.input.enabled,configTouch:s.game.config.inputTouch,deviceTouch:s.game.device?.input?.touch??null,navigatorPoints:navigator.maxTouchPoints,documentTouch:'ontouchstart' in document.documentElement,
+        sceneActive:s.sys.isActive(),over:m.isOver,pointers:pointers()});
+      const readTouch=list=>Array.from(list||[],k=>({id:k.identifier,x:k.clientX,y:k.clientY,target:summarize(k.target)}));
+      const record=(phase,e)=>{if(log.events.length>=240)return;log.events.push({phase,type:e.type,trusted:e.isTrusted,
+        prevented:e.defaultPrevented,cancelable:e.cancelable,pointer:e.pointerType,pointerId:e.pointerId,
+        target:summarize(e.target),x:e.clientX,y:e.clientY,touches:readTouch(e.touches),changed:readTouch(e.changedTouches),
+        state:state(),at:performance.now()});};
+      const contacts=['pointerdown','pointerup','pointercancel','gotpointercapture','lostpointercapture','touchstart','touchend','touchcancel'];
+      const listeners=[];
+      const observe=(node,name,type,capture)=>{const fn=e=>record(name,e);
+        node.addEventListener(type,fn,{capture,passive:true});listeners.push(()=>node.removeEventListener(type,fn,capture));};
+      for(const type of contacts){observe(window,'window-capture',type,true);observe(document,'document-capture',type,true);
+        observe(c,'canvas-capture',type,true);observe(c,'canvas-after-native',type,false);observe(window,'window-bubble',type,false);}
+      // Exact installed Phaser TouchManager handler calls these methods
+      // synchronously only if its native event and enabled gates pass.
+      // These wrappers forward the original event AND original return
+      // untouched; the test never invokes a handler itself.
+      for(const name of ['onTouchStart','onTouchEnd','onTouchCancel']){
+        const original=m[name];m[name]=function(e){record('phaser-'+name+'-entry',e);
+          try{return original.apply(this,arguments)}finally{record('phaser-'+name+'-exit',e)}};
+        listeners.push(()=>{m[name]=original});
+      }
+      window.__parkMoveBoundaryCleanup=()=>listeners.forEach(fn=>fn());
+      s.scale.on('resize',()=>log.events.push({type:'resize',down:p.down&&{...p.down}}));
+      Codeopolis.events.on('world:tool',()=>log.events.push({type:'tool',tool:p.tool()}));
+      window.__parkMoveRead=()=>{const c=s.game.canvas,r=c.getBoundingClientRect(),q=s.scale.canvasBounds,cam=s.cameras.main,h=p.hud.getBoundingClientRect();
+        return {rect:[r.left,r.top,r.width,r.height],bounds:[q.left,q.top,q.width,q.height],page:[scrollX,scrollY],
+          camera:[cam.scrollX,cam.scrollY,cam.zoom,cam.width,cam.height],hud:[h.left,h.top,h.width,h.height],
+          pan:cam.panEffect.isRunning,zoom:cam.zoomEffect.isRunning,pinch:!!s.pinch,input:s.input.enabled,
+          pointers:pointers(),manager:state(),down:p.down,tool:p.tool(),target:p.previewTarget,impact:p.impactPreview};};
+    }""")
     panel=open_directory(page)
     directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
     manager=page.locator('#p1BuildingManager')
@@ -629,19 +728,59 @@ def check_park_visitor(page,out,mode):
     if details.is_visible():directory_touch(page,details)
     directory_touch(page,manager.get_by_role('button',name=re.compile('Move')))
     placement=page.locator('.p1-placement-hud');expect(placement).to_contain_text('Move Recovery Park')
+    # Actual City move must not be a second City navigation. Wait only for
+    # the real held-tool geometry to settle before choosing the native
+    # target, not for a fabricated preview or repeated touch.
+    R14.observe_placement(page)
+    try:
+        page.wait_for_function("""()=>{const a=window.__parkMoveRead(),f=window.__parkMoveBoundary.frames;
+          if(a.pan||a.zoom||a.pinch||!a.input||a.down||a.pointers.some(p=>p.down)||a.tool.mode!=='building'||a.tool.buildingId!=='park')return false;
+          const key=JSON.stringify([a.rect,a.bounds,a.camera,a.hud]);
+          f.count=key===f.key?f.count+1:0;f.key=key;return f.count>=6;}""",timeout=8000)
+    except Exception:
+        print('Park Move real input readiness failure',page.viewport_size,mode,page.evaluate('()=>({geometry:window.__parkMoveRead(),events:window.__parkMoveBoundary.events})'),flush=True)
+        raise
     candidates=R14.aimed_map_points(page)
     target=next((p for p in candidates if (p['x'],p['y'])!=(park['x'],park['y']) and page.evaluate(
         "p=>!Codeopolis.game.world.neighbors(p.x,p.y).some(n=>Codeopolis.game.world.tile(n.x,n.y)?.road)",p)),None)
     assert target,('No genuine visible disconnected relocation tile',park,candidates)
     # Preserve the existing actual resident/visitor payoff route and also
     # prove the ordinary non-generator predicts its own lost road access.
+    # Confirm the detached, read-only model is capable of the requested
+    # forecast before the one real native touch. This is not a UI action.
+    planned=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.phaserCity.placement.scene,c=s.game.canvas,r=c.getBoundingClientRect(),cam=s.cameras.main,
+      model=JSON.stringify({state,edit:w.ensureEditState()}),tile=s.fromWorld(...(()=>{const q=cam.getWorldPoint((p.px-r.left)*s.scale.baseSize.width/r.width,(p.py-r.top)*s.scale.baseSize.height/r.height);return [q.x,q.y]})()),
+      prediction=w.previewRelocationImpact('park',p.x,p.y);
+      return {prediction,unchanged:model===JSON.stringify({state,edit:w.ensureEditState()}),tile,owned:document.elementFromPoint(p.px,p.py)===c,geometry:window.__parkMoveRead()};}""",target)
+    assert planned['owned'] and planned['tile']['x']==target['x'] and planned['tile']['y']==target['y'] and planned['unchanged'],planned
+    native=planned['geometry']['manager']
+    assert native['configTouch'] and native['touch'] and native['target']['canvas'],('Native touch manager must be present after genuine cold reload',native)
+
+    f=planned['prediction'];assert f and f['id']=='park' and f['placedAt']==park['placedAt'] and f['before']['roadConnected'] and not f['after']['roadConnected'],planned
     device=page.context.new_cdp_session(page)
-    device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':target['px'],'y':target['py'],'id':1}]})
-    expect(placement.locator('[data-placement-impact]')).to_contain_text('Road access lost')
-    park_preview=page.evaluate('()=>Codeopolis.phaserCity.placement.impactPreview')
-    assert park_preview['id']=='park' and park_preview['placedAt']==park['placedAt'] and park_preview['before']['roadConnected'] and not park_preview['after']['roadConnected'],park_preview
-    assert stable_state()==stable
-    device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    released=False
+    try:
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':target['px'],'y':target['py'],'id':1}]})
+        expect(placement.locator('[data-placement-impact]')).to_contain_text('Road access lost')
+        park_preview=page.evaluate('()=>Codeopolis.phaserCity.placement.impactPreview')
+        assert park_preview==f,(planned,park_preview)
+        trace=page.evaluate('()=>({native:window.__r14Placement,events:window.__parkMoveBoundary.events,geometry:window.__parkMoveRead()})')
+        assert any(e['trusted'] and e['type']=='touch' and e['canvas'] for e in trace['native']['dom']),trace
+        assert any(e['tile']['x']==target['x'] and e['tile']['y']==target['y'] and e['canPlace']['ok'] for e in trace['native']['phaser']),trace
+        assert trace['geometry']['down'] and trace['geometry']['target']['ok'] and trace['geometry']['impact']==f,trace
+        assert stable_state()==stable
+        device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});released=True
+        end_trace=page.evaluate('()=>window.__parkMoveBoundary.events')
+        assert any(e.get('phase')=='phaser-onTouchStart-entry' and e['trusted'] and e['target']['canvas'] for e in end_trace),end_trace
+        assert any(e.get('phase')=='phaser-onTouchEnd-entry' and e['trusted'] and e['target']['canvas'] for e in end_trace),end_trace
+        print('Exact held native Park Move: unchanged detached preflight, trusted mapped tile and matching forecast before commit',page.viewport_size,mode,planned,trace,end_trace,flush=True)
+    except Exception:
+        print('Park Move forecast native failure diagnostic',page.viewport_size,mode,target,planned,page.evaluate('()=>({native:window.__r14Placement,events:window.__parkMoveBoundary.events,geometry:window.__parkMoveRead()})'),flush=True)
+        snap(page,out,f'park-move-forecast-failure-{page.viewport_size["width"]}-{mode}.png')
+        raise
+    finally:
+        if not released:device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+        device.detach();page.evaluate('()=>window.__parkMoveBoundaryCleanup()')
     expect(placement).to_be_hidden();close_manager(page)
     moved=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return {id:t?.buildingId,placedAt:t?.placedAt,road:w.buildingServiceStatus(p.x,p.y)?.roadConnected}}""",target)
     assert moved=={'id':'park','placedAt':park['placedAt'],'road':False},moved
@@ -684,6 +823,18 @@ def check_park_visitor(page,out,mode):
     assert stable_state()==stable
     print('Actual earned House and Park coexist, trusted connected roads, exact prioritized visible resident and shared population budget:',page.viewport_size,mode,mixed,flush=True)
     snap(page,out,f'house-park-walker-{page.viewport_size["width"]}-{mode}.png')
+    expected='walking' if mode=='normal' else 'comfort'
+    inspect_street(expected)
+    # The existing earned city persists the road, not a fabricated citizen
+    # save. Reopen the exact selected home after genuine cold load.
+    before=stable_state();cold(page);close_manager(page)
+    inspect_street(expected)
+    assert stable_state()==before==stable
+    # Park is not a residence, so no misleading housing street explanation.
+    panel=open_directory(page)
+    directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
+    expect(page.locator('#p1BuildingManager [data-street-activity]')).to_have_count(0)
+    close_manager(page)
 
 def check_offscreen_completion_journal(page,paid,out,mode):
     # Actual earned paid inventory, no timer manipulation, synthetic
