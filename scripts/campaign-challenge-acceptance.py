@@ -1490,7 +1490,7 @@ def check_upgrade_funding(page, editor, out, target):
       return {level:w.buildingLevel(p.x,p.y),placedAt:t.placedAt,eligible};
     }""",target)
     assert fixture['level']==1 and set(fixture['eligible'])==set(solutions),fixture
-    used=set()
+    used=set();capacity_seen=0
     for width,height in [(320,390),(390,500)]:
         page.set_viewport_size({'width':width,'height':height})
         page.emulate_media(reduced_motion='reduce' if width==320 else 'no-preference')
@@ -1567,6 +1567,19 @@ def check_upgrade_funding(page, editor, out, target):
         funded=state_snapshot()
         assert funded['selected']==target and funded['placedAt']==fixture['placedAt'] and funded['level']==before['level']
         assert funded['wallet']==earned['wallet'] and funded['solves']==earned['solves'] and funded['cost']==before['cost']
+        # The actual funded quote after cold review must explain service cost
+        # without confusing capacity with residents or charging for a preview.
+        capacity=quote.evaluate("""(node,p)=>{const C=Codeopolis,w=C.game.world,model=C.MultiResourceEconomy.previewUpgrade(w,p.x,p.y);
+          const formatted=C.MultiResourceEconomy.formatUpgradeCityImpact(model),el=node.querySelector('[data-upgrade-city-impact]');
+          const fit=!el||[...el.getClientRects()].every(r=>r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight);
+          return {model:model.cityImpact,formatted,text:el?.textContent||null,description:el?.getAttribute('aria-label')||null,fit};}""",target)
+        assert capacity['model'] and capacity['model']['before']['population']==capacity['model']['after']['population'],capacity
+        assert capacity['fit'],capacity
+        if capacity['formatted']:
+            assert capacity['text']==capacity['formatted']['text'] and capacity['description']==capacity['formatted']['detail'],capacity
+            capacity_seen+=1
+        else:assert capacity['text'] is None,capacity
+        print('Earned funded upgrade actual City service forecast:',page.viewport_size,capacity,flush=True)
         # Only the real Upgrade click debits the actual quote.
         purchase=inspector.locator('.p1-upgrade')
         expect(purchase).to_be_enabled()
@@ -1596,8 +1609,10 @@ def check_upgrade_funding(page, editor, out, target):
         # pass through. The economy event is emitted after the coin debit and
         # before the subsequent tier/render events.
         page.evaluate("""()=>{
-          const C=Codeopolis,R=C.ConceptResources,original=R.spend;
-          const proof={resources:[],coins:[],upgrades:[]};
+          const C=Codeopolis,R=C.ConceptResources,original=R.spend,w=C.game.world,upgrade=w.upgradeBuilding,hadOwn=Object.hasOwn(w,'upgradeBuilding');
+          const totals=()=>{const {housingCapacity,population,workers,workerDemand,workforceFloorContribution}=w.cityServiceSummary();
+            return {housingCapacity,population,workers,workerDemand,workforceFloorContribution:Number(workforceFloorContribution)||0};};
+          const proof={resources:[],coins:[],upgrades:[],capacity:[]};
           const read=s=>({money:s.money,wallet:{...s.learningResources.balances},solves:s.codingRewards.solves});
           R.spend=function(s,cost,source){
             const observing=source?.startsWith('upgrade:');
@@ -1606,13 +1621,16 @@ def check_upgrade_funding(page, editor, out, target):
             if(row)proof.resources.push({...row,after:read(s),ok:result?.ok===true});
             return result;
           };
+          w.upgradeBuilding=function(x,y,...rest){const before=totals(),bytes=JSON.stringify(state),q=C.MultiResourceEconomy.previewUpgrade(this,x,y);
+            const unchanged=bytes===JSON.stringify(state),result=upgrade.call(this,x,y,...rest);
+            proof.capacity.push({before,forecast:q?.cityImpact,after:totals(),unchanged});return result};
           const offSpent=C.events.on('economy:spent',e=>{
             if(e.source?.startsWith('upgrade:'))proof.coins.push({source:e.source,cost:e.cost,money:e.money,balances:e.balances});
           });
           const offUpgrade=C.events.on('world:building-upgraded',e=>{
             if(e.economyCost)proof.upgrades.push({x:e.x,y:e.y,level:e.level,cost:e.economyCost});
           });
-          window.stopUpgradeProbe=()=>{R.spend=original;offSpent();offUpgrade();delete window.stopUpgradeProbe;return proof};
+          window.stopUpgradeProbe=()=>{R.spend=original;if(hadOwn)w.upgradeBuilding=upgrade;else delete w.upgradeBuilding;offSpent();offUpgrade();delete window.stopUpgradeProbe;return proof};
         }""")
         try:
             touch(purchase)
@@ -1635,6 +1653,10 @@ def check_upgrade_funding(page, editor, out, target):
         print('Actual paid upgrade visual:',payoff,flush=True)
         assert proof['upgrades']==[{**target,'level':before['level']+1,'cost':funded['cost']}],proof
         assert len(proof['resources'])==len(proof['coins'])==1,proof
+        assert len(proof['capacity'])==1,proof
+        cap=proof['capacity'][0]
+        assert cap['unchanged'] and cap['forecast']['before']==cap['before'] and cap['forecast']['after']==cap['after'],cap
+        assert cap['before']['population']==cap['after']['population'],cap
         resource_spend=proof['resources'][0];coin_spend=proof['coins'][0]
         source=f"upgrade:market:L{before['level']+1}"
         assert resource_spend['ok'] and resource_spend['source']==coin_spend['source']==source,proof
@@ -1662,7 +1684,9 @@ def check_upgrade_funding(page, editor, out, target):
             expect(page.locator('#codeopolisIonicMore')).to_be_visible(timeout=5000)
             page.locator('#codeopolisIonicMore [data-close-more]').tap()
         print(f'Upgrade funding {width}x{height}: real {chosen} judge, exact original tier, actual +{grant["granted"]} Trade, reload and owned touch return, single explicit paid upgrade: OK',flush=True)
+    assert capacity_seen>0,'At least one actual funded Market tier must show changed city service totals'
     expect(inspector.locator('.p1-upgrade')).to_be_disabled()
+    expect(quote.locator('[data-upgrade-city-impact]')).to_have_count(0)
     expect(quote.get_by_role('button',name='Earn missing supplies',exact=True)).to_have_count(0)
     page.reload(wait_until='domcontentloaded')
     expect(shell).to_be_visible(timeout=25000)

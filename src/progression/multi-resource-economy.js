@@ -26,7 +26,33 @@
     // a prediction about the unknown city state when the player can buy it.
     copiedTile.level=current.level+1;
     const next=worldCopy.buildingEffects(a.x,a.y);
-    return next?{cost,current,next,affordable}:null;
+    if(!next)return null;
+    // These are the actual city service totals used by both tier effects.
+    // Keep population fixed: capacity is not an instant resident reward.
+    const totals=fx=>{
+      const city=fx.service?.city;if(!city)return null;
+      const {housingCapacity,population,workers,workerDemand,workforceFloorContribution}=city;
+      if(![housingCapacity,population,workers,workerDemand].every(Number.isFinite))return null;
+      return {housingCapacity,population,workers,workerDemand,workforceFloorContribution:Number(workforceFloorContribution)||0};
+    };
+    const before=totals(current),after=totals(next);
+    return {cost,current,next,affordable,cityImpact:before&&after?{before,after}:null};
+  }
+  function formatUpgradeCityImpact(offer){
+    const impact=offer?.cityImpact;if(!impact)return null;
+    const {before,after}=impact,parts=[],details=[],number=n=>String(Math.round(n*10)/10),change=k=>number(before[k])+' → '+number(after[k]);
+    if(before.housingCapacity!==after.housingCapacity){
+      const text=change('housingCapacity')+' housing slots ('+number(before.population)+' residents)';
+      parts.push(text);details.push(text+'. Actual residents do not change immediately with this quote.');
+    }
+    if(before.workerDemand!==after.workerDemand||before.workers!==after.workers){
+      const available=before.workers===after.workers?number(after.workers):change('workers');
+      const floor=after.workforceFloorContribution>0;
+      const text='Workers needed '+change('workerDemand')+' ('+available+' available'+(floor?', incl. minimum':'')+')';
+      parts.push(text);details.push(text+'. Workforce availability may include the model’s minimum baseline, not new residents.');
+    }
+    if(!parts.length)return null;
+    return {text:'City forecast: '+parts.join(' · '),detail:details.join(' ')+' Estimate at today’s population and service conditions, not an automatic gain.'};
   }
   // Exact, completed-site estimate for an already-owned, unplaced building.
   // Never call placeBuilding/updateConstruction on a preview: those publish
@@ -128,5 +154,5 @@
   function formatMissing(state,cost={}){const m=missing(state,cost),parts=[];if(m.money)parts.push(`💰 ${m.money}`);for(const [id,n] of Object.entries(m.resources||{})){const d=C.ConceptResources.RESOURCE_DEFS[id];parts.push(`${d?.icon||'◆'} ${n} ${d?.name||id}`)}return parts.join(' · ')}
   function purchaseBuilding(world,state,id){const s=C.BuildingRegistry.status(world,state,id);if(s.locked)return{ok:false,reason:s.locked};if(s.owned)return{ok:true,owned:true,cost:null};const cost=s.economyCost||buildCost(s.def);if(!canAfford(state,cost))return{ok:false,reason:`Need ${formatMissing(state,cost)}`,missing:missing(state,cost),cost};const paid=spend(state,cost,`building:${id}`);if(!paid.ok)return paid;state.buildings=state.buildings||[];state.buildings.push(id);C.events?.emit?.('economy:building-purchased',{id,cost});return{ok:true,owned:false,cost}}
   function install(){const World=C.get?.('WorldSystem');if(!World||World.prototype.__p2bEconomyInstalled)return false;const p=World.prototype;p.__p2bEconomyInstalled=true;const legacyDemolish=p.demolishBuilding;p.multiResourceUpgradeCost=function(x,y){return upgradeCost(this,x,y)};p.upgradeBuilding=function(x,y,state){const a=this.anchorFor?.(x,y)||{x,y},t=this.tile(a.x,a.y);if(!t?.buildingId)return{ok:false,reason:'No building selected'};const level=this.buildingLevel?.(a.x,a.y)||1;if(level>=3)return{ok:false,reason:'Building is already max level'};if(this.constructionProgress?.(t)<1)return{ok:false,reason:'Finish construction before upgrading'};const cost=upgradeCost(this,a.x,a.y);if(!canAfford(state,cost))return{ok:false,reason:`Need ${formatMissing(state,cost)}`,cost,missing:missing(state,cost)};const paid=spend(state,cost,`upgrade:${t.buildingId}:L${level+1}`);if(!paid.ok)return{ok:false,reason:'Insufficient resources',...paid};t.level=level+1;t.upgradedAt=Date.now();C.events.emit('world:building-upgraded',{id:t.buildingId,x:a.x,y:a.y,fromLevel:level,level:t.level,placedAt:t.placedAt,upgradedAt:t.upgradedAt,cost:cost.money,economyCost:cost});C.events.emit('world:selected',this.world.selected);return{ok:true,id:t.buildingId,x:a.x,y:a.y,level:t.level,cost:cost.money,economyCost:cost}};p.upgradeBuilding.__p2bWrapped=true;if(legacyDemolish)p.demolishBuilding=function(x,y,opts={}){const a=this.anchorFor?.(x,y)||{x,y},t=this.tile(a.x,a.y),def=t?.buildingId?C.BuildingRegistry.definition(this,t.buildingId):null,resourceCost=def?buildCost(def):null,r=legacyDemolish.call(this,x,y,opts);if(r?.ok&&resourceCost){const rate=Number(opts.refundRate)||.35;r.resourceRefund=refund(this.state,resourceCost,rate,`demolish:${r.id}`,{includeMoney:false}).resources;C.events?.emit?.('economy:demolition-refund',{id:r.id,resources:r.resourceRefund})}return r};return true}
-  C.MultiResourceEconomy={SUPPORT,primaryFor,buildCost,upgradeCost,previewUpgrade,previewHousing,previewOwnedPlacement,missing,canAfford,spend,refund,format,formatMissing,purchaseBuilding,install};
+  C.MultiResourceEconomy={SUPPORT,primaryFor,buildCost,upgradeCost,previewUpgrade,formatUpgradeCityImpact,previewHousing,previewOwnedPlacement,missing,canAfford,spend,refund,format,formatMissing,purchaseBuilding,install};
 })(window.Codeopolis);
