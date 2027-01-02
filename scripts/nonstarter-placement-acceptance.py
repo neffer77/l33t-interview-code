@@ -686,6 +686,41 @@ def check_park_visitor(page,out,mode):
     # Relocate the exact same paid Park to a real visible legal plot with no
     # adjacent road. The old graphic must not be left behind; a native Undo
     # restores the original instance and its genuine road visitor.
+    page.evaluate("""()=>{const p=Codeopolis.phaserCity.placement,s=p.scene,log=window.__parkMoveBoundary={events:[],frames:{key:null,count:0}};
+      const c=s.game.canvas,m=s.game.input,t=m.touch;
+      const summarize=el=>el&&{tag:el.tagName,id:el.id||null,cls:String(el.className||'').slice(0,160),canvas:el===c};
+      const pointers=()=>m.pointers.map(k=>({id:k.id,active:k.active,down:k.isDown,identifier:k.identifier,wasTouch:k.wasTouch}));
+      const state=()=>({manager:m.enabled,touch:t?.enabled,target:summarize(t?.target),scene:s.input.enabled,
+        sceneActive:s.sys.isActive(),over:m.isOver,pointers:pointers()});
+      const readTouch=list=>Array.from(list||[],k=>({id:k.identifier,x:k.clientX,y:k.clientY,target:summarize(k.target)}));
+      const record=(phase,e)=>{if(log.events.length>=240)return;log.events.push({phase,type:e.type,trusted:e.isTrusted,
+        prevented:e.defaultPrevented,cancelable:e.cancelable,pointer:e.pointerType,pointerId:e.pointerId,
+        target:summarize(e.target),x:e.clientX,y:e.clientY,touches:readTouch(e.touches),changed:readTouch(e.changedTouches),
+        state:state(),at:performance.now()});};
+      const contacts=['pointerdown','pointerup','pointercancel','gotpointercapture','lostpointercapture','touchstart','touchend','touchcancel'];
+      const listeners=[];
+      const observe=(node,name,type,capture)=>{const fn=e=>record(name,e);
+        node.addEventListener(type,fn,{capture,passive:true});listeners.push(()=>node.removeEventListener(type,fn,capture));};
+      for(const type of contacts){observe(window,'window-capture',type,true);observe(document,'document-capture',type,true);
+        observe(c,'canvas-capture',type,true);observe(c,'canvas-after-native',type,false);observe(window,'window-bubble',type,false);}
+      // Exact installed Phaser TouchManager handler calls these methods
+      // synchronously only if its native event and enabled gates pass.
+      // These wrappers forward the original event AND original return
+      // untouched; the test never invokes a handler itself.
+      for(const name of ['onTouchStart','onTouchEnd','onTouchCancel']){
+        const original=m[name];m[name]=function(e){record('phaser-'+name+'-entry',e);
+          try{return original.apply(this,arguments)}finally{record('phaser-'+name+'-exit',e)}};
+        listeners.push(()=>{m[name]=original});
+      }
+      window.__parkMoveBoundaryCleanup=()=>listeners.forEach(fn=>fn());
+      s.scale.on('resize',()=>log.events.push({type:'resize',down:p.down&&{...p.down}}));
+      Codeopolis.events.on('world:tool',()=>log.events.push({type:'tool',tool:p.tool()}));
+      window.__parkMoveRead=()=>{const c=s.game.canvas,r=c.getBoundingClientRect(),q=s.scale.canvasBounds,cam=s.cameras.main,h=p.hud.getBoundingClientRect();
+        return {rect:[r.left,r.top,r.width,r.height],bounds:[q.left,q.top,q.width,q.height],page:[scrollX,scrollY],
+          camera:[cam.scrollX,cam.scrollY,cam.zoom,cam.width,cam.height],hud:[h.left,h.top,h.width,h.height],
+          pan:cam.panEffect.isRunning,zoom:cam.zoomEffect.isRunning,pinch:!!s.pinch,input:s.input.enabled,
+          pointers:pointers(),manager:state(),down:p.down,tool:p.tool(),target:p.previewTarget,impact:p.impactPreview};};
+    }""")
     panel=open_directory(page)
     directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
     manager=page.locator('#p1BuildingManager')
@@ -697,17 +732,6 @@ def check_park_visitor(page,out,mode):
     # the real held-tool geometry to settle before choosing the native
     # target, not for a fabricated preview or repeated touch.
     R14.observe_placement(page)
-    page.evaluate("""()=>{const p=Codeopolis.phaserCity.placement,s=p.scene,log=window.__parkMoveBoundary={events:[],frames:{key:null,count:0}};
-      for(const type of ['pointerdown','pointerup','pointercancel','touchcancel'])document.addEventListener(type,e=>{
-        if(log.events.length<60)log.events.push({type,trusted:e.isTrusted,pointer:e.pointerType,target:e.target.tagName,cls:String(e.target.className),x:e.clientX,y:e.clientY});},true);
-      s.scale.on('resize',()=>log.events.push({type:'resize',down:p.down&&{...p.down}}));
-      Codeopolis.events.on('world:tool',()=>log.events.push({type:'tool',tool:p.tool()}));
-      window.__parkMoveRead=()=>{const c=s.game.canvas,r=c.getBoundingClientRect(),q=s.scale.canvasBounds,cam=s.cameras.main,h=p.hud.getBoundingClientRect();
-        return {rect:[r.left,r.top,r.width,r.height],bounds:[q.left,q.top,q.width,q.height],page:[scrollX,scrollY],
-          camera:[cam.scrollX,cam.scrollY,cam.zoom,cam.width,cam.height],hud:[h.left,h.top,h.width,h.height],
-          pan:cam.panEffect.isRunning,zoom:cam.zoomEffect.isRunning,pinch:!!s.pinch,input:s.input.enabled,
-          pointers:s.input.manager.pointers.map(k=>({id:k.id,down:k.isDown})),down:p.down,tool:p.tool(),target:p.previewTarget,impact:p.impactPreview};};
-    }""")
     try:
         page.wait_for_function("""()=>{const a=window.__parkMoveRead(),f=window.__parkMoveBoundary.frames;
           if(a.pan||a.zoom||a.pinch||!a.input||a.down||a.pointers.some(p=>p.down)||a.tool.mode!=='building'||a.tool.buildingId!=='park')return false;
@@ -743,14 +767,17 @@ def check_park_visitor(page,out,mode):
         assert trace['geometry']['down'] and trace['geometry']['target']['ok'] and trace['geometry']['impact']==f,trace
         assert stable_state()==stable
         device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});released=True
-        print('Exact held native Park Move: unchanged detached preflight, trusted mapped tile and matching forecast before commit',page.viewport_size,mode,planned,trace,flush=True)
+        end_trace=page.evaluate('()=>window.__parkMoveBoundary.events')
+        assert any(e.get('phase')=='phaser-onTouchStart-entry' and e['trusted'] and e['target']['canvas'] for e in end_trace),end_trace
+        assert any(e.get('phase')=='phaser-onTouchEnd-entry' and e['trusted'] and e['target']['canvas'] for e in end_trace),end_trace
+        print('Exact held native Park Move: unchanged detached preflight, trusted mapped tile and matching forecast before commit',page.viewport_size,mode,planned,trace,end_trace,flush=True)
     except Exception:
         print('Park Move forecast native failure diagnostic',page.viewport_size,mode,target,planned,page.evaluate('()=>({native:window.__r14Placement,events:window.__parkMoveBoundary.events,geometry:window.__parkMoveRead()})'),flush=True)
         snap(page,out,f'park-move-forecast-failure-{page.viewport_size["width"]}-{mode}.png')
         raise
     finally:
         if not released:device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
-        device.detach()
+        device.detach();page.evaluate('()=>window.__parkMoveBoundaryCleanup()')
     expect(placement).to_be_hidden();close_manager(page)
     moved=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return {id:t?.buildingId,placedAt:t?.placedAt,road:w.buildingServiceStatus(p.x,p.y)?.roadConnected}}""",target)
     assert moved=={'id':'park','placedAt':park['placedAt'],'road':False},moved
