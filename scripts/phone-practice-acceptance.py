@@ -605,6 +605,7 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         board.get_by_role('button',name='Copy as assisted Python',exact=True).tap()
         expect(editor).to_have_value(full)
         expect(editor).to_be_focused()
+        assert page.evaluate("id=>CodeopolisPhonePractice.editorBackups(state,id)",id)==[alternate], 'Explicit mock copy must preserve the previous edited Python too'
         assert page.evaluate(stats) == before
         if out:
             page.screenshot(path=str(out / 'assemble-to-python-320x390.png'))
@@ -758,6 +759,140 @@ def run_assemble_transfer(browser, url, out=None, pyodide_dir=None):
         print('320x390 Assemble tap preference: separate mission, other board and same-ID Library; keyboard off stays off: OK', flush=True)
         print('320x390 touch: Assemble Undo never crosses another mission or the same-ID non-paying Library; '
               'both drafts and rewards stay separate: OK', flush=True)
+
+
+def run_binary_handoff(browser,url,out=None,pyodide_dir=None):
+    """Owner screenshot: exact partial and wrong Binary Search board becomes
+    Python, typed work is recoverable, and only a genuine assisted solve pays."""
+    id='binary-search'
+    typed="""def search(nums, target):
+    for i, value in enumerate(nums):
+        if value == target:
+            return i
+    return -1
+"""
+    stock="""def max_profit(prices):
+    low = float('inf')
+    best = 0
+    for price in prices:
+        best = max(best, price - low)
+        low = min(low, price)
+    return best
+"""
+    for width,height in ((320,390),(390,500)):
+        with mobile_context(browser,width,height,pyodide_dir) as context:
+            # Established prerequisite fixture, not a claim of earned earlier
+            # Two Sum/Parentheses. Max Profit below is genuinely judged and
+            # must unlock the actual Binary Search mission before this route.
+            context.add_init_script("""if (!localStorage.getItem('codeopolis-save')) {
+              localStorage.setItem('codeopolis-save',JSON.stringify({current:'max-profit',
+                solved:['two-sum','valid-parens'],attempts:{'two-sum':'prior two sum draft'},
+                quality:{onboardingDone:true}}));
+            }""")
+            page=context.new_page();page.goto(url,wait_until='domcontentloaded')
+            expect(page.locator('#codeopolisIonicShell')).to_be_visible(timeout=30000)
+            expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+            show_challenge(page);tab=page.locator('#challengeTab');editor=tab.locator('#editor')
+            board=tab.locator('[data-phone-practice]');assemble=tab.get_by_role('button',name='Assemble',exact=True)
+            write=board.get_by_role('button',name='Write Python',exact=True)
+            restore=tab.get_by_role('button',name='Restore previous typed draft',exact=True)
+            overlay=page.locator('#rewardOverlay')
+            def touch(control):
+                expect(control).to_be_visible(timeout=10000);expect(control).to_be_enabled()
+                control.scroll_into_view_if_needed()
+                hit=control.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
+                  own:[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.x+r.width*x,r.y+r.height*y))))}}""")
+                assert min(hit['w'],hit['h'])>=44 and hit['own'],(width,control.inner_text(),hit)
+                control.evaluate("""b=>{window.__handoffPress=null;b.addEventListener('pointerdown',e=>window.__handoffPress={trusted:e.isTrusted,type:e.pointerType},{once:true,capture:true})}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__handoffPress')=={'trusted':True,'type':'touch'}
+            def ledger():
+                return page.evaluate("""()=>{const s=state;return {current:s.current,solved:s.solved,xp:s.xp,rewards:s.codingRewards?.history||[],
+                  daily:s.daily,other:s.attempts['two-sum'],mastery:s.mastery,history:s.history,resources:Codeopolis.ConceptResources.balances(s),
+                  independent:s.interviewReadiness?.cleanMockSolves??0,transfer:s.transferGeneralization?.transferSolves??0,
+                  held:s.heldOutPythonBinarySearchSource||null};}""")
+            def draft_state():
+                return page.evaluate("""()=>({current:state.current,typed:state.attempts['binary-search'],
+                  imported:state.assemblyEditorSources?.['binary-search'],backups:CodeopolisPhonePractice.editorBackups(state,'binary-search'),
+                  board:CodeopolisPhonePractice.load(localStorage,CodeopolisPhonePractice.get('binary-search'),'mission')})""")
+            def add(piece):
+                touch(board.locator(f'[data-pp-tile="{piece}"]'))
+                touch(board.get_by_role('button',name='Add to end',exact=True))
+            def exact():
+                return board.locator('.pp-preview pre').text_content()
+            def cold():
+                page.reload(wait_until='domcontentloaded')
+                expect(page.locator('#codeopolisIonicShell')).to_be_visible(timeout=30000)
+                expect(page.locator('#mobileStartup')).to_be_hidden(timeout=35000)
+                show_challenge(page)
+            assert page.evaluate("""()=>state.current==='max-profit'&&unlocked(current())&&!unlocked(CHALLENGES.find(c=>c.id==='binary-search'))"""),page.evaluate('()=>({current:state.current,solved:state.solved})')
+            expect(editor).to_be_visible();editor.fill(stock);editor.blur()
+            submit=tab.get_by_role('button',name='Submit mission',exact=True)
+            expect(submit).to_be_enabled(timeout=60000);touch(submit)
+            expect(overlay.locator('.reward-kicker')).to_have_text('NEW KNOWLEDGE',timeout=30000)
+            assert page.evaluate("""()=>state.solved.includes('max-profit')&&unlocked(CHALLENGES.find(c=>c.id==='binary-search'))""")
+            overlay.get_by_role('button',name=re.compile('See it in your city|Return to Codeopolis|Back to your block')).tap()
+            show_challenge(page)
+            touch(tab.get_by_role('button',name='Next Mission',exact=True))
+            expect(tab.get_by_role('heading',name='Binary Search',exact=True)).to_be_visible()
+            editor.fill(typed);editor.blur()
+            baseline=ledger();assert id not in baseline['solved']
+            touch(assemble);add('bounds');add('mid')
+            partial=exact();assert partial=='def search(nums, target):\n    lo, hi = 0, len(nums) - 1\n        mid = (lo + hi) // 2\n',partial
+            touch(write);expect(editor).to_have_value(partial)
+            assert draft_state()['backups']==[typed] and draft_state()['imported']==partial
+            assert ledger()==baseline,'Editor handoff itself must not score or change unrelated drafts'
+            tests=tab.get_by_role('button',name=re.compile('Run tests'))
+            expect(tests).to_be_enabled(timeout=60000);touch(tests)
+            feedback=tab.locator('#feedback')
+            expect(feedback).to_contain_text('IndentationError',timeout=30000)
+            expect(feedback).to_contain_text('Move mid inside the search loop')
+            assert ledger()==baseline
+            if out:page.screenshot(path=str(out/f'binary-handoff-indentation-{width}x{height}.png'))
+            cold();expect(editor).to_have_value(partial)
+            touch(restore);expect(editor).to_have_value(typed)
+            assert draft_state()['imported']==partial and draft_state()['backups']==[typed]
+            touch(assemble);assert board.locator('[data-pp-piece]').evaluate_all('es=>es.map(e=>e.dataset.ppPiece)')==['bounds','mid']
+            touch(board.locator('[data-pp-piece="mid"]'));touch(board.get_by_role('button',name='Remove',exact=True))
+            for piece in ('loop','empty','mid','singleton','found','narrow','miss'):add(piece)
+            wrong=exact()
+            check=board.get_by_role('button',name='Check solution',exact=True)
+            expect(check).to_be_enabled(timeout=60000);touch(check)
+            expect(board.get_by_role('status')).to_contain_text('another test failed',timeout=30000)
+            expect(board.get_by_role('status')).to_contain_text('one index remains')
+            rejected=ledger()
+            for key in ('solved','xp','rewards','daily','resources','independent','transfer','held','other'):
+                assert rejected[key]==baseline[key],(key,rejected[key],baseline[key])
+            touch(board.locator('[data-pp-piece="found"]'));touch(board.get_by_role('button',name='Move up',exact=True))
+            correct=exact();assert correct!=wrong and correct.index('if nums[mid] == target:')<correct.index('if lo == hi:')
+            touch(write);expect(editor).to_have_value(correct)
+            assert draft_state()['backups']==[typed] and draft_state()['imported']==correct
+            cold();expect(editor).to_have_value(correct)
+            touch(restore);expect(editor).to_have_value(typed)
+            assert draft_state()['imported']==correct,'Restore may not erase assisted origin'
+            touch(assemble)
+            assert exact()==correct,'Typed restore must not parse/overwrite saved pieces'
+            touch(write);expect(editor).to_have_value(correct)
+            expect(tests).to_be_enabled(timeout=60000);touch(tests)
+            expect(feedback).to_contain_text('Visible tests passed',timeout=25000)
+            assert ledger()==rejected
+            # Restoring the original independent-looking linear draft cannot
+            # launder this mission's durable prior Assemble exposure.
+            touch(restore);expect(editor).to_have_value(typed)
+            assert draft_state()['imported']==correct
+            expect(submit).to_be_enabled(timeout=60000);touch(submit)
+            expect(overlay.locator('.reward-kicker')).to_have_text('ASSISTED SOLVE',timeout=30000)
+            won=ledger();assert won['solved'].count(id)==1 and won['xp']==rejected['xp']+100
+            assert won['history'][0]['id']==id and won['history'][0]['assemblyAssisted'] is True
+            assert len(won['rewards'])==len(rejected['rewards'])+1 and won['rewards'][-1]['assisted'] is True
+            assert all(won[k]==rejected[k] for k in ('other','independent','transfer','held'))
+            overlay.get_by_role('button',name=re.compile('See it in your city|Return to Codeopolis|Back to your block')).tap()
+            show_challenge(page);expect(editor).to_have_value(typed)
+            touch(assemble);assert exact()==correct
+            touch(write);expect(editor).to_have_value(correct)
+            touch(tab.get_by_role('button',name='Re-submit',exact=True))
+            expect(feedback).to_contain_text('All Python tests passed. Replay complete',timeout=30000);assert ledger()==won
+            print(f'{width}×{height}: prior prerequisite fixture, actual Stock judge unlocks Binary Search; partial indentation / hidden singleton rejection, exact board→Python and previous typed recovery across cold reload, restored typed real assisted pass once, copied correct full code replay no reward/independent transfer: OK',flush=True)
 
 
 def check_two_sum_drill(page, panel):
@@ -953,7 +1088,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         quick.press('Space')
         expect(quick).to_have_attribute('aria-pressed', 'false')
         expect(quick).to_be_focused()
-        write.tap()
+        panel.get_by_role('button',name='Keep typed draft',exact=True).tap()
         expect(editor).to_have_value(typed)
         assemble.tap()
         expect(quick).to_have_attribute('aria-pressed', 'false')
@@ -964,7 +1099,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         panel.get_by_role('button', name='Remove', exact=True).tap()
         assert order() == list(sequence[:-1])
         expect(undo).to_be_enabled()
-        write.tap()
+        panel.get_by_role('button',name='Keep typed draft',exact=True).tap()
         expect(editor).to_have_value(typed)
         assemble.tap()
         assert order() == list(sequence[:-1])
@@ -973,7 +1108,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         assert order() == list(sequence)
         assert_receipt()
         expect(undo).to_be_disabled()
-        write.tap()
+        panel.get_by_role('button',name='Keep typed draft',exact=True).tap()
         expect(editor).to_have_value(typed)
         assemble.tap()
         quick.tap()
@@ -994,7 +1129,7 @@ def run_quick_append(browser, url, out=None, pyodide_dir=None):
         expect(status).to_contain_text('Supply order filled', timeout=25000)
         assert supplies() == after, 'replay must not fund starter supplies again'
         print('390x500 Assemble tap preference: starter drill and Write Python remember on and off; reload defaults off, real reward unchanged: OK', flush=True)
-        write.tap()
+        panel.get_by_role('button',name='Keep typed draft',exact=True).tap()
         expect(editor).to_have_value(typed)
         print('390x500 touch: same-board Undo survives Write Python, restores the exact removal, protects typed edits, '
               'and resets on reload without a duplicate starter reward: OK', flush=True)
@@ -1435,6 +1570,7 @@ def main():
             run_quick_append(browser, args.url, args.out, args.pyodide_dir)
         elif args.assemble_transfer:
             run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
+            run_binary_handoff(browser,args.url,args.out,args.pyodide_dir)
         elif args.paired_keys:
             run_paired_keys(browser, args.url, args.out, args.pyodide_dir)
         elif args.action_reach:
@@ -1446,6 +1582,7 @@ def main():
                 run_recall_order(browser,args.url,args.pyodide_dir)
                 run_quick_append(browser, args.url, args.out, args.pyodide_dir)
                 run_assemble_transfer(browser, args.url, args.out, args.pyodide_dir)
+                run_binary_handoff(browser,args.url,args.out,args.pyodide_dir)
             for width, height in ((320, 568), (390, 844), (430, 932)):
                 if args.width is None or args.width == width:
                     run(browser, args.url, width, height, args.out, args.pyodide_dir)

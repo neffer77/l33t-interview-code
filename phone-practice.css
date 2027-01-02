@@ -40,6 +40,12 @@
 .pp-think { margin: 0 0 .7rem; color: var(--pp-muted); font-size: .85rem; line-height: 1.44; }
 .pp-subtle { margin: 0; color: var(--pp-muted); font-size: .83rem; line-height: 1.38; }
 .pp-switch .pp-scratch-unlock, .pp-switch .pp-held-out-waits { flex: 0 0 100%; }
+.pp-editor-recovery { flex:0 0 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:.35rem; }
+.pp-editor-recovery[hidden] { display:none!important; }
+.pp-editor-recovery .pp-subtle { flex:0 0 100%;overflow-wrap:anywhere; }
+.pp-editor-recovery details { flex:0 0 100%; }
+.pp-editor-recovery summary { min-height:44px;display:flex;align-items:center;cursor:pointer; }
+
 .pp-held-out-waits { display:grid;gap:.15rem;min-width:0; }
 .pp-held-out-wait { margin:0;overflow-wrap:anywhere; }
 .pp-button {

@@ -1118,7 +1118,7 @@ def held_out(browser,args):
             if board.get_by_role('button',name='Add to end',exact=True).is_visible():
                 board.get_by_role('button',name='Add to end',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_count(1)
-            board.get_by_role('button',name='Write Python',exact=True).tap()
+            board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(typed)
             def ledger():
                 return page.evaluate("""()=>({current:state.current,era:state.eraLevel,solved:state.solved,
