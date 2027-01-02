@@ -388,6 +388,7 @@ console.log('Exact commissioned producer recipe pause: no charge, separate produ
     anchorFor(x,y){return {x,y}}
     buildingDef(){return {name:'Housing Block',populationCapacity:25}}
     buildingLevel(){return 1}
+    constructionJobAt(){return this.pending?{status:'active'}:null}
     neighbors(){return []}
     roadTiles(){return []}
     adjacencyStatus(){return {roadConnected:false}}
@@ -404,6 +405,14 @@ console.log('Exact commissioned producer recipe pause: no charge, separate produ
   assert.equal(w.cityServiceSummary().housingCapacity,45);
   assert.ok(s.populationSimulation.installed&&!w.__r9SupplyChainInstalled,'population alone can report a partial service profile');
   isolated.CitySupplyChain.install(s,w);
+  // A fully loaded model may also legitimately report 45 if the real
+  // prior plot is unfinished. Its actual construction recipe is neutral;
+  // commissioning changes the disconnected multiplier, not inventory.
+  w.pending=true;
+  assert.equal(w.serviceProfile(6,4).supply.state,'construction');
+  assert.equal(w.serviceProfile(6,4).supplyMultiplier,1);
+  assert.equal(w.cityServiceSummary().housingCapacity,45);
+  w.pending=false;
   assert.equal(w.serviceProfile(6,4).supply.state,'disconnected');
   assert.equal(w.serviceProfile(6,4).supplyMultiplier,.5);
   assert.equal(w.cityServiceSummary().housingCapacity,33);
@@ -412,5 +421,5 @@ console.log('Exact commissioned producer recipe pause: no charge, separate produ
   assert.equal(w.cityServiceSummary().housingCapacity,33);
   assert.equal(JSON.stringify(w.placedBuildings()),plot);
   assert.equal(JSON.stringify(isolated.ConceptResources.balances(s)),before);
-  console.log('Housing partial readiness RED 45 vs fully installed 33; exact real disconnected supply modifier, paid inventory adds no places or model resources.');
+  console.log('Housing readiness/commissioning RED 45 vs stable commissioned 33; actual neutral construction and disconnected .5 supply modifier, paid inventory adds no places or model resources.');
 }

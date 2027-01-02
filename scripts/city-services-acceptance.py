@@ -554,7 +554,7 @@ def housing_route(browser,args):
         def state():
             return p.evaluate("""()=>{const C=Codeopolis,w=C.game.world,s=C.game.state,q=w.cityServiceSummary(),proto=Object.getPrototypeOf(w),profiles=w.placedBuildings().map(b=>{
               const v=w.serviceProfile(b.x,b.y),t=w.tile(b.x,b.y);return {id:b.id,x:b.x,y:b.y,placedAt:t.placedAt,level:t.level||1,
-                rawCapacity:w.buildingDef(b.id)?.populationCapacity||null,capacity:v.housingCapacity,supply:v.supply?.state??null,supplyMultiplier:v.supplyMultiplier??null,
+                rawCapacity:w.buildingDef(b.id)?.populationCapacity||null,capacity:v.housingCapacity,construction:w.constructionJobAt(b.x,b.y)?.status??null,supply:v.supply?.state??null,supplyMultiplier:v.supplyMultiplier??null,
                 operation:v.operation?.status??null,operationMultiplier:v.operation?.efficiency??null,zoning:v.zoningMultiplier??null,crisis:v.crisisMultiplier??null};});
               return {population:s.population,capacity:q.housingCapacity,shortage:Math.max(0,Math.round(q.population-q.housingCapacity)),floor:12+productionRates().popBonus,
                 placed:profiles.map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.placedAt,level:b.level})),profiles,owned:[...s.buildings],resources:C.ConceptResources.balances(s),
@@ -572,9 +572,22 @@ def housing_route(browser,args):
                 proto.__r9SupplyChainInstalled&&proto.__r11Crises&&w.placedBuildings().every(b=>{
                   const q=w.serviceProfile(b.x,b.y);return q&&q.operation&&q.zoning&&q.supply&&Number.isFinite(q.supplyMultiplier)&&Number.isFinite(q.crisisMultiplier);
                 });}""",timeout=30000)
+            hydrated=state()
+            # The actual green prior run exposed another legitimate
+            # boundary: an existing just-earned House may still be under
+            # construction (capacity 25, neutral supply multiplier 1).
+            # Its completion changes disconnected supply to .5 (13).
+            # Compare commissioned lots on BOTH sides of the inventory
+            # purchase/cold boundary, never an active→completed transition.
+            p.wait_for_function("""lots=>{const w=Codeopolis.game.world;return lots.every(b=>{
+              const t=w.tile(b.x,b.y),v=w.serviceProfile(b.x,b.y);
+              return t?.buildingId===b.id&&t.placedAt===b.placedAt&&!w.constructionJobAt(b.x,b.y)&&v?.supply?.state!=='construction';
+            });}""",arg=hydrated['placed'],timeout=50000)
             complete=state()
             assert all(complete['ready'].values()) and complete['capacity']==20+sum(x['capacity'] for x in complete['profiles']),complete
-            print('Housing authoritative service-model hydration (no model writes)',{'partial':partial,'complete':complete},flush=True)
+            assert complete['placed']==hydrated['placed'] and complete['owned']==hydrated['owned'] and complete['resources']==hydrated['resources'],(hydrated,complete)
+            assert all(x['construction'] is None and x['supply']!='construction' for x in complete['profiles']),complete
+            print('Housing authoritative service-model hydration and actual commissioning (no model writes)',{'partial':partial,'hydrated':hydrated,'commissioned':complete},flush=True)
             return complete
         before=ready()
         print('Actual earned city before Housing quote',before,flush=True)

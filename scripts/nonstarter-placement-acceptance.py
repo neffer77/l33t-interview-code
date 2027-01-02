@@ -1632,7 +1632,13 @@ def check_selected_plot_name(page,site,mode,out):
         page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,k=JSON.parse(s.selectedPlotLayoutKey||'[]');
           return s.selectedPlotLabel?.active&&k[9]===c.zoom&&k[10]===c.scrollX&&k[11]===c.scrollY;}""",timeout=8000)
         frame()
+    auto_restored=[]
+    def clear_state():
+        return page.evaluate("""()=>{const h=Codeopolis.phaserCity.host,r=h.querySelector('.hud-map-restore'),m=h.querySelector('.hud-dock-more'),dock=h.querySelector('.hud-dock');
+          return {clear:h.classList.contains('hud-map-clear'),restoreHidden:r?.hidden,moreVisibility:getComputedStyle(m).visibility,dockOpen:dock.classList.contains('hud-dock-open')};}""")
     def inspect_exact(target):
+        before_clear=clear_state()
+        assert before_clear['clear']==(not before_clear['restoreHidden']),before_clear
         point=page.wait_for_function("""p=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect(),v=cam.worldView;
           for(const dx of [0,-.2,.2])for(const dy of [0,-.2,.2]){const q=s.toWorld(p.x+dx,p.y+dy),x=Math.round(r.left+(q.x-v.x)*r.width/v.width),y=Math.round(r.top+(q.y-v.y)*r.height/v.height),
             t=s.fromWorld(...(()=>{const z=cam.getWorldPoint((x-r.left)*s.scale.baseSize.width/r.width,(y-r.top)*s.scale.baseSize.height/r.height);return [z.x,z.y]})());
@@ -1643,7 +1649,20 @@ def check_selected_plot_name(page,site,mode,out):
         assert page.evaluate('()=>window.__selectedNameNative')=={'trusted':True,'type':'touch'}
         expect(manager.locator('.p1-manager-title')).to_contain_text(target['name'])
         assert page.evaluate("p=>{const w=Codeopolis.game.world;return w.world.selected?.x===p.x&&w.world.selected?.y===p.y&&w.tile(p.x,p.y)?.placedAt===p.placedAt}",target),target
+        # A real inspector intentionally cancels Clear map: the UI must
+        # restore the existing controls rather than leave its own modal
+        # without an exit. This is the actual 390px fallback path.
+        expect(restore).to_be_hidden()
+        page.wait_for_function("()=>!Codeopolis.phaserCity.host.classList.contains('hud-map-clear')")
+        modal_state=clear_state()
+        assert not modal_state['clear'] and modal_state['restoreHidden'],modal_state
         directory_touch(page,manager.get_by_role('button',name='Close',exact=True))
+        expect(manager).to_be_hidden()
+        after_clear=clear_state()
+        assert not after_clear['clear'] and after_clear['restoreHidden'] and after_clear['moreVisibility']=='visible',after_clear
+        if before_clear['clear']:
+            auto_restored.append({'target':target,'before':before_clear,'modal':modal_state,'after':after_clear})
+            print('Exact native inspector intentionally restored map controls:',auto_restored[-1],flush=True)
     def near_proof():
         # A hidden name is correct only if *every* nearby slot really
         # collides/clips/is occluded. Reframe with genuine native input to
@@ -1741,7 +1760,25 @@ def check_selected_plot_name(page,site,mode,out):
         }return {changed,restored:cam.renderList.includes(l)};
       }return {invalidated:true};}""")
     assert pixels.get('changed',0)>=10 and pixels['restored'],pixels
+    # If the real far fallback opened an inspector it deliberately
+    # restored the controls. Do not try to press the now-hidden button.
+    # Re-enter the same real Clear option only after proving that exact
+    # automatic exit, then exercise the deliberate Show controls action.
+    if auto_restored:
+        q=clear_state()
+        assert not q['clear'] and q['restoreHidden'] and q['moreVisibility']=='visible',(q,auto_restored)
+        expect(restore).to_be_hidden()
+        expect(more).to_be_visible()
+        if more.get_attribute('aria-expanded')!='true':directory_touch(page,more)
+        directory_touch(page,page.locator('.hud-map-clear-control'))
+        expect(restore).to_be_visible()
+        assert clear_state()['clear'],clear_state()
+    else:
+        expect(restore).to_be_visible()
+        assert clear_state()['clear'],clear_state()
     directory_touch(page,restore);expect(restore).to_be_hidden()
+    q=clear_state();assert not q['clear'] and q['restoreHidden'] and q['moreVisibility']=='visible',q
+    assert durable()==before,(before,durable())
     # Native exact plot tap opens the canonical inspector rather than
     # selecting a floating annotation; close restores ordinary controls.
     inspect_exact(lot)
