@@ -2749,6 +2749,56 @@ assert counts == {(0,0):1,(1,0):1,(0,1):1,(1,1):1}
 assert len(ns['seen']) == 4
 `, JSON.stringify(bfs.steps.slice(0,4).map(step => step.choices.find(c => c[0]===step.correct)[1]))], {encoding:'utf8'});
 assert.equal(bfsPython.status,0,bfsPython.stderr);
+// Every graphic is the exact named Python snapshot, never an answered
+// state on the initial prompt. Verify the displayed transitions in CPython.
+const islandDiagrams=[...islandOps.steps,...bfs.steps].map((step,i)=>({i,diagram:step.gridTrace,code:step.choices.find(c=>c[0]===step.correct)[1]}));
+assert.ok(islandDiagrams.every(d=>d.diagram?.before?.grid&&d.diagram?.after?.grid),'All eight existing recursive/BFS operations require indexed grid diagrams');
+const gridOracle=spawnSync('python3',['-c',String.raw`
+import json,sys
+from collections import deque
+cards=json.loads(sys.argv[1])
+def pairs(xs):return [tuple(p) for p in xs]
+def extract(ns,key):return [list(p) for p in ns[key]]
+for card in cards:
+    i,d,code=card['i'],card['diagram'],card['code'];before,after=d['before'],d['after']
+    grid=before['grid'];rows,cols=len(grid),len(grid[0]);seen=set(pairs(before.get('seen',[])))
+    ns=dict(grid=grid,rows=rows,cols=cols,seen=seen,deque=deque)
+    assert after['grid']==grid
+    if i in (0,1,5):
+        # Correct fragment actually returns early or admits a probed coordinate.
+        positive=i==5
+        params='nr,nc' if positive else 'r,c'
+        exec('def f('+params+'):\n'+'\n'.join('    '+line for line in code.splitlines())+'\n    return '+('False' if positive else 'True'),ns)
+        results=[bool(ns['f'](*p)) for p in before['probes']]
+        assert results==after['accepted'],(i,results,after)
+    elif i==2:
+        guard=cards[0]['code']+'\n'+cards[1]['code']
+        exec('def visit(r,c):\n'+'\n'.join('    '+line for line in (guard+'\n'+code).splitlines()),ns)
+        ns['visit'](*before['current'])
+        assert sorted(map(list,ns['seen']))==after['seen']
+    elif i==3:
+        ns.update(r=before['current'][0],c=before['current'][1]);exec(code,ns)
+        assert extract(ns,'q')==after['queue'] and sorted(map(list,ns['seen']))==after['seen']
+    elif i==4:
+        ns['q']=deque(pairs(before['queue']));exec(code,ns)
+        assert [ns['r'],ns['c']]==after['current'] and extract(ns,'q')==after['queue']
+    elif i==6:
+        ns['q']=deque(pairs(before['queue']));nr,nc=before['neighbor'];ns.update(nr=nr,nc=nc);exec(code,ns)
+        assert extract(ns,'q')==after['queue'] and sorted(map(list,ns['seen']))==after['seen']
+    else:
+        # Actual BFS over the shown grid: all four discovered exactly once.
+        q=deque([(0,0)]);seen={(0,0)};pops=checks=0
+        while q:
+            r,c=q.popleft();pops+=1
+            for nr,nc in ((r-1,c),(r+1,c),(r,c-1),(r,c+1)):
+                checks+=1
+                if 0<=nr<rows and 0<=nc<cols and grid[nr][nc]=='1' and (nr,nc) not in seen:
+                    seen.add((nr,nc));q.append((nr,nc))
+        assert after['counts']==[rows*cols,pops,checks] and sorted(map(list,seen))==after['seen'] and after['queue']==[]
+print('Number of Islands: eight exact recursive/BFS grid and frontier snapshots independently executed in CPython')
+`,JSON.stringify(islandDiagrams)],{encoding:'utf8'});
+assert.equal(gridOracle.status,0,gridOracle.stderr);
+console.log(gridOracle.stdout.trim());
 const coachSource = readFileSync('app.js','utf8').match(/function complexityCoach\(c,code\)\{[^\n]+/)[0];
 const coach = vm.runInNewContext(coachSource+'; complexityCoach');
 const explanation = coach({id:'num-islands',pattern:'DFS / BFS',complexity:'O(rows × cols) time · O(rows × cols) worst-case space'},'for r in rows:\n    for c in cols:\n        while q: pass');

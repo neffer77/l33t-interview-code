@@ -404,11 +404,38 @@
     },
   ], true);
 
+  // Coordinates are immutable (row, column) values, not implicit
+  // wraparound edges. Each diagram is a single real Python snapshot.
+  // Canonical outcomes are only rendered after an actual response.
+  const gridTrace=(before,operation)=>{
+    const after=JSON.parse(JSON.stringify(before)),g=before.grid;
+    const contains=(cell,points)=>points.some(p=>p[0]===cell[0]&&p[1]===cell[1]);
+    const eligible=([r,c])=>r>=0&&r<g.length&&c>=0&&c<g[0].length&&g[r][c]==='1'&&!contains([r,c],before.seen||[]);
+    if(operation==='bounds')after.accepted=before.probes.map(([r,c])=>r>=0&&r<g.length&&c>=0&&c<g[0].length);
+    if(operation==='guard'||operation==='eligible')after.accepted=before.probes.map(eligible);
+    if(operation==='recursive'){
+      const visit=([r,c])=>{if(r<0||r>=g.length||c<0||c>=g[0].length||g[r][c]!=='1'||contains([r,c],after.seen))return;
+        after.seen.push([r,c]);for(const p of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]])visit(p)};
+      visit(before.current);
+    }
+    if(operation==='seed'){after.seen.push(before.current);after.queue=[before.current]}
+    if(operation==='fifo')after.current=after.queue.shift();
+    if(operation==='discover'){after.seen.push(before.neighbor);after.queue.push(before.neighbor)}
+    if(operation==='cost'){
+      const q=[[0,0]],seen=[[0,0]];let pops=0,checks=0;
+      while(q.length){const [r,c]=q.shift();pops++;
+        for(const p of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]){checks++;if(eligible(p)&&!contains(p,seen)){seen.push(p);q.push(p)}}}
+      after.seen=seen;after.queue=q;after.counts=[g.length*g[0].length,pops,checks];
+    }
+    if(after.seen)after.seen.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    return {before,after};
+  };
   const islandOps = operations([
     {
       id: 'edge', title: 'Check bounds before indexing',
       question: 'Which guard keeps visit from reading outside the grid? Try one step left and one step right past its ends.',
       before: "grid = [['1', '0', '1']]\nrows = 1, cols = 3\nleft: (0, -1); right: (0, 3)", correct: 'bounds',
+      gridTrace:gridTrace({grid:[['1','0','1']],probes:[[0,-1],[0,3]]},'bounds'),
       choices: [
         ['upper-only', 'if r >= rows or c >= cols:\n    return',
           'One end is protected. What is the smallest allowed index?',
@@ -425,6 +452,7 @@
       id: 'skip', title: 'Skip water or visited land',
       question: 'Bounds are already checked. Which code stops on water and also stops a second visit to land?',
       before: "grid = [['1', '0', '1']]\nseen = {(0, 0)}\ncheck (0, 0), (0, 1), (0, 2)", correct: 'water-or-seen',
+      gridTrace:gridTrace({grid:[['1','0','1']],seen:[[0,0]],probes:[[0,0],[0,1],[0,2]]},'guard'),
       choices: [
         ['both', "if grid[r][c] == '0' and (r, c) in seen:\n    return",
           'The checks are asking different questions. Does the same cell need to satisfy both to make you stop?',
@@ -441,6 +469,7 @@
       id: 'mark', title: 'Mark land before visiting neighbors',
       question: 'You just found fresh land at (0, 0). Which block visits all four directions without bouncing between the two cells?',
       before: "grid = [['1', '1']]\nseen = set()\nvisit(0, 0)", correct: 'mark-first',
+      gridTrace:gridTrace({grid:[['1','1']],seen:[],current:[0,0]},'recursive'),
       choices: [
         ['mark-last', 'visit(r - 1, c)\nvisit(r + 1, c)\nvisit(r, c - 1)\nvisit(r, c + 1)\nseen.add((r, c))',
           '(0, 1) calls back left. Has (0, 0) been marked yet?',
@@ -462,6 +491,7 @@
       id: 'queue', title: 'Start a FIFO frontier',
       question: 'DFS uses recursive calls. For BFS, keep a FIFO queue of discovered land. Which Python block starts at (0, 0) and marks it immediately?',
       before: "grid = [['1', '1'], ['1', '1']]\nr, c = 0, 0\nseen = set()", correct: 'init-queue',
+      gridTrace:gridTrace({grid:[['1','1'],['1','1']],seen:[],current:[0,0]},'seed'),
       choices: [
         ['unmarked', 'from collections import deque\nq = deque([(r, c)])', 'The queue is ready, but the seed must already be marked so its neighbors cannot enqueue it again.', 'q = [(0, 0)]; seen = set()'],
         ['init-queue', 'from collections import deque\nq = deque([(r, c)])\nseen.add((r, c))', 'Yes. A deque gives fast FIFO removal. Mark when you discover land, including the first cell.', 'q = [(0, 0)]; seen = {(0, 0)}'],
@@ -472,6 +502,7 @@
       id: 'fifo', title: 'Remove the oldest discovered cell',
       question: 'Which Python operation removes the oldest pair, rather than using a stack?',
       before: 'q = deque([(1, 0), (0, 1)])', correct: 'fifo',
+      gridTrace:gridTrace({grid:[['1','1'],['1','1']],seen:[[0,0],[0,1],[1,0]],queue:[[1,0],[0,1]]},'fifo'),
       choices: [
         ['lifo', 'r, c = q.pop()', 'pop takes the newest item. A stack can also traverse an island, but this is not FIFO BFS.', 'r, c = (0, 1); q = [(1, 0)]'],
         ['list-pop', 'r, c = q.pop(0)', 'This is list syntax; deque.pop does not accept an index.', 'TypeError: deque.pop takes no arguments'],
@@ -482,6 +513,7 @@
       id: 'eligible', title: 'Find eligible land safely',
       question: 'Inside a helper for a neighboring cell, which Python guard accepts only in-bounds fresh land?',
       before: "rows, cols = 2, 2\ngrid = [['1', '1'], ['1', '0']]\nseen = {(0, 0)}\ncheck (-1, 0), (0, 0), (1, 1), (0, 1)", correct: 'eligible',
+      gridTrace:gridTrace({grid:[['1','1'],['1','0']],seen:[[0,0]],probes:[[-1,0],[0,0],[1,1],[0,1]]},'eligible'),
       choices: [
         ['index-first', "if grid[nr][nc] == '1' and (nr, nc) not in seen:\n    return True", 'Indexing before bounds checks can wrap negative indices or raise IndexError.', '(-1, 0) reads the last row instead of rejecting'],
         ['eligible', "if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == '1' and (nr, nc) not in seen:\n    return True", 'Yes. Python short-circuits the bounds checks before indexing; only fresh land can enter the queue.', 'Only (0, 1) is eligible.'],
@@ -492,6 +524,7 @@
       id: 'mark', title: 'Mark before enqueueing',
       question: 'Both (1, 0) and (0, 1) border (1, 1) in this square of land. Which block runs as soon as a neighbor qualifies, so it enters the queue only once?',
       before: "grid = [['1', '1'], ['1', '1']]\nq = deque([(0, 1)])\nseen = {(0, 0), (1, 0), (0, 1)}\nnr, nc = 1, 1", correct: 'mark-enqueue',
+      gridTrace:gridTrace({grid:[['1','1'],['1','1']],seen:[[0,0],[0,1],[1,0]],queue:[[0,1]],neighbor:[1,1]},'discover'),
       choices: [
         ['mark-late', 'q.append((nr, nc))  # mark only when removed', 'When the other parent is removed, (1, 1) is still unmarked. It can enqueue the same cell again.', '(1, 1) enters the queue twice, wasting work.'],
         ['wrong-cell', 'seen.add((r, c))\nq.append((nr, nc))', 'The current cell is already marked. Mark the newly discovered neighbor, not its parent.', '(1, 1) remains unseen and can enter again.'],
@@ -502,6 +535,7 @@
       id: 'cost', title: 'Explain the cost, not the loop count',
       question: 'The outer grid scan and the queue loop look nested. Why is this BFS still O(rows × cols) time?',
       before: 'Example: a 2 × 2 island\n4 cells discovered once, at most 4 neighbor checks per cell', correct: 'linear',
+      gridTrace:gridTrace({grid:[['1','1'],['1','1']]},'cost'),
       choices: [
         ['quadratic', 'Every nested loop multiplies the cost', 'The queue is not rebuilt for every grid cell. Already marked cells are skipped.', '4 queue removals total, not 4 × 4.'],
         ['linear', 'Scan each cell; enqueue each land cell once', 'Yes. Each cell is scanned once and each visited land cell checks at most four directions. Seen and the queue need at most grid-size space; recursive DFS also has grid-size worst-case stack space.', '4 scans + 4 removals + at most 16 neighbor checks = O(rows × cols).'],

@@ -1301,6 +1301,61 @@
     return fig;
   }
 
+  function islandGridFigure(data,after=false){
+    const fig=el('figure','pp-merge-figure pp-island-figure');
+    fig.dataset.islandGridFigure=after?'after':'before';
+    fig.append(el('figcaption','pp-subtle',after?'Correct operation · actual Python state':'Before · grid (row, column)'));
+    const coord=p=>'('+p.join(', ')+')',same=(a,b)=>a?.[0]===b?.[0]&&a?.[1]===b?.[1];
+    const grid=el('div','pp-island-grid');
+    for(const [r,values] of data.grid.entries()){
+      const row=el('div','pp-island-row');
+      row.append(el('span','pp-island-axis','r '+r));
+      for(const [c,value] of values.entries()){
+        const node=el('div','pp-island-cell');
+        node.dataset.islandCell=r+','+c;node.dataset.islandValue=value;
+        node.dataset.islandMark=data.seen?(data.seen.some(p=>same(p,[r,c]))?'seen':'unseen'):'unknown';
+        if(same(data.current,[r,c]))node.dataset.islandCurrent='';
+        if(same(data.neighbor,[r,c]))node.dataset.islandNeighbor='';
+        node.append(el('strong',null,coord([r,c])),el('span',null,value==="1"?"1 · Land":"0 · Water"));
+        if(data.seen&&value==="1")node.append(el('small',null,node.dataset.islandMark==='seen'?'Seen':'Unseen'));
+        if(same(data.current,[r,c]))node.append(el('small','pp-island-reference','Current / seed'));
+        if(same(data.neighbor,[r,c]))node.append(el('small','pp-island-reference','Neighbor'));
+        row.append(node);
+      }
+      grid.append(row);
+    }
+    fig.append(grid);
+    const state=el('div','pp-component-state');
+    const add=(name,value,text)=>{const p=el('p',null,text);p.dataset[name]=JSON.stringify(value);state.append(p)};
+    if(data.seen)add('islandSeenSet',data.seen,'seen = '+(data.seen.length?'{'+data.seen.map(coord).join(', ')+'}':'set()'));
+    if(data.current)add('islandCurrentPair',data.current,'r, c = '+coord(data.current));
+    if(data.neighbor)add('islandNeighborPair',data.neighbor,'nr, nc = '+coord(data.neighbor));
+    if(data.probes){
+      const probes=el('div','pp-island-probes');probes.dataset.islandProbes=JSON.stringify(data.probes);
+      for(const [i,p] of data.probes.entries()){
+        const item=el('span','pp-island-probe',coord(p)+(after?' · '+(data.accepted[i]?'Continue':'Return'):''));
+        item.dataset.islandProbe=JSON.stringify(p);
+        if(after)item.dataset.islandAccepted=String(data.accepted[i]);
+        probes.append(item);
+      }
+      state.append(probes);
+    }
+    if(data.queue){
+      const queue=el('div','pp-component-stack');queue.dataset.islandQueue=JSON.stringify(data.queue);
+      queue.append(el('span','pp-subtle','deque · FIFO front → back'));
+      const cells=el('div','pp-component-stack-cells');
+      for(const [i,p] of data.queue.entries()){
+        const item=el('span','pp-component-stack-item',coord(p)+(i===0?' ← front':''));
+        item.dataset.islandQueueValue=JSON.stringify(p);cells.append(item);
+      }
+      if(!data.queue.length)cells.append(el('span','pp-subtle','[] · empty'));
+      queue.append(cells);state.append(queue);
+    }
+    if(data.counts)add('islandCounts',data.counts,data.counts[0]+' scans · '+data.counts[1]+' deque removals · '+data.counts[2]+' neighbor checks');
+    if(state.childElementCount)fig.append(state);
+    return fig;
+  }
+
   function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false, revealed = false) {
     const drill = drills[mode];
     if (!drill?.model || view.parent.id !== drill.id || !approachFor(drill.id) || A.answer(state, drill.id) == null) {
@@ -1321,6 +1376,7 @@
     if(step.listTrace){children.push(mergeListFigure(step.listTrace.before,false,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.before,false,mode));}
     else if(step.componentTrace)children.push(componentFigure(step.componentTrace.before));
     else children.push(el('p', 'pp-subtle', 'Before'), before);
+    if(step.gridTrace)children.push(islandGridFigure(step.gridTrace.before));
     if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
     if(step.treePath)children.push(bstPathFigure(step.treePath));
     if (revealed) children.push(choices);
@@ -1358,6 +1414,7 @@
       if(step.treePath)children.push(bstPathOutcome(step.treePath));
       if(step.listTrace){children.push(mergeListFigure(step.listTrace.after,true,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.after,true,mode));}
       if(step.componentTrace)children.push(componentFigure(step.componentTrace.after,true));
+      if(step.gridTrace)children.push(islandGridFigure(step.gridTrace.after,true));
       if(picked!==step.correct){
         const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
         if(row){

@@ -1950,6 +1950,38 @@ def verify_recursion_operations(browser, args):
         print('390x500 touch: Maximum Depth zero base case, both recursive calls, max plus one, retry/reload, both drafts, real one-branch rejection and one judged payout: OK', flush=True)
 
 
+def island_diagram(panel,phase,grid,seen=None,queue=None,probes=None,accepted=None,current=None,neighbor=None,counts=None):
+    figure=panel.locator(f'[data-island-grid-figure="{phase}"]')
+    expect(figure).to_be_visible();figure.scroll_into_view_if_needed()
+    rendered=figure.evaluate("""f=>{const r=f.getBoundingClientRect(),s=document.querySelector('#challengeTab'),sr=s.getBoundingClientRect();
+      const cells=[...f.querySelectorAll('[data-island-cell]')],q=[...f.querySelectorAll('[data-island-queue-value]')],probes=[...f.querySelectorAll('[data-island-probe]')];
+      const fit=n=>{const b=n.getBoundingClientRect();return b.width>20&&b.height>16&&n.scrollWidth<=n.clientWidth+1&&b.left>=r.left-1&&b.right<=r.right+1;};
+      const read=k=>{const n=f.querySelector('[data-island-'+k+']');return n?JSON.parse(n.getAttribute('data-island-'+k)):null};
+      return {coords:cells.map(n=>n.dataset.islandCell),values:cells.map(n=>n.dataset.islandValue),marks:cells.map(n=>n.dataset.islandMark),
+        seen:read('seen-set'),queue:read('queue'),queueItems:q.map(n=>JSON.parse(n.dataset.islandQueueValue)),front:q[0]?.textContent||null,
+        probes:read('probes'),accepted:probes.map(n=>n.dataset.islandAccepted===undefined?null:n.dataset.islandAccepted==='true'),
+        current:read('current-pair'),neighbor:read('neighbor-pair'),counts:read('counts'),fit:cells.every(fit)&&q.every(fit)&&probes.every(fit)&&r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
+        overflow:s.scrollWidth>s.clientWidth+1||f.scrollWidth>f.clientWidth+1,interactive:!!f.querySelector('button,input,select,a'),text:f.textContent};}""")
+    coords=[[r,c] for r,row in enumerate(grid) for c in range(len(row))]
+    assert rendered['coords']==[f'{r},{c}' for r,c in coords] and rendered['values']==[grid[r][c] for r,c in coords],rendered
+    assert rendered['marks']==['unknown' if seen is None else 'seen' if pair in seen else 'unseen' for pair in coords],rendered
+    assert (rendered['seen'],rendered['queue'],rendered['probes'],rendered['current'],rendered['neighbor'],rendered['counts'])==(seen,queue,probes,current,neighbor,counts),rendered
+    assert rendered['accepted']==(accepted if accepted is not None else [None]*len(probes or [])) and rendered['queueItems']==(queue or []),rendered
+    assert rendered['fit'] and not rendered['overflow'] and not rendered['interactive'],rendered
+    if queue:assert rendered['front']==f'({queue[0][0]}, {queue[0][1]}) ← front',rendered
+    if phase=='before':
+        assert 'Correct operation' not in rendered['text']
+        expect(panel.locator('[data-island-grid-figure="after"]')).to_have_count(0)
+    return rendered
+
+
+def island_boundary(page):
+    return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,daily:state.daily.progress,
+      rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
+      scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1'),
+      due:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).map(k=>[k,localStorage.getItem(k)]))})""")
+
+
 def verify_island_guards(browser, args):
     solution = """def num_islands(grid):
     if not grid or not grid[0]:
@@ -2034,7 +2066,7 @@ def verify_island_guards(browser, args):
             def score():
                 return (progress(page), page.evaluate("() => state.codingRewards?.solves || 0"))
 
-            baseline = score()
+            baseline = score(); ledger=island_boundary(page)
             assert baseline[0]['solved'] == [] and baseline[0]['history'] == []
             page.get_by_role('button', name='Think first', exact=True).tap()
             start = panel.get_by_role('button', name='Practice Python guards', exact=True)
@@ -2051,9 +2083,16 @@ def verify_island_guards(browser, args):
             def choose(key):
                 expect(choices).to_have_count(3)
                 assert min(choices.evaluate_all("bs => bs.map(b => Math.min(b.clientHeight, b.clientWidth))")) >= 44
-                panel.locator(f'[data-island-choice="{key}"]').tap()
+                b=panel.locator(f'[data-island-choice="{key}"]')
+                b.scroll_into_view_if_needed();hit=b.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,owned:b.contains(document.elementFromPoint(x,y)),size:Math.min(r.width,r.height)}}""")
+                assert hit['owned'] and hit['size']>=44,hit
+                page.evaluate("""()=>{window.__islandTouch=null;document.addEventListener('click',e=>{window.__islandTouch={trusted:e.isTrusted,key:e.target.closest?.('[data-island-choice]')?.dataset.islandChoice};},{once:true,capture:true})}""")
+                page.touchscreen.tap(hit['x'],hit['y'])
+                assert page.evaluate('()=>window.__islandTouch')=={'trusted':True,'key':key}
 
+            island_diagram(panel,'before',[['1','0','1']],probes=[[0,-1],[0,3]])
             choose('upper-only')
+            island_diagram(panel,'after',[['1','0','1']],probes=[[0,-1],[0,3]],accepted=[False,False])
             expect(trace).to_contain_text('last column')
             expect(retry).to_have_class('pp-button pp-primary')
             expect(next_step).to_have_class('pp-button')
@@ -2066,13 +2105,17 @@ def verify_island_guards(browser, args):
             choose('bounds')
             expect(trace).to_contain_text('no indexing')
             next_step.tap()
+            island_diagram(panel,'before',[['1','0','1']],seen=[[0,0]],probes=[[0,0],[0,1],[0,2]])
             choose('both')
+            island_diagram(panel,'after',[['1','0','1']],seen=[[0,0]],probes=[[0,0],[0,1],[0,2]],accepted=[False,False,True])
             expect(trace).to_contain_text('revisited land')
             retry.tap()
             choose('water-or-seen')
             expect(trace).to_contain_text('stop for either')
             next_step.tap()
+            island_diagram(panel,'before',[['1','1']],seen=[],current=[0,0])
             choose('mark-last')
+            island_diagram(panel,'after',[['1','1']],seen=[[0,0],[0,1]],current=[0,0])
             expect(trace).to_contain_text('RecursionError')
             if args.out:
                 args.out.mkdir(parents=True, exist_ok=True)
@@ -2082,10 +2125,12 @@ def verify_island_guards(browser, args):
             page.locator('#codeopolisIonicShell').wait_for(state='visible', timeout=20000)
             PHONE.show_challenge(page)
             expect(panel).to_contain_text('Number of Islands · 3 of 3')
+            island_diagram(panel,'before',[['1','1']],seen=[],current=[0,0])
             choose('mark-first')
+            island_diagram(panel,'after',[['1','1']],seen=[[0,0],[0,1]],current=[0,0])
             expect(trace).to_contain_text('already in seen')
             expect(retry).to_have_count(0)
-            assert score() == baseline
+            assert score() == baseline and island_boundary(page)==ledger
             assert page.evaluate("() => state.approachPractice['num-islands'] === 'stop'")
             assert page.evaluate("() => localStorage.getItem('codeopolis.unaidedPython.v1')") is None
             panel.get_by_role('button', name='Assemble', exact=True).tap()
@@ -2492,7 +2537,7 @@ def verify_island_bfs(browser, args):
                 print('Write Python retains focus through same-mission hidden redraw: OK',flush=True)
             def score():
                 return progress(page),page.evaluate("() => ({solves:state.codingRewards?.solves||0, resources:state.learningResources?.balances, money:state.money})")
-            base=score()
+            base=score(); ledger=island_boundary(page)
             try:
                 page.get_by_role('button',name='Think first',exact=True).tap()
             except Exception:
@@ -2518,7 +2563,15 @@ def verify_island_bfs(browser, args):
             choice=panel.locator('[data-island-bfs-choice]')
             trace=panel.locator('[data-island-bfs-trace]')
             reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            square=[['1','1'],['1','1']];mixed=[['1','1'],['1','0']]
+            before_fig=[dict(grid=square,seen=[],current=[0,0]),dict(grid=square,seen=[[0,0],[0,1],[1,0]],queue=[[1,0],[0,1]]),
+              dict(grid=mixed,seen=[[0,0]],probes=[[-1,0],[0,0],[1,1],[0,1]]),dict(grid=square,seen=[[0,0],[0,1],[1,0]],queue=[[0,1]],neighbor=[1,1]),dict(grid=square)]
+            after_fig=[dict(grid=square,seen=[[0,0]],queue=[[0,0]],current=[0,0]),dict(grid=square,seen=[[0,0],[0,1],[1,0]],queue=[[0,1]],current=[1,0]),
+              dict(grid=mixed,seen=[[0,0]],probes=[[-1,0],[0,0],[1,1],[0,1]],accepted=[False,False,False,True]),
+              dict(grid=square,seen=[[0,0],[0,1],[1,0],[1,1]],queue=[[0,1],[1,1]],neighbor=[1,1]),
+              dict(grid=square,seen=[[0,0],[0,1],[1,0],[1,1]],queue=[],counts=[4,4,16])]
             for i,key in enumerate(['init-queue','fifo','eligible','mark-enqueue','linear']):
+                island_diagram(panel,'before',**before_fig[i])
                 expect(choice).to_have_count(0)
                 reveal.tap()
                 expect(choice).to_have_count(3)
@@ -2531,18 +2584,23 @@ def verify_island_bfs(browser, args):
                           stack:document.elementsFromPoint(x,y).slice(0,7).map(n=>[n.tagName,n.id,n.className]),
                           scroll:[scrollX,scrollY],viewport:[innerWidth,innerHeight]}}''')
                     assert hit['owned'],(k,hit)
-                    btn.tap()
+                    page.evaluate("""()=>{window.__islandBfsTouch=null;document.addEventListener('click',e=>{window.__islandBfsTouch={trusted:e.isTrusted,key:e.target.closest?.('[data-island-bfs-choice]')?.dataset.islandBfsChoice};},{once:true,capture:true})}""")
+                    r=hit['rect']
+                    page.touchscreen.tap(r['x']+r['width']/2,r['y']+r['height']/2)
+                    assert page.evaluate('()=>window.__islandBfsTouch')=={'trusted':True,'key':k}
                 if i==3:
                     tap_key('mark-late')
                     expect(trace).to_contain_text('twice')
                     page.reload(wait_until='domcontentloaded')
                     PHONE.show_challenge(page)
                     expect(trace).to_contain_text('twice',timeout=20000)
+                    island_diagram(panel,'after',**after_fig[i])
                     panel.get_by_role('button',name='Try this step again',exact=True).tap()
                 tap_key(key)
                 expect(trace).to_be_visible()
+                island_diagram(panel,'after',**after_fig[i])
                 if i<4: panel.get_by_role('button',name='Next operation',exact=True).tap()
-            assert score()==base
+            assert score()==base and island_boundary(page)==ledger
             panel.get_by_role('button',name='Assemble',exact=True).tap()
             expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
             board.get_by_role('button',name='Keep typed draft',exact=True).tap()

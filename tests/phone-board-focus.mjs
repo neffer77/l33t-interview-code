@@ -134,6 +134,7 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
 // Run the actual approach/operation renderer and click dispatcher against the
 // real curriculum models; text/route contracts should not first fail in CI.
 for(const fixture of [
+  {id:'num-islands',title:'Number of Islands',prompt:'Visit grid cells',approach:'stop',mode:'islandBfs',label:'Practice alternate BFS',choice:'islandBfsChoice',keys:['unmarked','init-queue','flat'],correct:'init-queue',trace:'islandBfsTrace'},
   {id:'longest-substring',title:'Longest Substring Without Repeating Characters',prompt:'Find a distinct window',approach:'shrink-window',mode:'lastIndexWindow',label:'Practice last-index window operations',choice:'lastIndexWindowChoice',keys:['empty-set','empty-last','past-first'],correct:'empty-last',trace:'lastIndexWindowTrace'},
   {id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor',approach:'directed-walk',mode:'lca',label:'Practice BST ancestor node-walk operations',choice:'lcaChoice',keys:['while-value','while-node','while-index'],correct:'while-node',trace:'lcaTrace'},
   {id:'binary-search',title:'Binary Search',prompt:'Find the shelf index',approach:'check-and-move',mode:'shelf',label:'Practice shelf binary search operations',choice:'shelfChoice',keys:['past-end','inclusive-bounds','skip-first'],correct:'inclusive-bounds',trace:'shelfTrace',brief:'Supply shelf lookup'},
@@ -210,10 +211,31 @@ for(const fixture of [
   press(launch);
   assert.equal(view.prep.mode,fixture.mode);assert.equal(view.prep.index,0);assert.equal(view.prep.revealed,false);
   assert.equal(controls().filter(b=>b.dataset[fixture.choice]).length,0,'Do not reveal first answer by starting operations');
+  if(fixture.mode==='islandBfs'){
+    const before=flat(view.approach).find(n=>n.dataset.islandGridFigure==='before');
+    assert.ok(before);
+    assert.deepEqual(flat(before).filter(n=>Object.hasOwn(n.dataset,'islandCell')).map(n=>[n.dataset.islandCell,n.dataset.islandMark]),[['0,0','unseen'],['0,1','unseen'],['1,0','unseen'],['1,1','unseen']]);
+    assert.ok(!flat(view.approach).some(n=>n.dataset.islandGridFigure==='after'));
+  }
   press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  if(fixture.mode==='islandBfs'){
+    const figure=phase=>flat(view.approach).find(n=>n.dataset.islandGridFigure===phase);
+    const read=(phase,key)=>flat(figure(phase)).find(n=>Object.hasOwn(n.dataset,key))?.dataset[key];
+    assert.equal(read('after','islandQueue'),'[[0,0]]');
+    assert.equal(read('after','islandSeenSet'),'[[0,0]]');
+    press(controls().find(b=>b.dataset.ppAction==='operation-next'));
+    assert.equal(read('before','islandQueue'),'[[1,0],[0,1]]');
+    assert.ok(!figure('after'));
+    press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
+    press(controls().find(b=>b.dataset.islandBfsChoice==='lifo'));
+    assert.equal(read('after','islandCurrentPair'),'[1,0]');
+    assert.equal(read('after','islandQueue'),'[[0,1]]');
+    press(controls().find(b=>b.dataset.ppAction==='operation-retry'));
+    assert.ok(!figure('after'));
+  }
   if(fixture.mode==='validateBst'){
     const diagram=()=>flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'bstPath'));
     const outcome=()=>flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'bstPathOutcome'));
