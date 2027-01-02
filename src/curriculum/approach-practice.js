@@ -3493,11 +3493,33 @@
       ['highest-only', 'Find only the tallest bar and multiply its height by one', 'Several shorter neighboring lots can form a larger area. In [2,4,4], two bars of height 4 produce area 8, not 4.'],
     ],
   };
+  // Each operation displays only its stated snapshot. Unknown earlier
+  // heights are explicit nulls; a top-only snapshot never claims the whole
+  // stack is empty. The actual sentinel does not belong to the input.
+  function histogramTrace(before,operation){
+    const after=JSON.parse(JSON.stringify(before));
+    switch(operation){
+      case 'setup':after.stack=[];after.best=0;break;
+      case 'scan':after.scan=[...before.heights,0].map((h,i)=>[i,h]);break;
+      case 'start':after.start=before.right;break;
+      case 'guard':after.popped=[];while(after.stack.length&&after.stack.at(-1)[1]>before.height)after.popped.push(after.stack.pop());break;
+      case 'pop':[after.start,after.top]=after.stack.pop();break;
+      case 'area':{
+        const width=before.right-before.start,area=before.top*width;
+        after.rectangle={start:before.start,end:before.right,height:before.top,width,area};
+        after.best=Math.max(before.best,area);break;
+      }
+      case 'push':after.stack.push([before.start,before.height]);break;
+      case 'finish':after.returned=before.best;break;
+    }
+    return {before,after};
+  }
   const histogramOps = operations([
     {
       id: 'setup', title: 'Create an empty stack and a zero best area',
       question: 'The histogram may be empty. Which Python declarations create a stack of (start, height) pairs and a valid initial maximum area?',
       before: 'heights = []; no rectangle yet', correct: 'empty-stack-best',
+      histogramTrace:histogramTrace({heights:[]},'setup'),
       choices: [
         ['dict-stack', 'stack = {}\nbest = 0', 'A dictionary maps keys to values; it is not the list stack with append(), stack[-1] and pop() used here.', 'wrong: dictionary has no append'],
         ['empty-stack-best', 'stack = []\nbest = 0', 'Yes. A Python list supports append and pop at the end. Zero is the area of an empty histogram and cannot beat a positive rectangle.', 'stack = []; best = 0'],
@@ -3508,6 +3530,7 @@
       id: 'scan', title: 'Scan every bar and one trailing zero sentinel',
       question: 'In [2,4,4], the last two tall bars never meet a shorter real bar. Which loop forces their positive heights to be finalized without modifying the supplied list?',
       before: 'heights = [2,4,4]', correct: 'sentinel-copy',
+      histogramTrace:histogramTrace({heights:[2,4,4]},'scan'),
       choices: [
         ['no-sentinel', 'for right, height in enumerate(heights):', 'No shorter bar follows the final 4s. Without a separate flush step, the outstanding rectangles are never evaluated.', 'wrong: final tall rectangles remain open'],
         ['sentinel-copy', 'for right, height in enumerate(heights + [0]):', 'Yes. The temporary appended zero is not a real lot. On nonnegative heights, it closes all still-open positive rectangles at right = len(heights). Zero-height pairs need no positive area calculation.', 'scan (0,2),(1,4),(2,4),(3,0); input unchanged'],
@@ -3518,6 +3541,7 @@
       id: 'start', title: 'Start the current rectangle at its own index',
       question: 'At index right = 2 we meet height 3 after shorter height 1. No taller stack entry needs to be popped. Which initial start gives this new 3-height rectangle the correct left boundary?',
       before: 'stack = [(0,1)]; right = 2; height = 3', correct: 'start-right',
+      histogramTrace:histogramTrace({heights:[1,null,3],stack:[[0,1]],right:2,height:3},'start'),
       choices: [
         ['start-zero', '    start = 0', 'Height 3 cannot extend through the earlier lot of height 1. Starting at zero wrongly includes lots shorter than the rectangle.', 'wrong: start = 0'],
         ['start-right', '    start = right', 'Yes. The current bar always supports its own height. It can inherit an earlier start only when we pop taller bars that also supported it.', 'start = 2'],
@@ -3528,6 +3552,7 @@
       id: 'guard', title: 'Pop repeatedly while the stack top is taller than the current bar',
       question: 'A bar of height 2 arrives after heights 5 and 6. Which guard safely finalizes both taller spans, but does not pop an equal-height entry unnecessarily in this nondecreasing-stack version?',
       before: 'stack = [(0,1),(2,5),(3,6)]; right = 4; height = 2', correct: 'pop-taller',
+      histogramTrace:histogramTrace({heights:[1,null,5,6,2],stack:[[0,1],[2,5],[3,6]],right:4,height:2},'guard'),
       choices: [
         ['pop-once', '    if stack and stack[-1][1] > height:', 'One pop removes only height 6. Height 5 must also be finalized at this same shorter bar, so use while rather than if.', 'wrong: height 5 remains open'],
         ['pop-taller', '    while stack and stack[-1][1] > height:', 'Yes. Python and avoids indexing an empty stack. Index [1] is the height in the stored pair. Both 6 and 5 are taller than 2 and must pop. Equal heights may remain; an alternative using >= can also work if it preserves the earliest start.', 'pop 6, then 5; stop at height 1'],
@@ -3538,6 +3563,7 @@
       id: 'pop', title: 'Unpack the popped pair and inherit its earliest start',
       question: 'The stack top is (3,6), and the new bar of height 2 is at index 4. Which Python line obtains its height for area calculation and also lets this shorter rectangle extend through the taller lot?',
       before: 'start = 4; stack top = (3,6)', correct: 'inherit-start',
+      histogramTrace:histogramTrace({heights:[null,null,null,6,2],stack:[[3,6]],topOnly:true,start:4,right:4,height:2},'pop'),
       choices: [
         ['discard-start', '        _, top = stack.pop()', 'This gets the height but discards the earlier index. The current shorter bar can extend through all popped taller lots, so losing their earliest starts can miss the answer, such as [2,1,2].', 'wrong: start stays 4'],
         ['inherit-start', '        start, top = stack.pop()', 'Yes. Unpack the pair: start becomes 3, top becomes 6. If more taller entries pop, start moves further left. The current shorter bar inherits that earliest legal index.', 'start = 3; top = 6'],
@@ -3548,6 +3574,7 @@
       id: 'area', title: 'Measure the width up to, but not including, the shorter bar',
       question: 'Height 5 started at index 2 and is popped at index 4. Which update records its rectangle over lots 2 and 3, retaining the best area seen?',
       before: 'top = 5; start = 2; right = 4; best = 6', correct: 'exclusive-width',
+      histogramTrace:histogramTrace({heights:[null,null,5,6,2],top:5,start:2,right:4,height:2,best:6},'area'),
       choices: [
         ['inclusive-width', '        best = max(best, top * (right - start + 1))', 'The current position is already too short for this rectangle. Adding one includes that shorter lot and invents area 15.', 'wrong: area 15'],
         ['exclusive-width', '        best = max(best, top * (right - start))', 'Yes. Valid indices are start through right−1, so width is 4−2 = 2 and area 10. Keep the greater of the new area and the previous maximum.', 'best = max(6, 5*2) = 10'],
@@ -3558,6 +3585,7 @@
       id: 'push', title: 'Push the current height with its inherited left boundary',
       question: 'The height-1 bar at index 1 popped height 2 at index 0, so start is now 0. Which line keeps the height-1 bar eligible to span all three lots in [2,1,2]?',
       before: 'right = 1; height = 1; start = 0; stack = []', correct: 'push-pair',
+      histogramTrace:histogramTrace({heights:[2,1,2],right:1,height:1,start:0,stack:[]},'push'),
       choices: [
         ['push-right', '    stack.append((right, height))', 'Using right here forgets the earlier start obtained by popping taller bars. In [2,1,2] the area-3 rectangle must begin at index 0, not 1.', 'wrong: pair (1,1) loses index 0'],
         ['push-pair', '    stack.append((start, height))', 'Yes. Append the current height and earliest valid start after all taller pops finish. The stored (0,1) can later cover indices 0,1,2.', 'stack = [(0,1)]'],
@@ -3568,6 +3596,7 @@
       id: 'finish', title: 'Return the maximum area after the sentinel iteration',
       question: 'The trailing zero has finalized the positive rectangles. For [2,1,5,6,2,3], best is 10. Which return also handles empty or all-zero input?',
       before: 'best = 10; sentinel processed', correct: 'return-best',
+      histogramTrace:histogramTrace({heights:[2,1,5,6,2,3],best:10},'finish'),
       choices: [
         ['return-top-height', 'return top', 'top is only the height of the last popped bar, not the largest area. It may never be defined on an empty or all-zero histogram.', 'wrong: last popped height, not area'],
         ['return-best', 'return best', 'Yes. Each real pair is pushed once and popped at most once; the sentinel adds one scan step. O(n) time and O(n) extra space for the stack and concatenated sentinel list. Empty and all-zero input return 0.', 'returns 10; empty returns 0'],

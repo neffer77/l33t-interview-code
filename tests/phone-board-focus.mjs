@@ -221,6 +221,43 @@ for(const fixture of [
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  if(fixture.mode==='histogram'){
+    const figure=phase=>flat(view.approach).find(n=>n.dataset.histogramFigure===phase);
+    const read=(phase,key)=>flat(figure(phase)).find(n=>Object.hasOwn(n.dataset,key))?.dataset[key];
+    const next=()=>press(controls().find(b=>b.dataset.ppAction==='operation-next'));
+    const reveal=()=>press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
+    const choose=key=>press(controls().find(b=>b.dataset.histogramChoice===key));
+    const retry=()=>press(controls().find(b=>b.dataset.ppAction==='operation-retry'));
+    assert.equal(read('before','histogramStack'),undefined);
+    assert.equal(read('after','histogramStack'),'[]');assert.equal(read('after','histogramVarBest'),'0');
+    next();
+    assert.ok(!figure('after'));assert.ok(!flat(figure('before')).some(n=>Object.hasOwn(n.dataset,'histogramSentinel')));
+    // Physical bar height must not be mistaken for the Python local height.
+    assert.equal(read('before','histogramHeight'),'2');
+    assert.equal(read('before','histogramVarHeight'),undefined);
+    reveal();choose('no-sentinel');
+    const bars=flat(figure('after')).filter(n=>Object.hasOwn(n.dataset,'histogramValue'));
+    assert.deepEqual(bars.map(n=>n.dataset.histogramValue),['2','4','4','0']);
+    assert.equal(bars.find(n=>Object.hasOwn(n.dataset,'histogramSentinel')).dataset.histogramIndex,'3');
+    retry();assert.ok(!figure('after'));choose('sentinel-copy');next();
+    // Current index marker is an independent empty flag, not a scalar.
+    assert.equal(read('before','histogramRight'),'');
+    assert.equal(read('before','histogramVarRight'),'2');
+    assert.equal(read('before','histogramVarHeight'),'3');
+    assert.equal(read('before','histogramVarStart'),undefined);
+    reveal();choose('start-zero');
+    assert.equal(read('after','histogramStart'),'');
+    assert.equal(read('after','histogramVarStart'),'2');
+    retry();assert.ok(!figure('after'));choose('start-right');next();
+    reveal();choose('pop-taller');assert.equal(read('after','histogramPopped'),'[[3,6],[2,5]]');next();
+    reveal();choose('inherit-start');assert.equal(read('after','histogramVarStart'),'3');
+    assert.equal(read('after','histogramVarTop'),'6');next();
+    assert.ok(!figure('after'));assert.equal(read('before','histogramVarBest'),'6');reveal();choose('inclusive-width');
+    assert.equal(read('after','histogramVarBest'),'10');
+    const area=JSON.parse(read('after','histogramRectangle'));
+    assert.deepEqual(area,{start:2,end:4,height:5,width:2,area:10});
+    retry();assert.ok(!figure('after'));
+  }
   if(fixture.mode==='islandBfs'){
     const figure=phase=>flat(view.approach).find(n=>n.dataset.islandGridFigure===phase);
     const read=(phase,key)=>flat(figure(phase)).find(n=>Object.hasOwn(n.dataset,key))?.dataset[key];
