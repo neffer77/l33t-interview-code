@@ -4024,11 +4024,29 @@
       ['endpoints-only', 'Count groups using only intersections appearing in road endpoint pairs', 'A vertex with no roads is still a group of one. Looking only at edge endpoints misses isolated intersections.'],
     ],
   };
+  // Concrete snapshots are one operation at a time, not an implied full
+  // traversal. The adjacency rows remain independent; seen and stack are
+  // different containers. Show the canonical next state only after answer.
+  function componentTrace(before,operation){
+    const after=JSON.parse(JSON.stringify(before));
+    switch(operation){
+      case 'adjacency':after.graph=Array.from({length:before.n},()=>[]);after.independent=true;break;
+      case 'edges':for(const [a,b] of before.edges){after.graph[a].push(b);after.graph[b].push(a)}break;
+      case 'setup':after.seen=[];after.count=0;break;
+      case 'starts':after.eligible=Array.from({length:before.n},(_,i)=>i).filter(i=>!before.seen.includes(i));after.start=before.n-1;break;
+      case 'seed':after.count++;after.seen.push(before.start);after.seen.sort((a,b)=>a-b);after.stack=[before.start];break;
+      case 'visit':after.node=after.stack.pop();break;
+      case 'neighbors':for(const neighbor of before.graph[before.node])if(!after.seen.includes(neighbor)){after.seen.push(neighbor);after.stack.push(neighbor)}after.seen.sort((a,b)=>a-b);break;
+      case 'finish':after.returned=before.count;break;
+    }
+    return {before,after};
+  }
   const componentsOps = operations([
     {
       id: 'adjacency', title: 'Create an independent neighbor list for every vertex',
       question: 'There are four vertices, 0, 1, 2 and 3, with edges still unread. Which Python expression creates four separate lists so adding a neighbor to vertex 0 does not also modify the other three?',
       before: 'n = 4; graph not created yet', correct: 'separate-lists',
+      componentTrace: componentTrace({n:4,edges:[]},'adjacency'),
       choices: [
         ['aliased-lists', 'graph = [[]] * n', 'The multiplication repeats references to the same list. Appending neighbors to vertex 0 also changes vertex 2, potentially joining separate groups.', 'wrong: all four rows share one list'],
         ['separate-lists', 'graph = [[] for _ in range(n)]', 'Yes. Each iteration creates its own empty list. Even an isolated vertex has its own row.', 'graph = [[], [], [], []] (independent lists)'],
@@ -4039,6 +4057,7 @@
       id: 'edges', title: 'Record each undirected edge in both directions',
       question: 'The road input contains [1, 0], meaning a connection in both directions. Which Python loop lets a later traversal starting at vertex 0 discover vertex 1?',
       before: 'edges = [[1,0]]; graph = [[], []]', correct: 'undirected-edges',
+      componentTrace: componentTrace({n:2,edges:[[1,0]],graph:[[],[]],independent:true},'edges'),
       choices: [
         ['one-direction', 'for a, b in edges:\n    graph[a].append(b)', 'That creates only 1→0. Starting from 0 would miss 1, incorrectly counting them as separate groups. Undirected roads require both adjacency entries.', 'wrong graph = [[], [0]]'],
         ['undirected-edges', 'for a, b in edges:\n    graph[a].append(b)\n    graph[b].append(a)', 'Yes. Both endpoint rows contain the other vertex, independent of the edge pair’s order.', 'graph = [[1], [0]]'],
@@ -4049,6 +4068,7 @@
       id: 'setup', title: 'Initialize an empty visited set and zero components',
       question: 'Before any traversal, no vertices have been discovered and no components counted. Which declarations support add() and efficient membership checks?',
       before: 'all graph rows constructed; nothing discovered', correct: 'seen-count',
+      componentTrace: componentTrace({n:3,edges:[[0,1]],graph:[[1],[0],[]]},'setup'),
       choices: [
         ['dict-seen', 'seen = {}\ncount = 0', 'An empty {} is a dict, not a set. It has no add() method; later seen.add(start) would fail.', 'wrong: empty dictionary'],
         ['seen-count', 'seen = set()\ncount = 0', 'Yes. Use a set for discovered vertex labels and increment count only when starting a new component.', 'seen empty; count = 0'],
@@ -4058,17 +4078,19 @@
     {
       id: 'starts', title: 'Scan all vertex IDs and skip already discovered ones',
       question: 'n=5 and edges connect 0–1 and 2–3. Vertex 4 has no edge. Which outer loop visits every potential starting vertex, but avoids reopening a previously discovered component?',
-      before: 'range of vertices 0,1,2,3,4; seen initially empty', correct: 'all-starts',
+      before: 'range of vertices 0,1,2,3,4; seen = {0,1} after one component', correct: 'all-starts',
+      componentTrace: componentTrace({n:5,edges:[[0,1],[2,3]],graph:[[1],[0],[3],[2],[]],seen:[0,1],count:1},'starts'),
       choices: [
         ['scan-edges', 'for start in range(len(edges)):\n    if start in seen:\n        continue', 'The number of edges is not the number of vertices. This can omit vertex 4, and with zero edges it would skip all isolated vertices.', 'wrong: scans 0 and 1 only'],
         ['all-starts', 'for start in range(n):\n    if start in seen:\n        continue', 'Yes. Each vertex gets a chance to start a traversal, including an isolated one. Skip any vertex already reached from an earlier start.', 'scans 0 through 4; skips seen vertices'],
-        ['skip-unseen', 'for start in range(n):\n    if start not in seen:\n        continue', 'That skips the vertices we actually need to discover. Since seen is initially empty, the loop would never enter a first component.', 'wrong: all unseen starts skipped'],
+        ['skip-unseen', 'for start in range(n):\n    if start not in seen:\n        continue', 'That skips fresh vertices 2, 3 and 4 and revisits 0 and 1. If seen were initially empty, the loop would never enter a first component.', 'wrong: all unseen starts skipped'],
       ],
     },
     {
       id: 'seed', title: 'Count and seed a newly discovered component exactly once',
       question: 'The loop encounters unseen vertex 2 and the other component {0,1} is already counted. What lines count the new group once, mark its first discovered vertex, and seed the stack?',
       before: 'start = 2; seen = {0,1}; count = 1', correct: 'new-component',
+      componentTrace: componentTrace({n:5,edges:[[0,1],[2,3]],graph:[[1],[0],[3],[2],[]],seen:[0,1],count:1,start:2},'seed'),
       choices: [
         ['no-count', '    seen.add(start)\n    stack = [start]', 'This explores the new group but never increments the number of components. The result misses this component.', 'wrong: count stays 1'],
         ['new-component', '    count += 1\n    seen.add(start)\n    stack = [start]', 'Yes. Count the group once at its first unseen vertex. Mark it as discovered before traversal so a road leading back cannot enqueue it again.', 'count = 2; seen = {0,1,2}; stack = [2]'],
@@ -4079,6 +4101,7 @@
       id: 'visit', title: 'Use a Python list as a LIFO work stack',
       question: 'The current stack holds 1 and then 2. Which two lines keep exploring until the stack is empty and take the most recently discovered pending vertex?',
       before: 'stack = [1,2]', correct: 'stack-pop',
+      componentTrace: componentTrace({n:3,edges:[[0,1],[1,2],[2,0]],graph:[[1,2],[0,2],[1,0]],seen:[0,1,2],count:1,stack:[1,2]},'visit'),
       choices: [
         ['peek-only', '    while stack:\n        node = stack[-1]', 'Peeking never removes the visited entry. When all its neighbors are already seen, the loop still repeats the same node forever.', 'wrong: stack still [1,2]'],
         ['stack-pop', '    while stack:\n        node = stack.pop()', 'Yes. pop() removes the last item, vertex 2, in amortized O(1) time. This is the DFS stack used by the actual mission.', 'node = 2; stack = [1]'],
@@ -4089,6 +4112,7 @@
       id: 'neighbors', title: 'Mark each unseen neighbor before pushing it',
       question: 'In a triangle 0–1–2–0, vertex 0 has discovered 1 and is now considering 2. More than one already discovered vertex can lead to the same neighbor. Which code discovers each vertex only once?',
       before: 'node = 0; graph[0] = [1,2]; seen = {0,1}; stack = [1]', correct: 'mark-before-push',
+      componentTrace: componentTrace({n:3,edges:[[0,1],[1,2],[2,0]],graph:[[1,2],[0,2],[1,0]],node:0,seen:[0,1],count:1,stack:[1]},'neighbors'),
       choices: [
         ['push-without-seen', '        for neighbor in graph[node]:\n            if neighbor not in seen:\n                stack.append(neighbor)', 'This does not mark a newly queued vertex. Multiple routes can keep pushing the same vertices; a cycle can make the work repeat indefinitely.', 'wrong: pushes 2 but seen remains {0,1}'],
         ['mark-before-push', '        for neighbor in graph[node]:\n            if neighbor not in seen:\n                seen.add(neighbor)\n                stack.append(neighbor)', 'Yes. Mark on discovery, not only after a later pop. Any other edge to 2 now finds it in seen, so each vertex is pushed once even in cyclic graphs.', 'seen = {0,1,2}; stack = [1,2]'],
@@ -4099,6 +4123,7 @@
       id: 'finish', title: 'Return the number of components, not visited vertices',
       question: 'All five vertices are now seen. They form {0,1}, {2,3} and {4}. Which return value answers the component-count question?',
       before: 'seen = {0,1,2,3,4}; count = 3', correct: 'return-count',
+      componentTrace: componentTrace({n:5,edges:[[0,1],[2,3]],graph:[[1],[0],[3],[2],[]],seen:[0,1,2,3,4],count:3,stack:[]},'finish'),
       choices: [
         ['return-seen-size', 'return len(seen)', 'This counts vertices, so it returns five even though there are only three connected groups.', 'wrong: returns 5'],
         ['return-count', 'return count', 'Yes. Each first unseen start added one group, so the answer is 3. Building both adjacency entries and scanning each vertex/edge once is O(V+E) time and O(V+E) auxiliary space including adjacency; the set and stack alone use O(V).', 'returns 3 components'],

@@ -764,6 +764,38 @@ assert.equal(componentsBrief.correct,'all-unseen-components');
 const componentsOps=approach.componentsOps;
 assert.deepEqual(Array.from(componentsOps.steps,s=>s.correct),['separate-lists','undirected-edges','seen-count','all-starts','new-component','stack-pop','mark-before-push','return-count']);
 const componentsParts=componentsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const componentDiagrams=Array.from(componentsOps.steps,step=>({id:step.id,code:step.choices.find(c=>c[0]===step.correct)[1],diagram:step.componentTrace}));
+assert.ok(componentDiagrams.every(s=>s.diagram),'all eight DFS operation cards need actual adjacency, seen and stack diagrams');
+const componentDiagramOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,textwrap
+steps=json.loads(sys.argv[1])
+for step in steps:
+    before,after=step['diagram']['before'],step['diagram']['after']
+    e={k:(set(v) if k=='seen' else v) for k,v in json.loads(json.dumps(before)).items() if k!='independent'}
+    code=textwrap.dedent(step['code'])
+    if step['id']=='starts':
+        e['eligible']=[]
+        exec(code+'\n    eligible.append(start)',e)
+    elif step['id']=='visit':
+        exec(code+'\n    break',e)
+    elif step['id']=='finish':
+        exec('def result():\n    '+code,e);e['returned']=e['result']()
+    else:exec(code,e)
+    for k,v in after.items():
+        if k=='independent':
+            assert (len({id(row) for row in e['graph']})==len(e['graph'])) is v
+        elif k=='seen':assert sorted(e[k])==v,(step['id'],k,e[k],v)
+        else:assert e[k]==v,(step['id'],k,e[k],v)
+    if step['id'] not in ['adjacency','edges']:assert before['graph']==after['graph']
+assert steps[0]['diagram']['after']['graph']==[[],[],[],[]]
+assert steps[1]['diagram']['after']['graph']==[[1],[0]]
+assert steps[3]['diagram']['after']['eligible']==[2,3,4]
+assert steps[5]['diagram']['after']['stack']==[1] and steps[5]['diagram']['after']['node']==2
+assert steps[6]['diagram']['after']['seen']==[0,1,2] and steps[6]['diagram']['after']['stack']==[1,2]
+assert steps[7]['diagram']['after']['returned']==3
+print('Eight independently executed CPython component diagrams: independent adjacency rows, both directions, isolates, exact LIFO and seen-before-push, original graph unchanged, actual count.')
+`,JSON.stringify(componentDiagrams)],{encoding:'utf8'});
+assert.equal(componentDiagramOracle.status,0,componentDiagramOracle.stderr);console.log(componentDiagramOracle.stdout.trim());
 const componentsOracle=spawnSync('python3',['-c',String.raw`
 import json,sys
 from itertools import combinations
