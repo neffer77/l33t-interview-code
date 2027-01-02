@@ -3697,9 +3697,43 @@ def check_road_planner(page, plot, out, reduced):
     expect(receipt).to_be_visible()
     expect(job).to_be_visible()
     expect(connect).not_to_be_visible()
+    def inspect_house_street(kind):
+        # Actual player-visible directory selection; the same model has
+        # already proven the native road and genuine resident sprite.
+        buildings=page.locator('#cityBuildingsFab')
+        if not buildings.is_visible():more.tap()
+        buildings.tap()
+        directory=page.locator('#cityBuildingsPanel')
+        expect(directory).to_be_visible()
+        row=directory.get_by_role('button',name=f'Locate Housing Block at plot {plot["x"]}, {plot["y"]}',exact=True)
+        row.tap()
+        expect(inspector).to_be_visible()
+        details=inspector.get_by_role('button',name='Details',exact=True)
+        if details.is_visible():details.tap()
+        line=inspector.locator('[data-street-activity]')
+        expect(line).to_have_attribute('data-street-activity',kind,timeout=8000)
+        line.scroll_into_view_if_needed()
+        actual=line.evaluate("""el=>{const r=el.getBoundingClientRect(),p=el.closest('.p1-plot-details').getBoundingClientRect(),s=Codeopolis.phaserCity.manager.selected();
+          return {kind:el.dataset.streetActivity,text:el.textContent,lot:[s.tile.buildingId,s.x,s.y],
+            fit:r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1,
+            own:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};}""")
+        assert actual['lot']==['house',plot['x'],plot['y']] and actual['fit'] and actual['own'],actual
+        if kind=='single-road':expect(line).to_contain_text('another connected road cell')
+        else:expect(line).to_contain_text('Connect a road')
+        close_plot.tap()
+        expect(inspector).not_to_be_visible()
+        print('Genuine Housing street inspector after native road edit/Undo',page.viewport_size,actual,flush=True)
+    if phone_art:
+        before_inspect=page.evaluate(road_state)
+        inspect_house_street('single-road')
+        assert page.evaluate(road_state)==before_inspect
     undo.tap()
     expect(connect).to_be_visible()
     no_resident()
+    if phone_art:
+        before_inspect=page.evaluate(road_state)
+        inspect_house_street('no-road')
+        assert page.evaluate(road_state)==before_inspect
     if phone_art:street_gone(hint)
     connect.tap()
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()

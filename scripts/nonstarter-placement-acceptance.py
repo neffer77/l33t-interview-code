@@ -527,6 +527,42 @@ def check_park_visitor(page,out,mode):
         panel=open_directory(page)
         directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
         close_manager(page)
+    def inspect_street(kind):
+        panel=open_directory(page)
+        directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
+        manager=page.locator('#p1BuildingManager')
+        details=manager.get_by_role('button',name='Details',exact=True)
+        if details.is_visible():directory_touch(page,details)
+        line=manager.locator('[data-street-activity]')
+        expect(line).to_have_attribute('data-street-activity',kind,timeout=8000)
+        line.scroll_into_view_if_needed()
+        measured=line.evaluate("""el=>{const r=el.getBoundingClientRect(),pane=el.closest('.p1-plot-details'),p=pane.getBoundingClientRect(),m=el.closest('#p1BuildingManager');
+          const selected=Codeopolis.phaserCity.manager.selected();
+          return {text:el.textContent,kind:el.dataset.streetActivity,lot:{id:selected.tile.buildingId,x:selected.x,y:selected.y,placedAt:selected.tile.placedAt},
+            inside:r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1,
+            owned:m.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fit:el.scrollWidth<=el.clientWidth+1,
+            actions:m.querySelectorAll('[data-plot-service-action="road"]').length};}""")
+        assert measured['lot']==house and measured['inside'] and measured['owned'] and measured['fit'],measured
+        assert measured['text'].startswith('Street activity: '),measured
+        if kind=='no-road':
+            assert measured['actions']==1,measured
+            plan=manager.locator('[data-plot-service-action="road"]')
+            # Capture the actual synchronous Plan action boundary, not a
+            # wall-clock wallet comparison during legitimate farm ticks.
+            page.evaluate("""()=>{const C=Codeopolis,r=C.phaserCity.roads,w=C.game.world,raw=r.startServiceLot;
+              const read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),current:state.current,solved:state.solved,
+                owned:state.buildings,drafts:state.attempts,history:state.codingRewards.history,roads:w.roadTiles(),placed:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])});
+              window.__streetPlan=null;r.startServiceLot=function(lot,options){const before=read();try{const ok=raw.call(this,lot,options);
+                window.__streetPlan={lot,ok,before,after:read()};return ok;}finally{r.startServiceLot=raw}};}""")
+            directory_touch(page,plan);expect(hud).to_be_visible()
+            result=page.evaluate('()=>window.__streetPlan')
+            assert result and result['ok'] and result['lot']==house and result['before']==result['after'],result
+            directory_touch(page,hud.get_by_role('button',name='Done',exact=True));close_manager(page)
+        else:
+            assert measured['actions']==0,measured
+            close_manager(page)
+        assert stable_state()==stable
+        print('Housing inspector exact street projection, no fabricated occupancy, deliberate existing road action only:',page.viewport_size,mode,measured,flush=True)
     locate_house();directory_touch(page,road)
     for _ in range(4):
         occupied=[e for e in page.evaluate(aim,house) if e['road']]
@@ -536,7 +572,9 @@ def check_park_visitor(page,out,mode):
         tap_road(page,point['point']['px'],point['point']['py'])
         page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=point,timeout=6000)
     assert not any(e['road'] for e in page.evaluate(aim,house))
-    directory_touch(page,hud.get_by_role('button',name='Done',exact=True));locate_park();directory_touch(page,road)
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True))
+    inspect_street('no-road')
+    locate_park();directory_touch(page,road)
     # Native exact erase of any already adjacent road (from the prior farm
     # recipe fixture), then choose a physically owned adjoining cell.
     for _ in range(4):
@@ -684,6 +722,18 @@ def check_park_visitor(page,out,mode):
     assert stable_state()==stable
     print('Actual earned House and Park coexist, trusted connected roads, exact prioritized visible resident and shared population budget:',page.viewport_size,mode,mixed,flush=True)
     snap(page,out,f'house-park-walker-{page.viewport_size["width"]}-{mode}.png')
+    expected='walking' if mode=='normal' else 'comfort'
+    inspect_street(expected)
+    # The existing earned city persists the road, not a fabricated citizen
+    # save. Reopen the exact selected home after genuine cold load.
+    before=stable_state();cold(page);close_manager(page)
+    inspect_street(expected)
+    assert stable_state()==before==stable
+    # Park is not a residence, so no misleading housing street explanation.
+    panel=open_directory(page)
+    directory_touch(page,panel.get_by_role('button',name=f'Locate Recovery Park at plot {park["x"]}, {park["y"]}',exact=True))
+    expect(page.locator('#p1BuildingManager [data-street-activity]')).to_have_count(0)
+    close_manager(page)
 
 def check_offscreen_completion_journal(page,paid,out,mode):
     # Actual earned paid inventory, no timer manipulation, synthetic

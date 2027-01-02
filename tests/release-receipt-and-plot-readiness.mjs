@@ -332,6 +332,34 @@ if(process.argv[2]!=='camera'){
 }
 console.log('Exact plot recipe toggle fixed ordinary header, existing peek details and clear local status: OK');
 
+// The actual selected housing inspector renders the read-only status in
+// the existing scrollable Plot services section; renderer changes update the
+// same DOM line, not replace the manager or invent a second road action.
+{
+ const m=Object.create(C.BuildingManagementUI.prototype),oldCreate=doc.createElement,oldLiving=C.LivingCityCitizens,oldStatus=C.PlotServiceStatus,oldPhaser=C.phaserCity;
+ const mk=()=>({children:[],dataset:{},setAttribute(){},append(...v){this.children.push(...v)}});
+ doc.createElement=()=>mk();const pane=mk();
+ pane.querySelector=s=>pane.children.find(n=>s==='[data-street-activity]'&&Object.hasOwn(n.dataset,'streetActivity'));
+ const exact={x:2,y:3,tile:{buildingId:'house',placedAt:42,constructionMs:0}};
+ const snapshot={roads:[{x:3,y:3}],populationSummary:{population:4},buildings:[]};
+ let reduced=false,road=true,modelCalls=0;
+ m.selected=()=>exact;m.isOpen=()=>true;m.state={population:4};
+ m.world={world:{tool:{mode:'inspect'}},constructionProgress:()=>1,constructionJobAt:()=>null,roadTiles:()=>snapshot.roads,
+   buildingServiceStatus:()=>({housingCapacity:25,roadConnected:road}),buildingSupplyStatus:()=>null};
+ C.PlotServiceStatus={describe:()=>({road:{label:'Road connected'},power:{label:'Power connected'},workers:100,service:100,issues:[]})};
+ C.LivingCityCitizens={streetRoadSignature:()=> 'roads',populationFor:()=>1,reducedMotion:()=>reduced,
+   streetActivity(s,lot,current,plans){modelCalls++;assert.equal(lot.placedAt,42);assert.equal(s,snapshot);assert.equal(current.projectionCurrent,true);
+      return {kind:current.reduced?'comfort':current.roadConnected?'walking':'no-road',text:current.reduced?'Comfort':current.roadConnected?'Walking':'Connect road'};}};
+ C.phaserCity={game:{scene:{getScene:()=>({world:m.world,streetActivityProjection:{snapshot,plans:[],roadSignature:'roads'}})}}};
+ m.el={querySelector:s=>s==='[data-plot-service]'?pane:pane.querySelector(s)};
+ m.describePlotService({id:'house',x:2,y:3,placedAt:42});
+ const line=pane.querySelector('[data-street-activity]');assert.ok(line);assert.equal(line.dataset.streetActivity,'walking');
+ reduced=true;m.updateStreetActivity();assert.equal(pane.querySelector('[data-street-activity]'),line);assert.equal(line.dataset.streetActivity,'comfort');
+ assert.equal(modelCalls,2);assert.equal(pane.children.filter(n=>Object.hasOwn(n.dataset,'streetActivity')).length,1);
+ doc.createElement=oldCreate;C.LivingCityCitizens=oldLiving;C.PlotServiceStatus=oldStatus;C.phaserCity=oldPhaser;
+}
+console.log('Exact housing street explanation renders once, refreshes same line, preserves inspector controls: OK');
+
 // The visible quote owner must be immutable through a press. A stale
 // action is not permission to upgrade whatever happens to be selected.
 {

@@ -170,6 +170,30 @@ function localPlans(s){
   }
   return [...homes,...parks];
 }
+// Read-only explanation of the exact allocation already used by the
+// renderer. A plan is a visual detail, never a per-home population count.
+function streetActivity(s,lot,current,plans=s?localPlans(s):[]){
+  const say=(kind,text)=>({kind,text});
+  if(!current.completed)return say('construction','Finish construction for street activity.');
+  if(!current.roadConnected)return say('no-road','Connect a road beside this home.');
+  if(!current.population)return say('population','No city residents yet. Street activity appears as residents arrive.');
+  const same=b=>b?.id===lot.id&&b.x===lot.x&&b.y===lot.y&&b.placedAt===lot.placedAt;
+  const b=s?.buildings?.find(same);
+  if(!b||current.projectionCurrent===false||b.progress<1||b.construction||!b.service?.roadConnected)
+    return say('updating','Updating the street view…');
+  const plan=plans.find(p=>same(p.home));
+  if(plan?.path.length>1)
+    return current.reduced?say('comfort','Two connected road cells. Comfort/reduced motion keeps the resident still.')
+      :say('walking','Two connected road cells support a walking resident.');
+  const roads=roadSet(s),doors=[];
+  for(let y=b.y;y<b.y+(b.footprint?.h||1);y++)for(let x=b.x;x<b.x+(b.footprint?.w||1);x++)doors.push(...neighbors({x,y},roads));
+  const walking=doors.some(d=>neighbors(d,roads).length>0);
+  if(!walking)return plan
+    ?say('single-road','One road cell: a resident can stand here. Add another connected road cell for walking.')
+    :say('single-road-shared','One road cell. Add another connected road cell; shared street figures may be elsewhere.');
+  return say('shared','The city’s shared visual street figures are elsewhere or standing still.');
+}
+function streetRoadSignature(roads){return (roads||[]).map(key).sort().join(';')}
 function reducedMotion(){return C.CityPayoff?.reducedMotion?.()??!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
 function spawnNeighborhood(scene,plan,i){
   const isPark=!!plan.park,venue=plan.park||plan.home,[a,b]=plan.path,at=point(scene,a),depth=t=>C.PixelWorldProjection?.depth?.(t.x,t.y,60)||900;
@@ -209,7 +233,7 @@ function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/
      on their own doorstep, so any world change teleported the whole population home
      mid-errand — the single most visible thing wrong with how people moved. */
   const resume=new Map();for(const c of scene.livingCitizens||[]){if(c?.id&&c.sprite?.active)resume.set(c.id,{x:c.sprite.x,y:c.sprite.y})}
-  clear(scene);const n=populationFor(s),local=localPlans(s),out=local.map((p,i)=>spawnNeighborhood(scene,p,i));for(let i=local.length;i<n;i++){const p=plan(s,i);if(!p||p.path.length<2)continue;
+  clear(scene);const n=populationFor(s),local=localPlans(s);scene.streetActivityProjection={snapshot:s,plans:local,roadSignature:streetRoadSignature(s.roads)};const out=local.map((p,i)=>spawnNeighborhood(scene,p,i));for(let i=local.length;i<n;i++){const p=plan(s,i);if(!p||p.path.length<2)continue;
   let startTile=p.path[0],routePath=p.path,held=null;const back=resume.get(p.person?.id);
   if(back){const iso=scene.fromWorld?.(back.x,back.y+5);
     if(iso){const at={x:Math.round(iso.x),y:Math.round(iso.y)},rp=route(s,at,p.to);
@@ -287,4 +311,4 @@ function clockNow(date=new Date()){return(date.getHours()*60+date.getMinutes())/
   function populationChanged(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene)return false;
     const want=populationFor(scene.adapter?.snapshot?.()||scene.snapshot),have=(scene.livingCitizens||[]).length;
     if(want===have)return false;queueRefresh();return true}
-  function refresh(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene||C.phaserCity?.active===false)return false;spawn(scene,withScenery(scene,scene.adapter?.snapshot?.()||scene.snapshot));C.AmbientCityActivity?.render?.(scene,scene.adapter?.snapshot?.()||scene.snapshot);return true}function install(){ensureSchedules();ensureAmbient();ensureReactions();ensureIdentities();ensureDialogue();if(install._done)return true;install._done=true;for(const evt of['world:building-placed','world:building-unplaced','world:road-changed','world:building-upgraded','world:construction-complete','age:advanced','civilization:phaser-ready'])C.events?.on?.(evt,queueRefresh);C.events?.on?.('building:operation-status-changed',e=>{if(e?.id==='park')queueRefresh()});C.events?.on?.('world:building-repaired',e=>{if(e?.buildingId==='park')queueRefresh()});C.events?.on?.('population:migrated',populationChanged);C.events?.on?.('quality:preference',e=>{if(e.key==='reducedMotion')queueRefresh()});window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',queueRefresh);setTimeout(refresh,120);return true}function restoreNeighborhood(scene,s){if(C.phaserCity?.active===false)return;const has=scene?.livingCitizens?.some(c=>c.neighborhood||c.parkVisitor)||neighborhoodPlans(s).length||parkVisitorPlans(s).length;if(has)spawn(scene,withScenery(scene,s))}C.LivingCityCitizens={VERSION,neighborhoodPlans,parkVisitorPlans,localPlans,restoreNeighborhood,MAX_CITIZENS,SCHEDULE_URL,AMBIENT_URL,REACTION_URL,IDENTITY_URL,DIALOGUE_URL,ensureSchedules,ensureAmbient,ensureReactions,ensureIdentities,ensureDialogue,roadSet,neighbors,nearestRoad,route,destinations,populationFor,clockNow,plan,activityGlyph,point,updateSchedule,spawn,refresh,populationChanged,install};})(window.Codeopolis);
+  function refresh(){const scene=C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity');if(!scene||C.phaserCity?.active===false)return false;spawn(scene,withScenery(scene,scene.adapter?.snapshot?.()||scene.snapshot));C.AmbientCityActivity?.render?.(scene,scene.adapter?.snapshot?.()||scene.snapshot);return true}function install(){ensureSchedules();ensureAmbient();ensureReactions();ensureIdentities();ensureDialogue();if(install._done)return true;install._done=true;for(const evt of['world:building-placed','world:building-unplaced','world:road-changed','world:building-upgraded','world:construction-complete','age:advanced','civilization:phaser-ready'])C.events?.on?.(evt,queueRefresh);C.events?.on?.('building:operation-status-changed',e=>{if(e?.id==='park')queueRefresh()});C.events?.on?.('world:building-repaired',e=>{if(e?.buildingId==='park')queueRefresh()});C.events?.on?.('population:migrated',populationChanged);C.events?.on?.('quality:preference',e=>{if(e.key==='reducedMotion')queueRefresh()});window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',queueRefresh);setTimeout(refresh,120);return true}function restoreNeighborhood(scene,s){if(C.phaserCity?.active===false)return;const has=scene?.livingCitizens?.some(c=>c.neighborhood||c.parkVisitor)||neighborhoodPlans(s).length||parkVisitorPlans(s).length;if(has)spawn(scene,withScenery(scene,s))}C.LivingCityCitizens={VERSION,streetActivity,streetRoadSignature,reducedMotion,neighborhoodPlans,parkVisitorPlans,localPlans,restoreNeighborhood,MAX_CITIZENS,SCHEDULE_URL,AMBIENT_URL,REACTION_URL,IDENTITY_URL,DIALOGUE_URL,ensureSchedules,ensureAmbient,ensureReactions,ensureIdentities,ensureDialogue,roadSet,neighbors,nearestRoad,route,destinations,populationFor,clockNow,plan,activityGlyph,point,updateSchedule,spawn,refresh,populationChanged,install};})(window.Codeopolis);
