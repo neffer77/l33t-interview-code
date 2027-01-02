@@ -134,6 +134,7 @@ console.log('Exact Assemble replay run survives legitimate card remount, rejects
 // Run the actual approach/operation renderer and click dispatcher against the
 // real curriculum models; text/route contracts should not first fail in CI.
 for(const fixture of [
+  {id:'longest-substring',title:'Longest Substring Without Repeating Characters',prompt:'Find a distinct window',approach:'shrink-window',mode:'lastIndexWindow',label:'Practice last-index window operations',choice:'lastIndexWindowChoice',keys:['empty-set','empty-last','past-first'],correct:'empty-last',trace:'lastIndexWindowTrace'},
   {id:'lca-bst',title:'Lowest Common Ancestor of a BST',prompt:'Find the ancestor',approach:'directed-walk',mode:'lca',label:'Practice BST ancestor node-walk operations',choice:'lcaChoice',keys:['while-value','while-node','while-index'],correct:'while-node',trace:'lcaTrace'},
   {id:'binary-search',title:'Binary Search',prompt:'Find the shelf index',approach:'check-and-move',mode:'shelf',label:'Practice shelf binary search operations',choice:'shelfChoice',keys:['past-end','inclusive-bounds','skip-first'],correct:'inclusive-bounds',trace:'shelfTrace',brief:'Supply shelf lookup'},
   {id:'max-profit',title:'Best Time to Buy and Sell Stock',prompt:'Find best later sale',approach:'earlier-low',mode:'stock',label:'Practice running minimum operations',choice:'stockChoice',keys:['zero-low','infinite-low','first-unchecked'],correct:'infinite-low',trace:'stockTrace',brief:'Help the depot plan'},
@@ -201,6 +202,28 @@ for(const fixture of [
   assert.deepEqual(controls().filter(b=>b.dataset[fixture.choice]).map(b=>b.dataset[fixture.choice]),fixture.keys);
   press(controls().find(b=>b.dataset[fixture.choice]===fixture.correct));
   assert.equal(view.prep.answers[0],fixture.correct);assert.ok(flat(view.approach).some(n=>Object.hasOwn(n.dataset||{},fixture.trace)));
+  if(fixture.mode==='lastIndexWindow'){
+    press(controls().find(b=>b.dataset.ppAction==='operation-next'));
+    const check=(left,right,previous,roles)=>{
+      const graphic=flat(view.approach).find(n=>Object.hasOwn(n.dataset||{},'windowBoundary'));
+      assert.ok(graphic,'Render exact current window before revealing choices');
+      const cells=flat(graphic).filter(n=>Object.hasOwn(n.dataset||{},'windowIndex'));
+      assert.deepEqual(cells.map(n=>n.dataset.windowState),roles);
+      for(const [marker,index] of [['windowLeft',left],['windowRight',right],['windowPrevious',previous]])assert.equal(cells.find(n=>Object.hasOwn(n.dataset,marker)).dataset.windowIndex,String(index));
+      assert.equal(controls().filter(b=>b.dataset.lastIndexWindowChoice).length,0);
+    };
+    check(0,2,1,['active','active','incoming','future']);
+    press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
+    press(controls().find(b=>b.dataset.lastIndexWindowChoice==='guarded-max'));
+    press(controls().find(b=>b.dataset.ppAction==='operation-next'));
+    check(2,3,0,['outside','outside','active','incoming']);
+    press(controls().find(b=>b.dataset.ppAction==='operation-reveal'));
+    press(controls().find(b=>b.dataset.lastIndexWindowChoice==='jump-back'));
+    assert.equal(view.prep.answers[2],'jump-back');
+    press(controls().find(b=>b.dataset.ppAction==='operation-retry'));
+    press(controls().find(b=>b.dataset.lastIndexWindowChoice==='keep-left'));
+    assert.equal(view.prep.answers[2],'keep-left');
+  }
   if(['max-profit','binary-search'].includes(fixture.id)){const prep=view.prep;ctx.approachJobBrief=()=>null;const cold={parent:view.parent,approach:element('section')};ctx.restore(cold,prep);assert.equal(cold.prep,undefined,'Unresolved/stale actual City origin must not expose gated operations');ctx.approachJobBrief=()=>fixture.brief;ctx.restore(cold,prep);assert.equal(cold.prep.mode,fixture.mode);assert.equal(cold.prep.answers[0],fixture.correct);}
   console.log(fixture.title+' actual rendered practice entry and click dispatcher: exact label, same-mission route, unrevealed first operation and actual answer/trace.');
 }
