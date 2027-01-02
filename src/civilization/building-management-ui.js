@@ -600,11 +600,18 @@
       const model=max?null:C.MultiResourceEconomy?.previewUpgrade?.(this.world,plot.x,plot.y);
       if(model){
         const effects=document.createElement('p');effects.dataset.upgradeEffects='';
-        const labels={population:plot.id==='house'?'Housing capacity':'Population',energy:'Energy',
+        const labels={population:plot.id==='house'?'Housing contribution':'Population',energy:'Energy',
           happiness:'Happiness',moneyRate:'Credits/min',researchRate:'Research/min'};
         const changes=Object.entries(labels).filter(([key])=>model.current[key]!==model.next[key])
           .map(([key,label])=>label+' '+model.current[key]+' → '+model.next[key]);
         effects.textContent=changes.length?changes.join(' · '):'No tracked output changes under current conditions.';
+        const city=C.MultiResourceEconomy.formatUpgradeCityImpact?.(model);
+        if(city){
+          const impact=document.createElement('span');impact.dataset.upgradeCityImpact='';
+          impact.textContent=city.text;impact.title=city.detail;
+          impact.setAttribute('role','group');impact.setAttribute('aria-label',city.detail);
+          effects.append(document.createTextNode(' · '),impact);
+        }
         quote.append(effects);
       }
       let funding=false;

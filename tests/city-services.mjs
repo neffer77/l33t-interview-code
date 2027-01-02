@@ -71,15 +71,27 @@ for(const connected of [false,true]){
   C.BuildingOperations.install(state,world);
   C.CitySupplyChain.install(state,world);
   const current=world.buildingEffects(2,1), before=JSON.stringify(state), eventCount=events.length;
+  const serviceTotals=()=>{const {housingCapacity,population,workers,workerDemand,workforceFloorContribution}=world.cityServiceSummary();
+    return {housingCapacity,population,workers,workerDemand,workforceFloorContribution};};
+  const cityBefore=serviceTotals();
   const offer=C.MultiResourceEconomy.previewUpgrade(world,2,1);
   if(!offer || offer.current.happiness!==current.happiness || offer.next.level!==2)
     throw new Error('Park preview must show both live-model tier values');
+  if(!offer.cityImpact||JSON.stringify(offer.cityImpact.before)!==JSON.stringify(cityBefore))
+    throw new Error('An ordinary tier preview needs actual citywide housing and workforce totals');
+  if(offer.cityImpact.after.population!==cityBefore.population||offer.cityImpact.after.workers!==cityBefore.workers)
+    throw new Error('The quote must not promise residents or workers from a purchase');
   if(JSON.stringify(state)!==before || events.length!==eventCount || world.buildingLevel(2,1)!==1)
     throw new Error('Opening the quote must not mutate, emit or spend');
   if(connected ? offer.next.happiness<=current.happiness : offer.next.happiness!==current.happiness)
     throw new Error('Powered parks should gain Happiness; disconnected output can round to the same value');
   if(!world.upgradeBuilding(2,1,state).ok || world.buildingEffects(2,1).happiness!==offer.next.happiness)
     throw new Error('Dedicated purchase should produce exactly the previewed contribution');
+  if(JSON.stringify(offer.cityImpact.after)!==JSON.stringify(serviceTotals()))
+    throw new Error('A paid tier must reach the exact city service forecast at unchanged conditions');
+  const copy=C.MultiResourceEconomy.formatUpgradeCityImpact(offer);
+  if(offer.cityImpact.before.workerDemand!==offer.cityImpact.after.workerDemand&&(!copy?.text.includes('Workers needed')||!copy.text.includes('available')))
+    throw new Error('Worker cost must be visible, not confused with available workers');
   if(!events.includes('learning:resources-spent')||!events.includes('world:building-upgraded'))
     throw new Error('A real purchase must still publish both normal events');
   state.money=0;
@@ -87,6 +99,14 @@ for(const connected of [false,true]){
   if(!locked || locked.affordable || locked.next.level!==3 || world.buildingLevel(2,1)!==2)
     throw new Error('The preview must not disappear or upgrade when the wallet is short');
 }
+const noChange={housingCapacity:20,population:3,workers:12,workerDemand:4,workforceFloorContribution:9};
+if(C.MultiResourceEconomy.formatUpgradeCityImpact({cityImpact:{before:noChange,after:{...noChange}}})!==null||
+   C.MultiResourceEconomy.formatUpgradeCityImpact({})!==null)
+  throw new Error('Do not clutter a quote with unchanged/unavailable totals');
+const workerCase=C.MultiResourceEconomy.formatUpgradeCityImpact({cityImpact:{before:noChange,after:{...noChange,workerDemand:5}}});
+if(!workerCase.text.includes('12 available, incl. minimum')||workerCase.text.includes('housing slots'))
+  throw new Error('Only changed metrics should appear, with honest minimum workforce');
+console.log('Ordinary upgrade city capacity forecast: exact paid service totals, no resident/worker creation, unchanged/legacy hidden, actual minimum distinguished: OK');
 console.log('Park upgrade model: disconnected and powered exact Happiness, read-only quote, actual charge and wallet shortfall: OK');
 
 // The real legacy offline producer must not override the modern resident simulation.
@@ -123,6 +143,11 @@ for(const connected of [false,true]){
   const after=JSON.stringify(state);events.length=0;
   const upgrade=C.MultiResourceEconomy.previewHousing(world).upgrade;
   if(!upgrade||upgrade.delta<=0||upgrade.after.shortage>=upgrade.before.shortage||JSON.stringify(state)!==after||events.length)throw new Error('Real capacity-improving upgrade should be offered read-only');
+  const general=C.MultiResourceEconomy.previewUpgrade(world,upgrade.x,upgrade.y),formatted=C.MultiResourceEconomy.formatUpgradeCityImpact(general);
+  if(!general?.cityImpact||general.cityImpact.before.housingCapacity!==upgrade.before.capacity||general.cityImpact.after.housingCapacity!==upgrade.after.capacity||
+     general.cityImpact.before.population!==120||general.cityImpact.after.population!==120||!formatted?.text.includes('housing slots')||!formatted.text.includes('120 residents'))
+    throw new Error('Ordinary house quote must show net actual slots at same resident count, not nominal building contribution');
+  if(JSON.stringify(state)!==after||events.length)throw new Error('Ordinary upgrade quote changed live state');
   if(!world.upgradeBuilding(upgrade.x,upgrade.y,state).ok||world.cityServiceSummary().housingCapacity!==upgrade.after.capacity)throw new Error('Actual upgrade must match its same-condition projection');
 }
 console.log('Housing net projection: actual new home and upgraded home match same-resident quote under connected/unconnected service, no state mutation or reward: OK');

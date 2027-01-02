@@ -187,6 +187,8 @@ def install_tier_probe(page, landmark_id, level):
       const C=Codeopolis,w=C.game.world,b=w.placedBuildings().find(b=>b.id===id),key=b.x+','+b.y,records=[],touches=[],receipts=[],spends=[],stops=[];
       const exact={id,x:b.x,y:b.y,placedAt:w.tile(b.x,b.y).placedAt};
       let armed=true,pressed=null,frameCount=0,frameScheduled=false;
+      const cityTotals=()=>{const {housingCapacity,population,workers,workerDemand,workforceFloorContribution}=w.cityServiceSummary();
+        return {housingCapacity,population,workers,workerDemand,workforceFloorContribution:Number(workforceFloorContribution)||0};};
       const read=()=>{
         const p=C.phaserCity,g=p?.game,s=g?.scene?.getScene?.('CodeopolisCity'),cam=s?.cameras?.main,loop=g?.loop,
           row=w.tile(exact.x,exact.y),cached=s?.snapshot?.buildings?.find(v=>v.x===exact.x&&v.y===exact.y),ref=s?.buildingRefs?.get(key),im=ref?.image,
@@ -223,14 +225,16 @@ def install_tier_probe(page, landmark_id, level):
       function captureClick(e){
         if(!pressed&&!control(e))return;
         const next={type:'click',trusted:e.isTrusted,pointerType:e.pointerType??null,same:control(e)===pressed,connected:!!pressed?.isConnected};
-        touches.push(next);track('click-before-handler',next);
+        touches.push(next);
+        const actualBefore=cityTotals(),bytes=JSON.stringify(C.game.state),offer=C.MultiResourceEconomy.previewUpgrade(w,exact.x,exact.y);
+        track('click-before-handler',{...next,cityForecast:offer?.cityImpact,actualBefore,forecastReadOnly:bytes===JSON.stringify(C.game.state)});
       }
       function finishClick(e){if(!pressed&&!control(e))return;track('click-after-handler');sample()}
       function resized(){track('resize');sample()}
       const listen=(target,event,listener,capture=false)=>{target.addEventListener(event,listener,capture);stops.push(()=>target.removeEventListener(event,listener,capture))};
       for(const event of ['pointerdown','pointerup','pointercancel'])listen(document,event,pointer,true);
       listen(document,'click',captureClick,true);listen(document,'click',finishClick);listen(window,'resize',resized,true);
-      stops.push(C.events.on('world:building-upgraded',r=>{receipts.push(structuredClone(r));track('upgrade-event',{receipt:r})}));
+      stops.push(C.events.on('world:building-upgraded',r=>{receipts.push(structuredClone(r));track('upgrade-event',{receipt:r,cityAfter:cityTotals()})}));
       stops.push(C.events.on('economy:spent',r=>{if(r.source?.startsWith('upgrade:')){spends.push(structuredClone(r));track('spent-event',{receipt:r})}}));
       stops.push(C.events.on('world:selected',selection=>track('selection-event',{selection})));
       stops.push(C.events.on('city-crisis:triggered',r=>track('crisis-event',{origin:r.crisis?.origin,id:r.crisis?.id})));
@@ -271,7 +275,10 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1, runtime_err
       const {world,state}=Codeopolis.game, {x,y}=world.world.selected;
       const a=world.anchorFor(x,y), econ=Codeopolis.MultiResourceEconomy;
       const q=econ.previewUpgrade(world,a.x,a.y);
-      return panel.textContent.includes('Cost: '+econ.format(q.cost))
+      const city=q.cityImpact,expected=econ.formatUpgradeCityImpact(q),impact=panel.querySelector('[data-upgrade-city-impact]');
+      const valid=city&&city.before.population===city.after.population&&city.before.workers===city.after.workers
+        && (expected?(impact?.textContent===expected.text&&impact.getAttribute('aria-label')===expected.detail):!impact);
+      return valid&&panel.textContent.includes('Cost: '+econ.format(q.cost))
         && ['population','energy','happiness','moneyRate','researchRate']
           .filter(k=>q.current[k]!==q.next[k])
           .every(k=>panel.querySelector('[data-upgrade-effects]').textContent.includes(q.current[k]+' → '+q.next[k]));
@@ -301,6 +308,13 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1, runtime_err
         if out:
             name_for_preview = f"{evidence}-preview" if level == 1 else f"{evidence}-tier-three-preview"
             page.screenshot(path=str(out / f"{name_for_preview}-{width}x{height}.png"))
+        capacity=quote.locator('[data-upgrade-city-impact]')
+        if capacity.count():
+            expect(capacity).to_be_visible()
+            layout=capacity.evaluate("""e=>{const q=e.closest('.p1-upgrade-quote').getBoundingClientRect(),m=e.closest('#p1BuildingManager').getBoundingClientRect();
+              return {text:e.textContent,fit:[...e.getClientRects()].every(r=>r.left>=Math.max(0,q.left)-1&&r.right<=Math.min(innerWidth,q.right)+1&&r.top>=Math.max(0,m.top)-1&&r.bottom<=Math.min(innerHeight,m.bottom)+1),
+                label:e.getAttribute('aria-label')};}""")
+            assert layout['fit'] and layout['text'].startswith('City forecast: ') and 'not an automatic gain' in layout['label'],layout
         for button in (close, upgrade, manager.locator(".p1-move")):
             owned_center(button)
         assert preview.evaluate("""p => {
@@ -334,7 +348,13 @@ def verify_upgrade_preview(page, manager, out, landmark_id, level=1, runtime_err
         assert all(receipt[k]==proof['exact'][k] for k in ('id','x','y','placedAt')) and receipt['fromLevel']==level and receipt['level']==level+1,proof
         assert proof['spends'][0]['cost']==receipt['economyCost'] and proof['spends'][0]['source']==f'upgrade:{landmark_id}:L{level+1}',proof
         assert proof['records'][0]['state']['otherPlots']==proof['now']['otherPlots'],proof
-        before=next(r['state'] for r in proof['records'] if r['tag']=='click-before-handler')
+        click_record=next(r for r in proof['records'] if r['tag']=='click-before-handler')
+        city_record=next(r for r in proof['records'] if r['tag']=='upgrade-event')
+        assert click_record['forecastReadOnly'] and click_record['cityForecast']['before']==click_record['actualBefore'],click_record
+        assert click_record['cityForecast']['after']==city_record['cityAfter'],(click_record,city_record)
+        assert click_record['actualBefore']['population']==city_record['cityAfter']['population'],(click_record,city_record)
+        print('Actual paid City service forecast before/after',click_record['cityForecast'],city_record['cityAfter'],flush=True)
+        before=click_record['state']
         spent=proof['spends'][0]
         assert before['model']['level']==level and before['model']['placedAt']==proof['exact']['placedAt'],proof
         assert abs(before['funds']['money']-spent['money']-spent['cost']['money'])<1e-7,proof
