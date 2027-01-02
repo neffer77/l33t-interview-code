@@ -1338,6 +1338,57 @@
     },
   ], true);
 
+  // The Assemble board uses a last-index dictionary rather than the
+  // alternate shrinking set above. Preserve that older practice and its
+  // recall identifiers; offer the exact dictionary technique separately.
+  const lastIndexWindowOps = operations([
+    {
+      id: 'setup', title: 'Remember the last index of each character',
+      question: 'The Assemble approach tracks where each character was last seen. Which empty Python structure can map a character to its most recent index?',
+      before: 's = "abba"', correct: 'empty-last',
+      choices: [
+        ['empty-set', 'last = set()\nleft = 0\nbest = 0', 'A set checks membership but cannot look up a previous index. The other sliding-window method uses a set and removes characters.', 'set() has no character-to-index mapping'],
+        ['empty-last', 'last = {}\nleft = 0\nbest = 0', 'Yes. Keys are characters, values are indices. Start the left edge and record at zero.', 'last = {}; left = 0; best = 0'],
+        ['past-first', 'last = {}\nleft = 1\nbest = 0', 'The first character is at index zero; starting at one may exclude a valid first character.', 'left = 1 (skips index 0)'],
+      ],
+    },
+    {
+      id: 'active-repeat', title: 'An old copy is still inside the window',
+      question: 'The second b is arriving. Which Python block keeps the window distinct without ever retreating?',
+      before: 'last = {"a": 0, "b": 1}\nleft = 0; right = 2; ch = "b"',
+      windowBoundary: {values:['a','b','b','a'],left:0,right:2,previous:1},
+      correct: 'guarded-max',
+      choices: [
+        ['ignore-repeat', 'if ch in last:\n    left = left', 'The old b at index 1 is still inside the window. Doing nothing would allow two bs.', 'left = 0; window "abb" is invalid'],
+        ['guarded-max', 'if ch in last:\n    left = max(left, last[ch] + 1)', 'Right. Move past the old b to index 2. The max prevents the boundary ever moving backward.', 'left = max(0, 1 + 1) = 2; window "b"'],
+        ['keep-copy', 'if ch in last:\n    left = max(left, last[ch])', 'Keeping the old occurrence at index 1 includes both copies. Move one index past it.', 'left = 1; window "bb" is invalid'],
+      ],
+    },
+    {
+      id: 'stale-repeat', title: 'The earlier a is already outside the window',
+      question: 'The final a is arriving. The dictionary still remembers a at index 0. Which block updates left without letting eliminated characters back in?',
+      before: 'last = {"a": 0, "b": 2}\nleft = 2; right = 3; ch = "a"',
+      windowBoundary: {values:['a','b','b','a'],left:2,right:3,previous:0},
+      correct: 'keep-left',
+      choices: [
+        ['jump-back', 'if ch in last:\n    left = last[ch] + 1', 'The old a is already outside the window. Assigning 1 moves left backward and brings both bs back into the substring.', 'left = 1; window "bba" is invalid'],
+        ['keep-left', 'if ch in last:\n    left = max(left, last[ch] + 1)', 'Yes. max(2, 1) keeps left at 2. Adding the last a produces the valid window "ba".', 'left = max(2, 0 + 1) = 2; window "ba"'],
+        ['skip-new', 'if ch in last:\n    left = right', 'A historical repeat is not necessarily inside the current window. Jumping to right discards the valid b.', 'left = 3; window "a" (too short)'],
+      ],
+    },
+    {
+      id: 'remember', title: 'Remember the new index, then measure',
+      question: 'After checking the previous occurrence, which lines remember the new right index and measure the inclusive current window?',
+      before: 'last = {"a": 0, "b": 2}\nleft = 2; right = 3; ch = "a"; best = 2',
+      correct: 'remember-measure',
+      choices: [
+        ['remember-left', 'last[ch] = left\nwidth = right - left + 1\nbest = max(best, width)', 'The incoming a is at right, not left. A future repeat needs its actual most recent position.', 'last["a"] = 2 (wrong index)'],
+        ['remember-measure', 'last[ch] = right\nwidth = right - left + 1\nbest = max(best, width)', 'Right. Update only after comparing the old index, then record the inclusive length. In the full scan, return best after the loop. Average dictionary lookup is O(1); the scan takes O(n) time and O(min(n, alphabet size)) space.', 'last["a"] = 3; width = 2; best = 2'],
+        ['width-exclusive', 'last[ch] = right\nwidth = right - left\nbest = max(best, width)', 'Both endpoints belong to the window; the length must include the incoming character.', 'width = 1 instead of 2'],
+      ],
+    },
+  ], true);
+
   const minWindowBrief = {
     id: 'min-window', title: 'Minimum Window Substring',
     prompt: 'A city scanner must find the shortest continuous stretch containing an entire order, including repeated letters. AABC needs two As, not just one. Which plan keeps every required count while searching?',
@@ -5556,5 +5607,5 @@
       :track?.recordSource(state,challenge,row,first)??false;
   };
 
-  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, strategyOperations, debuggingOperations, traceOperations, scalingOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
+  window.CodeopolisApproachPractice = { prompts, variants, get, getForChallenge, seen, answer, expose, choose, stackOps, finalStackOps, dictionaryOps, setOps, queueOps, recursionOps, islandOps, islandBfsOps, threeSumOps, heapOps, linkedOps, scheduleOps, trieOps, wildcardOps, medianOps, temperaturesOps, courseOps, coinOps, windowOps, lastIndexWindowOps, minWindowOps, replaceOps, subarrayOps, productOps, mergeOps, robberOps, wordOps, rotatedOps, anagramGroupOps, containerOps, jumpOps, decodeOps, pathsOps, lisOps, partitionOps, minPathOps, orangesOps, meetingOps, kthOps, comboOps, topKOps, palindromeOps, subsetsOps, lcaOps, kthBstOps, validateBstOps, invertTreeOps, sameTreeOps, componentsOps, redundantOps, mergeListsOps, reverseListOps, middleListOps, lastStoneOps, histogramOps, minimumOps, insertOps, anagramOps, stockOps, shelfOps, missedOperations, anytimeOperations, completionOperations, structureOperations, strategyOperations, debuggingOperations, traceOperations, scalingOperations, practiceSampler, scratch, dispatchTransfer, heldOutTransfer };
 })();

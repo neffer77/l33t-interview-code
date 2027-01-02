@@ -319,3 +319,17 @@
 .pp-shelf-outcome p { margin: .35rem 0; overflow-wrap: anywhere; }
 .pp-shelf-branch { border-left: 2px solid #819db7; padding-left: .45rem; color: var(--pp-text); }
 .pp-shelf-rule { color: #ffe0a1; font-weight: 700; }
+
+/* Last-index sliding window: distinguish current, eliminated, unread and
+   incoming positions without showing the evaluated choice before response. */
+.pp-window-boundary { margin:.55rem 0; padding:.45rem; min-width:0; border:1px solid var(--pp-border); border-radius:.65rem; background:#0b1725; }
+.pp-window-cells { display:grid; grid-template-columns:repeat(var(--window-count,4),minmax(0,1fr)); gap:4px; min-width:0; }
+.pp-window-cell { display:grid; grid-template-rows:2.2rem 1rem 1.75rem; min-width:0; text-align:center; font-family:ui-monospace,monospace; }
+.pp-window-marker { font-size:.64rem; color:#e2edf8; font-weight:750; overflow-wrap:anywhere; align-content:end; }
+.pp-window-index { font-size:.7rem; color:#c2d0de; }
+.pp-window-char { display:grid; place-items:center; background:#172331; color:#8699ab; border:1px solid #344555; border-radius:5px; font-size:1rem; }
+.pp-window-cell[data-window-state="active"] .pp-window-char { background:#203d34; color:#c8f3d4; border-color:#70b58a; }
+.pp-window-cell[data-window-state="incoming"] .pp-window-char { background:#4b3919; color:#fff1bc; border-color:#ffd166; outline:1px solid #ffd166; }
+.pp-window-cell[data-window-state="future"] .pp-window-char { border-style:dashed; }
+.pp-window-cell[data-window-previous] .pp-window-marker { color:#ffd9a7; }
+.pp-window-legend { margin:.3rem 0 0; font-size:.72rem; line-height:1.25; color:#b8cbdb; }

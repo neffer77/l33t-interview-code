@@ -1955,6 +1955,51 @@ const windowSecond=windowOps.record(windowFirst,1,'enumerate-right');
 assert.deepEqual(Array.from(windowOps.retry(windowOps.record(windowSecond,2,'shrink-if'),2)),Array.from(windowSecond));
 assert.equal(windowOps.retry(windowOps.record(windowSecond,2,'shrink-while'),2),null);
 
+// Keep the original set approach (and its due source) intact, while
+// the actual Assemble last-index technique gets a concrete stale-repeat test.
+const lastIndexOps=approach.lastIndexWindowOps;
+assert.ok(lastIndexOps,'Actual last-index Assemble algorithm needs its own practice');
+assert.deepEqual(Array.from(lastIndexOps.steps,x=>x.correct),['empty-last','guarded-max','keep-left','remember-measure']);
+const lastIndexSteps=lastIndexOps.steps.map(s=>({id:s.id,example:s.windowBoundary,options:Object.fromEntries(s.choices.map(c=>[c[0],c[1]])),correct:s.correct}));
+const lastIndexOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,itertools
+steps=json.loads(sys.argv[1])
+setup,active,stale,remember=steps
+def execute(snippet,before):
+    ctx=dict(before);exec(snippet,ctx);return ctx
+def body(update):
+    def pad(x,n): return '\n'.join(' '*n+line for line in x.splitlines())
+    return ('def solve(s):\n'+pad(setup['options'][setup['correct']],4)+'\n    for right,ch in enumerate(s):\n'+pad(update,8)+'\n'+pad(remember['options'][remember['correct']],8)+'\n    return best')
+def brute(s):
+    return max([0]+[j-i for i in range(len(s)) for j in range(i+1,len(s)+1) if len(set(s[i:j]))==j-i])
+def compile_fn(update):
+    ns={};exec(body(update),ns);return ns['solve']
+solve=compile_fn(active['options'][active['correct']])
+assert active['options'][active['correct']]==stale['options'][stale['correct']]
+count=0
+for n in range(9):
+    for chars in itertools.product('abé',repeat=n):
+        s=''.join(chars);assert solve(s)==brute(s),s;count+=1
+for s in ['abba','abca','dvdf','é🙂é','a a','abc','bbbbb','']:
+    assert solve(s)==brute(s)
+for step,expected in [(active,2),(stale,2)]:
+    v=step['example'];s=''.join(v['values']);right=v['right'];last={}
+    for i,ch in enumerate(s[:right]):last[ch]=i
+    assert last[s[right]]==v['previous']
+    ctx={'s':s,'left':v['left'],'right':right,'last':last,'ch':s[right]}
+    assert execute(step['options'][step['correct']],ctx)['left']==expected
+    if step is stale:
+        assert execute(step['options']['jump-back'],ctx)['left']==1
+        assert compile_fn(step['options']['jump-back'])('abba')==3
+    else:assert execute(step['options']['ignore-repeat'],ctx)['left']==0
+assert solve('abba')==2
+print(count,'independent brute substring cases, both visible checkpoints and backwards-boundary wrong variant')
+`,JSON.stringify(lastIndexSteps)],{encoding:'utf8'});
+assert.equal(lastIndexOracle.status,0,lastIndexOracle.stderr);console.log(lastIndexOracle.stdout.trim());
+const lastFirst=lastIndexOps.record([],0,'empty-last');
+const lastActive=lastIndexOps.record(lastFirst,1,'guarded-max');
+assert.deepEqual(Array.from(lastIndexOps.retry(lastIndexOps.record(lastActive,2,'jump-back'),2)),Array.from(lastActive));
+
 const coinBrief=approach.getForChallenge('coin-change',null);
 assert.ok(coinBrief,'Coin Change needs ordinary Think first and concrete bottom-up Python operations');
 assert.equal(coinBrief.correct,'best-smaller');

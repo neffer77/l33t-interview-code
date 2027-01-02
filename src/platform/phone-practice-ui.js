@@ -57,6 +57,7 @@
     replacement: { id: 'character-replacement', label: 'Replacement budget operations', choices: 'replaceChoice', trace: 'replaceTrace', model: A?.replaceOps, codingNav: true, leadRetry: true, revealFirst: true },
     minWindow: { id: 'min-window', label: 'Minimum window operations', choices: 'minWindowChoice', trace: 'minWindowTrace', model: A?.minWindowOps, codingNav: true, leadRetry: true, revealFirst: true },
     window: { id: 'longest-substring', label: 'Sliding window operations', choices: 'windowChoice', trace: 'windowTrace', model: A?.windowOps, codingNav: true, leadRetry: true, revealFirst: true },
+    lastIndexWindow: { id: 'longest-substring', label: 'Assemble last-index dictionary operations', practiceLabel: 'Practice last-index window operations', choices: 'lastIndexWindowChoice', trace: 'lastIndexWindowTrace', model: A?.lastIndexWindowOps, codingNav: true, leadRetry: true, revealFirst: true },
     coin: { id: 'coin-change', label: 'DP table operations', practiceLabel: 'Practice DP table operations', choices: 'coinChoice', trace: 'coinTrace', model: A?.coinOps, codingNav: true, leadRetry: true, revealFirst: true },
     course: { id: 'course-schedule', label: 'Topological sort operations', choices: 'courseChoice', trace: 'courseTrace', model: A?.courseOps, codingNav: true, leadRetry: true, revealFirst: true },
     temperatures: { id: 'daily-temperatures', label: 'Monotonic stack operations', choices: 'temperaturesChoice', trace: 'temperaturesTrace', model: A?.temperaturesOps, codingNav: true, leadRetry: true, revealFirst: true },
@@ -1155,6 +1156,30 @@
     return out;
   }
 
+  function lastIndexWindowFigure({values,left,right,previous}) {
+    const figure=el('figure','pp-window-boundary');
+    figure.dataset.windowBoundary='';
+    const cells=el('div','pp-window-cells');
+    cells.style?.setProperty('--window-count',String(values.length));
+    cells.setAttribute('role','img');
+    const role=i=>i===right?'incoming':i<left?'outside':i<right?'active':'future';
+    cells.setAttribute('aria-label','Before adding the incoming character: '+values.map((v,i)=>
+      'index '+i+', character '+v+', '+role(i)+(i===left?', left boundary':'')+(i===previous?', previous occurrence':'')).join('; '));
+    for(const [i,v] of values.entries()){
+      const cell=el('div','pp-window-cell');
+      cell.dataset.windowIndex=String(i);cell.dataset.windowState=role(i);
+      if(i===left)cell.dataset.windowLeft='';
+      if(i===previous)cell.dataset.windowPrevious='';
+      if(i===right)cell.dataset.windowRight='';
+      const labels=[i===left?'left↓':'',i===right?'right↓':'',i===previous?'last↓':''].filter(Boolean).join(' ');
+      cell.append(el('span','pp-window-marker',labels),el('span','pp-window-index',String(i)),el('strong','pp-window-char',String(v)));
+      cells.append(cell);
+    }
+    figure.append(el('figcaption','pp-subtle','Before adding '+JSON.stringify(values[right])+' · previous index '+previous),cells,
+      el('p','pp-window-legend','Dimmed: outside or unread · green: current window · gold: incoming. Left can stay or advance.'));
+    return figure;
+  }
+
   function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false, revealed = false) {
     const drill = drills[mode];
     if (!drill?.model || view.parent.id !== drill.id || !approachFor(drill.id) || A.answer(state, drill.id) == null) {
@@ -1173,6 +1198,7 @@
     const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question),
       el('p', 'pp-subtle', 'Before'), before];
+    if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
     if (revealed) children.push(choices);
     else children.push(el('p', 'pp-think', 'Predict the Python code before showing the choices.'),
       button('Show choices', 'operation-reveal', { style: 'pp-button pp-primary' }));

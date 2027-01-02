@@ -3140,6 +3140,95 @@ def verify_window_operations(browser,args):
             expect(editor).to_have_value(draft)
             assert progress(page)==before
             print(f'{width}x{height}: Longest Substring five concrete sliding-window operations, while-versus-if correction and both drafts without coding reward: OK',flush=True)
+            # The same existing mission board uses a different valid
+            # dictionary technique. Prove the new optional practice, including
+            # the stale repeat that would move left backwards.
+            def ledger():
+                return page.evaluate("""()=>({current:state.current,reward:state.codingRewards||null,daily:state.daily.progress,
+                  sources:state.assemblyEditorSources||null,due:Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).sort().map(k=>[k,localStorage.getItem(k)])})""")
+            independent=ledger()
+            def touch(button):
+                expect(button).to_be_visible();expect(button).to_be_enabled()
+                button.scroll_into_view_if_needed()
+                hit=button.evaluate("""b=>{const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                  const target=document.elementFromPoint(x,y),action=b.dataset.ppAction,key=b.dataset.ppId||null;
+                  const trace=window.__lastWindowTouch={events:[],action,key,mission:state.current};
+                  // Write/Keep typed draft consumes the native click at
+                  // document capture. Window capture observes the true
+                  // contact first, even if it never reaches the button.
+                  const record=e=>{const t=e.target.closest?.('button'),physical=document.elementFromPoint(e.clientX,e.clientY);
+                    const row={type:e.type,trusted:e.isTrusted,pointer:e.pointerType,id:e.pointerId,x:e.clientX,y:e.clientY,
+                      same:t===b,action:t?.dataset.ppAction||null,key:t?.dataset.ppId||null,physical:b.contains(physical),
+                      mission:state.current};trace.events.push(row);queueMicrotask(()=>row.prevented=e.defaultPrevented)};
+                  for(const type of ['pointerdown','pointerup','pointercancel','click'])window.addEventListener(type,record,true);
+                  trace.cleanup=()=>{for(const type of ['pointerdown','pointerup','pointercancel','click'])window.removeEventListener(type,record,true)};
+                  return {x,y,w:r.width,h:r.height,owned:b.contains(target),action,key};}""")
+                assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
+                try:
+                    page.touchscreen.tap(hit['x'],hit['y'])
+                    keep=hit['action']=='write-no-copy'
+                    if keep:
+                        expect(editor).to_be_visible(timeout=5000)
+                    else:
+                        page.wait_for_function("()=>window.__lastWindowTouch.events.some(e=>e.type==='click')")
+                    trace=page.evaluate('()=>{const {cleanup,...v}=window.__lastWindowTouch;return v}')
+                    events=trace['events'];down=[e for e in events if e['type']=='pointerdown'];up=[e for e in events if e['type']=='pointerup'];click=[e for e in events if e['type']=='click']
+                    assert len(down)==len(up)==1 and not any(e['type']=='pointercancel' for e in events), (hit,trace)
+                    for e in down+up:
+                        assert e['trusted'] and e['pointer']=='touch' and e['same'] and e['physical'] and e['action']==hit['action'] and e['key']==hit['key'] and e['mission']==trace['mission'] and abs(e['x']-hit['x'])<=2 and abs(e['y']-hit['y'])<=2,(hit,trace)
+                    assert down[0]['id']==up[0]['id'],(hit,trace)
+                    if keep:
+                        # A real same-target release may be completed by
+                        # the existing 100ms no-click fallback or consumed
+                        # compatibility click. Require exact editor outcome
+                        # above, and any actual click must be genuine.
+                        assert len(click)<=1 and all(e['trusted'] and abs(e['x']-hit['x'])<=2 and abs(e['y']-hit['y'])<=2 and e['mission']==trace['mission'] for e in click),(hit,trace)
+                        print('Native Keep typed draft exact gesture and editor transition (document capture owns compatibility click)',width,hit,trace,flush=True)
+                    else:
+                        assert len(click)==1 and click[0]['trusted'] and click[0]['same'] and click[0]['action']==hit['action'] and click[0]['key']==hit['key'],(hit,trace)
+                finally:
+                    page.evaluate('()=>window.__lastWindowTouch.cleanup()')
+            def action(name):return panel.get_by_role('button',name=name,exact=True)
+            def check_graphic(roles,left,right,previous):
+                fig=panel.locator('[data-window-boundary]');expect(fig).to_be_visible()
+                fig.scroll_into_view_if_needed()
+                geometry=fig.evaluate("""f=>{const r=f.getBoundingClientRect(),cells=[...f.querySelectorAll('[data-window-index]')];
+                  return {fit:r.width<=innerWidth&&r.left>=0&&r.right<=innerWidth,states:cells.map(c=>c.dataset.windowState),
+                    left:cells.find(c=>c.hasAttribute('data-window-left'))?.dataset.windowIndex,
+                    right:cells.find(c=>c.hasAttribute('data-window-right'))?.dataset.windowIndex,
+                    previous:cells.find(c=>c.hasAttribute('data-window-previous'))?.dataset.windowIndex,
+                    cells:cells.every(c=>{const b=c.getBoundingClientRect();return b.left>=r.left&&b.right<=r.right&&c.scrollWidth<=c.clientWidth+1&&b.width>28}),
+                    text:f.textContent};}""")
+                assert geometry['fit'] and geometry['cells'] and geometry['states']==roles and [geometry[k] for k in ('left','right','previous')]==[str(left),str(right),str(previous)],geometry
+                assert 'max(' not in geometry['text'],geometry
+                expect(panel.locator('[data-last-index-window-choice]')).to_have_count(0)
+                expect(panel.locator('[data-last-index-window-trace]')).to_have_count(0)
+                return geometry
+            touch(page.get_by_role('button',name='Think first',exact=True))
+            touch(action('Practice last-index window operations'))
+            touch(action('Show choices'));touch(panel.locator('[data-last-index-window-choice="empty-last"]'))
+            touch(action('Next operation'))
+            active=check_graphic(['active','active','incoming','future'],0,2,1)
+            touch(action('Show choices'));touch(panel.locator('[data-last-index-window-choice="guarded-max"]'))
+            expect(panel.locator('[data-last-index-window-trace]')).to_contain_text('left = max(0, 1 + 1) = 2')
+            touch(action('Next operation'))
+            stale=check_graphic(['outside','outside','active','incoming'],2,3,0)
+            touch(action('Show choices'));touch(panel.locator('[data-last-index-window-choice="jump-back"]'))
+            expect(panel.locator('[data-last-index-window-trace]')).to_contain_text('window "bba" is invalid')
+            page.evaluate('window.renderChallenge()')
+            expect(panel.locator('[data-last-index-window-trace]')).to_contain_text('window "bba" is invalid')
+            page.reload(wait_until='domcontentloaded');PHONE.show_challenge(page)
+            expect(panel.locator('[data-last-index-window-trace]')).to_contain_text('window "bba" is invalid')
+            touch(action('Try this step again'));touch(panel.locator('[data-last-index-window-choice="keep-left"]'))
+            expect(panel.locator('[data-last-index-window-trace]')).to_contain_text('left = max(2, 0 + 1) = 2; window "ba"')
+            touch(action('Next operation'));touch(action('Show choices'))
+            touch(panel.locator('[data-last-index-window-choice="remember-measure"]'))
+            expect(panel.locator('[data-last-index-window-trace]')).to_contain_text('best = 2')
+            touch(action('Assemble'));expect(board.locator('[data-pp-piece]')).to_have_attribute('data-pp-piece',piece)
+            touch(board.get_by_role('button',name='Keep typed draft',exact=True));expect(editor).to_have_value(draft)
+            assert progress(page)==before and ledger()==independent,(before,progress(page),independent,ledger())
+            print(f'{width}x{height}: Actual last-index Assemble strategy, trusted physical correction after cold reload, active/stale indexed pictures, exact drafts/due/ledger unchanged. Active={active}; stale={stale}',flush=True)
+
 
 
 def verify_min_window_operations(browser,args):
