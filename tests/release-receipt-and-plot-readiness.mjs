@@ -9,6 +9,10 @@ assert.match(managerCSS,/}\.p1-manager-close\{[^}]*min-width:44px;min-height:44p
 
 assert.match(managerCSS,/\.p1-plot-peek\.p1-plot-expanded:has\(\[data-street-activity\]\)>\.p1-manager-job-history,[\s\S]*?\.p1-plot-peek\.p1-plot-expanded:has\(\[data-street-activity\]\)>\.p1-manager-next-job\{display:none\}/,
   'Short phone Housing Details must give its real scroll region room; Less restores the intact fixed receipts');
+assert.match(managerCSS,/\.p1-manager-has-preview:not\(\.p1-plot-peek\):has\(>\.p1-upgrade-quote\):has\(\[data-street-activity\]\) \.p1-plot-details-toggle\s*\{/,
+  'Actual ordinary Housing fixed upgrade quote needs its existing Details toggle on short phones');
+assert.match(managerCSS,/\.p1-manager-has-preview:not\(\.p1-plot-peek\)\.p1-plot-expanded:has\(>\.p1-upgrade-quote\):has\(\[data-street-activity\]\)>\.p1-upgrade-quote,[\s\S]*?\.p1-manager-has-preview:not\(\.p1-plot-peek\)\.p1-plot-expanded:has\(>\.p1-upgrade-quote\):has\(\[data-street-activity\]\)>\.p1-manager-actions\{display:none\}/,
+  'Explicit ordinary Housing Details releases both fixed siblings; Less restores actual quote and actions');
 const ionicCSS=fs.readFileSync('phase43-ionic.css','utf8');
 assert.match(ionicCSS,/body:has\(#phaserCityHost > #cityBuildingsPanel:not\(\[hidden\]\)\) \.r4-start-panel\s*\{\s*visibility:hidden;\s*pointer-events:none;/,
   'A body-level starter receipt must not intercept the foreground directory while open');

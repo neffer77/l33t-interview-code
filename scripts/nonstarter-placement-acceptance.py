@@ -532,9 +532,20 @@ def check_park_visitor(page,out,mode):
         directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
         manager=page.locator('#p1BuildingManager')
         details=manager.get_by_role('button',name='Details',exact=True)
-        fixed_rows=lambda:manager.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-job-history,:scope > .p1-manager-next-job')].map(el=>({text:el.textContent,shown:el.getClientRects().length>0}))""")
+        fixed_rows=lambda:manager.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-job-history,:scope > .p1-manager-next-job,:scope > .p1-upgrade-quote,:scope > .p1-manager-actions')].map(el=>({kind:el.className,text:el.textContent,shown:el.getClientRects().length>0}))""")
         collapsed=fixed_rows()
-        if details.is_visible():directory_touch(page,details);assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
+        direct_quote=any('p1-upgrade-quote' in r['kind'] for r in collapsed)
+        def fixed_hits():
+            proof=manager.evaluate("""m=>[...m.querySelectorAll(':scope > .p1-manager-actions button,.p1-manager-close,.p1-plot-details-toggle')].map(b=>{const r=b.getBoundingClientRect();return {text:b.textContent,w:r.width,h:r.height,own:[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}})""")
+            assert proof and all(min(r['w'],r['h'])>=44 and r['own'] for r in proof),proof
+            return proof
+        if direct_quote:
+            assert any('p1-manager-actions' in r['kind'] and r['shown'] for r in collapsed) and any('p1-upgrade-quote' in r['kind'] and r['shown'] for r in collapsed),collapsed
+            expect(details).to_be_visible()
+            initial_hits=fixed_hits()
+        opened=details.is_visible()
+        if opened:
+            directory_touch(page,details);assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
         line=manager.locator('[data-street-activity]')
         expect(line).to_have_attribute('data-street-activity',kind,timeout=8000)
         move.starter.reveal_street_activity(page,line)
@@ -548,6 +559,15 @@ def check_park_visitor(page,out,mode):
         assert measured['text'].startswith('Street activity: '),measured
         if kind=='no-road':
             assert measured['actions']==1,measured
+            if opened:
+                less=manager.get_by_role('button',name='Less',exact=True)
+                directory_touch(page,less);expect(line).not_to_be_visible()
+                assert fixed_rows()==collapsed,(collapsed,fixed_rows())
+                if direct_quote:assert [x['text'] for x in fixed_hits()]==[x['text'] for x in initial_hits]
+                # Real second Details touch brings the exact Plan back,
+                # without modifying the quote, road or selected plot.
+                directory_touch(page,details);assert all(not row['shown'] for row in fixed_rows()),fixed_rows()
+                move.starter.reveal_street_activity(page,line)
             plan=manager.locator('[data-plot-service-action="road"]')
             # Capture the actual synchronous Plan action boundary, not a
             # wall-clock wallet comparison during legitimate farm ticks.
@@ -565,9 +585,10 @@ def check_park_visitor(page,out,mode):
             less=manager.get_by_role('button',name='Less',exact=True)
             if less.is_visible():
                 directory_touch(page,less);expect(line).not_to_be_visible();assert fixed_rows()==collapsed,(collapsed,fixed_rows())
+                if direct_quote:assert [x['text'] for x in fixed_hits()]==[x['text'] for x in initial_hits]
             close_manager(page)
         assert stable_state()==stable
-        print('Housing inspector exact street projection, no fabricated occupancy, deliberate existing road action only:',page.viewport_size,mode,measured,flush=True)
+        print('Housing inspector exact street projection, intact ordinary quote/actions on Less, no fabricated occupancy, deliberate existing road action only:',page.viewport_size,mode,measured,collapsed,flush=True)
     locate_house();directory_touch(page,road)
     for _ in range(4):
         occupied=[e for e in page.evaluate(aim,house) if e['road']]

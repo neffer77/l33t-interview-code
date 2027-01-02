@@ -168,6 +168,20 @@
           overscroll-behavior:contain}
       }
       @media(max-height:550px) and (max-width:899px){
+        /* An ordinary Housing quote is a separate, fixed sibling of the
+           details and action row. On short phones those rows can leave
+           just 27px for service controls. Use the existing Details/Less
+           switch only for this fixed-quote case; keep the original paid
+           quote and purchase actions intact on the collapsed surface.
+           Funding quotes already live in their own scrollable details. */
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-street-activity]) .p1-manager-head>div:first-child{min-width:0;flex:1}
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-street-activity]) .p1-plot-actions{display:flex;gap:5px;align-items:flex-start;flex:none}
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-street-activity]) .p1-plot-details-toggle{
+          display:block;min-width:44px;min-height:44px;padding:0 9px;border:1px solid #496474;border-radius:9px;background:#263845;color:#eef5f3;touch-action:manipulation}
+        .p1-manager-has-preview:not(.p1-plot-peek):not(.p1-plot-expanded):has(>.p1-upgrade-quote):has([data-street-activity])>.p1-plot-details{display:none}
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-upgrade-quote,
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-manager-actions{display:none}
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-plot-details{flex:1 1 auto;min-height:44px;overflow:auto;overscroll-behavior:contain}
         /* Keep the optional briefing and action side by side while the
            starter progress row is present. This also leaves room for a plot
            near the map edge, where the camera cannot pan any farther. */
