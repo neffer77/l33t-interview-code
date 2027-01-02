@@ -1397,8 +1397,10 @@
       if(!data.stack.length)cells.append(el('span','pp-subtle',data.topOnly?'Shown top removed; earlier entries unknown':'[] · empty'));
       stack.append(cells);state.append(stack);
     }
+    // Local Python variables and visual bar flags are distinct data.
+    // Never conflate an indexed bar height with a variable not yet set.
     for(const key of ['right','height','start','top','best'])if(Object.hasOwn(data,key))
-      add('histogram'+key[0].toUpperCase()+key.slice(1),data[key],key+' = '+data[key]);
+      add('histogramVar'+key[0].toUpperCase()+key.slice(1),data[key],key+' = '+data[key]);
     if(data.popped)add('histogramPopped',data.popped,'Popped top first: '+data.popped.map(pair).join(' → '));
     if(data.rectangle){const r=data.rectangle;
       add('histogramRectangle',r,'Finalized lots '+r.start+'–'+(r.end-1)+': width '+r.width+' × height '+r.height+' = '+r.area+'. Right '+r.end+' is excluded.');

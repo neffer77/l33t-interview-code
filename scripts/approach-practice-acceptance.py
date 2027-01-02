@@ -3606,7 +3606,7 @@ def histogram_diagram(panel,phase,heights,stack=None,right=None,start=None,heigh
         starts:bars.filter(b=>Object.hasOwn(b.dataset,'histogramStart')).map(b=>Number(b.dataset.histogramIndex)),
         filled:bars.filter(b=>Object.hasOwn(b.dataset,'histogramInRectangle')).map(b=>({index:Number(b.dataset.histogramIndex),height:b.querySelector('.pp-histogram-finalized').getBoundingClientRect().height})),
         stack:read('stack'),items:items.map(n=>JSON.parse(n.dataset.histogramStackPair)),stackTop:items.at(-1)?.textContent||null,
-        right:read('right'),start:read('start'),height:read('height'),top:read('top'),best:read('best'),popped:read('popped'),rectangle:read('rectangle'),returned:read('returned'),
+        right:read('var-right'),start:read('var-start'),height:read('var-height'),top:read('var-top'),best:read('var-best'),popped:read('popped'),rectangle:read('rectangle'),returned:read('returned'),
         fit:bars.every(fit)&&items.every(fit)&&r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
         overflow:s.scrollWidth>s.clientWidth+1||f.scrollWidth>f.clientWidth+1,interactive:!!f.querySelector('button,input,select,a'),text:f.textContent};}""")
     assert rendered['indices']==list(range(len(heights))) and rendered['heights']==heights,rendered
