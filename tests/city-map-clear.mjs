@@ -29,6 +29,9 @@ console.log('Map clear: explicit guarded toggle, collapse and restore focus, no 
 // The actual #676 D screenshot showed the entire dock hidden with
 // Show controls after the intended More/Less collapse. Give expanded Less
 // its own stable row and reject a retargeted Clear touch between down/click.
+// The desktop legacy toolbar is a sibling outside the isolated Phaser host.
+// Reserve the toolbar row instead of increasing a nested z-index.
+assert.match(s,/\.city-stage:has\(> #cityToolbar\)>\.phaser-city-host>\.p1-road-hud\s*\{[^}]*bottom:70px!important/,'desktop Road confirmation must clear the external legacy toolbar');
 assert.match(s,/\.hud-dock\.hud-dock-open>\.hud-dock-more\s*\{[^}]*flex:0 0 100%[^}]*min-height:44px/,'expanded Less needs exclusive full-width 44px footer');
 // A static flex item still forms a stacking context with its legacy z-index.
 // Old Economy z75 and Buildings z72 were above sticky Less z3 at 320px.
@@ -105,7 +108,15 @@ hostRect={width:0,height:0,top:0,bottom:0};placement.fitMoveHud();assert.equal(v
   scene.input.manager.pointers=[a];callbacks.get('pointerdown')(a);
   callbacks.get('pointerup')(p(1,4,5,{event:{type:'touchcancel'},isDown:false}));
   assert.equal(calls.filter(c=>c[0]==='commit').length,0,'native touchcancel cannot place');
+  // Phaser's window mouseup emits pointerupoutside even for a DOM
+  // button press with no active map contact. Staged Build must remain
+  // stable through the separate native button press/up/click.
+  const selected={x:4,y:5,id:'solar'};ctrl.stagedPlacement=selected;
+  callbacks.get('pointerupoutside')(p(0,4,5,{isDown:false,wasTouch:false}));
+  assert.equal(ctrl.stagedPlacement,selected,'unrelated desktop DOM button release must not cancel staged selection');
   callbacks.get('pointerdown')(a);callbacks.get('pointerupoutside')(p(1,4,5,{isDown:false}));
+  assert.equal(ctrl.down,null);assert.equal(ctrl.stagedPlacement,null);
+
   assert.equal(calls.filter(c=>c[0]==='commit').length,0,'outside release cannot place');
   callbacks.get('pointerdown')(a);scale.get('resize')();
   callbacks.get('pointerup')(p(1,4,5,{isDown:false}));

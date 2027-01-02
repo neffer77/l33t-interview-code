@@ -226,7 +226,14 @@ def run_desktop(browser,args):
             catalog.locator('[data-build-id="house"]').click()
             page.wait_for_function("() => Codeopolis.game.world.world.tool?.buildingId==='house'")
             for target in TOWN.CITY.aimed_map_points(page)[:16]:
-                tap_build(page,target,mouse=True,allow_rejection=True)
+                chosen=tap_build(page,target,mouse=True,allow_rejection=True)
+                if chosen:
+                    # In this exact desktop starter route Phaser sees native
+                    # mouseup on the HTML Build button as pointerupoutside.
+                    # It must preserve the same ghost until the real click.
+                    boundary=page.evaluate('()=>window.__desktopBuildBoundary')
+                    assert any(e['same'] and e['target'] and e['mouse'] for e in boundary['outside']),boundary
+                    print('Exact desktop starter Build survives actual outside mouse release',boundary,flush=True)
                 try:
                     page.wait_for_function("() => Codeopolis.game.world.placedBuildings().length===1",timeout=1200)
                     break

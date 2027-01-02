@@ -19,13 +19,53 @@ def unchanged_selection(before, after):
 def owned_confirm(page, selector, mouse=False):
     control=page.locator(selector)
     expect(control).to_be_visible(timeout=8000);expect(control).to_be_enabled()
+    if selector=='.p1-road-confirm' and mouse and page.viewport_size['width']>=900:
+        # Exact old desktop stacking failure: the legacy toolbar is outside
+        # the isolated Phaser host. Prove the historical bottom:10 geometry
+        # without sending a click or changing the model. Restore immediately,
+        # then demand the full native confirmation hit and toolbar clearance.
+        layout=control.evaluate("""b=>{
+          const h=b.closest('.p1-road-hud'),toolbar=h.parentElement.parentElement.querySelector(':scope > #cityToolbar');
+          if(!toolbar||!toolbar.getClientRects().length)return null;
+          const points=()=>{const r=b.getBoundingClientRect();return [.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)))};
+          const actual=points(),rect=h.getBoundingClientRect(),tr=toolbar.getBoundingClientRect(),
+            oldBottom=h.style.getPropertyValue('bottom'),oldPriority=h.style.getPropertyPriority('bottom');
+          let old;
+          try{h.style.setProperty('bottom','10px','important');old=points();}
+          finally{if(oldBottom)h.style.setProperty('bottom',oldBottom,oldPriority);else h.style.removeProperty('bottom')}
+          return {oldToolbar:old.filter(t=>toolbar.contains(t)).length,actual:actual.every(t=>b.contains(t)),
+            restored:points().every(t=>b.contains(t)),clear:rect.bottom<=tr.top,toolbarTop:tr.top,roadBottom:rect.bottom};
+        }""")
+        if layout:
+            assert layout['oldToolbar']>0 and layout['actual'] and layout['restored'] and layout['clear'],layout
+            print('Desktop Road confirmation: historical toolbar occlusion and restored actual ownership',layout,flush=True)
     hit=control.evaluate("""b=>{const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,
       owners:[.1,.5,.9].flatMap(x=>[.1,.5,.9].map(y=>{const t=document.elementFromPoint(r.x+r.width*x,r.y+r.height*y);return {own:b.contains(t),tag:t?.tagName,cls:String(t?.className)}}))}}""")
     assert min(hit['w'],hit['h'])>=44 and all(p['own'] for p in hit['owners']),hit
     control.evaluate("""b=>{window.__mapConfirmPress=null;b.addEventListener('pointerdown',e=>window.__mapConfirmPress={trusted:e.isTrusted,type:e.pointerType},{once:true,capture:true})}""")
-    if mouse:page.mouse.click(hit['x'],hit['y'])
-    else:page.touchscreen.tap(hit['x'],hit['y'])
-    assert page.evaluate('()=>window.__mapConfirmPress')=={'trusted':True,'type':'mouse' if mouse else 'touch'},hit
+    desktop_build=mouse and selector=='[data-placement-confirm]'
+    if desktop_build:
+        control.evaluate("""b=>{
+          const p=Codeopolis.phaserCity.placement,s=p.scene,chosen=p.stagedPlacement;
+          const trace=window.__desktopBuildBoundary={outside:[]};
+          const keep=()=>p.stagedPlacement===chosen&&!p.down;
+          const outside=q=>trace.outside.push({same:keep(),target:q.upElement===b,mouse:q.id===0});
+          s.input.on('pointerupoutside',outside);
+          b.addEventListener('pointerdown',e=>trace.down={trusted:e.isTrusted,same:keep()},{once:true,capture:true});
+          b.addEventListener('click',e=>trace.click={trusted:e.isTrusted,same:keep()},{once:true,capture:true});
+          window.__desktopBuildBoundaryCleanup=()=>s.input.off('pointerupoutside',outside);
+        }""")
+    try:
+        if mouse:page.mouse.click(hit['x'],hit['y'])
+        else:page.touchscreen.tap(hit['x'],hit['y'])
+        assert page.evaluate('()=>window.__mapConfirmPress')=={'trusted':True,'type':'mouse' if mouse else 'touch'},hit
+        if desktop_build:
+            trace=page.evaluate('()=>window.__desktopBuildBoundary')
+            assert trace.get('down')==trace.get('click')=={'trusted':True,'same':True},trace
+            assert all(e['same'] for e in trace['outside']),trace
+            print('Desktop native Build preserves exact stage through mouseup boundary',trace,flush=True)
+    finally:
+        if desktop_build:page.evaluate('()=>window.__desktopBuildBoundaryCleanup()')
     return hit
 
 

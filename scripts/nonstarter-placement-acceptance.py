@@ -1210,12 +1210,59 @@ def check_dry_paid_preview(page,paid,mode,out):
     # A held, trusted touch must predict a real occupied tile without changing
     # any world/ledger state; rejected release must keep the inventory and
     # exact error. Then a valid dry touch is cancelled, not purchased.
-    candidates=R14.aimed_map_points(page,rejected=True)
-    for candidate in candidates:
-        if page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return !!(t?.buildingId||t?.occupiedBy)}""",candidate):
-            blocked=candidate;break
-    else:raise AssertionError(('No actual visible occupied footprint',page.viewport_size,candidates,snapshot(page)))
-    prior=boundary();device=page.context.new_cdp_session(page)
+    def occupied():
+        samples=R14.aimed_map_points(page,rejected=True)
+        return next((p for p in samples if page.evaluate(
+            """p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);return !!(t?.buildingId||t?.occupiedBy)}""",p)),None),samples
+    device=page.context.new_cdp_session(page)
+    blocked,candidates=occupied()
+    # A cold short-phone view may legitimately be framed at bare land. Pan
+    # the actual canvas, as a player can during paid placement. Never write
+    # the camera or city from the test just to make an illegal plot visible.
+    for step in range(8):
+        if blocked:break
+        drag=page.evaluate("""()=>{
+          const C=Codeopolis,s=C.phaserCity.placement.scene,w=C.game.world,
+            c=s.game.canvas,r=c.getBoundingClientRect(),cam=s.cameras.main,scale=s.scale;
+          const sx=scale.baseSize.width/r.width,sy=scale.baseSize.height/r.height;
+          const p=(x,y)=>cam.getWorldPoint((x-r.left)*sx,(y-r.top)*sy);
+          const a=p(r.left,r.top),b=p(r.right,r.top),d=p(r.left,r.bottom);
+          const u=b.x-a.x,v=b.y-a.y,m=d.x-a.x,n=d.y-a.y,det=u*n-v*m;
+          if(!Number.isFinite(det)||Math.abs(det)<1e-6)return null;
+          const left=Math.max(12,r.left+12),right=Math.min(innerWidth-12,r.right-12),
+            top=Math.max(65,r.top+12),bottom=Math.min(innerHeight-100,r.bottom-12);
+          const free=[];for(let y=top;y<=bottom;y+=12)for(let x=left;x<=right;x+=12)
+            if(document.elementFromPoint(x,y)===c)free.push({x,y});
+          const center={x:(left+right)/2,y:(top+bottom)/2};
+          free.sort((x,y)=>Math.hypot(x.x-center.x,x.y-center.y)-Math.hypot(y.x-center.x,y.y-center.y));
+          const goal=free[0];if(!goal)return null;
+          const plots=w.placedBuildings().map(t=>{const z=s.toWorld(t.x,t.y),dx=z.x-a.x,dy=z.y-a.y;
+            const px=r.left+(dx*n-dy*m)/det*r.width,py=r.top+(u*dy-v*dx)/det*r.height;
+            return {id:t.id,x:t.x,y:t.y,px,py,d:Math.hypot(goal.x-px,goal.y-py)}});
+          plots.sort((a,b)=>a.d-b.d);const t=plots[0];if(!t)return null;
+          const dx=goal.x-t.px,dy=goal.y-t.py,dist=Math.hypot(dx,dy);
+          for(const f of [1,.8,.6,.4,.25]){const ratio=Math.min(1,100/Math.max(1,dist))*f;
+            const x=Math.round(dx*ratio),y=Math.round(dy*ratio);if(Math.hypot(x,y)<12)continue;
+            for(const a of free){const b={x:a.x+x,y:a.y+y};
+              if([0,.25,.5,.75,1].every(k=>document.elementFromPoint(a.x+x*k,a.y+y*k)===c))
+                return {a,b,target:t,goal,camera:[cam.scrollX,cam.scrollY,cam.zoom]};}}
+          return {target:t,goal,free:free.length,camera:[cam.scrollX,cam.scrollY,cam.zoom]};
+        }""")
+        assert drag and 'a' in drag,('No native canvas-owned pan towards an actual occupied site',drag,candidates)
+        before_pan=boundary()
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':drag['a']['x'],'y':drag['a']['y'],'id':1}]})
+        device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':drag['b']['x'],'y':drag['b']['y'],'id':1}]})
+        touch('touchEnd')
+        after_pan=boundary()
+        assert after_pan['camera']!=before_pan['camera'],('Native drag failed to pan',drag,after_pan)
+        assert {k:v for k,v in before_pan.items() if k!='camera'}=={k:v for k,v in after_pan.items() if k!='camera'},(before_pan,after_pan)
+        assert page.evaluate("()=>{const p=Codeopolis.phaserCity.placement;return !p.down&&!p.stagedPlacement&&!p.preview&&window.__r14Placement.receipts.length===0}")
+        expect(hud.locator('[data-placement-confirm]')).to_be_disabled()
+        no_charge(page,paid)
+        blocked,candidates=occupied()
+        print('Actual native paid-placement pan toward occupied plot, no staging or edit',page.viewport_size,drag,after_pan['camera'],blocked,flush=True)
+    assert blocked,('No actual visible occupied footprint after genuine pan',page.viewport_size,candidates,snapshot(page))
+    prior=boundary()
     touch('touchStart',blocked)
     rejected=preview(blocked,False)
     expect(status).to_contain_text('Blocked · Another building occupies part of this footprint')

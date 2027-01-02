@@ -150,6 +150,12 @@
         .phaser-city-host.p1-moving-building>[class*="-fab"],
         .phaser-city-host.p1-placing-paid-building>[class*="-fab"]{visibility:hidden}
       }
+      /* The desktop legacy toolbar is a sibling outside the isolated Phaser
+         host. As for paid placement, reserve its 52px row, 10px inset and
+         8px gap; z-index inside the host cannot unblock the final action. */
+      @media(min-width:900px){
+        .city-stage:has(> #cityToolbar)>.phaser-city-host>.p1-road-hud{bottom:70px!important}
+      }
       /* Roads is a contextual strip, not another action in the scrolling dock.
          Use the actual wrapped height, including changes when More opens. */
       @media (max-width:899px){

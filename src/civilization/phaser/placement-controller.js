@@ -92,7 +92,10 @@
         if(this.world.ensureEditState?.()?.relocation)this.confirm(p);
         else this.stagePlacement(tile.x,tile.y,tool.buildingId);
       });
-      input.on('pointerupoutside',()=>this.abortPress());
+      // Phaser's window listener emits an outside mouseup for HTML
+      // controls too, including the separate Build click. Cancel only a
+      // real map press still owned by that pointer, never a released ghost.
+      input.on('pointerupoutside',p=>{if(this.down?.id===p.id)this.abortPress()});
       const cancel=()=>this.abortPress();
       this.scene.game?.canvas?.addEventListener?.('touchcancel',cancel,{capture:true,passive:true});
       this.scene.scale?.on?.('resize',cancel);this.scene.events?.on?.('sleep',cancel);
