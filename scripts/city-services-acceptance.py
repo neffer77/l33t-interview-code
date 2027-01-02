@@ -551,10 +551,45 @@ def housing_route(browser,args):
         p=ctx.new_page();move.build_actual_park(p,args.url)
         manager=p.locator('#p1BuildingManager')
         if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
-        p.wait_for_function('()=>Codeopolis.game.state.populationSimulation?.installed',timeout=30000)
         def state():
-            return p.evaluate("""()=>{const w=Codeopolis.game.world,s=Codeopolis.game.state,q=w.cityServiceSummary();return {population:s.population,capacity:q.housingCapacity,shortage:Math.max(0,Math.round(q.population-q.housingCapacity)),floor:12+productionRates().popBonus,placed:w.placedBuildings().map(b=>({id:b.id,x:b.x,y:b.y})),owned:[...s.buildings],resources:Codeopolis.ConceptResources.balances(s)}}""")
-        before=state()
+            return p.evaluate("""()=>{const C=Codeopolis,w=C.game.world,s=C.game.state,q=w.cityServiceSummary(),proto=Object.getPrototypeOf(w),profiles=w.placedBuildings().map(b=>{
+              const v=w.serviceProfile(b.x,b.y),t=w.tile(b.x,b.y);return {id:b.id,x:b.x,y:b.y,placedAt:t.placedAt,level:t.level||1,
+                rawCapacity:w.buildingDef(b.id)?.populationCapacity||null,capacity:v.housingCapacity,construction:w.constructionJobAt(b.x,b.y)?.status??null,supply:v.supply?.state??null,supplyMultiplier:v.supplyMultiplier??null,
+                operation:v.operation?.status??null,operationMultiplier:v.operation?.efficiency??null,zoning:v.zoningMultiplier??null,crisis:v.crisisMultiplier??null};});
+              return {population:s.population,capacity:q.housingCapacity,shortage:Math.max(0,Math.round(q.population-q.housingCapacity)),floor:12+productionRates().popBonus,
+                placed:profiles.map(b=>({id:b.id,x:b.x,y:b.y,placedAt:b.placedAt,level:b.level})),profiles,owned:[...s.buildings],resources:C.ConceptResources.balances(s),
+                cycle:s.citySupplyChain?.cycle??null,ready:{population:!!s.populationSimulation?.installed,infra:!!proto.__r5Infrastructure,
+                  operations:!!proto.__r7OperationsInstalled,zoning:!!proto.__r8DistrictZoningInstalled,supply:!!proto.__r9SupplyChainInstalled,crisis:!!proto.__r11Crises}};}""")
+        def ready():
+            # Population is loaded independently of the later R9 supply
+            # wrapper and R11 crisis wrapper. A partial service profile is
+            # not comparable to a fully hydrated cold profile; wait for the
+            # real installed prototype and actual per-lot modifiers, never
+            # an arbitrary delay or synthetic capacity/state assignment.
+            partial=state()
+            p.wait_for_function("""()=>{const C=Codeopolis,w=C.game.world,s=C.game.state,proto=Object.getPrototypeOf(w);
+              return s.populationSimulation?.installed&&proto.__r5Infrastructure&&proto.__r7OperationsInstalled&&proto.__r8DistrictZoningInstalled&&
+                proto.__r9SupplyChainInstalled&&proto.__r11Crises&&w.placedBuildings().every(b=>{
+                  const q=w.serviceProfile(b.x,b.y);return q&&q.operation&&q.zoning&&q.supply&&Number.isFinite(q.supplyMultiplier)&&Number.isFinite(q.crisisMultiplier);
+                });}""",timeout=30000)
+            hydrated=state()
+            # The actual green prior run exposed another legitimate
+            # boundary: an existing just-earned House may still be under
+            # construction (capacity 25, neutral supply multiplier 1).
+            # Its completion changes disconnected supply to .5 (13).
+            # Compare commissioned lots on BOTH sides of the inventory
+            # purchase/cold boundary, never an active→completed transition.
+            p.wait_for_function("""lots=>{const w=Codeopolis.game.world;return lots.every(b=>{
+              const t=w.tile(b.x,b.y),v=w.serviceProfile(b.x,b.y);
+              return t?.buildingId===b.id&&t.placedAt===b.placedAt&&!w.constructionJobAt(b.x,b.y)&&v?.supply?.state!=='construction';
+            });}""",arg=hydrated['placed'],timeout=50000)
+            complete=state()
+            assert all(complete['ready'].values()) and complete['capacity']==20+sum(x['capacity'] for x in complete['profiles']),complete
+            assert complete['placed']==hydrated['placed'] and complete['owned']==hydrated['owned'] and complete['resources']==hydrated['resources'],(hydrated,complete)
+            assert all(x['construction'] is None and x['supply']!='construction' for x in complete['profiles']),complete
+            print('Housing authoritative service-model hydration and actual commissioning (no model writes)',{'partial':partial,'hydrated':hydrated,'commissioned':complete},flush=True)
+            return complete
+        before=ready()
         print('Actual earned city before Housing quote',before,flush=True)
         p.get_by_role('button',name=re.compile('^🏗️ Build$')).tap()
         catalog=p.locator('#p1BuildingCatalog')
@@ -566,13 +601,13 @@ def housing_route(browser,args):
         card.locator('[data-build-id="house"]').tap()
         hud=p.locator('.p1-placement-hud');expect(hud).to_contain_text('Place Housing Block')
         paid=state();assert paid['owned'].count('house')==before['owned'].count('house')+1 and paid['placed']==before['placed']
-        assert paid['capacity']==before['capacity'] and paid['population']<=before['population']+2
+        assert paid['capacity']==before['capacity'] and paid['population']<=before['population']+2,(before,paid)
         assert paid['resources']['materials']==before['resources']['materials']-3 and paid['resources']['trade']==before['resources']['trade']-2
         hud.get_by_role('button',name='Cancel',exact=True).tap()
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
-        cold=state();print('Paid but unplaced home after cold',cold,flush=True)
+        cold=ready();print('Paid but unplaced home after cold',cold,flush=True)
         assert cold['population']<=before['population']+2,('Owned inventory inflated residents after reload',before,cold)
-        assert cold['capacity']==before['capacity'] and cold['placed']==before['placed'] and cold['resources']==paid['resources']
+        assert cold['capacity']==before['capacity'] and cold['placed']==before['placed'] and cold['resources']==paid['resources'] and cold['owned']==paid['owned'],(before,paid,cold)
         if manager.is_visible():manager.get_by_role('button',name='Close',exact=True).tap()
         p.get_by_role('button',name=re.compile('^🏗️ Build$')).tap()
         action=catalog.locator('[data-build-id="house"]')
@@ -591,7 +626,7 @@ def housing_route(browser,args):
         # guarantee. Before/after must improve capacity, not fake new residents.
         assert after['capacity']>before['capacity'] and after['population']<=before['population']+2
         p.reload(wait_until='domcontentloaded');move.starter.R14.wait_city(p)
-        settled=state();assert settled['placed']==after['placed'] and settled['resources']==after['resources'] and settled['population']<=before['population']+2
+        settled=ready();assert settled['placed']==after['placed'] and settled['resources']==after['resources'] and settled['population']<=before['population']+2,(before,after,settled)
         panel=open_services(p);semantics(panel,model(p)['summary']);capture(p,args.out,'housing-cold-390.png')
         p.set_viewport_size({'width':320,'height':390});move.starter.R14.wait_city(p);semantics(panel,model(p)['summary']);capture(p,args.out,'housing-cold-320.png')
         print('Real paid/unplaced, constructed and cold house: no legacy inventory resident jump, actual higher capacity and same resource debit; phone services agree: OK',flush=True)

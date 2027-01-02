@@ -33,7 +33,7 @@
      city a small island in the middle of a desktop. */
         const vw=this.scale.width||390,vh=this.scale.height||844,
           fit=Math.max(.62,Math.min(1.9,Math.min(vw/(this.layout.worldWidth*.92),vh/this.layout.worldHeight)));cam.setZoom(fit);cam.centerOn(this.layout.worldWidth/2,this.layout.worldHeight/2);s.projection='iso-pixel-v1';this.persistCamera()}
-      this.syncCameraBounds();this.renderSurroundDecor();this.input.addPointer(2);
+      this.syncCameraBounds();this.renderSurroundDecor();this.layoutSelectedPlotName();this.input.addPointer(2);
       this.input.on('pointerdown',(p,over)=>{
         const down=this.input.manager.pointers.filter(q=>q.isDown);
         if(down.length>=2){this.beginPinch(down[0],down[1]);this.drag=null;return}
@@ -84,7 +84,7 @@
        difference between view and shown width inside it. */
     frameAxis(scroll,view,shown,world){const k=(shown-view)/2;
       return shown>=world?world/2-view/2:Math.min(Math.max(scroll,k),world-shown+k)}
-    update(time){this.frameCamera();if(time-this.lastConstructionTick<120)return;this.lastConstructionTick=time;C.ExistingSystemWorldVenues?.refreshScale?.(this);let complete=false;for(const [k,ref] of this.buildingRefs){if(ref.progress>=1)continue;const [x,y]=k.split(',').map(Number),tile=this.world.tile(x,y);if(!tile?.buildingId){complete=true;continue}const p=this.world.constructionProgress(tile);ref.progress=p;if(p>=1){complete=true}}if(complete)this.snapshot=this.adapter.snapshot()}
+    update(time){this.frameCamera();if(time-this.lastConstructionTick<120)return;this.lastConstructionTick=time;this.layoutSelectedPlotName();C.ExistingSystemWorldVenues?.refreshScale?.(this);let complete=false;for(const [k,ref] of this.buildingRefs){if(ref.progress>=1)continue;const [x,y]=k.split(',').map(Number),tile=this.world.tile(x,y);if(!tile?.buildingId){complete=true;continue}const p=this.world.constructionProgress(tile);ref.progress=p;if(p>=1){complete=true}}if(complete)this.snapshot=this.adapter.snapshot()}
     pixel(g,x,y,w,h,color,alpha=1){g.fillStyle(color,alpha);g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
     texture(key,draw,w=64,h=64){if(this.hasArt(key)||this.textures.exists(key))return;const g=this.make.graphics({x:0,y:0,add:false});draw(g);g.generateTexture(key,w,h);g.destroy()}
     diamond(g,color,alpha=1,y0=0){g.fillStyle(color,alpha);g.fillTriangle(32,y0,64,y0+16,32,y0+32);g.fillTriangle(32,y0,32,y0+32,0,y0+16)}
@@ -126,7 +126,7 @@
       this.texture('building-unknown',g=>{g.fillStyle(0x26352e,.35);g.fillEllipse(32,58,43,11);this.pixel(g,13,31,19,24,0x575d67);this.pixel(g,32,31,19,24,0x747c86);g.fillStyle(0xa49a86,1);g.fillTriangle(8,31,32,17,32,39);g.fillTriangle(32,17,56,31,32,39)},64,64);
     }
     beginPinch(a,b){const c=this.cameras.main,dx=b.x-a.x,dy=b.y-a.y;this.pinch={distance:Math.max(1,Math.hypot(dx,dy)),zoom:c.zoom,midX:(a.x+b.x)/2,midY:(a.y+b.y)/2,scrollX:c.scrollX,scrollY:c.scrollY}}
-    updatePinch(a,b){if(!this.pinch)this.beginPinch(a,b);const c=this.cameras.main,p=this.pinch,dx=b.x-a.x,dy=b.y-a.y,dist=Math.max(1,Math.hypot(dx,dy)),next=Math.max(.55,Math.min(2.5,p.zoom*(dist/p.distance))),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,worldX=p.scrollX+p.midX/p.zoom,worldY=p.scrollY+p.midY/p.zoom;c.setZoom(next);c.scrollX=worldX-mx/next;c.scrollY=worldY-my/next;this.persistCamera()}
+    updatePinch(a,b){if(!this.pinch)this.beginPinch(a,b);const c=this.cameras.main,p=this.pinch,dx=b.x-a.x,dy=b.y-a.y,dist=Math.max(1,Math.hypot(dx,dy)),next=Math.max(.55,Math.min(2.5,p.zoom*(dist/p.distance))),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,cx=c.width/2,cy=c.height/2,worldX=p.scrollX+cx+(p.midX-cx)/p.zoom,worldY=p.scrollY+cy+(p.midY-cy)/p.zoom;c.setZoom(next);c.scrollX=worldX-cx-(mx-cx)/next;c.scrollY=worldY-cy-(my-cy)/next;this.persistCamera()}
     persistCamera(){const c=this.cameras.main,w=this.world.world.camera;w.zoom=c.zoom;w.panX=-c.scrollX;w.panY=-c.scrollY;w.projection='iso-pixel-v1'}
     jobMarkerAt(wp){
       if(this.world.world.tool?.mode!=='inspect')return null;
@@ -169,8 +169,8 @@
       for(const object of scenery)if(object.active)object.destroy();
       for(const cue of this.connectionCues.values())if(cue.label)this.tweens.killTweensOf(cue.label);
       for(const ref of this.buildingRefs.values())C.BuildingTierVisuals?.clearConstructionMark?.(ref);
-      C.ExistingSystemWorldVenues?.destroy?.(this);C.ExistingSystemWorldVenues?.clearEffects?.(this);
-      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor();C.ExistingSystemWorldVenues?.render?.(this);C.LivingCityCitizens?.restoreNeighborhood?.(this,this.snapshot)}
+      this.clearSelectedPlotName();C.ExistingSystemWorldVenues?.destroy?.(this);C.ExistingSystemWorldVenues?.clearEffects?.(this);
+      this.terrainSprites=[];this.ambient=[];this.propTiles=new Set();this.buildingRefs.clear();this.children.removeAll(true);this.renderWorld();this.renderSurroundDecor();this.layoutSelectedPlotName();C.ExistingSystemWorldVenues?.render?.(this);C.LivingCityCitizens?.restoreNeighborhood?.(this,this.snapshot)}
     /* The playable grid is a wide, short diamond and no viewport shares that
        shape, so framing it always leaves empty space around it. Fill that with
        the same grass lattice, behind everything, so the city sits in a
@@ -232,6 +232,77 @@
       if(!this.badgeSlots)this.badgeSlots=new Map();
       const used=this.badgeSlots.get(key)||0;this.badgeSlots.set(key,used+height);
       return top-6-used}
+    clearSelectedPlotName(){
+      this.selectedPlotLabel?.destroy?.();
+      this.selectedPlotLabel=null;this.selectedPlotIdentity=null;this.selectedPlotLayoutKey=null;
+    }
+    layoutSelectedPlotName(){
+      const sel=this.world?.world?.selected,site=sel&&(this.world.anchorFor?.(sel.x,sel.y)||sel);
+      const b=site&&this.snapshot?.buildings?.find(v=>v.x===site.x&&v.y===site.y),tile=b&&this.world.tile(b.x,b.y);
+      const image=b&&this.buildingRefs?.get(b.x+','+b.y)?.image,cam=this.cameras?.main,canvas=this.game?.canvas;
+      if(!b||tile?.buildingId!==b.id||!image?.active||!cam||!canvas){
+        if(this.selectedPlotLabel)this.clearSelectedPlotName();return;
+      }
+      const identity=[b.id,b.x,b.y,tile.placedAt,b.name].join(':');
+      if(identity!==this.selectedPlotIdentity){
+        this.clearSelectedPlotName();this.selectedPlotIdentity=identity;
+        this.selectedPlotLabel=this.add.text(0,0,b.name,{
+          fontFamily:'system-ui',fontSize:'13px',fontStyle:'bold',color:'#fff2b8',backgroundColor:'#24332bf5',padding:{x:5,y:3}
+        }).setOrigin(.5,1).setDepth(10050).setName('selected-plot-name').setVisible(false);
+      }
+      const label=this.selectedPlotLabel,tool=this.world.world.tool?.mode||'inspect',host=C.phaserCity?.host;
+      // The existing 120ms City update only recomputes once a relevant
+      // projection, final atlas art, overlay or tool state has actually
+      // changed. No new idle geometry scan or animation/touch target.
+      const key=JSON.stringify([identity,tool,image.x,image.y,image.displayWidth,image.displayHeight,image.originX,image.originY,image.frame?.name,
+        cam.zoom,cam.scrollX,cam.scrollY,cam.width,cam.height,this.children.list?.length,host?.className,C.phaserCity?.manager?.el?.className,
+        C.phaserCity?.catalog?.el?.className,C.phaserCity?.services?.panel?.className,this.systemVenueScale,
+        typeof innerWidth==='number'?innerWidth:null,typeof innerHeight==='number'?innerHeight:null,typeof scrollX==='number'?scrollX:0,typeof scrollY==='number'?scrollY:0]);
+      if(key===this.selectedPlotLayoutKey)return;
+      this.selectedPlotLayoutKey=key;
+      label.setVisible(false);
+      if(tool!=='inspect'||typeof document==='undefined')return;
+      const rect=canvas.getBoundingClientRect?.(),art=image.getBounds?.();
+      if(!rect?.width||!rect.height||!cam.width||!cam.height||!art)return;
+      // Camera worldView can be one render behind a native pinch; compute
+      // its screen projection from the same scroll/zoom convention.
+      const zoom=cam.zoom||1,ratio=Math.min(rect.width/cam.width,rect.height/cam.height),
+        scale=1/(zoom*ratio),gap=5*scale;
+      label.setScale(scale);
+      const size=label.getBounds(),w=size.width,h=size.height;
+      const centerX=art.x+art.width/2,centerY=art.y+art.height/2,above=art.y-gap;
+      const blocked=[],add=box=>{if(box&&[box.x,box.y,box.width,box.height].every(Number.isFinite)&&box.width>0&&box.height>0)blocked.push(box)};
+      for(const ref of this.buildingRefs.values())if(ref.image?.active)add(ref.image.getBounds?.());
+      for(const road of this.snapshot.roads||[]){const p=this.toWorld(road.x,road.y);add({x:p.x-34,y:p.y-36,width:82,height:54})}
+      // Other actual plot badges/warnings and venue signs retain their
+      // geometry and priority; this single name finds adjacent free space.
+      for(const o of this.children.list||[])if(o!==label&&o.active!==false&&o.visible!==false&&o.type==='Text'&&o.depth>=9999)add(o.getBounds?.());
+      if(this.systemVenueLayer?.visible!==false)for(const a of this.systemVenueAnchors?.values?.()||[])if(a.label?.active&&a.label.visible!==false)add(a.label.getBounds?.());
+      for(const citizen of this.livingCitizens||[])if(citizen.sprite?.active&&citizen.sprite.visible!==false)add(citizen.sprite.getBounds?.());
+      const project=(x,y)=>({x:rect.left+((x-cam.scrollX-cam.width/2)*zoom+cam.width/2)*rect.width/cam.width,
+        y:rect.top+((y-cam.scrollY-cam.height/2)*zoom+cam.height/2)*rect.height/cam.height});
+      const free=box=>{
+        if(blocked.some(o=>box.x+box.width+gap>o.x&&o.x+o.width+gap>box.x&&box.y+box.height+gap>o.y&&o.y+o.height+gap>box.y))return false;
+        const l=project(box.x,box.y),r=project(box.x+box.width,box.y+box.height);
+        if(l.x<Math.max(0,rect.left)+2||l.y<Math.max(0,rect.top)+2||r.x>Math.min(innerWidth,rect.right)-2||r.y>Math.min(innerHeight,rect.bottom)-2)return false;
+        return [.08,.5,.92].every(x=>[.08,.5,.92].every(y=>document.elementFromPoint(l.x+(r.x-l.x)*x,l.y+(r.y-l.y)*y)===canvas));
+      };
+      // Prefer the genuine roof, stacking only as far as nearby free
+      // space permits. Side slots are bounded to the actual sprite; never
+      // move the camera or hide the warning/venue/roof to create room.
+      // A crowded roof/side can have a free immediately below-art lane;
+      // apply the same sprite, road, badge, viewport and touch protections.
+      const candidates=[[centerX,above],[centerX,above-h-gap],[centerX,above-2*(h+gap)],
+        [art.x-gap-w/2,centerY+h/2],[art.x+art.width+gap+w/2,centerY+h/2],
+        [art.x-gap-w/2,above],[art.x+art.width+gap+w/2,above],
+        [centerX,art.y+art.height+gap+h],[art.x-gap-w/2,art.y+art.height+gap+h],[art.x+art.width+gap+w/2,art.y+art.height+gap+h]];
+      for(const [x,y] of candidates){
+        if(!free({x:x-w/2,y:y-h,width:w,height:h}))continue;
+        label.setPosition(x,y).setVisible(true);return;
+      }
+      // Existing inspector title is the readable fallback when all nearby
+      // map positions would collide, clip, or sit under another control.
+    }
     showRoadConnections(lots){this.showConnectionCues(lots,'road')}
     showPowerConnection(lot){this.showConnectionCues([lot],'power')}
     showConnectionCues(lots,kind){
@@ -304,7 +375,7 @@
       for(const r of s.roads){const p=this.toWorld(r.x,r.y);this.terrainSprites.push(this.sprite(p.x,p.y,`road-${r.mask||0}`).setDepth(this.iso.depth(r.x,r.y,4)))}
       for(const b of s.buildings){const p=this.toWorld(b.x,b.y),key=b.known&&this.assets.buildings[b.district]?`building-${b.district}`:b.known?'building-core':'building-unknown',img=this.sprite(p.x,p.y+9,key).setOrigin(.5,.86).setDepth(this.iso.depth(b.x,b.y,30));this.buildingRefs.set(`${b.x},${b.y}`,{image:img,progress:b.progress,id:b.id})}
       this.syncNeighborhoodJobMarker();
-      if(s.selected){const p=this.toWorld(s.selected.x,s.selected.y),g=this.add.graphics().setDepth(9999);g.lineStyle(3,0xffdf72,1);g.strokePoints([{x:p.x,y:p.y-16},{x:p.x+32,y:p.y},{x:p.x,y:p.y+16},{x:p.x-32,y:p.y}],true);const b=s.buildings.find(v=>v.x===s.selected.x&&v.y===s.selected.y);if(b)this.add.text(p.x,this.badgeY(b,13),b.name,{fontFamily:'monospace',fontSize:'10px',color:'#fff3b0',backgroundColor:'#24332bdd',padding:{x:5,y:3}}).setOrigin(.5,1).setDepth(10000)}
+      if(s.selected){const p=this.toWorld(s.selected.x,s.selected.y),g=this.add.graphics().setDepth(9999);g.lineStyle(3,0xffdf72,1);g.strokePoints([{x:p.x,y:p.y-16},{x:p.x+32,y:p.y},{x:p.x,y:p.y+16},{x:p.x-32,y:p.y}],true)}
       this.drawConnectionCues();
       const roads=C.phaserCity?.roads;if(roads?.scene===this)roads.drawRoadPreview?.();
       const d=s.diagnostics;if(d&&(d.outOfBounds||d.roadBuildingConflicts||d.unknownBuildings))console.warn('Codeopolis world compatibility diagnostics',d)

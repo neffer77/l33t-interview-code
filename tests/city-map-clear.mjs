@@ -24,7 +24,22 @@ assert(!hc.has('hud-map-clear')&&restore.hidden&&ctx.focused==='more');
 mode='road';assert(!ctx.set(h,stacks,true),'never obscure active tools');
 mode='inspect';modal=true;assert(!ctx.can(h,stacks));
 modal=false;placed=0;assert(!ctx.can(h,stacks),'starter is not interrupted');
-console.log('Map clear: explicit guarded toggle, collapse and restore focus, no active tool or starter occlusion.');
+// Exercise the actual automatic mode boundary from the crowded-label
+// inspector fallback. Existing clear/restore buttons are already mounted;
+// opening an inspector must restore controls without stealing focus.
+placed=1;ctx.mapClearControl={hidden:false,parentNode:dock};restore.parentNode=h;
+const k=s.indexOf('  // Rail collapse toggle:',j);
+assert(k>j);
+vm.runInContext(s.slice(j,k)+';globalThis.syncClear=ensureMapClear;',ctx);
+assert(ctx.set(h,stacks,true));assert(hc.has('hud-map-clear')&&!restore.hidden);
+modal=true;ctx.focused='inspector-close';ctx.syncClear(h,stacks);
+assert(!hc.has('hud-map-clear')&&restore.hidden&&ctx.mapClearControl.hidden,'real inspector automatically exits clear map');
+assert.equal(ctx.focused,'inspector-close','automatic exit must not steal inspector focus');
+modal=false;ctx.syncClear(h,stacks);
+assert(!hc.has('hud-map-clear')&&restore.hidden&&!ctx.mapClearControl.hidden,'Close does not silently re-enter clear mode');
+assert(ctx.set(h,stacks,true));assert(!restore.hidden);
+ctx.set(h,stacks,false,true);assert(restore.hidden&&ctx.focused==='more');
+console.log('Map clear: explicit guarded toggle, collapse and restore focus, no active tool or starter occlusion; actual automatic inspector exit and deliberate re-entry.');
 
 // The actual #676 D screenshot showed the entire dock hidden with
 // Show controls after the intended More/Less collapse. Give expanded Less

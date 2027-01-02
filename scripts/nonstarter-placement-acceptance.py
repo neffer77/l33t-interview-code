@@ -1516,6 +1516,276 @@ def check_dry_paid_preview(page,paid,mode,out):
     print('Trusted held occupied rejection and valid dry touch cancellation, exact static impact/footprint and nine owned Cancel points',page.viewport_size,mode,rejected,forecast,flush=True)
     return valid
 
+def check_selected_plot_name(page,site,mode,out):
+    # Exact paid and commissioned Wind Farm from the preceding real route.
+    # No synthetic selection or camera writes: directory Locate, Close,
+    # optional Clear map, trusted pinch/pan and a genuine final plot tap.
+    lot=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y);
+      return {id:t.buildingId,x:p.x,y:p.y,placedAt:t.placedAt,name:w.buildingDef(t.buildingId).name};}""",site)
+    assert lot['id']=='solar' and lot['name']=='Wind Farm',lot
+    def durable():
+        return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world;return {current:state.current,solved:state.solved,owned:state.buildings,drafts:state.attempts,
+          reward:state.codingRewards.history,resources:C.ConceptResources.balances(state),
+          plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt,b.tile.level||1]).sort((a,b)=>a[2]-b[2]||a[1]-b[1])}}""")
+    before=durable()
+    panel=open_directory(page);directory_touch(page,panel.get_by_role('button',name=f'Locate Wind Farm at plot {lot["x"]}, {lot["y"]}',exact=True))
+    manager=page.locator('#p1BuildingManager');expect(manager).to_be_visible()
+    expect(manager.locator('.p1-manager-title')).to_contain_text('Wind Farm')
+    page.wait_for_function("()=>!Codeopolis.phaserCity.roads.scene.cameras.main.panEffect.isRunning&&!Codeopolis.phaserCity.roads.scene.cameras.main.zoomEffect.isRunning")
+    directory_touch(page,manager.get_by_role('button',name='Close',exact=True));expect(manager).to_be_hidden()
+    more=page.locator('.hud-dock-more')
+    if more.get_attribute('aria-expanded')!='true':directory_touch(page,more)
+    directory_touch(page,page.locator('.hud-map-clear-control'))
+    restore=page.locator('.hud-map-restore');expect(restore).to_be_visible()
+    def frame():
+        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+    def camera():
+        return page.evaluate('()=>{const c=Codeopolis.phaserCity.roads.scene.cameras.main;return [c.scrollX,c.scrollY,c.zoom]}')
+    def read(target=None):
+        return page.evaluate("""p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect(),w=C.game.world,l=s.selectedPlotLabel;
+          const art=s.buildingRefs.get(p.x+','+p.y)?.image,box=l?.getBounds(),roof=art?.getBounds(),v=cam.worldView;
+          const project=(x,y)=>({x:r.left+(x-v.x)*r.width/v.width,y:r.top+(y-v.y)*r.height/v.height});
+          const a=box&&project(box.x,box.y),b=box&&project(box.right,box.bottom);
+          const safe=box&&[.08,.5,.92].every(x=>[.08,.5,.92].every(y=>document.elementFromPoint(a.x+(b.x-a.x)*x,a.y+(b.y-a.y)*y)===c));
+          const plain=q=>q&&{x:q.x,y:q.y,width:q.width,height:q.height};
+          const artBoxes=[...s.buildingRefs.values()].map(q=>q.image?.getBounds?.()).filter(Boolean);
+          const warning=s.children.getByName('plot-service:'+p.x+','+p.y);
+          const badges=s.children.list.filter(o=>o!==l&&o.type==='Text'&&o.active&&o.visible&&o.depth>=9999).map(o=>o.getBounds());
+          const venues=[...s.systemVenueAnchors.values()].filter(a=>a.label?.visible).map(a=>a.label.getBounds());
+          const overlaps=(a,b)=>a.x+a.width>b.x&&b.x+b.width>a.x&&a.y+a.height>b.y&&b.y+b.height>a.y;
+          const gap=5/Math.min(r.width/cam.width,r.height/cam.height)/cam.zoom;
+          const obstacles=[...artBoxes.map(b=>({kind:'art',b})),...badges.map(b=>({kind:'badge',b})),...venues.map(b=>({kind:'venue',b})),
+            ...(s.snapshot.roads||[]).map(t=>{const p=s.toWorld(t.x,t.y);return {kind:'road',b:{x:p.x-34,y:p.y-36,width:82,height:54}}}),
+            ...(s.livingCitizens||[]).filter(t=>t.sprite?.active&&t.sprite.visible!==false).map(t=>({kind:'citizen',b:t.sprite.getBounds()}))];
+          const slots=box&&roof&&[[roof.centerX,roof.y-gap],[roof.centerX,roof.y-gap-box.height-gap],[roof.centerX,roof.y-gap-2*(box.height+gap)],
+            [roof.x-gap-box.width/2,roof.centerY+box.height/2],[roof.right+gap+box.width/2,roof.centerY+box.height/2],
+            [roof.x-gap-box.width/2,roof.y-gap],[roof.right+gap+box.width/2,roof.y-gap],
+            [roof.centerX,roof.bottom+gap+box.height],[roof.x-gap-box.width/2,roof.bottom+gap+box.height],[roof.right+gap+box.width/2,roof.bottom+gap+box.height]].map(([x,y])=>{
+            const q={x:x-box.width/2,y:y-box.height,width:box.width,height:box.height},lo=project(q.x,q.y),hi=project(q.x+q.width,q.y+q.height);
+            const collision=obstacles.filter(o=>overlaps({x:q.x-gap,y:q.y-gap,width:q.width+2*gap,height:q.height+2*gap},o.b)).map(o=>({kind:o.kind,b:plain(o.b)}));
+            const clipped=lo.x<Math.max(0,r.left)+2||lo.y<Math.max(0,r.top)+2||hi.x>Math.min(innerWidth,r.right)-2||hi.y>Math.min(innerHeight,r.bottom)-2;
+            const owner=[.08,.5,.92].flatMap(a=>[.08,.5,.92].map(b=>{const el=document.elementFromPoint(lo.x+(hi.x-lo.x)*a,lo.y+(hi.y-lo.y)*b);return el===c?'CANVAS':el?.tagName+'#'+el?.id+'.'+el?.className}));
+            return {screen:[lo.x,lo.y,hi.x,hi.y],collision,clipped,owner,legal:!collision.length&&!clipped&&owner.every(t=>t==='CANVAS')};
+          });
+          return {identity:s.selectedPlotIdentity,selection:w.world.selected,tool:w.world.tool?.mode,lotAt:w.tile(p.x,p.y)?.placedAt,slots,
+            roofScreen:roof&&[project(roof.x,roof.y),project(roof.right,roof.bottom)],gesture:window.__selectedNameGestures,
+            text:l?.text,visible:!!l?.visible,render:!!l&&cam.renderList.includes(l),alpha:l?.alpha,input:!!l?.input,tween:!!l&&s.tweens.isTweening(l),
+            font:l&&parseFloat(l.style.fontSize)*l.scaleX*cam.zoom*r.width/cam.width,box:plain(box),roof:plain(roof),safe,
+            warning:warning&&{text:warning.text,visible:warning.visible,bounds:plain(warning.getBounds())},
+            blocked:box&&[...artBoxes,...badges,...venues].some(o=>overlaps(box,o)),
+            camera:[cam.scrollX,cam.scrollY,cam.zoom],canvas:plain(r),screen:a&&[a.x,a.y,b.x,b.y]};}""",target or lot)
+    def proof(target=None):
+        expected=target or lot
+        try:
+            page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene,l=s.selectedPlotLabel;
+              return l?.active&&l.visible&&s.cameras.main.renderList.includes(l);}""",timeout=8000)
+        except Exception:
+            print('Selected name unavailable, exact layout and native gesture evidence:',read(expected),flush=True)
+            raise
+        q=read(expected)
+        assert q['selection']=={'x':expected['x'],'y':expected['y']} and q['lotAt']==expected['placedAt'] and q['identity'].startswith(f'{expected["id"]}:{expected["x"]}:{expected["y"]}:{expected["placedAt"]}:') and q['text']==expected['name'],q
+        assert q['visible'] and q['render'] and q['alpha']==1 and not q['input'] and not q['tween'] and 11<=q['font']<=15 and q['safe'] and not q['blocked'],q
+        assert q['warning'] and q['warning']['visible'],q
+        assert durable()==before,(before,durable())
+        return q
+    initial=proof()
+    page.evaluate("""()=>{const c=Codeopolis.phaserCity.game.canvas;window.__selectedNameGestures=[];
+      for(const t of ['touchstart','touchmove','touchend','touchcancel'])c.addEventListener(t,e=>window.__selectedNameGestures.push({type:t,trusted:e.isTrusted,points:[...e.touches].map(p=>[p.clientX,p.clientY])}),{capture:true,passive:true});}""")
+    device=page.context.new_cdp_session(page)
+    def pinch(expand):
+        fingers=page.evaluate("""p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,c=s.game.canvas,r=c.getBoundingClientRect(),cam=s.cameras.main,v=cam.worldView;
+          const q=s.toWorld(p.x,p.y),cx=r.left+(q.x-v.x)*r.width/v.width,cy=r.top+(q.y-v.y)*r.height/v.height;
+          const options=[];for(let y=r.top+12;y<r.bottom-12;y+=8)for(let x=r.left+52;x<r.right-52;x+=8)
+            if([-48,-22,0,22,48].every(dx=>document.elementFromPoint(x+dx,y)===c))options.push({x,y,d:Math.hypot(x-cx,y-cy)});
+          return options.sort((a,b)=>a.d-b.d)[0]||null;}""",lot)
+        assert fingers,('No real two-touch canvas room',read())
+        pose=camera()
+        def midpoint_world():
+            return page.evaluate("""p=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect(),v=cam.worldView;
+              return [v.x+(p.x-r.left)*v.width/r.width,v.y+(p.y-r.top)*v.height/r.height];}""",fingers)
+        anchor=midpoint_world();a,b=(22,48) if expand else (48,22)
+        def pair(distance):return [{'x':fingers['x']-distance,'y':fingers['y'],'id':0},{'x':fingers['x']+distance,'y':fingers['y'],'id':1}]
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':pair(a)})
+        frame()
+        device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':pair(b)})
+        frame()
+        device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});frame()
+        actual=camera();after_anchor=midpoint_world()
+        traces=page.evaluate('()=>window.__selectedNameGestures.slice(-8)')
+        assert (actual[2]>pose[2] if expand else actual[2]<pose[2]),(pose,actual,fingers,traces)
+        assert any(t['type']=='touchstart' and t['trusted'] and len(t['points'])==2 for t in traces) and any(t['type']=='touchmove' and t['trusted'] and len(t['points'])==2 for t in traces),(traces,pose,actual)
+        # The centered anchor must stay fixed unless the actual map extent
+        # forces a clamp. A zoom-out can make the whole map narrower than
+        # the viewport; then the only correct camera is centered on it.
+        geom=page.evaluate("""p=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect();
+          return {point:[(p.x-r.left)*cam.width/r.width,(p.y-r.top)*cam.height/r.height],viewport:[cam.width,cam.height],world:[s.layout.worldWidth,s.layout.worldHeight],round:cam.roundPixels};}""",fingers)
+        expected=[];unbounded=[]
+        for coord,screen,view,extent in zip(anchor,geom['point'],geom['viewport'],geom['world']):
+            shown=view/actual[2];ideal=coord-view/2-(screen-view/2)/actual[2]
+            unbounded.append(ideal)
+            edge=(shown-view)/2
+            framed=extent/2-view/2 if shown>=extent else min(max(ideal,edge),extent-shown+edge)
+            expected.append(int(framed//1) if geom['round'] else framed)
+        print('Native selected-name pinch projection:',{'pose':pose,'actual':actual,'anchor':anchor,'after':after_anchor,'fingers':fingers,'trace':traces,'geometry':geom,'ideal':unbounded,'expected':expected},flush=True)
+        assert all(abs(x-y)<=2 for x,y in zip(actual[:2],expected)),(anchor,after_anchor,pose,actual,geom,expected,traces)
+    def settled_layout():
+        page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene,c=s.cameras.main,k=JSON.parse(s.selectedPlotLayoutKey||'[]');
+          return s.selectedPlotLabel?.active&&k[9]===c.zoom&&k[10]===c.scrollX&&k[11]===c.scrollY;}""",timeout=8000)
+        frame()
+    auto_restored=[]
+    def clear_state():
+        return page.evaluate("""()=>{const h=Codeopolis.phaserCity.host,r=h.querySelector('.hud-map-restore'),m=h.querySelector('.hud-dock-more'),dock=h.querySelector('.hud-dock');
+          return {clear:h.classList.contains('hud-map-clear'),restoreHidden:r?.hidden,moreVisibility:getComputedStyle(m).visibility,dockOpen:dock.classList.contains('hud-dock-open')};}""")
+    def inspect_exact(target):
+        before_clear=clear_state()
+        assert before_clear['clear']==(not before_clear['restoreHidden']),before_clear
+        point=page.wait_for_function("""p=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect(),v=cam.worldView;
+          for(const dx of [0,-.2,.2])for(const dy of [0,-.2,.2]){const q=s.toWorld(p.x+dx,p.y+dy),x=Math.round(r.left+(q.x-v.x)*r.width/v.width),y=Math.round(r.top+(q.y-v.y)*r.height/v.height),
+            t=s.fromWorld(...(()=>{const z=cam.getWorldPoint((x-r.left)*s.scale.baseSize.width/r.width,(y-r.top)*s.scale.baseSize.height/r.height);return [z.x,z.y]})());
+            if(t.x===p.x&&t.y===p.y&&document.elementFromPoint(x,y)===c)return {x,y};}return null;}""",arg=target,timeout=5000).json_value()
+        assert point,('No real owned map point for exact lot',target,read(target))
+        page.evaluate("""()=>{const c=Codeopolis.phaserCity.game.canvas;window.__selectedNameNative=null;c.addEventListener('pointerdown',e=>window.__selectedNameNative={trusted:e.isTrusted,type:e.pointerType},{once:true,capture:true})}""")
+        page.touchscreen.tap(point['x'],point['y']);expect(manager).to_be_visible()
+        assert page.evaluate('()=>window.__selectedNameNative')=={'trusted':True,'type':'touch'}
+        expect(manager.locator('.p1-manager-title')).to_contain_text(target['name'])
+        assert page.evaluate("p=>{const w=Codeopolis.game.world;return w.world.selected?.x===p.x&&w.world.selected?.y===p.y&&w.tile(p.x,p.y)?.placedAt===p.placedAt}",target),target
+        # A real inspector intentionally cancels Clear map: the UI must
+        # restore the existing controls rather than leave its own modal
+        # without an exit. This is the actual 390px fallback path.
+        expect(restore).to_be_hidden()
+        page.wait_for_function("()=>!Codeopolis.phaserCity.host.classList.contains('hud-map-clear')")
+        modal_state=clear_state()
+        assert not modal_state['clear'] and modal_state['restoreHidden'],modal_state
+        directory_touch(page,manager.get_by_role('button',name='Close',exact=True))
+        expect(manager).to_be_hidden()
+        after_clear=clear_state()
+        assert not after_clear['clear'] and after_clear['restoreHidden'] and after_clear['moreVisibility']=='visible',after_clear
+        if before_clear['clear']:
+            auto_restored.append({'target':target,'before':before_clear,'modal':modal_state,'after':after_clear})
+            print('Exact native inspector intentionally restored map controls:',auto_restored[-1],flush=True)
+    def near_proof():
+        # A hidden name is correct only if *every* nearby slot really
+        # collides/clips/is occluded. Reframe with genuine native input to
+        # prove visible near text, never assign the camera/selection state.
+        settled_layout();q=read()
+        if q['visible']:return proof()
+        for _ in range(3):
+            print('Selected-name near actual safe fallback:',q,flush=True)
+            assert q['selection']=={'x':lot['x'],'y':lot['y']} and q['lotAt']==lot['placedAt'] and q['text']==lot['name'] and q['tool']=='inspect' and q['slots'] and all(not s['legal'] for s in q['slots']),q
+            assert durable()==before,(before,durable())
+            candidates=[s for s in q['slots'] if not s['collision']]
+            assert candidates,('No collision-free near candidate to frame',q)
+            r=q['canvas'];cx=r['x']+r['width']/2;cy=r['y']+r['height']/2
+            def delta(s):
+                x,y,right,bottom=s['screen'];return cx-(x+right)/2,cy-(y+bottom)/2
+            dx,dy=delta(min(candidates,key=lambda s:sum(abs(v) for v in delta(s))))
+            clamp=lambda v,lim:round(min(lim,max(-lim,v)))
+            dx,dy=clamp(dx,round(r['width']*.30)),clamp(dy,round(r['height']*.30))
+            assert abs(dx)+abs(dy)>8,q
+            gesture=page.evaluate("""d=>{const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect();
+              for(let y=r.top+12;y<r.bottom-12;y+=8)for(let x=r.left+12;x<r.right-12;x+=8)
+                if([0,.25,.5,.75,1].every(f=>document.elementFromPoint(x+d[0]*f,y+d[1]*f)===c))return [{x,y},{x:x+d[0],y:y+d[1]}];return null;}""",[dx,dy])
+            assert gesture,('No real native camera pan corridor',dx,dy,q)
+            pose=camera()
+            device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[gesture[0]]});frame()
+            device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[gesture[1]]});frame()
+            device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});frame()
+            after=camera();trace=page.evaluate('()=>window.__selectedNameGestures.slice(-5)')
+            assert after!=pose and any(t['type']=='touchmove' and t['trusted'] and len(t['points'])==1 for t in trace),(pose,after,gesture,trace)
+            settled_layout();q=read()
+            if q['visible']:return proof()
+        raise AssertionError(('Native near framing still has no safe visible label',q))
+    def far_proof():
+        settled_layout();q=read()
+        if q['visible']:return proof()
+        assert q['selection']=={'x':lot['x'],'y':lot['y']} and q['lotAt']==lot['placedAt'] and q['slots'] and all(not s['legal'] for s in q['slots']),q
+        assert q['warning'] and q['warning']['visible'] and not q['render'] and not q['input'],q
+        zoom=camera()[2]
+        print('Crowded far exact lot uses authoritative inspector; all nearby map slots blocked:',q,flush=True)
+        inspect_exact(lot)
+        assert camera()[2]==zoom and durable()==before,(q,camera())
+        # At minimum zoom the whole map may be clamped, leaving a
+        # genuinely impossible selected-lot label. Prove another real
+        # reachable, completed plot has a visible safe label at that same
+        # zoom, then deliberately reselect the original Wind Farm.
+        alternatives=page.evaluate("""p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect(),v=cam.worldView,w=C.game.world;
+          return w.placedBuildings().filter(b=>b.x!==p.x||b.y!==p.y).filter(b=>!w.constructionJobAt(b.x,b.y)&&s.children.getByName('plot-service:'+b.x+','+b.y)?.visible).map(b=>{
+            const pt=s.toWorld(b.x,b.y),x=Math.round(r.left+(pt.x-v.x)*r.width/v.width),y=Math.round(r.top+(pt.y-v.y)*r.height/v.height);
+            return {id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt,name:w.buildingDef(b.id).name,owned:document.elementFromPoint(x,y)===c};}).filter(b=>b.owned);}""",lot)
+        for target in alternatives:
+            inspect_exact(target);settled_layout();candidate=read(target)
+            assert camera()[2]==zoom and durable()==before,(target,camera())
+            if candidate['visible']:
+                visible=proof(target)
+                snap(page,out,f'selected-name-far-alternate-{page.viewport_size["width"]}-{mode}.png')
+                inspect_exact(lot);settled_layout()
+                assert camera()[2]==zoom and durable()==before,(lot,camera())
+                return {**q,'alternate':visible,'fallbackInspector':True}
+            assert candidate['slots'] and all(not s['legal'] for s in candidate['slots']),candidate
+        raise AssertionError(('No actual safe far label on any reachable completed plot',q,alternatives))
+    try:
+        # If initial framing is already at minimum, first move toward near.
+        if camera()[2]<=.57:pinch(True)
+        pinch(False);far=far_proof()
+        snap(page,out,f'selected-name-far-{page.viewport_size["width"]}-{mode}.png')
+        pinch(True);near=near_proof()
+        assert near['camera'][2]>far['camera'][2],(near,far)
+        snap(page,out,f'selected-name-near-{page.viewport_size["width"]}-{mode}.png')
+        gesture=page.evaluate("""()=>{const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect();
+          for(let y=r.top+20;y<r.bottom-20;y+=8)for(let x=r.left+38;x<r.right-38;x+=8)
+            if([-24,0,24].every(dx=>document.elementFromPoint(x+dx,y)===c))return [{x,y},{x:x+24,y}];return null;}""")
+        assert gesture,read()
+        pose=camera()
+        device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[gesture[0]]});frame()
+        device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[gesture[1]]});frame()
+        device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});frame()
+        assert camera()!=pose,(pose,camera())
+        panned=near_proof()
+    finally:device.detach()
+    # Actual Canvas pixels disappear only when the existing selected label
+    # is temporarily hidden, and restore without changing model/selection.
+    pixels=page.evaluate("""async()=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,ctx=c.getContext('2d'),
+      frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      for(let retry=0;retry<4;retry++){
+        await frame();const l=s.selectedPlotLabel;if(!l?.visible||!cam.renderList.includes(l))continue;
+        const q=l.getBounds(),v=cam.worldView,x=Math.max(0,Math.floor((q.x-v.x)*c.width/v.width)),y=Math.max(0,Math.floor((q.y-v.y)*c.height/v.height)),
+          right=Math.min(c.width,Math.ceil((q.right-v.x)*c.width/v.width)),bottom=Math.min(c.height,Math.ceil((q.bottom-v.y)*c.height/v.height)),w=right-x,h=bottom-y;
+        if(w<=0||h<=0)continue;
+        const take=()=>ctx.getImageData(x,y,w,h).data,shown=take();let hidden;
+        try{l.setVisible(false);await frame();hidden=take()}finally{if(l.active)l.setVisible(true)}
+        await frame();if(l!==s.selectedPlotLabel||!l.visible)continue;
+        const restored=take();let changed=0;for(let i=0;i<shown.length;i+=4){
+          let d=0,r=0;for(let k=0;k<3;k++){d+=Math.abs(shown[i+k]-hidden[i+k]);r+=Math.abs(shown[i+k]-restored[i+k])}
+          if(d>24&&r<5)changed++;
+        }return {changed,restored:cam.renderList.includes(l)};
+      }return {invalidated:true};}""")
+    assert pixels.get('changed',0)>=10 and pixels['restored'],pixels
+    # If the real far fallback opened an inspector it deliberately
+    # restored the controls. Do not try to press the now-hidden button.
+    # Re-enter the same real Clear option only after proving that exact
+    # automatic exit, then exercise the deliberate Show controls action.
+    if auto_restored:
+        q=clear_state()
+        assert not q['clear'] and q['restoreHidden'] and q['moreVisibility']=='visible',(q,auto_restored)
+        expect(restore).to_be_hidden()
+        expect(more).to_be_visible()
+        if more.get_attribute('aria-expanded')!='true':directory_touch(page,more)
+        directory_touch(page,page.locator('.hud-map-clear-control'))
+        expect(restore).to_be_visible()
+        assert clear_state()['clear'],clear_state()
+    else:
+        expect(restore).to_be_visible()
+        assert clear_state()['clear'],clear_state()
+    directory_touch(page,restore);expect(restore).to_be_hidden()
+    q=clear_state();assert not q['clear'] and q['restoreHidden'] and q['moreVisibility']=='visible',q
+    assert durable()==before,(before,durable())
+    # Native exact plot tap opens the canonical inspector rather than
+    # selecting a floating annotation; close restores ordinary controls.
+    inspect_exact(lot)
+    assert durable()==before,(before,durable())
+    print('Actual paid commissioned exact selected plot label, native far/near pinch and pan, no art/badge collision, warning retained, real pixels and native reopen/Close, unchanged ledger:',page.viewport_size,mode,initial,far,near,panned,pixels,flush=True)
+
+
 def check_powered_road_receipt(page,setup,mode,out):
     # Existing disclosed deterministic road fixture connects the actual
     # earned commissioned Wind Farm and real House/Park. Use a detached
@@ -1861,6 +2131,7 @@ def main(browser,args):
             assert any(p['id']=='solar' and p['x']==site['x'] and p['y']==site['y'] for p in new['placed'])
             check_inventory_payoff(page,site,args.out,mode)
             complete_paid_farm(page,paid,site,args.out,mode)
+            check_selected_plot_name(page,site,mode,args.out)
             assert snapshot(page)['placed']==new['placed']
             check_dry_move_impact(page,site,mode,args.out)
     for width,height,mode in [(320,390,'reduce'),(390,500,'normal')]:
