@@ -115,17 +115,26 @@ function neighborhoodPlans(s){
   const budget=populationFor(s),roads=roadSet(s),used=new Set(),out=[];
   const homes=(s?.buildings||[]).filter(b=>b.id!=='camp'&&b.progress>=1&&!b.construction&&b.service?.housingCapacity>0&&b.service.roadConnected===true)
     .sort((a,b)=>a.y-b.y||a.x-b.x);
-  for(const b of homes){
+  const order=(a,b)=>b.x+b.y-a.x-a.y||a.x-b.x;
+  const assigned=new Set();
+  // A usable connected street segment is more valuable than a foreground
+  // dead-end. Allocate bounded walkers first; only then use spare shares
+  // for single-road static neighbors. No road cell is shared.
+  for(const walking of [true,false])for(const b of homes){
     if(out.length>=budget)break;
+    if(assigned.has(b))continue;
     const doors=new Map();
     for(let y=b.y;y<b.y+(b.footprint?.h||1);y++)for(let x=b.x;x<b.x+(b.footprint?.w||1);x++)
       for(const r of neighbors({x,y},roads))if(!used.has(key(r)))doors.set(key(r),r);
-    // Prefer the visible foreground side of the isometric building.
-    const ordered=[...doors.values()].sort((a,b)=>b.x+b.y-a.x-a.y||a.x-b.x);
-    const door=ordered[0];if(!door)continue;
-    used.add(key(door));
-    const next=neighbors(door,roads).filter(r=>!used.has(key(r))).sort((a,b)=>b.x+b.y-a.x-a.y||a.x-b.x)[0];
-    if(next)used.add(key(next));
+    const ordered=[...doors.values()].sort(order);
+    let door=null,next=null;
+    for(const candidate of ordered){
+      const end=neighbors(candidate,roads).filter(r=>!used.has(key(r))).sort(order)[0];
+      if(walking&&!end)continue;
+      door=candidate;next=walking?end:null;break;
+    }
+    if(!door)continue;
+    assigned.add(b);used.add(key(door));if(next)used.add(key(next));
     out.push({home:{id:b.id,x:b.x,y:b.y,placedAt:b.placedAt},path:next?[door,next]:[door]});
   }
   return out;
@@ -151,11 +160,11 @@ function parkVisitorPlans(s,homes=neighborhoodPlans(s)){
   return out;
 }
 // On a tiny city a single decorative person may visit the Park instead of
-// standing outside a house. Reserve only one such share and never exceed the
+// standing outside a house, but never displace a valid walker. Reserve only one such share and never exceed the
 // existing population budget; the home's eligible road plan still exists.
 function localPlans(s){
   let homes=neighborhoodPlans(s),parks=parkVisitorPlans(s,homes);
-  if(!parks.length&&homes.length&&homes.length===populationFor(s)){
+  if(!parks.length&&homes.length&&homes.length===populationFor(s)&&homes.at(-1).path.length===1){
     const remaining=homes.slice(0,-1),visit=parkVisitorPlans(s,remaining);
     if(visit.length){homes=remaining;parks=visit}
   }
@@ -170,7 +179,7 @@ function spawnNeighborhood(scene,plan,i){
   // deferred legacy projector, so a redraw doesn't flash at unit opacity/scale
   // before living-city:citizens-rendered applies its quiet/energetic style.
   const projection=C.CityVisualStateProjection;
-  const style=projection?.citizenPresentation?.(projection.profile(C.game?.state||window.state||{}))||{alpha:.72,scale:.9};
+  const style=projection?.citizenPresentation?.(projection.profile(C.game?.state||window.state||{}),!isPark)||(isPark?{alpha:.72,scale:.9}:{alpha:.95,scale:1.2});
   sprite.setVisible(true).setAlpha(style.alpha).setScale(style.scale);
   const shadow=scene.add.ellipse?.(sprite.x,sprite.y,11,4,0x1b120d,.34)?.setDepth?.(depth(a)-1)||null;
   const c={id:(isPark?'park-visitor:':'neighborhood:')+key(venue)+':'+venue.placedAt,neighborhood:!isPark,parkVisitor:isPark,home:plan.home,park:plan.park,route:plan.path,sprite,shadow,activity:isPark?'resting':'walking',gen:scene.citizenGen};

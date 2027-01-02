@@ -15,7 +15,7 @@ P.apply(state,scene);
 assert.equal(rectangles,0);
 assert.equal(removed,1);
 console.log('City state score retained, misleading aura removed: OK');
-// The quiet city's street residents are intentionally a little muted; an
+// Legacy quiet-city NPCs remain muted; street residents have a readable floor. An
 // energetic city naturally projects brighter/larger figures. This is real
 // style, not an invisible actor. Both creation and the deferred projector
 // must agree so a map redraw never flashes the new figures at another size.
@@ -23,10 +23,12 @@ const quietStyle=P.citizenPresentation(P.profile({}));
 assert.equal(quietStyle.alpha,.72);assert.equal(quietStyle.scale,.9);
 const energeticStyle=P.citizenPresentation(P.profile({companyCity:{alignment:100},socialTeamCity:{synergy:100}}));
 assert.equal(energeticStyle.alpha,1);assert.equal(energeticStyle.scale,1.3);
+const street=P.citizenPresentation(P.profile({}),true);assert.equal(street.alpha,.95);assert.equal(street.scale,1.2);
 const actor={setAlpha(a){this.alpha=a;return this},setScale(z){this.scale=z;return this}};
-scene.livingCitizens=[{sprite:actor,neighborhood:true}];
+const parkActor={...actor};scene.livingCitizens=[{sprite:actor,neighborhood:true},{sprite:parkActor,parkVisitor:true}];
 for(const st of [{},state,{companyCity:{alignment:100},socialTeamCity:{synergy:100}}]){
-  P.apply(st,scene);const expected=P.citizenPresentation(P.profile(st));
+  P.apply(st,scene);const expected=P.citizenPresentation(P.profile(st),true);
   assert.equal(actor.alpha,expected.alpha);assert.equal(actor.scale,expected.scale);
+  const parkExpected=P.citizenPresentation(P.profile(st));assert.equal(parkActor.alpha,parkExpected.alpha);assert.equal(parkActor.scale,parkExpected.scale);
 }
 console.log('Citizen presentation: real quiet through energetic profile values shared with creation: OK');
