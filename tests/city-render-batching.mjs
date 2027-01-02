@@ -24,7 +24,7 @@ console.log('City visual burst: model stack has zero redraws; one map/age refres
 // Phaser bootstrap. The boundary below reproduces Phaser 3.90's RESIZE
 // semantics, not a generic fake resize: refresh first applies cached
 // parentSize, then measures and updates it. scale.resize() is NONE-only.
-async function hostResizeFixture(){
+async function hostResizeFixture({deviceTouch=true,mobile=false}={}){
   const frames=new Map(),timers=[],calls=[];let next=0,observer,disconnected=false;
   const host={clientWidth:770,clientHeight:464,style:{},remove(){},getBoundingClientRect(){return {width:this.clientWidth,height:this.clientHeight}}};
   const legacy={style:{},insertAdjacentElement(){}};
@@ -67,8 +67,14 @@ async function hostResizeFixture(){
   const C={events:{on(){},emit(){}},game:{state:{}},register(_key,m){boot=m},get(k){return k==='CivilizationWorldAdapter'?Module:{install(){}}}};
   for(const name of modules)C[name]=Module;
   Module.refresh=()=>{};
-  const Phaser={AUTO:0,CANVAS:1,Scale:{RESIZE:5},VERSION:'3.90.0',Game:function(){return game}};
-  const window={Codeopolis:C,Phaser,matchMedia:()=>({matches:false}),get pageYOffset(){return offsetY},
+  let gameOptions;
+  // The pinned engine creates TouchManager from explicit config first,
+  // otherwise its cached device feature bit. No touch capability is faked.
+  const Phaser={AUTO:0,CANVAS:1,Scale:{RESIZE:5},VERSION:'3.90.0',Device:{input:{touch:deviceTouch}},
+    Game:function(options){gameOptions=options;game.input.touch=(options.input?.touch??deviceTouch)?touchManager:null;
+      if(!game.input.touch)unlisten('window','touchstart',touchManager.onTouchStartWindow);return game}};
+
+  const window={Codeopolis:C,Phaser,matchMedia:()=>({matches:mobile}),get pageYOffset(){return offsetY},
     addEventListener(t,f,o){listen('window',t,f,o)},removeEventListener(t,f){unlisten('window',t,f)}};
   window.top=window;
 
@@ -82,7 +88,7 @@ async function hostResizeFixture(){
   });
   vm.runInContext(fs.readFileSync('src/civilization/phaser/phaser-bootstrap.js','utf8'),ctx);
   assert.equal(await boot.start({},C.game.state),true,'actual bootstrap must publish renderer');
-  return {C,boot,host,game,scale,calls,frames,notify:()=>observer(),events,scene,pointers,canvas,document,window,
+  return {C,boot,host,game,gameOptions,scale,calls,frames,notify:()=>observer(),events,scene,pointers,canvas,document,window,
     fire(target,type,e){events.get(target+':'+type)?.fn(e)},
     startTouch,endTouch,flushTimers(){const batch=timers.splice(0);batch.filter(v=>v.ms===0).forEach(v=>v.fn())},
     translate(y,offset=0){top=y;offsetY=offset},get updates(){return updates},
@@ -145,6 +151,20 @@ console.log('Phaser RESIZE-mode: initial host reflow, stable frame, hidden guard
   assert.equal(f.events.has('window:scroll'),false);
   assert.equal(f.events.has('canvas:mousedown'),false);
 }
+
+// Hosted real TouchEvents reached the Canvas while Phaser's one-time
+// capability probe had left InputManager.touch null after cold re-entry.
+// Exercise that exact config boundary, not fabricated native browser events.
+for(const mobile of [true,false]){
+  const f=await hostResizeFixture({deviceTouch:false,mobile});
+  assert.equal(f.gameOptions.input?.touch,true,'late real touch must be accepted even if cached device feature detection says false');
+  assert.ok(f.game.input.touch,'pinned config creates a TouchManager even with cached feature false');
+  assert.notEqual(f.gameOptions.input?.mouse,false,'desktop mouse remains available');
+  assert.equal(f.gameOptions.type,mobile?1:0,'render backend unchanged');
+  assert.equal(f.events.has('window:touchstart'),true,'native reconciliation still installed');
+  f.boot.fallback('explicit hybrid input cleanup');
+}
+console.log('Phaser explicit hybrid input: false cached device feature cannot disable actual touch manager on mobile or desktop; mouse/backend unchanged');
 
 // The detached inspector touch previously left Phaser pointer 2 active.
 // Window UI starts must never allocate map pointers. If a map end is lost,

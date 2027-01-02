@@ -690,7 +690,7 @@ def check_park_visitor(page,out,mode):
       const c=s.game.canvas,m=s.game.input,t=m.touch;
       const summarize=el=>el&&{tag:el.tagName,id:el.id||null,cls:String(el.className||'').slice(0,160),canvas:el===c};
       const pointers=()=>m.pointers.map(k=>({id:k.id,active:k.active,down:k.isDown,identifier:k.identifier,wasTouch:k.wasTouch}));
-      const state=()=>({manager:m.enabled,touch:t?.enabled,target:summarize(t?.target),scene:s.input.enabled,
+      const state=()=>({manager:m.enabled,touch:t?.enabled,target:summarize(t?.target),scene:s.input.enabled,configTouch:s.game.config.inputTouch,deviceTouch:s.game.device?.input?.touch??null,navigatorPoints:navigator.maxTouchPoints,documentTouch:'ontouchstart' in document.documentElement,
         sceneActive:s.sys.isActive(),over:m.isOver,pointers:pointers()});
       const readTouch=list=>Array.from(list||[],k=>({id:k.identifier,x:k.clientX,y:k.clientY,target:summarize(k.target)}));
       const record=(phase,e)=>{if(log.events.length>=240)return;log.events.push({phase,type:e.type,trusted:e.isTrusted,
@@ -753,6 +753,9 @@ def check_park_visitor(page,out,mode):
       prediction=w.previewRelocationImpact('park',p.x,p.y);
       return {prediction,unchanged:model===JSON.stringify({state,edit:w.ensureEditState()}),tile,owned:document.elementFromPoint(p.px,p.py)===c,geometry:window.__parkMoveRead()};}""",target)
     assert planned['owned'] and planned['tile']['x']==target['x'] and planned['tile']['y']==target['y'] and planned['unchanged'],planned
+    native=planned['geometry']['manager']
+    assert native['configTouch'] and native['touch'] and native['target']['canvas'],('Native touch manager must be present after genuine cold reload',native)
+
     f=planned['prediction'];assert f and f['id']=='park' and f['placedAt']==park['placedAt'] and f['before']['roadConnected'] and not f['after']['roadConnected'],planned
     device=page.context.new_cdp_session(page)
     released=False
