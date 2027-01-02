@@ -428,12 +428,14 @@ def directory_touch(page,button):
     assert hit['owned'] and min(hit['w'],hit['h'])>=44,hit
     page.touchscreen.tap(hit['x'],hit['y'])
 
-def open_directory(page):
+def open_directory(page,filter_value='all'):
     fab=page.locator('#cityBuildingsFab')
     if not fab.is_visible():page.locator('.hud-dock-more').tap()
     directory_touch(page,fab)
     panel=page.locator('#cityBuildingsPanel');expect(panel).to_be_visible()
     expect(panel.get_by_role('heading',name='Buildings')).to_be_visible()
+    if filter_value is not None and panel.get_by_label('Filter buildings').input_value()!=filter_value:
+        panel.get_by_label('Filter buildings').select_option(filter_value)
     return panel
 
 def directory_state(page):
@@ -473,6 +475,52 @@ def check_directory_completed(page,lots,out,mode):
     directory_touch(page,manager.get_by_role('button',name='Close',exact=True))
     snap(page,out,f'directory-located-{page.viewport_size["width"]}-{mode}.png')
     print('Directory exact cold same-name Wind Farm, filters, real trusted Locate and Back, unchanged wallet/learning/ownership:',page.viewport_size,target,flush=True)
+
+def check_storage_directory_attention(page,lot,kind,out,mode):
+    # Existing earned paid producer and disclosed real storage-model fixture.
+    # Observe actual synchronous directory click boundaries; passive time
+    # cannot be mistaken for an inspection expense.
+    page.wait_for_function("""()=>{const C=Codeopolis,w=C.game.world,rows=C.CityBuildingsUI.filter(C.CityBuildingsUI.model(w),'attention'),b=document.querySelector('#cityBuildingsFab');
+      return b?.dataset.attentionCount===String(rows.length)&&rows.length>0;}""",timeout=15000)
+    page.evaluate("""()=>{const C=Codeopolis,d=C.phaserCity.buildingsDirectory,w=C.game.world,s=C.game.state;
+      const read=()=>JSON.stringify([s.money,C.ConceptResources.balances(s),s.buildings,s.solved,s.attempts,s.assemblyEditorSources,s.current,s.codingRewards.history,w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt])]);
+      window.__attentionClicks=[];
+      for(const key of ['open','locate']){const old=d[key];d[key]=function(...args){const before=read();try{return old.apply(this,args)}finally{window.__attentionClicks.push({key,before,after:read()});d[key]=old}}}
+    }""")
+    before=directory_state(page);panel=open_directory(page,None)
+    expect(panel.get_by_label('Filter buildings')).to_have_value('attention')
+    count=page.evaluate("""()=>{const C=Codeopolis,d=C.phaserCity.buildingsDirectory,rows=C.CityBuildingsUI.filter(C.CityBuildingsUI.model(C.game.world),'attention');
+      return {actual:rows.map(b=>[b.id,b.x,b.y,b.placedAt]),caption:d.fab.dataset.attentionCount,display:[...d.panel.querySelectorAll('.city-buildings-row')].map(b=>[b.dataset.buildingId,+b.dataset.x,+b.dataset.y,+b.dataset.placedAt])};}""")
+    assert int(count['caption'])==len(count['actual']) and count['display']==count['actual'],count
+    assert directory_state(page)==before,(before,directory_state(page))
+    if kind=='paused':panel.get_by_label('Filter buildings').select_option('all')
+    row=panel.get_by_role('button',name=f'Locate Wind Farm at plot {lot["x"]}, {lot["y"]}',exact=True)
+    expect(row).to_have_attribute('data-placed-at',str(lot['placedAt']))
+    expect(row).to_have_attribute('data-status','complete')
+    if kind=='paused':
+        expect(row).to_contain_text('Production paused')
+        assert 'storage' not in row.get_attribute('data-attention-kinds').split()
+    else:
+        expect(row).to_contain_text('Only 1 of 2 Infrastructure fits' if kind=='partial' else 'Storage full: Infrastructure')
+        assert 'storage' in row.get_attribute('data-attention-kinds').split()
+    snap(page,out,f'directory-attention-{kind}-{page.viewport_size["width"]}-{mode}.png')
+    page.evaluate("""()=>{window.__attentionNative=null;document.addEventListener('pointerdown',e=>{const b=e.target.closest('.city-buildings-row');if(b)window.__attentionNative={trusted:e.isTrusted,type:e.pointerType,at:+b.dataset.placedAt};},{once:true,capture:true})}""")
+    directory_touch(page,row);expect(panel).to_be_hidden()
+    manager=page.locator('#p1BuildingManager');expect(manager).to_be_visible()
+    assert page.evaluate('()=>window.__attentionNative')=={'trusted':True,'type':'touch','at':lot['placedAt']}
+    assert page.evaluate('()=>Codeopolis.phaserCity.manager.selected().tile.placedAt')==lot['placedAt']
+    trace=page.evaluate('()=>window.__attentionClicks')
+    assert [r['key'] for r in trace]==['open','locate'] and all(r['before']==r['after'] for r in trace),trace
+    after=directory_state(page)
+    for field in ('current','solved','owned','resources','attempts','solves','plots','tool'):assert after[field]==before[field],(field,before,after)
+    directory_touch(page,manager.get_by_role('button',name='Close',exact=True))
+    # Explicit All is respected on Back/re-entry; the single native map
+    # button never forces the player back into the attention view.
+    panel=open_directory(page,'all');directory_touch(page,panel.get_by_role('button',name='Back',exact=True));expect(panel).to_be_hidden()
+    panel=open_directory(page,None);expect(panel.get_by_label('Filter buildings')).to_have_value('all')
+    directory_touch(page,panel.get_by_role('button',name='Back',exact=True));expect(panel).to_be_hidden()
+    print('Actual native directory attention and exact paid storage site, cold/All preserved, unchanged synchronous wallet and learning:',page.viewport_size,kind,count,lot,flush=True)
+
 
 def check_park_visitor(page,out,mode):
     # Earned Park/House and two real paid, completed Wind Farms came from the
@@ -1333,6 +1381,9 @@ def check_crew_queue(page,paid,out,mode):
     expect(a.locator('.r9status')).to_contain_text('Pause this recipe')
     expect(a).to_have_attribute('data-r9-output-limited','')
     workshop_status(page,lots,[True,True],mode)
+    touch(economy.get_by_role('button',name='Done',exact=True),'#r9Economy [data-x]')
+    check_storage_directory_attention(page,producer,'partial',out,mode)
+    open_economy();a=economy_row(producer)
     def recipe_boundary():
         return page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,R=C.CitySupplyRuntime,M=C.CitySupplyModel,
           b=w.placedBuildings().find(b=>b.x===p.x&&b.y===p.y&&b.tile.placedAt===p.placedAt),
@@ -1354,6 +1405,9 @@ def check_crew_queue(page,paid,out,mode):
     assert not stopped['r']['ran'] and stopped['before']==stopped['after'] and stopped['old']==stopped['receipt'],stopped
     cold(page);open_economy();a=economy_row(producer);expect(a).to_have_attribute('data-r9-supply-state','plot-paused')
     workshop_status(page,lots,[False,False],mode)
+    touch(economy.get_by_role('button',name='Done',exact=True),'#r9Economy [data-x]')
+    check_storage_directory_attention(page,producer,'paused',out,mode)
+    open_economy();a=economy_row(producer)
     touch(a.locator('[data-r9-inspect]'),'[data-r9-inspect]')
     expect(manager).to_be_visible()
     assert page.evaluate('()=>Codeopolis.phaserCity.manager.selected().tile.placedAt')==producer['placedAt']
@@ -1378,6 +1432,7 @@ def check_crew_queue(page,paid,out,mode):
     workshop_status(page,lots,[False,False],mode)
     close_manager(page);cold(page);close_manager(page)
     workshop_status(page,lots,[False,False],mode)
+    check_storage_directory_attention(page,producer,'full',out,mode)
     print('Truthful workshop state at both paid sites: ready / exact pause / full / freed room / refill and cold, actual receipts unchanged:',page.viewport_size,mode,ready_lights,paused_lights,full_lights,freed_lights,flush=True)
     print('Capacity fixture on actual paid Wind Farm: partial grant 1, trusted pause no cost, exact cold same plot, zero receipt and true freed-space +2',page.viewport_size,partial,stopped,zero,positive,flush=True)
     print('Actual two paid commissioned Wind Farms, trusted local pause/reload/inspector resume, isolated real funded recipe proof (not learning credit):',page.viewport_size,proof,resumed,flush=True)

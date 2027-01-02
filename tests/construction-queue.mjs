@@ -111,4 +111,29 @@ ok(extra.ok,'fixture creates a genuinely queued second House');
 const sameName=Directory.filter(Directory.model(sameNameWorld),'type:house');
 ok(sameName.length===2&&sameName.some(r=>r.status==='complete')&&sameName.some(r=>r.status==='queued'),'same-name exact completed and queued plots remain distinct');
 const queuedHouse=sameName.find(r=>r.status==='queued');ok(sameNameWorld.cancelConstruction(queuedHouse.x,queuedHouse.y).ok&&!Directory.matches(sameNameWorld,queuedHouse),'cancelled exact plot cannot be located from a stale row');
+// A single exact completed site can have multiple genuine needs; count
+// rows, not reasons. Use the actual storage-headroom warning formatter.
+run('src/civilization/city-supply-model.js');
+Codeopolis.ConceptResources={RESOURCE_DEFS:{infrastructure:{name:'Infrastructure'}}};
+const records=[
+ {id:'solar',x:1,y:1,tile:{buildingId:'solar',placedAt:100},def:{name:'Wind Farm'}},
+ {id:'solar',x:2,y:1,tile:{buildingId:'solar',placedAt:101},def:{name:'Wind Farm'}},
+ {id:'park',x:3,y:1,tile:{buildingId:'park',placedAt:102},def:{name:'Recovery Park'}},
+ {id:'solar',x:4,y:1,tile:{buildingId:'solar',placedAt:103},def:{name:'Wind Farm'}},
+ {id:'solar',x:5,y:1,tile:{buildingId:'solar',placedAt:104},def:{name:'Wind Farm'}}
+];
+const supplies={1:{state:'running',outputStorage:[{id:'infrastructure',expected:2,stored:249,capacity:250,fits:1}]},2:{state:'waiting',outputStorage:[{id:'infrastructure',expected:2,stored:250,capacity:250,fits:0}]},4:{state:'plot-paused',outputStorage:[{id:'infrastructure',expected:2,stored:250,capacity:250,fits:0}]},5:{state:'running',outputStorage:[{id:'infrastructure',expected:2,stored:250,capacity:250,fits:0}]}};
+const issues={3:['No powered road connection']};const condition={3:{operating:true,needsAttention:true,health:72,status:'healthy'}};
+const attentionWorld={world:{tool:{mode:'inspect'}},placedBuildings:()=>records,tile:(x,y)=>records.find(r=>r.x===x&&r.y===y)?.tile,
+ buildingDef:id=>records.find(r=>r.id===id).def,constructionJobAt:x=>x===5?{status:'queued'}:null,
+ buildingServiceStatus:x=>({issues:issues[x]||[]}),buildingSupplyStatus:x=>supplies[x],buildingOperationStatus:x=>condition[x]};
+const attentionRows=Directory.model(attentionWorld),byX=x=>attentionRows.find(r=>r.x===x);
+ok(Directory.filter(attentionRows,'attention').map(r=>r.x).sort().join(',')==='1,2,3','attention counts actual partial/full storage and maintenance, not paused or pending');
+ok(byX(1).issues.some(m=>m.includes('Only 1 of 2 Infrastructure fits'))&&byX(2).issues.some(m=>m.includes('Storage full: Infrastructure')),'exact real storage warnings on distinct paid plots');
+ok(byX(3).issues.some(m=>m.includes('72%'))&&byX(3).issueKinds.includes('repair'),'real maintenance condition alongside power issue');
+ok(!byX(4).issues.length&&byX(4).notes.includes('Production paused')&&!byX(5).issues.length,'deliberate pause informational and unfinished plots do not report future storage');
+const attentionUI=Object.create(Directory.prototype);attentionUI.world=attentionWorld;attentionUI.select={value:'attention'};attentionUI.render=()=>{};attentionUI.close=()=>{throw Error('resolved stale attention must not close')};
+attentionWorld.select=()=>{throw Error('resolved stale attention must not navigate')};supplies[1]={state:'running',outputStorage:[{id:'infrastructure',expected:2,stored:248,capacity:250,fits:2}]};
+ok(!attentionUI.locate(byX(1)),'resolved attention row must revalidate current exact need before Locate');
+console.log('Directory commissioned attention: exact storage headroom, maintenance, pause/queue exclusion and resolved stale action.');
 if(failures.length){console.error('CONSTRUCTION QUEUE TESTS FAILED');for(const f of failures)console.error(' - '+f);process.exit(1)}console.log('Construction queue passed: builder slots, queuing, progress, code boosts, move protection, renderer metadata, and persistence verified.');
