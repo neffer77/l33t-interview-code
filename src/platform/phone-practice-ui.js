@@ -1260,6 +1260,47 @@
     return fig;
   }
 
+  function componentFigure(data,after=false){
+    const fig=el('figure','pp-merge-figure pp-component-figure');
+    fig.dataset.componentFigure=after?'after':'before';
+    fig.append(el('figcaption','pp-subtle',after?'Correct operation · actual DFS state':'Before · actual graph and containers'));
+    if(data.edges.length)fig.append(el('p','pp-component-roads','Roads: '+data.edges.map(([a,b])=>a+' ↔ '+b).join(' · ')));
+    const vertices=el('div','pp-merge-nodes pp-component-nodes');
+    for(let id=0;id<data.n;id++){
+      const row=el('div','pp-merge-node pp-component-node'),neighbors=data.graph?.[id];
+      row.dataset.componentVertex=String(id);row.dataset.componentNeighbors=neighbors?JSON.stringify(neighbors):'uncreated';
+      const state=data.seen?data.seen.includes(id)?'seen':'unseen':'unknown';
+      row.dataset.componentSeen=state;
+      row.append(el('strong','pp-merge-identity','Vertex '+id),
+        el('span','pp-merge-edge',neighbors?'graph['+id+'] = ['+neighbors.join(', ')+']':'List not created'));
+      if(state!=='unknown')row.append(el('span','pp-component-seen',state==='seen'?'Discovered':'Not seen'));
+      vertices.append(row);
+    }
+    fig.append(vertices);
+    if(data.independent===true)fig.append(el('p','pp-merge-legend','Each neighbor row is its own list object.'));
+    const state=el('div','pp-component-state');
+    const add=(name,value,text)=>{const p=el('p',null,text);p.dataset[name]=JSON.stringify(value);state.append(p)};
+    if(data.seen)add('componentSeenSet',data.seen,'seen = {'+data.seen.join(', ')+'}'+(!data.seen.length?' (empty set)':''));
+    if(Object.hasOwn(data,'count'))add('componentCount',data.count,'count = '+data.count+' components');
+    if(Object.hasOwn(data,'start'))add('componentStart',data.start,'start = '+data.start);
+    if(Object.hasOwn(data,'node'))add('componentCurrent',data.node,'node = '+data.node);
+    if(data.stack){
+      const stack=el('div','pp-component-stack');stack.dataset.componentStack=JSON.stringify(data.stack);
+      stack.append(el('span','pp-subtle','stack · last item is top'));
+      const cells=el('div','pp-component-stack-cells');
+      for(const [i,id] of data.stack.entries()){
+        const item=el('span','pp-component-stack-item',String(id)+(i===data.stack.length-1?' ↑ top':''));
+        item.dataset.componentStackValue=String(id);cells.append(item);
+      }
+      if(!data.stack.length)cells.append(el('span','pp-subtle','[] · empty'));
+      stack.append(cells);state.append(stack);
+    }
+    if(data.eligible)add('componentEligible',data.eligible,'Eligible starts with this seen set: '+data.eligible.join(', '));
+    if(Object.hasOwn(data,'returned'))add('componentReturned',data.returned,'Returns '+data.returned+' components');
+    if(state.childElementCount)fig.append(state);
+    return fig;
+  }
+
   function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false, revealed = false) {
     const drill = drills[mode];
     if (!drill?.model || view.parent.id !== drill.id || !approachFor(drill.id) || A.answer(state, drill.id) == null) {
@@ -1278,6 +1319,7 @@
     const choices = optionButtons(step, picked, 'operation-answer', drill.choices);
     const children = [top, nav, el('p', 'pp-eyebrow', step.title), el('p', 'pp-prompt', step.question)];
     if(step.listTrace){children.push(mergeListFigure(step.listTrace.before,false,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.before,false,mode));}
+    else if(step.componentTrace)children.push(componentFigure(step.componentTrace.before));
     else children.push(el('p', 'pp-subtle', 'Before'), before);
     if(step.windowBoundary)children.push(lastIndexWindowFigure(step.windowBoundary));
     if(step.treePath)children.push(bstPathFigure(step.treePath));
@@ -1315,6 +1357,7 @@
       }
       if(step.treePath)children.push(bstPathOutcome(step.treePath));
       if(step.listTrace){children.push(mergeListFigure(step.listTrace.after,true,mode));if(step.listTrace.alternate)children.push(mergeListFigure(step.listTrace.alternate.after,true,mode));}
+      if(step.componentTrace)children.push(componentFigure(step.componentTrace.after,true));
       if(picked!==step.correct){
         const missed=A?.missedOperations,card=missed?.sourceCard(mode,step.id),row=card&&missed.load(storage('localStorage'),card.id);
         if(row){

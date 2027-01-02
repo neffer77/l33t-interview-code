@@ -4501,7 +4501,7 @@ def verify_components_operations(browser,args):
             def boundary():
                 return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
                   daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
-                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1'),due:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).map(k=>[k,localStorage.getItem(k)]))})""")
             before=progress(page); ledger=boundary()
             entry.tap()
             panel.get_by_role('button',name='Show choices',exact=True).tap()
@@ -4516,6 +4516,30 @@ def verify_components_operations(browser,args):
             choices=panel.locator('[data-components-choice]')
             trace=panel.locator('[data-components-trace]')
             reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            after=panel.locator('[data-component-figure="after"]')
+            def diagram(phase,graph,seen=None,stack=None,count=None,start=None,node=None,eligible=None,returned=None,independent=False):
+                figure=panel.locator(f'[data-component-figure="{phase}"]')
+                expect(figure).to_be_visible()
+                figure.scroll_into_view_if_needed()
+                info=figure.evaluate("""f=>{const r=f.getBoundingClientRect(),s=document.querySelector('#challengeTab'),sr=s.getBoundingClientRect();
+                  const fit=n=>{const b=n.getBoundingClientRect();return b.width>20&&b.height>16&&n.scrollWidth<=n.clientWidth+1&&b.left>=r.left-1&&b.right<=r.right+1;};
+                  const nodes=[...f.querySelectorAll('[data-component-vertex]')],stack=[...f.querySelectorAll('[data-component-stack-value]')];
+                  const read=k=>{const n=f.querySelector('[data-component-'+k+']');return n?JSON.parse(n.getAttribute('data-component-'+k)):null};
+                  return {vertices:nodes.map(n=>Number(n.dataset.componentVertex)),graph:nodes.map(n=>n.dataset.componentNeighbors==='uncreated'?null:JSON.parse(n.dataset.componentNeighbors)),
+                    marks:nodes.map(n=>n.dataset.componentSeen),seen:read('seen-set'),stack:read('stack'),stackItems:stack.map(n=>Number(n.dataset.componentStackValue)),
+                    top:stack.at(-1)?.textContent||null,count:read('count'),start:read('start'),node:read('current'),eligible:read('eligible'),returned:read('returned'),
+                    fit:nodes.every(fit)&&stack.every(fit)&&r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
+                    overflow:s.scrollWidth>s.clientWidth+1||f.scrollWidth>f.clientWidth+1,controls:!!f.querySelector('button,input,select,a'),text:f.textContent};}""")
+                assert info['vertices']==list(range(len(graph))) and info['graph']==graph and info['fit'] and not info['overflow'] and not info['controls'],info
+                assert info['marks']==['unknown' if seen is None else 'seen' if i in seen else 'unseen' for i in range(len(graph))],info
+                assert (info['seen'],info['stack'],info['count'],info['start'],info['node'],info['eligible'],info['returned'])==(seen,stack,count,start,node,eligible,returned),info
+                assert info['stackItems']==(stack or []),info
+                if stack:assert info['top']==f'{stack[-1]} ↑ top',info
+                if independent:assert 'own list object' in info['text'],info
+                if phase=='before':
+                    assert 'Correct operation' not in info['text'],info
+                    expect(after).to_have_count(0)
+                return info
             def choose(key):
                 b=panel.locator(f'[data-components-choice="{key}"]')
                 b.scroll_into_view_if_needed()
@@ -4527,32 +4551,46 @@ def verify_components_operations(browser,args):
                     window.__componentsChoiceTouch={trusted:e.isTrusted,key:b?.dataset.componentsChoice};},{once:true,capture:true});}""")
                 page.touchscreen.tap(hit['x'],hit['y'])
                 assert page.evaluate('()=>window.__componentsChoiceTouch')=={'trusted':True,'key':key}
+            diagram('before',[None]*4)
             expect(choices).to_have_count(0); reveal.tap(); choose('aliased-lists')
             expect(trace).to_contain_text('wrong: all four rows share one list')
+            diagram('after',[[],[],[],[]],independent=True)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('separate-lists');expect(trace).to_contain_text('independent lists')
+            diagram('after',[[],[],[],[]],independent=True)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            diagram('before',[[],[]],independent=True)
             expect(choices).to_have_count(0); reveal.tap(); choose('one-direction')
             expect(trace).to_contain_text('wrong graph = [[], [0]]')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('undirected-edges');expect(trace).to_contain_text('graph = [[1], [0]]')
+            diagram('after',[[1],[0]],independent=True)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('dict-seen')
             expect(trace).to_contain_text('wrong: empty dictionary')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('seen-count');expect(trace).to_contain_text('count = 0')
+            diagram('after',[[1],[0],[]],seen=[],count=0)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            pairs=[[1],[0],[3],[2],[]]
+            diagram('before',pairs,seen=[0,1],count=1)
             expect(choices).to_have_count(0); reveal.tap(); choose('scan-edges')
             expect(trace).to_contain_text('wrong: scans 0 and 1 only')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('all-starts');expect(trace).to_contain_text('scans 0 through 4')
+            diagram('after',pairs,seen=[0,1],count=1,start=4,eligible=[2,3,4])
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('new-component')
             expect(trace).to_contain_text('count = 2; seen = {0,1,2}; stack = [2]')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            triangle=[[1,2],[0,2],[1,0]]
+            diagram('before',triangle,seen=[0,1,2],stack=[1,2],count=1)
             expect(choices).to_have_count(0); reveal.tap(); choose('stack-pop')
             expect(trace).to_contain_text('node = 2; stack = [1]')
+            diagram('after',triangle,seen=[0,1,2],stack=[1],count=1,node=2)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            diagram('before',triangle,seen=[0,1],stack=[1],count=1,node=0)
             expect(choices).to_have_count(0); reveal.tap(); choose('push-without-seen')
             expect(trace).to_contain_text('wrong: pushes 2 but seen remains {0,1}')
             page.reload(wait_until='domcontentloaded')
@@ -4560,13 +4598,17 @@ def verify_components_operations(browser,args):
             PHONE.show_challenge(page)
             expect(trace).to_contain_text('wrong: pushes 2 but seen remains {0,1}')
             expect(panel.get_by_role('status')).to_contain_text('a cycle can make the work repeat indefinitely')
+            diagram('after',triangle,seen=[0,1,2],stack=[1,2],count=1,node=0)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('mark-before-push');expect(trace).to_contain_text('seen = {0,1,2}; stack = [1,2]')
+            diagram('after',triangle,seen=[0,1,2],stack=[1,2],count=1,node=0)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('return-seen-size')
             expect(trace).to_contain_text('wrong: returns 5')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('return-count');expect(trace).to_contain_text('returns 3 components')
+            diagram('after',pairs,seen=[0,1,2,3,4],stack=[],count=3,returned=3)
             expect(panel.get_by_role('status')).to_contain_text('O(V+E) time and O(V+E) auxiliary space')
             if args.out:
                 args.out.mkdir(parents=True,exist_ok=True)

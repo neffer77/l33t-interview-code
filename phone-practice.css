@@ -368,3 +368,12 @@
 .pp-merge-node[data-merge-list-value="sentinel"] { border-style:dashed; background:#182433; }
 .pp-merge-legend,.pp-merge-result { font:.72rem/1.3 system-ui,sans-serif; color:#b8cbdb; margin:.3rem 0 0; overflow-wrap:anywhere; }
 .pp-merge-result { color:#e8e1c5; font-weight:700; }
+
+/* Exact component DFS state: seen is a marked vertex, not a stack item. */
+.pp-component-roads,.pp-component-state p { margin:.25rem 0; font:.72rem/1.28 ui-monospace,monospace; overflow-wrap:anywhere; }
+.pp-component-node[data-component-seen="seen"] { border-color:#83c6ac; background:#213a36; }
+.pp-component-node[data-component-seen="unseen"] { border-style:dashed; }
+.pp-component-seen { font:.66rem/1.2 system-ui; color:#c4e4d9; }
+.pp-component-stack-cells { display:flex; flex-wrap:wrap; gap:.25rem; margin-top:.15rem; }
+.pp-component-stack-item { border:1px solid #7295a4; border-radius:5px; min-width:1.6rem; text-align:center; padding:.2rem .35rem; font:.72rem/1.22 ui-monospace,monospace; background:#263845;color:#e8f2f4; }
+.pp-component-stack-item:last-child {border-color:#e6c486;color:#ffe3a6}
