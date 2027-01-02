@@ -1101,6 +1101,8 @@
       ? [el('p', 'pp-eyebrow', approachJobBrief(id)), el('p', 'pp-subtle', view.parent.prompt)]
       : brief;
     const body = revealed ? [choices, status] : [el('p', 'pp-think', 'Think of your answer before showing the choices.')];
+    const boundary = prompt.boundary ? shelfBoundaryFigure(prompt.boundary) : null;
+    if(answer!=null&&prompt.boundary)body.push(shelfBoundaryOutcome(prompt.boundary));
     if (answer != null && prompt.trace) {
       const trace = el('details', 'pp-preview');
       const source = el('pre', null);
@@ -1108,7 +1110,7 @@
       trace.append(el('summary', null, 'See the Python trace'), source);
       body.push(trace);
     }
-    view.approach.replaceChildren(top, nav, ...context, el('p', 'pp-prompt', prompt.prompt), ...body, nextMode,
+    view.approach.replaceChildren(top, nav, ...context, el('p', 'pp-prompt', prompt.prompt), ...(boundary?[boundary]:[]), ...body, nextMode,
       el('p', 'pp-think', prompt.jobBrief
         ? 'Optional practice. Only passing the Python tests earns city rewards.'
         : 'Choice reveal counts as help on this problem. Only passing the Python tests earns city rewards.'),
@@ -1116,6 +1118,41 @@
     if (focus === 'choices') choices?.firstElementChild?.focus();
     else if (focus === 'feedback') status?.focus();
     else if (focus) heading.focus({ preventScroll: true });
+  }
+
+  function shelfBoundaryFigure({values,lo,hi}) {
+    const figure=el('figure','pp-shelf-boundary');
+    figure.dataset.shelfBoundary='';
+    const caption=el('figcaption','pp-subtle','Example sorted Python list · inclusive bounds');
+    const range=el('p','pp-shelf-range','lo = hi = '+lo+' · one candidate remains');
+    const cells=el('div','pp-shelf-cells');
+    cells.style?.setProperty('--shelf-count',String(values.length));
+    cells.setAttribute('role','img');
+    cells.setAttribute('aria-label','Sorted array: '+values.map((v,i)=>'index '+i+', value '+v+(i>=lo&&i<=hi?', still in range':', eliminated')).join('; ')+'. Both lo and hi point to index '+lo+'.');
+    for(const [i,v] of values.entries()){
+      const cell=el('div','pp-shelf-cell');
+      cell.dataset.shelfIndex=String(i);
+      const candidate=i>=lo&&i<=hi;
+      cell.dataset.shelfState=candidate?'candidate':'eliminated';
+      const pointer=el('span','pp-shelf-pointer',i===lo&&i===hi?'lo↓ hi↓':'');
+      if(i===lo&&i===hi)pointer.dataset.shelfPointer='';
+      cell.append(pointer,el('span','pp-shelf-index',String(i)),el('strong','pp-shelf-value',String(v)));
+      cells.append(cell);
+    }
+    figure.append(caption,range,cells,el('p','pp-shelf-legend','Top: index · bottom: value. Dimmed shelves are outside the remaining range.'));
+    return figure;
+  }
+
+  function shelfBoundaryOutcome({values,lo,hi}) {
+    const mid=Math.floor((lo+hi)/2),value=values[mid],out=el('section','pp-shelf-outcome');
+    out.dataset.shelfOutcome='';
+    out.append(el('h4',null,'What happens after checking shelf '+mid+'?'),
+      el('p',null,'mid = (lo + hi) // 2 = '+mid+'; nums[mid] = '+value),
+      el('p','pp-shelf-branch','If target = '+value+': return '+mid+' (the index, not the value).'),
+      el('p','pp-shelf-branch','If target > '+value+': lo = '+(mid+1)+', hi = '+hi+'. No candidates left.'),
+      el('p','pp-shelf-branch','If target < '+value+': lo = '+lo+', hi = '+(mid-1)+'. No candidates left.'),
+      el('p','pp-shelf-rule','while lo <= hi keeps searching when the pointers meet. On a miss the bounds cross, and the loop ends.'));
+    return out;
   }
 
   function showOperations(view, mode, answers, index, focus = 'heading', retryUsed = false, revealed = false) {

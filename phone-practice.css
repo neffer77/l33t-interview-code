@@ -299,3 +299,23 @@
 #anytimePythonPractice .free-python-answer-label{display:block;margin:.5rem 0 .25rem;font-weight:700;font-size:.9rem}
 #anytimePythonPractice .free-python-input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #527080;border-radius:8px;background:#172733;color:#f6faf8;padding:.65rem;font:1rem ui-monospace,SFMono-Regular,Consolas,monospace;margin-bottom:.5rem}
 #anytimePythonPractice .free-python-input:focus-visible{outline:2px solid #f8d98d;outline-offset:2px}
+
+
+/* Shelf boundary recall is a noninteractive diagram in the existing Code
+   scroller, rather than another answer or map overlay. Six cells fit
+   short phones, even with the card's own padding. */
+.pp-shelf-boundary { margin: .65rem 0; min-width: 0; padding: .55rem .4rem; border: 1px solid var(--pp-border); border-radius: .65rem; background: #0b1725; }
+.pp-shelf-range { color: #ffe0a1; font: 700 .84rem/1.35 ui-monospace, monospace; margin: .35rem 0; }
+.pp-shelf-cells { display: grid; grid-template-columns: repeat(var(--shelf-count,6),minmax(0,1fr)); gap: 2px; min-width: 0; }
+.pp-shelf-cell { display: grid; grid-template-rows: 1.6rem 1.1rem 1.75rem; min-width: 0; text-align: center; font-family: ui-monospace,monospace; }
+.pp-shelf-pointer { display: flex; align-items: end; justify-content: center; color: #ffe0a1; font: 700 clamp(8px,2.5vw,11px)/1 system-ui,sans-serif; white-space: nowrap; }
+.pp-shelf-index { color: #aabac9; font-size: .69rem; }
+.pp-shelf-value { display: grid; place-items: center; border-radius: .25rem; border: 1px solid #39536a; font-size: clamp(.75rem,3vw,.95rem); color: #adbac8; background: #182433; }
+.pp-shelf-cell[data-shelf-state="eliminated"] .pp-shelf-value { background: #142130; color: #8294a5; border-color: #344555; }
+.pp-shelf-cell[data-shelf-state="candidate"] .pp-shelf-value { outline: 1px solid #ffd166; color: #fff1bc; background: #4b3919; border-color: #ffd166; }
+.pp-shelf-cell[data-shelf-state="candidate"] .pp-shelf-index { color: #ffe0a1; font-weight: 800; }
+.pp-shelf-legend { color: var(--pp-muted); font-size: .72rem; line-height: 1.4; margin: .4rem 0 0; }
+.pp-shelf-outcome { margin: .5rem 0; padding: .5rem; min-width: 0; border: 1px solid #39536a; border-radius: .6rem; background: #0b1725; font-size: .82rem; line-height: 1.45; }
+.pp-shelf-outcome p { margin: .35rem 0; overflow-wrap: anywhere; }
+.pp-shelf-branch { border-left: 2px solid #819db7; padding-left: .45rem; color: var(--pp-text); }
+.pp-shelf-rule { color: #ffe0a1; font-weight: 700; }

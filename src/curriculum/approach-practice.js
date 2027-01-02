@@ -601,6 +601,9 @@
     id: 'binary-search', title: 'Binary Search',
     prompt: 'Both ends of your remaining search point to shelf 4. What should you do next, including if that shelf doesn’t have the target?',
     correct: 'check-and-move',
+    // An illustrative sorted input, not the player's real judge input or draft.
+    // Shelf 4 is Python index 4, matching the inclusive singleton operation.
+    boundary: Object.freeze({values:Object.freeze([-1,0,3,5,9,12]),lo:4,hi:4}),
     jobBrief: true,
     countsAsHint: false,
     revealFirst: true,
