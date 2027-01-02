@@ -74,12 +74,14 @@
         const c=ready[0];this.stroke=null;this.lastPaint=null;this.syncRoadConfirm();
         this.applyTile(c.x,c.y,stroke.value);return true;
       }
+      const powerAccessBefore=this.powerAccessSnapshot();
       if(this.world.beginCityEdit?.(stroke.value?'Paint road stroke':'Erase road stroke')){
         for(const c of ready)this.paint(c.x,c.y);
         if(stroke.changed&&this.world.commitCityEdit?.()){
           if(stroke.value)this.showNewRoadAccess(stroke.candidates);
           else this.showLostRoadAccess(stroke.candidates);
           this.showNewPower(stroke.powerBefore);
+          this.showPowerAccessChange(powerAccessBefore);
         }else this.world.cancelCityEdit?.();
       }
       if(stroke.changed){this.haptic();try{typeof persist==='function'&&persist(false)}catch{}}
@@ -377,34 +379,85 @@
         const tile=this.world.tile(b.x,b.y),lot={x:b.x,y:b.y,id:b.id,placedAt:tile?.placedAt};
         if(Number.isFinite(lot.placedAt)&&this.liveRoadLot(lot))lots.set(`${b.x},${b.y}`,lot);
       }
-      return {label:last.label,lots};
+      return {label:last.label,lots,powerAccess:this.powerAccessSnapshot()};
     }
     isRoadUndo(label){return ['Build road','Remove road','Paint road stroke','Erase road stroke'].includes(label)}
     showRoadUndoLoss(before,result){
-      if(before&&result?.ok&&result.label===before.label)this.showLostRoadAccess(before.lots);
+      if(before&&result?.ok&&result.label===before.label){
+        this.showLostRoadAccess(before.lots);
+        this.showPowerAccessChange(before.powerAccess);
+      }
     }
     setRoadOutcome(lots,connected){
       this.clearRoadOutcome();
-      const result=this.roadOutcome={lots,connected,timer:null};
+      const result=this.roadOutcome={lots,connected,powerLots:[],timer:null};
       this.refreshRoadOutcome();
       result.timer=setTimeout(()=>{if(this.roadOutcome===result)this.clearRoadOutcome()},3000);
+    }
+    // Power access is a network-component property, not adjacency to
+    // the edited road. A nominal uncommissioned source is not a real
+    // operating generator. Match the Citizen Needs completed-grid rule.
+    powerAccessSnapshot(){
+      const net=this.world.infrastructureNetwork?.();
+      if(!net?.buildings)return null;
+      const complete=net.buildings.filter(b=>{
+        const t=this.world.tile(b.x,b.y);
+        return !!t&&t.buildingId===b.id&&Number.isFinite(t.placedAt)&&!['active','queued'].includes(t.constructionStatus)
+          &&(t.constructionStatus==='complete'||!Number(t.constructionMs)||(!t.constructionStatus&&Date.now()-t.placedAt>=Number(t.constructionMs)));
+      });
+      const supplied=new Set(complete.filter(b=>(b.profile?.powerSupply||0)>0&&b.component!=null).map(b=>b.component));
+      return new Map(complete.filter(b=>(b.profile?.powerDemand||0)>0).map(b=>{
+        const lot={id:b.id,x:b.x,y:b.y,placedAt:this.world.tile(b.x,b.y).placedAt,connected:!!b.powerConnected&&supplied.has(b.component)};
+        return [b.x+','+b.y,lot];
+      }));
+    }
+    showPowerAccessChange(before){
+      if(!before||!this.active()||!this.edgeHint)return;
+      const after=this.powerAccessSnapshot(),powerLots=[];
+      if(!after)return;
+      for(const [key,lot] of after){
+        const old=before.get(key);
+        if(old?.id===lot.id&&old.placedAt===lot.placedAt&&old.connected!==lot.connected)powerLots.push(lot);
+      }
+      if(!powerLots.length)return;
+      const result=this.roadOutcome||{lots:[],connected:true,powerLots:[],timer:null};
+      this.roadOutcome=result;result.powerLots=powerLots;
+      this.refreshRoadOutcome();
+      if(this.roadOutcome===result&&!result.timer)result.timer=setTimeout(()=>{if(this.roadOutcome===result)this.clearRoadOutcome()},3000);
     }
     refreshRoadOutcome(){
       const result=this.roadOutcome;
       if(!result)return;
       result.lots=result.lots.filter(lot=>this.liveRoadLot(lot,result.connected));
-      if(!result.lots.length||!this.active()){this.clearRoadOutcome();return}
-      const names=result.lots.map(lot=>this.world.buildingDef?.(lot.id)?.name
-        ||C.BuildingRegistry?.definition?.(this.world,lot.id)?.name||lot.id);
+      if(result.powerLots?.length){
+        const live=this.powerAccessSnapshot();
+        result.powerLots=result.powerLots.filter(lot=>{
+          const current=live?.get(lot.x+','+lot.y);
+          return current?.id===lot.id&&current.placedAt===lot.placedAt&&current.connected===lot.connected;
+        });
+      }
+      const power=result.powerLots||[];
+      if((!result.lots.length&&!power.length)||!this.active()){this.clearRoadOutcome();return}
+      const name=lot=>this.world.buildingDef?.(lot.id)?.name||C.BuildingRegistry?.definition?.(this.world,lot.id)?.name||lot.id;
+      const roadNames=result.lots.map(name),gains=power.filter(lot=>lot.connected),losses=power.filter(lot=>!lot.connected);
       const prefix=result.connected?'Road access: ':'Road access lost: ';
-      const caption=prefix+names[0]+(names.length>1?' + '+(names.length-1)+' more':'');
-      const full=prefix+names.join(', ')+'. Power and other services are separate.';
-      if(this.edgeHint.textContent!==caption)this.edgeHint.textContent=caption;
-      this.edgeHint.setAttribute?.('aria-label',full);
-      this.edgeHint.setAttribute?.('title',full);
+      const short=(label,lots)=>label+name(lots[0])+(lots.length>1?' + '+(lots.length-1)+' more':'');
+      const caption=[];
+      if(roadNames.length)caption.push(prefix+roadNames[0]+(roadNames.length>1?' + '+(roadNames.length-1)+' more':''));
+      for(const [label,marker,lots] of [['Powered road gained: ','Power +',gains],['Powered road lost: ','Power −',losses]])
+        if(lots.length)caption.push(caption.length?marker+lots.length:short(label,lots));
+      const full=[];
+      if(roadNames.length)full.push(prefix+roadNames.join(', ')+'.');
+      for(const [label,lots] of [['Powered road gained: ',gains],['Powered road lost: ',losses]])
+        if(lots.length)full.push(label+lots.map(lot=>name(lot)+' at plot '+lot.x+', '+lot.y).join(', ')+'.');
+      full.push(power.length?'Powered road access reflects a commissioned generator connection, not full grid capacity or building output.':'Power and other services are separate.');
+      const text=caption.join(' · '),label=full.join(' ');
+      if(this.edgeHint.textContent!==text)this.edgeHint.textContent=text;
+      this.edgeHint.setAttribute?.('aria-label',label);
+      this.edgeHint.setAttribute?.('title',label);
       this.edgeHint.parentElement.classList.toggle('has-edge',false);
       this.edgeHint.parentElement.classList.toggle('has-access',true);
-      this.edgeHint.parentElement.classList.toggle('has-loss',!result.connected);
+      this.edgeHint.parentElement.classList.toggle('has-loss',!result.connected&&roadNames.length>0||losses.length>0);
     }
     clearRoadOutcome(){
       const result=this.roadOutcome;
@@ -446,12 +499,12 @@
     applyTile(x,y,next){
       this.clearRoadOutcome();
       const check=this.roadProposal(x,y,next);if(!check.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${check.reason}`);return}if(!check.changed)return;
-      const possible=this.pendingRoadAccess(x,y,!next),powerBefore=next?this.powerBefore():null;
+      const possible=this.pendingRoadAccess(x,y,!next),powerBefore=next?this.powerBefore():null,powerAccessBefore=this.powerAccessSnapshot();
       const r=this.world.setRoad(x,y,next);
       if(!r.ok){C.phaserCity?.catalog?.notify?.(`⚠️ ${r.reason}`);return}
       this.haptic();
       this.world.select(x,y);
-      if(r.changed){if(next)this.showNewRoadAccess(possible);else this.showLostRoadAccess(possible);this.showNewPower(powerBefore)}
+      if(r.changed){if(next)this.showNewRoadAccess(possible);else this.showLostRoadAccess(possible);this.showNewPower(powerBefore);this.showPowerAccessChange(powerAccessBefore)}
       try{typeof persist==='function'&&persist(false)}catch{}
       C.events.emit('road:planned',{x,y,value:next});
     }
