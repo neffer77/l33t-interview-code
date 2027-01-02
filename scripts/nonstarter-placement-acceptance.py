@@ -1516,6 +1516,131 @@ def check_dry_paid_preview(page,paid,mode,out):
     print('Trusted held occupied rejection and valid dry touch cancellation, exact static impact/footprint and nine owned Cancel points',page.viewport_size,mode,rejected,forecast,flush=True)
     return valid
 
+def check_powered_road_receipt(page,setup,mode,out):
+    # Existing disclosed deterministic road fixture connects the actual
+    # earned commissioned Wind Farm and real House/Park. Use a detached
+    # copy only to identify a real bridge; all edits below are native.
+    candidates=page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,original=w.infrastructureNetwork(),out=[];
+      const lot=b=>({id:b.id,x:b.x,y:b.y,placedAt:w.tile(b.x,b.y).placedAt,name:w.buildingDef(b.id).name});
+      const completed=b=>{const t=w.tile(b.x,b.y);return Number.isFinite(t?.placedAt)&&!['active','queued'].includes(t.constructionStatus)};
+      for(const road of w.roadTiles()){
+        const copy=Object.create(Object.getPrototypeOf(w)),cl=structuredClone({state:w.state,model:w.world});copy.world=cl.state.world=cl.model;copy.state=copy.previewEffectState=cl.state;
+        copy.tile(road.x,road.y).road=false;const next=copy.infrastructureNetwork();
+        const lost=original.buildings.filter(b=>completed(b)&&b.profile?.powerDemand>0&&b.powerConnected&&!next.buildings.find(n=>n.x===b.x&&n.y===b.y)?.powerConnected);
+        const remote=lost.filter(b=>['house','park'].includes(b.id)&&next.buildings.find(n=>n.x===b.x&&n.y===b.y)?.roadConnected);
+        if(remote.length)out.push({x:road.x,y:road.y,lost:lost.map(lot),remote:remote.map(lot)});
+      }return out;}""")
+    assert candidates,('No actual remote bridge in disclosed topology',setup)
+    hud=page.locator('.p1-road-hud');fab=page.locator('#p1RoadFab');done=hud.get_by_role('button',name='Done',exact=True)
+    def points(targets):
+        return page.evaluate("""targets=>{const p=Codeopolis.phaserCity,s=p.roads.scene,c=s.game.canvas,r=c.getBoundingClientRect(),cam=s.cameras.main;
+          const screen=(x,y)=>{const v=s.toWorld(x,y),q=cam.worldView;return {px:Math.round(r.left+(v.x-q.x)/q.width*r.width),py:Math.round(r.top+(v.y-q.y)/q.height*r.height)}};
+          return targets.map(t=>{const center=screen(t.x,t.y);let point=null;
+            for(const dx of [0,-.23,.23])for(const dy of [0,-.23,.23]){
+              const a=screen(t.x+dx,t.y+dy),q=cam.getWorldPoint((a.px-r.left)*s.scale.baseSize.width/r.width,(a.py-r.top)*s.scale.baseSize.height/r.height),hit=s.fromWorld(q.x,q.y);
+              if(!point&&hit.x===t.x&&hit.y===t.y&&document.elementFromPoint(a.px,a.py)===c)point=a;
+            }return {...t,center,point};});}""",targets)
+    def frame():
+        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+    def enter():
+        close_manager(page)
+        if not fab.is_visible():directory_touch(page,page.locator('.hud-dock-more'))
+        directory_touch(page,fab);expect(hud).to_be_visible();frame()
+    def find_bridge():
+        for lot in [setup['target'],*setup['targets']]:
+            panel=open_directory(page);name={'solar':'Wind Farm','house':'Housing Block','park':'Recovery Park'}[lot['id']]
+            directory_touch(page,panel.get_by_role('button',name=f'Locate {name} at plot {lot["x"]}, {lot["y"]}',exact=True))
+            page.wait_for_function("()=>!Codeopolis.phaserCity.roads.scene.cameras.main.panEffect.isRunning&&!Codeopolis.phaserCity.roads.scene.cameras.main.zoomEffect.isRunning")
+            enter()
+            visible=next((x for x in points(candidates) if x['point']),None)
+            if visible:return visible
+            directory_touch(page,done)
+        # Last deliberate locate/road mode may leave a bridge under the
+        # HUD. Use the real Pan controls and native drag rather than editor
+        # state or camera mutation.
+        enter()
+        pan=hud.get_by_role('button',name='Pan map',exact=True)
+        resume=hud.get_by_role('button',name='Resume painting',exact=True)
+        before=page.evaluate('()=>JSON.stringify(Codeopolis.game.world.roadTiles())')
+        directory_touch(page,pan);expect(resume).to_be_visible()
+        device=page.context.new_cdp_session(page)
+        try:
+            for _ in range(6):
+                readings=points(candidates);target=min(readings,key=lambda p:abs(p['center']['px']-page.viewport_size['width']/2)+abs(p['center']['py']-page.viewport_size['height']*.38))
+                dx=page.viewport_size['width']/2-target['center']['px'];dy=page.viewport_size['height']*.38-target['center']['py']
+                gesture=page.evaluate("""d=>{const c=Codeopolis.phaserCity.game.canvas,r=c.getBoundingClientRect();
+                  for(const f of [1,.75,.5,.25]){const dx=Math.round(d.dx*f),dy=Math.round(d.dy*f);if(Math.abs(dx)+Math.abs(dy)<16)continue;
+                    for(let y=r.top+12;y<r.bottom-12;y+=8)for(let x=r.left+12;x<r.right-12;x+=8)
+                      if([0,.25,.5,.75,1].every(t=>document.elementFromPoint(x+dx*t,y+dy*t)===c))return [{x,y},{x:x+dx,y:y+dy}];}
+                  return null;}""",{'dx':dx,'dy':dy})
+                if not gesture:break
+                device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[gesture[0]]})
+                device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[gesture[1]]})
+                device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});frame()
+                assert before==page.evaluate('()=>JSON.stringify(Codeopolis.game.world.roadTiles())')
+                directory_touch(page,resume);frame()
+                visible=next((x for x in points(candidates) if x['point']),None)
+                if visible:return visible
+                directory_touch(page,pan)
+        finally:device.detach()
+        raise AssertionError(('No genuinely reachable bridge after actual Locate and Pan',page.viewport_size,points(candidates)))
+    target=find_bridge()
+    point=target['point']
+    expected={(x['id'],x['x'],x['y'],x['placedAt']) for x in target['lost']}
+    def durable():
+        return page.evaluate("""()=>{const C=Codeopolis,w=C.game.world;return {current:state.current,solved:state.solved,owned:state.buildings,drafts:state.attempts,
+          history:state.codingRewards.history,plots:w.placedBuildings().map(b=>[b.id,b.x,b.y,b.tile.placedAt,b.tile.level||1]).sort((a,b)=>a[2]-b[2]||a[1]-b[1])}}""")
+    stable=durable()
+    page.evaluate("""()=>{const C=Codeopolis,w=C.game.world,r=C.phaserCity.roads,raw=w.setRoad,undo=w.undoCityEdit,c=r.scene.game.canvas;
+      const read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),current:state.current,owned:state.buildings,drafts:state.attempts,history:state.codingRewards.history});
+      const trace=window.__powerRoadBoundary={edits:[],touches:[],debits:[]};
+      c.addEventListener('pointerdown',e=>trace.touches.push({trusted:e.isTrusted,type:e.pointerType}),true);
+      w.setRoad=function(...args){const before=read(),result=raw.apply(this,args);trace.edits.push({kind:'road',args,ok:result.ok,unchanged:before===read()});return result};
+      w.undoCityEdit=function(...args){const before=read(),result=undo.apply(this,args);trace.edits.push({kind:'undo',ok:result.ok,unchanged:before===read()});return result};
+      C.events.on('economy:spent',e=>trace.debits.push(e));window.__restorePowerRoad=()=>{w.setRoad=raw;w.undoCityEdit=undo};}""")
+    def receipt(connected):
+        line=hud.locator('.p1-road-edge')
+        expect(line).to_be_visible()
+        proof=line.evaluate("""e=>{const r=e.getBoundingClientRect(),hud=e.closest('.p1-road-hud'),b=hud.querySelector('.p1-road-done'),br=b.getBoundingClientRect(),c=Codeopolis.phaserCity.roads,
+          info=c.roadOutcome?.powerLots||[],net=Codeopolis.game.world.infrastructureNetwork();
+          return {text:e.textContent,aria:e.getAttribute('aria-label'),lots:info,loss:e.parentElement.classList.contains('has-loss'),
+            out:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1,
+            static:getComputedStyle(e).animationName==='none',done:br.height>=44&&br.width>=44&&[.1,.5,.9].every(x=>[.1,.5,.9].every(y=>b.contains(document.elementFromPoint(br.left+br.width*x,br.top+br.height*y)))),
+            model:net.buildings.map(b=>({id:b.id,x:b.x,y:b.y,power:b.powerConnected,road:b.roadConnected}))};}""")
+        assert {(x['id'],x['x'],x['y'],x['placedAt']) for x in proof['lots']}==expected and all(x['connected']==connected for x in proof['lots']),proof
+        assert proof['static'] and proof['out'] and proof['done'] and proof['loss']==(not connected),proof
+        assert ('Powered road gained:' if connected else 'Powered road lost:') in proof['aria'] and 'not full grid capacity or building output' in proof['aria'],proof
+        for x in target['lost']:assert f'{x["name"]} at plot {x["x"]}, {x["y"]}' in proof['aria'],proof
+        for x in target['remote']:assert any(b['x']==x['x'] and b['y']==x['y'] and b['road'] and b['power']==connected for b in proof['model']),proof
+        assert stable==durable()
+        return proof
+    try:
+        # The native tile release is only a staged preview; no new receipt
+        # before the explicit Erase/Build button commits.
+        page.touchscreen.tap(point['px'],point['py'])
+        expect(hud.locator('.p1-road-confirm')).to_be_enabled()
+        assert page.evaluate('()=>!Codeopolis.phaserCity.roads.roadOutcome&&window.__powerRoadBoundary.edits.length===0')
+        confirm_road(page,False)
+        lost=receipt(False)
+        snap(page,out,f'powered-road-loss-{page.viewport_size["width"]}-{mode}.png')
+        directory_touch(page,page.locator('#p1UndoFab'))
+        gained=receipt(True)
+        snap(page,out,f'powered-road-gain-{page.viewport_size["width"]}-{mode}.png')
+        point=points([target])[0]['point'];assert point,('Undo moved bridge out of real input ownership',target)
+        tap_road(page,point['px'],point['py'],False);receipt(False)
+        point=points([target])[0]['point'];assert point,('Erase moved bridge out of real input ownership',target)
+        tap_road(page,point['px'],point['py'],True);receipt(True)
+        trace=page.evaluate('()=>window.__powerRoadBoundary')
+        assert len(trace['edits'])==4 and all(e['ok'] and e['unchanged'] for e in trace['edits']) and not trace['debits'],trace
+        assert len(trace['touches'])==3 and all(e=={'trusted':True,'type':'touch'} for e in trace['touches']),trace
+    finally:page.evaluate('()=>window.__restorePowerRoad()')
+    directory_touch(page,done)
+    assert page.evaluate('()=>!Codeopolis.phaserCity.roads.roadOutcome')
+    cold(page)
+    assert durable()==stable and not page.evaluate('()=>!!Codeopolis.phaserCity.roads.roadOutcome')
+    print('Actual earned paid commissioned City, remote powered-road confirmed erase/add/Undo, native touches, exact names/identity, synchronous unchanged wallet/ledger, no cold replay (previous road topology fixture disclosed)',page.viewport_size,mode,target,lost,gained,trace,flush=True)
+
+
 def check_dry_move_impact(page,site,mode,out):
     # Separate deterministic road-connectivity fixture on the preceding real
     # earned and commissioned Wind Farm + starter Park/House. Only roads are
@@ -1645,6 +1770,7 @@ def check_dry_move_impact(page,site,mode,out):
     cold(page);assert durable()==before;expect(impact).to_be_hidden()
     assert page.evaluate("p=>Codeopolis.game.world.tile(p.x,p.y)?.placedAt===p.placedAt&&Codeopolis.game.world.infrastructureStatus(p.x,p.y)?.powerConnected",target)
     print('Actual paid commissioned Wind Farm, deterministic real road fixture disclosed, blocked and native dry/cancel then exact powered→isolated Move, other consumers and native Undo/cold, unchanged synchronous wallet/drafts/ledger:',page.viewport_size,mode,setup,proof,actual,restored,flush=True)
+    check_powered_road_receipt(page,setup,mode,out)
 
 def observe_exact_impact(page):
     # Capture the preview from the real physical press and compare it to a

@@ -134,7 +134,7 @@ class RealServicesWorld extends World{
 }
 RealServicesWorld.prototype.__r5Infrastructure=false;
 const liveC={get:n=>n==='WorldSystem'?RealServicesWorld:null,register(_n,m){this.services=m},events:{emit(){}}};
-const liveVm=vm.createContext({window:{Codeopolis:liveC}});
+const liveVm=vm.createContext({window:{Codeopolis:liveC},setTimeout:(fn,ms)=>{clockTimers.set(++clockSeq,{fn,ms});return clockSeq},clearTimeout:id=>clockTimers.delete(id)});
 for(const name of ['city-services','infrastructure-network'])vm.runInContext(fs.readFileSync('src/civilization/'+name+'.js','utf8'),liveVm);
 assert.equal(liveC.services.install(),true);
 assert.equal(liveC.InfrastructureNetwork.install(),true);
@@ -197,6 +197,52 @@ assert.deepEqual(powerCues,[['house',3,0,12]],'a committed remote join must anno
 powerPlanner.applyAt({x:2,y:1});
 powerPlanner.applyAt({x:2,y:1});
 assert.equal(powerCues.length,1,'first connection is not farmable by disconnecting and reconnecting');
+// A normal road commit (not a campaign result) can alter an exact
+// remote completed consumer's power, while its own road stays connected.
+const remote=new RealServicesWorld();
+remote.buildings=[{id:'solar',x:1,y:0},{id:'house',x:3,y:0},{id:'park',x:4,y:0}];
+const placed=new Map(remote.buildings.map((b,i)=>[key(b.x,b.y),{buildingId:b.id,placedAt:30+i,constructionStatus:'complete'}]));
+remote.tile=(x,y)=>placed.get(key(x,y))||remote.tiles[key(x,y)];
+remote.tiles={'1,1':{road:true},'3,1':{road:true},'4,1':{road:true}};
+remote.world={tool:{mode:'road'}};remote.state={};
+remote.setRoad=(x,y,on)=>{const k=key(x,y),changed=!!remote.tiles[k]?.road!==on;if(on)remote.tiles[k]={road:true};else delete remote.tiles[k];return {ok:true,changed}};
+remote.select=()=>{};remote.adjacencyStatus=(x,y)=>({roadConnected:remote.infrastructureStatus(x,y)?.roadConnected});
+remote.beginCityEdit=()=>true;remote.commitCityEdit=()=>true;
+let last='Erase road stroke';remote.ensureEditState=()=>({undo:[{label:last}]});
+const ordinary=Object.create(liveC.RoadPlannerUI.prototype);
+let full='';const classes=new Set();
+Object.assign(ordinary,{world:remote,state:remote.state,pointerTile:p=>p,haptic(){},scene:{},
+  edgeHint:{textContent:'',setAttribute(k,v){if(k==='aria-label')full=v},removeAttribute(k){if(k==='aria-label')full=''},parentElement:{classList:{toggle(k,on){on?classes.add(k):classes.delete(k)}}}}});
+const demand=()=>remote.infrastructureNetwork().buildings.filter(b=>['house','park'].includes(b.id)).map(b=>[b.id,b.roadConnected,b.powerConnected]);
+assert.deepEqual(Array.from(demand(),x=>Array.from(x)),[['house',true,false],['park',true,false]]);
+ordinary.applyTile(2,1,true);
+assert.match(full,/Powered road gained: Housing Block at plot 3, 0, Recovery Park at plot 4, 0/,'indirect completed demand lots are named; neither loses local road');
+assert.match(full,/not full grid capacity or building output/);
+assert.equal(ordinary.roadOutcome.powerLots.length,2);
+assert.deepEqual(Array.from(demand(),x=>Array.from(x)),[['house',true,true],['park',true,true]]);
+ordinary.applyTile(2,2,true);assert.equal(ordinary.roadOutcome,null,'unrelated edit has no receipt');
+ordinary.applyTile(2,2,false);
+ordinary.applyTile(2,1,false);
+assert.match(full,/Powered road lost: Housing Block at plot 3, 0, Recovery Park at plot 4, 0/);
+assert.ok(classes.has('has-loss'));assert.deepEqual(Array.from(demand(),x=>Array.from(x)),[['house',true,false],['park',true,false]]);
+const powerUndo=ordinary.roadUndoBefore();
+remote.setRoad(2,1,true);ordinary.showRoadUndoLoss(powerUndo,{ok:true,label:last});
+assert.match(full,/Powered road gained: Housing Block/,'real Undo of erase restores a powered road even without adjacency gain');
+placed.get('3,0').placedAt=99;ordinary.refreshRoadOutcome();
+assert.ok(!full.includes('Housing Block')&&full.includes('Recovery Park'),'same-name replacement cannot inherit old receipt');
+ordinary.clearRoadOutcome();remote.setRoad(2,1,false);
+// A generator under construction is not a commissioned city power source,
+// even if the legacy graph already exposes a nominal supply.
+placed.get('1,0').constructionStatus='active';
+ordinary.applyTile(2,1,true);assert.equal(ordinary.roadOutcome,null,'no receipt for nominal uncommissioned source');
+assert.deepEqual(Array.from(demand(),x=>Array.from(x)),[['house',true,true],['park',true,true]],'test specifically distinguishes legacy nominal graph from commissioned source');
+ordinary.applyTile(2,1,false);placed.get('1,0').constructionStatus='complete';
+placed.get('4,0').constructionStatus='queued';
+ordinary.applyTile(2,1,true);
+assert.match(full,/Housing Block/);assert.ok(!full.includes('Recovery Park'),'queued demand plot excluded');
+ordinary.cancelStroke();assert.equal(full,'');
+console.log('Actual ordinary remote powered roads: exact completed consumers, gain/loss/Undo, unrelated no-op and stale/queued/nominal supply excluded.');
+
 const receipt=real.state.interviewCityCampaign.lastCompleted;
 for(const origin of [{...receipt.origin,placedAt:13},{...receipt.origin,placedAt:null},receipt.origin]){
   real.state.interviewCityCampaign.lastCompleted={need:receipt.need,origin};
