@@ -4683,9 +4683,38 @@ def verify_validate_bst_operations(browser,args):
             board=page.locator('[data-phone-practice]')
             entry=page.get_by_role('button',name='Think first',exact=True)
             panel=page.locator('[data-approach-practice]')
+            def ancestor_diagram(values,branches,frame,attempted=False):
+                figure=panel.locator('[data-bst-path]');expect(figure).to_be_visible()
+                figure.scroll_into_view_if_needed()
+                geometry=figure.evaluate("""f=>{const r=f.getBoundingClientRect(),g=f.querySelector('.pp-bst-diagram'),scroller=document.querySelector('#challengeTab'),sr=scroller.getBoundingClientRect();
+                  const nodes=[...f.querySelectorAll('[data-bst-node]')].map(n=>{const b=n.getBoundingClientRect();return {value:n.dataset.bstValue,kind:n.dataset.bstNode,
+                    frame:n.hasAttribute('data-bst-frame'),x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height,
+                    fit:n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1&&b.left>=r.left&&b.right<=r.right}});
+                  return {nodes,branches:[...f.querySelectorAll('[data-bst-branch]')].map(n=>n.dataset.bstBranch),aria:g.getAttribute('aria-label'),
+                    noOverflow:scroller.scrollWidth<=scroller.clientWidth+1&&f.scrollWidth<=f.clientWidth+1,
+                    fit:r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
+                    noControls:!f.querySelector('button,input,select,a'),text:f.textContent};}""")
+                rows=geometry['nodes']
+                assert geometry['fit'] and geometry['noOverflow'] and geometry['noControls'] and geometry['branches']==branches,geometry
+                assert [r['value'] for r in rows]==[str(v) for v in values] and [r['kind'] for r in rows]==['root','parent','child'],geometry
+                assert all(r['fit'] and r['w']>28 and r['h']>20 for r in rows) and rows[0]['y']<rows[1]['y']<rows[2]['y'],geometry
+                assert ((rows[1]['x']>rows[0]['x'] and rows[2]['x']<rows[1]['x']) if branches[0]=='right' else
+                        (rows[1]['x']<rows[0]['x'] and rows[2]['x']>rows[1]['x'])),geometry
+                assert [r['kind'] for r in rows if r['frame']]==[frame] and all(str(v) in geometry['aria'] for v in values),geometry
+                assert 'reject' not in geometry['text'].lower() and 'valid(child' not in geometry['text'],geometry
+                outcome=panel.locator('[data-bst-path-outcome]')
+                if attempted:expect(outcome).to_be_visible()
+                else:expect(outcome).to_have_count(0)
+                return geometry
+            def evaluated(lo,hi,why):
+                outcome=panel.locator('[data-bst-path-outcome]')
+                expect(outcome).to_have_attribute('data-bst-lo',str(lo));expect(outcome).to_have_attribute('data-bst-hi',str(hi))
+                expect(outcome).to_have_attribute('data-bst-valid','false')
+                expect(outcome).to_contain_text(why)
             entry.tap()
             expect(panel.get_by_role('heading',name='Validate Binary Search Tree',exact=True)).to_be_visible()
             expect(panel.locator('[data-approach-choice]')).to_have_count(0)
+            initial_path=ancestor_diagram([10,15,6],['right','left'],'parent')
             before=progress(page)
             # Skipping before any reveal must not count even as assisted exposure.
             panel.get_by_role('button',name='Write Python',exact=True).tap()
@@ -4704,12 +4733,15 @@ def verify_validate_bst_operations(browser,args):
             def boundary():
                 return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
                   daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
-                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1'),
+                  due:Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).sort().map(k=>[k,localStorage.getItem(k)])})""")
             before=progress(page); ledger=boundary()
             entry.tap()
             panel.get_by_role('button',name='Show choices',exact=True).tap()
             panel.locator('[data-approach-choice="ancestor-bounds"]').tap()
             expect(panel.get_by_role('status')).to_contain_text('preserves the other')
+            ancestor_diagram([10,15,6],['right','left'],'parent',True)
+            evaluated(10,15,'6 ≤ 10 violates the inherited lower bound')
             launch=panel.get_by_role('button',name='Practice BST inherited-bound operations',exact=True)
             expect(launch).to_be_visible()
             expect(launch).to_have_attribute('data-pp-action','operation-open')
@@ -4736,26 +4768,38 @@ def verify_validate_bst_operations(browser,args):
             expect(choices).to_have_count(0); reveal.tap(); choose('empty-valid')
             expect(trace).to_contain_text('empty subtree is valid')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            duplicate_path=ancestor_diagram([10,15,10],['right','left'],'child')
             expect(choices).to_have_count(0); reveal.tap(); choose('lower-equality')
             expect(trace).to_contain_text('wrong: duplicate lower key accepted')
+            evaluated(10,15,'10 ≤ 10 violates the inherited lower bound')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            ancestor_diagram([10,15,10],['right','left'],'child')
             choose('strict-lower');expect(trace).to_contain_text('10 <= 10: reject')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            ancestor_diagram([10,15,15],['right','left'],'child')
             expect(choices).to_have_count(0); reveal.tap(); choose('strict-upper')
             expect(trace).to_contain_text('15 >= 15: reject')
+            evaluated(10,15,'15 ≥ 15 violates the inherited upper bound')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            left_path=ancestor_diagram([10,15,6],['right','left'],'parent')
             expect(choices).to_have_count(0); reveal.tap(); choose('drop-lower')
             expect(trace).to_contain_text('wrong interval (None,15)')
+            evaluated(10,15,'6 ≤ 10 violates the inherited lower bound')
             page.reload(wait_until='domcontentloaded')
             page.locator('#codeopolisIonicShell').wait_for(state='visible',timeout=20000)
             PHONE.show_challenge(page)
             expect(trace).to_contain_text('wrong interval (None,15)')
             expect(panel.get_by_role('status')).to_contain_text('Both ancestor constraints must survive recursion')
+            ancestor_diagram([10,15,6],['right','left'],'parent',True)
+            evaluated(10,15,'6 ≤ 10 violates the inherited lower bound')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            ancestor_diagram([10,15,6],['right','left'],'parent')
             choose('left-tighten');expect(trace).to_contain_text('left interval (10,15); 6 rejected')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            right_path=ancestor_diagram([10,5,12],['left','right'],'parent')
             expect(choices).to_have_count(0); reveal.tap(); choose('drop-upper')
             expect(trace).to_contain_text('wrong interval (5,None)')
+            evaluated(5,10,'12 ≥ 10 violates the inherited upper bound')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('right-tighten');expect(trace).to_contain_text('right interval (5,10); 12 rejected')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
@@ -4772,7 +4816,7 @@ def verify_validate_bst_operations(browser,args):
             board.get_by_role('button',name='Keep typed draft',exact=True).tap()
             expect(editor).to_have_value(draft)
             assert progress(page)==before and boundary()==ledger
-            print(f'{width}x{height}: Validate BST seven optional recursive bound operations, trusted duplicate/ancestor-limit correction and reload, both draft modes and no rewards: OK',flush=True)
+            print(f'{width}x{height}: Validate BST seven existing recursive bound operations, actual ancestor diagrams before response, strict duplicate and mirrored bounds feedback, cold retry, both drafts and ledger unchanged. {initial_path} {duplicate_path} {left_path} {right_path}',flush=True)
 
 def verify_kth_bst_operations(browser,args):
     for width,height in ((320,390),(390,500)):

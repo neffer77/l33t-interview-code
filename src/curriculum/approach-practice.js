@@ -4169,6 +4169,7 @@
   const validateBstBrief = {
     id: 'validate-bst', title: 'Validate Binary Search Tree',
     prompt: 'Check the city address directory for ordering errors. A node 6 can be the left child of 15, yet still be invalid when both are on the right of 10. Which check catches these deeper violations?',
+    treePath: {values:[10,15,6],branches:['right','left'],frame:'parent'},
     correct: 'ancestor-bounds',
     choices: [
       ['parent-only', 'Compare each node only with its immediate children', '6 is smaller than 15, but it violates the original root 10’s lower limit. Parent-only checks miss deeper violations.'],
@@ -4200,6 +4201,7 @@
     {
       id: 'lower', title: 'Reject a key at or below the inherited lower bound',
       question: 'The node has key 10 and inherited lower limit 10. Duplicates are invalid; None means no lower limit. Which guard catches equality and avoids comparing a key with None?',
+      treePath: {values:[10,15,10],branches:['right','left'],frame:'child'},
       before: 'node.val = 10; lo = 10; hi = 15', correct: 'strict-lower',
       choices: [
         ['lower-equality', '    if lo is not None and node.val < lo:\n        return False', 'Using < to reject would allow key 10 when lo is 10. Valid BSTs require strictly greater keys, not equal keys.', 'wrong: duplicate lower key accepted'],
@@ -4210,6 +4212,7 @@
     {
       id: 'upper', title: 'Reject a key at or above the inherited upper bound',
       question: 'Now consider key 15, upper limit 15, lower limit 10. Which complementary Python guard enforces strict upper ordering even when the bound is zero?',
+      treePath: {values:[10,15,15],branches:['right','left'],frame:'child'},
       before: 'node.val = 15; lo = 10; hi = 15', correct: 'strict-upper',
       choices: [
         ['upper-equality', '    if hi is not None and node.val > hi:\n        return False', 'The key equals the upper bound; > alone would overlook this duplicate.', 'wrong: duplicate upper key accepted'],
@@ -4220,6 +4223,7 @@
     {
       id: 'left', title: 'Preserve the lower limit while tightening the upper one',
       question: 'At node 15 in the right subtree of 10, its left child has key 6. Which call preserves the inherited lower limit and ensures the left subtree is checked before continuing?',
+      treePath: {values:[10,15,6],branches:['right','left'],frame:'parent'},
       before: 'node.val = 15; lo = 10; hi = None; left = 6', correct: 'left-tighten',
       choices: [
         ['drop-lower', '    if not valid(node.left, None, node.val):\n        return False', 'This accepts the illegal key 6 because it forgets the root 10. Both ancestor constraints must survive recursion.', 'wrong interval (None,15)'],
@@ -4230,6 +4234,7 @@
     {
       id: 'right', title: 'Preserve the upper limit while tightening the lower one',
       question: 'At node 5 in the left subtree of 10, its right child has key 12. Assuming the left subtree already passed, which line returns whether the right subtree is also valid?',
+      treePath: {values:[10,5,12],branches:['left','right'],frame:'parent'},
       before: 'node.val = 5; lo = None; hi = 10; right = 12', correct: 'right-tighten',
       choices: [
         ['drop-upper', '    return valid(node.right, node.val, None)', 'This loses the root’s upper limit of 10 and would accept 12. Keep hi unchanged when moving right.', 'wrong interval (5,None)'],
