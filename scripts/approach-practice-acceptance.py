@@ -1276,8 +1276,58 @@ def verify_missed_operation_recall(browser,args,width,height):
         reopen()
         expect(panel.locator('[data-missed-result]')).to_contain_text('First delayed answer: Not yet correct')
         assert record()==failed
-        touch(name('Try again for practice'))
-        expect(panel.locator('[data-missed-choice]')).to_have_count(0)
+        # The protected 390x500 failure left all three choices visible
+        # after this actual cold Retry. Prove the native Retry itself across
+        # the same real Challenge remount already known to detach Write.
+        # No synthetic click or replacement target: the original physical
+        # point must still own the exact Retry and first/latest record.
+        retry_button=name('Try again for practice');retry_button.scroll_into_view_if_needed()
+        page.evaluate("""()=>{
+          window.__missedRetryEvents=[];window.__missedRetryFrames={key:null,count:0};
+          for(const type of ['pointerdown','pointerup','pointercancel','click'])document.addEventListener(type,e=>{
+            const b=e.target.closest?.('button'),hit=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('button');
+            window.__missedRetryEvents.push({type,trusted:e.isTrusted,pointer:e.pointerType,target:b?.dataset.ppAction||null,
+              same:b===window.__missedRetryNode,hit:hit?.dataset.ppAction||null,x:e.clientX,y:e.clientY});},true);
+        }""")
+        page.wait_for_function("""()=>{
+          const panel=document.querySelector('[data-approach-practice][data-pp-section="missed-card"]'),
+            b=panel?.querySelector('[data-pp-action="missed-retry"]');
+          if(!b?.isConnected||b.disabled||document.fonts?.status==='loading')return false;
+          const r=b.getBoundingClientRect(),owned=r.width>=44&&r.height>=44&&[.15,.5,.85].every(x=>[.15,.5,.85].every(y=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))));
+          const f=window.__missedRetryFrames,key=JSON.stringify([r.x,r.y,r.width,r.height,visualViewport?.width,visualViewport?.height]);
+          f.count=owned&&f.key===key&&f.node===b?f.count+1:0;f.key=key;f.node=b;return f.count>=6;
+        }""",timeout=8000)
+        retry_hit=page.evaluate("""()=>{const b=window.__missedRetryFrames.node,r=b.getBoundingClientRect();window.__missedRetryNode=b;
+          return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,owned:[.15,.5,.85].every(a=>[.15,.5,.85].every(z=>b.contains(document.elementFromPoint(r.left+a*r.width,r.top+z*r.height))))}}""")
+        assert retry_hit['owned'] and min(retry_hit['w'],retry_hit['h'])>=44,retry_hit
+        retry_device=ctx.new_cdp_session(page)
+        retry_ended=False;retry_changed=None
+        try:
+            retry_device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':retry_hit['x'],'y':retry_hit['y']}]})
+            page.wait_for_function("()=>window.__missedRetryEvents.some(e=>e.type==='pointerdown')",timeout=5000)
+            press=page.evaluate("()=>window.__missedRetryEvents.find(e=>e.type==='pointerdown')")
+            assert press['trusted'] and press['pointer']=='touch' and press['same'] and press['target']==press['hit']=='missed-retry',(retry_hit,press)
+            page.evaluate('()=>renderChallenge()')
+            page.wait_for_function("""()=>!window.__missedRetryNode.isConnected&&!!document.querySelector('[data-approach-practice] [data-pp-action="missed-retry"]')""",timeout=5000)
+            retry_changed=page.evaluate("""p=>{const b=document.elementFromPoint(p.x,p.y)?.closest?.('button');
+              return {detached:!window.__missedRetryNode.isConnected,hit:b?.dataset.ppAction||null,current:state.current,
+                route:document.querySelector('[data-approach-practice]')?.dataset.ppSection,events:window.__missedRetryEvents};}""",retry_hit)
+            assert retry_changed['detached'] and retry_changed['hit']=='missed-retry' and retry_changed['current']=='two-sum' and retry_changed['route']=='missed-card',retry_changed
+            assert record()==failed and ledger()==before
+            retry_device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});retry_ended=True
+            expect(panel.locator('[data-missed-choice]')).to_have_count(0)
+            expect(name('Show choices')).to_be_visible()
+            assert record()==failed and ledger()==before
+            after_retry=page.evaluate("""()=>({route:JSON.parse(sessionStorage.getItem('codeopolis.phonePractice.route')),events:window.__missedRetryEvents})""")
+            assert after_retry['route']['prep']['retry'] is True and after_retry['route']['prep']['revealed'] is False,after_retry
+            print(f'{width}x{height} actual native delayed Retry across detached same card, choices still hidden:',retry_hit,retry_changed,after_retry,flush=True)
+        except Exception:
+            print('Missed operation Retry native route diagnostic',width,retry_hit,retry_changed,page.evaluate("""()=>({current:state.current,events:window.__missedRetryEvents,
+              route:sessionStorage.getItem('codeopolis.phonePractice.route'),choices:document.querySelectorAll('[data-missed-choice]').length})"""),flush=True)
+            if args.out:page.screenshot(path=str(args.out/f'missed-retry-failure-{width}x{height}.png'))
+            if not retry_ended:retry_device.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+            raise
+        finally:retry_device.detach()
         touch(name('Show choices'))
         touch(panel.locator('[data-missed-choice="zero-two"]'))
         expect(panel.get_by_role('status')).to_contain_text('Read index 0')

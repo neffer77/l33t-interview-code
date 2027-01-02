@@ -2061,45 +2061,54 @@
     },true);
   }
 
-  // A genuine approach-return gesture can straddle a passive same-job
-  // Challenge redraw, unlike the disposable button carrying its click.
-  // Transfer only the exact route and only if the release still hits the
-  // same visible Write Python control; never accept a different lesson,
-  // job, editor owner, gesture or tab.
-  function approachWriteIdentity(view) {
+  // A genuine approach-return or delayed retry gesture can straddle a
+  // passive same-job Challenge redraw, unlike the disposable button
+  // carrying its click. Transfer only the exact route, durable recall
+  // record and same visible action; never submit an answer or transfer a
+  // different lesson, job, editor owner, gesture or tab.
+  function approachWriteIdentity(view,action='approach-write') {
     const tab = document.querySelector('#codeopolisIonicShell')?.dataset.view
       || document.querySelector('.tabs button.active[data-tab]')?.dataset.tab
       || document.body.dataset.codeopolisView || 'challenge';
     if (tab !== 'challenge' || !view?.prep || view.approach.hidden || !view.approach.isConnected
         || !view.editor.isConnected || view.parent.id !== liveChallenge()?.id
         || view.prepContext !== prepContext(view.parent.id)) return null;
-    return { owner: state, mission: view.parent.id, context: view.prepContext, route: JSON.stringify(view.prep) };
+    let recall=null;
+    if(action==='missed-retry'){
+      const prep=view.prep,record=R?.load(storage('localStorage'),prep.id);
+      if(prep.mode!=='missed-card'||prep.retry||timedMockActive()||!record?.first)return null;
+      recall=JSON.stringify(record);
+    }else if(action!=='approach-write')return null;
+    return { owner: state, mission: view.parent.id, context: view.prepContext, route: JSON.stringify(view.prep),action,recall };
   }
 
   function bindApproachWriteTouch() {
     let press=null,released=null,completed=null,wait=null;
     const near=(p,e)=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<=12;
     const clear=()=>{clearTimeout(wait);wait=null;released=null};
-    const target=e=>e?.closest?.('button[data-pp-action="approach-write"]');
+    const target=e=>e?.closest?.('button[data-pp-action="approach-write"],button[data-pp-action="missed-retry"]');
     function matches(mark) {
-      const live=approachWriteIdentity(active);
+      const live=approachWriteIdentity(active,mark.action);
       return !!live&&mark.owner===live.owner&&mark.mission===live.mission
-        &&mark.context===live.context&&mark.route===live.route;
+        &&mark.context===live.context&&mark.route===live.route&&mark.recall===live.recall;
     }
-    function owns(x,y){
+    function owns(mark,x,y){
       const b=target(document.elementFromPoint(x,y));
-      return !!b&&!b.disabled&&b.isConnected&&active?.approach.contains(b);
+      return !!b&&b.dataset.ppAction===mark.action&&!b.disabled&&b.isConnected&&active?.approach.contains(b);
     }
     function finish(mark){
       clear();
-      if(!matches(mark)||!owns(mark.x,mark.y))return false;
+      if(!matches(mark)||!owns(mark,mark.x,mark.y))return false;
       completed={x:mark.x,y:mark.y,id:mark.id,at:performance.now()};
-      const view=active;closeApproach(view,false);view.editor.focus();return true;
+      const view=active;
+      if(mark.action==='missed-retry')showMissedCard(view,view.prep.id,false,true);
+      else{closeApproach(view,false);view.editor.focus()}
+      return true;
     }
     document.addEventListener('pointerdown',e=>{
       clear();press=null;completed=null;
       if(!e.isTrusted||e.pointerType!=='touch'||!e.isPrimary)return;
-      const b=target(e.target),identity=approachWriteIdentity(active);
+      const b=target(e.target),identity=b&&approachWriteIdentity(active,b.dataset.ppAction);
       if(identity&&b&&!b.disabled&&active.approach.contains(b))
         press={...identity,id:e.pointerId,x:e.clientX,y:e.clientY};
     },true);
@@ -2108,7 +2117,7 @@
     document.addEventListener('pointerup',e=>{
       if(press?.id!==e.pointerId)return;
       const p=press;press=null;
-      if(!e.isTrusted||!near(p,e)||!matches(p)||!owns(e.clientX,e.clientY))return;
+      if(!e.isTrusted||!near(p,e)||!matches(p)||!owns(p,e.clientX,e.clientY))return;
       released={...p,x:e.clientX,y:e.clientY,at:performance.now()};
       const token=released;wait=setTimeout(()=>{if(released===token)finish(token)},100);
     },true);
