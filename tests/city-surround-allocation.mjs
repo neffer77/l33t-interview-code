@@ -63,3 +63,39 @@ assert.ok(!oldChunk.active&&!oldWater.active&&!oldTree.active,'retire only terra
 assert.ok(killed.includes(oldWater),'stop the infinite water tween before detaching its target');
 assert.ok(overlay.active,'do not destroy unrelated overlays retained across a redraw');
 assert.equal(refreshing.terrainSprites.length,0);
+
+// Actual selected name layout must use the final atlas roof, not the
+// generic pre-tier placeholder, and must remain readable at far zoom.
+{
+  const C={};const canvas={getBoundingClientRect:()=>({left:0,top:0,right:320,bottom:300,width:320,height:300})};
+  let hit=canvas,reads=0;const doc={elementFromPoint(){reads++;return hit}};
+  vm.runInNewContext(fs.readFileSync('src/civilization/phaser/city-scene.js','utf8'),{window:{Codeopolis:C},Phaser:{Scene:class{}},document:doc,innerWidth:320,innerHeight:300});
+  const s=new C.PhaserCityScene(),items=[],plot={x:2,y:3,id:'house',name:'Housing Block'},tile={buildingId:'house',placedAt:13};
+  const art={active:true,x:160,y:210,displayWidth:70,displayHeight:95,frame:{name:'house3'},getBounds(){return {x:125,y:115,width:70,height:95}}};
+  const badge={type:'Text',depth:10020,active:true,visible:true,getBounds:()=>({x:129,y:94,width:62,height:14})};
+  const cam={zoom:.62,scrollX:0,scrollY:0,width:320,height:300};
+  const label=()=>({active:true,visible:true,scaleX:1,scaleY:1,x:0,y:0,type:'Text',setOrigin(){return this},setDepth(d){this.depth=d;return this},setName(n){this.name=n;return this},
+    setScale(z){this.scaleX=this.scaleY=z;return this},setPosition(x,y){this.x=x;this.y=y;return this},setVisible(v){this.visible=v;return this},
+    getBounds(){return {x:this.x-44*this.scaleX,y:this.y-18*this.scaleY,width:88*this.scaleX,height:18*this.scaleY}},destroy(){this.active=false;this.visible=false}});
+  Object.assign(s,{world:{world:{selected:{x:2,y:3},tool:{mode:'inspect'}},tile:()=>tile},snapshot:{buildings:[plot],roads:[]},
+    buildingRefs:new Map([['2,3',{image:art}]]),cameras:{main:cam},game:{canvas},children:{list:[badge],exists:o=>o.active},
+    add:{text(x,y,name,style){const v=label();v.style=style;v.text=name;items.push(v);s.children.list.push(v);return v}}});
+  s.layoutSelectedPlotName();
+  const name=s.selectedPlotLabel;assert.ok(name?.visible,'a real selected atlas building gets a readable label');
+  assert.equal(name.name,'selected-plot-name');assert.equal(name.text,'Housing Block');
+  assert.ok(Math.abs(parseFloat(name.style.fontSize)*cam.zoom*name.scaleX-13)<.6,'far projected text is 13px not 5px');
+  const overlaps=(a,b)=>a.x+a.width>b.x&&b.x+b.width>a.x&&a.y+a.height>b.y&&b.y+b.height>a.y;
+  assert.ok(!overlaps(name.getBounds(),art.getBounds())&&!overlaps(name.getBounds(),badge.getBounds()),'exact roof and existing warning are protected');
+  const before=reads;s.layoutSelectedPlotName();assert.equal(reads,before,'idle layout must not repeat DOM ownership scans');
+  cam.zoom=1.6;s.layoutSelectedPlotName();
+  assert.equal(s.selectedPlotLabel,name,'zoom reuses the one noninteractive name');
+  assert.ok(Math.abs(parseFloat(name.style.fontSize)*cam.zoom*name.scaleX-13)<.6,'near name remains readable without growing over art');
+  hit={tagName:'BUTTON'};cam.scrollX=1;s.layoutSelectedPlotName();
+  assert.equal(name.visible,false,'if nearby label is over a HUD or other control use the existing inspector instead');
+  hit=canvas;cam.scrollX=0;s.layoutSelectedPlotName();assert.equal(name.visible,true);
+  s.world.world.tool.mode='road';s.layoutSelectedPlotName();assert.equal(name.visible,false,'no selection name interferes during road editing');
+  s.world.world.tool.mode='inspect';s.layoutSelectedPlotName();assert.equal(name.visible,true);
+  s.world.world.selected=null;s.layoutSelectedPlotName();assert.equal(name.active,false,'no stale retired name on deselection');
+  assert.equal(items.length,1);
+}
+console.log('Selected name: actual final roof and badge exclusion, 13px near/far, one static object, no idle DOM scan, occlusion/tool and cleanup gates.');
