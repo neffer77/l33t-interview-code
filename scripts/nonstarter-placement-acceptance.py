@@ -1553,15 +1553,33 @@ def check_selected_plot_name(page,site,mode,out):
           const badges=s.children.list.filter(o=>o!==l&&o.type==='Text'&&o.active&&o.visible&&o.depth>=9999).map(o=>o.getBounds());
           const venues=[...s.systemVenueAnchors.values()].filter(a=>a.label?.visible).map(a=>a.label.getBounds());
           const overlaps=(a,b)=>a.x+a.width>b.x&&b.x+b.width>a.x&&a.y+a.height>b.y&&b.y+b.height>a.y;
-          return {identity:s.selectedPlotIdentity,selection:w.world.selected,lotAt:w.tile(p.x,p.y)?.placedAt,
+          const gap=5/Math.min(r.width/cam.width,r.height/cam.height)/cam.zoom;
+          const obstacles=[...artBoxes.map(b=>({kind:'art',b})),...badges.map(b=>({kind:'badge',b})),...venues.map(b=>({kind:'venue',b})),
+            ...(s.snapshot.roads||[]).map(t=>{const p=s.toWorld(t.x,t.y);return {kind:'road',b:{x:p.x-34,y:p.y-36,width:82,height:54}}}),
+            ...(s.livingCitizens||[]).filter(t=>t.sprite?.active&&t.sprite.visible!==false).map(t=>({kind:'citizen',b:t.sprite.getBounds()}))];
+          const slots=box&&roof&&[[roof.centerX,roof.y-gap],[roof.centerX,roof.y-gap-box.height-gap],[roof.centerX,roof.y-gap-2*(box.height+gap)],
+            [roof.x-gap-box.width/2,roof.centerY+box.height/2],[roof.right+gap+box.width/2,roof.centerY+box.height/2],
+            [roof.x-gap-box.width/2,roof.y-gap],[roof.right+gap+box.width/2,roof.y-gap]].map(([x,y])=>{
+            const q={x:x-box.width/2,y:y-box.height,width:box.width,height:box.height},lo=project(q.x,q.y),hi=project(q.x+q.width,q.y+q.height);
+            const collision=obstacles.filter(o=>overlaps({x:q.x-gap,y:q.y-gap,width:q.width+2*gap,height:q.height+2*gap},o.b)).map(o=>({kind:o.kind,b:plain(o.b)}));
+            const clipped=lo.x<Math.max(0,r.left)+2||lo.y<Math.max(0,r.top)+2||hi.x>Math.min(innerWidth,r.right)-2||hi.y>Math.min(innerHeight,r.bottom)-2;
+            const owner=[.08,.5,.92].flatMap(a=>[.08,.5,.92].map(b=>{const el=document.elementFromPoint(lo.x+(hi.x-lo.x)*a,lo.y+(hi.y-lo.y)*b);return el===c?'CANVAS':el?.tagName+'#'+el?.id+'.'+el?.className}));
+            return {screen:[lo.x,lo.y,hi.x,hi.y],collision,clipped,owner,legal:!collision.length&&!clipped&&owner.every(t=>t==='CANVAS')};
+          });
+          return {identity:s.selectedPlotIdentity,selection:w.world.selected,tool:w.world.tool?.mode,lotAt:w.tile(p.x,p.y)?.placedAt,slots,
+            roofScreen:roof&&[project(roof.x,roof.y),project(roof.right,roof.bottom)],gesture:window.__selectedNameGestures,
             text:l?.text,visible:!!l?.visible,render:!!l&&cam.renderList.includes(l),alpha:l?.alpha,input:!!l?.input,tween:!!l&&s.tweens.isTweening(l),
             font:l&&parseFloat(l.style.fontSize)*l.scaleX*cam.zoom*r.width/cam.width,box:plain(box),roof:plain(roof),safe,
             warning:warning&&{text:warning.text,visible:warning.visible,bounds:plain(warning.getBounds())},
             blocked:box&&[...artBoxes,...badges,...venues].some(o=>overlaps(box,o)),
             camera:[cam.scrollX,cam.scrollY,cam.zoom],canvas:plain(r),screen:a&&[a.x,a.y,b.x,b.y]};}""",lot)
     def proof():
-        page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene,l=s.selectedPlotLabel;
-          return l?.active&&l.visible&&s.cameras.main.renderList.includes(l);}""",timeout=8000)
+        try:
+            page.wait_for_function("""()=>{const s=Codeopolis.phaserCity.roads.scene,l=s.selectedPlotLabel;
+              return l?.active&&l.visible&&s.cameras.main.renderList.includes(l);}""",timeout=8000)
+        except Exception:
+            print('Selected name unavailable, exact layout and native gesture evidence:',read(),flush=True)
+            raise
         q=read()
         assert q['selection']=={'x':lot['x'],'y':lot['y']} and q['lotAt']==lot['placedAt'] and q['identity'].startswith(f'solar:{lot["x"]}:{lot["y"]}:{lot["placedAt"]}:') and q['text']==lot['name'],q
         assert q['visible'] and q['render'] and q['alpha']==1 and not q['input'] and not q['tween'] and 11<=q['font']<=15 and q['safe'] and not q['blocked'],q
@@ -1569,6 +1587,8 @@ def check_selected_plot_name(page,site,mode,out):
         assert durable()==before,(before,durable())
         return q
     initial=proof()
+    page.evaluate("""()=>{const c=Codeopolis.phaserCity.game.canvas;window.__selectedNameGestures=[];
+      for(const t of ['touchstart','touchmove','touchend','touchcancel'])c.addEventListener(t,e=>window.__selectedNameGestures.push({type:t,trusted:e.isTrusted,points:[...e.touches].map(p=>[p.clientX,p.clientY])}),{capture:true,passive:true});}""")
     device=page.context.new_cdp_session(page)
     def pinch(expand):
         fingers=page.evaluate("""p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,c=s.game.canvas,r=c.getBoundingClientRect(),cam=s.cameras.main,v=cam.worldView;
@@ -1577,14 +1597,26 @@ def check_selected_plot_name(page,site,mode,out):
             if([-48,-22,0,22,48].every(dx=>document.elementFromPoint(x+dx,y)===c))options.push({x,y,d:Math.hypot(x-cx,y-cy)});
           return options.sort((a,b)=>a.d-b.d)[0]||null;}""",lot)
         assert fingers,('No real two-touch canvas room',read())
-        pose=camera();a,b=(22,48) if expand else (48,22)
+        pose=camera()
+        def midpoint_world():
+            return page.evaluate("""p=>{const s=Codeopolis.phaserCity.roads.scene,c=s.game.canvas,cam=s.cameras.main,r=c.getBoundingClientRect(),v=cam.worldView;
+              return [v.x+(p.x-r.left)*v.width/r.width,v.y+(p.y-r.top)*v.height/r.height];}""",fingers)
+        anchor=midpoint_world();a,b=(22,48) if expand else (48,22)
         def pair(distance):return [{'x':fingers['x']-distance,'y':fingers['y'],'id':0},{'x':fingers['x']+distance,'y':fingers['y'],'id':1}]
         device.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':pair(a)})
         frame()
         device.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':pair(b)})
         frame()
         device.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});frame()
-        actual=camera();assert (actual[2]>pose[2] if expand else actual[2]<pose[2]),(pose,actual,fingers)
+        actual=camera();after_anchor=midpoint_world()
+        traces=page.evaluate('()=>window.__selectedNameGestures.slice(-8)')
+        assert (actual[2]>pose[2] if expand else actual[2]<pose[2]),(pose,actual,fingers,traces)
+        assert any(t['type']=='touchstart' and t['trusted'] and len(t['points'])==2 for t in traces) and any(t['type']=='touchmove' and t['trusted'] and len(t['points'])==2 for t in traces),(traces,pose,actual)
+        # The actual world point underneath the midpoint cannot jump by a
+        # whole tile simply from changing zoom. The focused source test
+        # separately proves exact unbounded anchor invariance.
+        print('Native selected-name pinch projection:',{'pose':pose,'actual':actual,'anchor':anchor,'after':after_anchor,'fingers':fingers,'trace':traces},flush=True)
+        assert abs(anchor[0]-after_anchor[0])<32 and abs(anchor[1]-after_anchor[1])<32,(anchor,after_anchor,pose,actual,fingers,traces)
     try:
         # If initial framing is already at minimum, first move toward near.
         if camera()[2]<=.57:pinch(True)

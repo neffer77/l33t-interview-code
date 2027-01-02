@@ -99,3 +99,18 @@ assert.equal(refreshing.terrainSprites.length,0);
   assert.equal(items.length,1);
 }
 console.log('Selected name: actual final roof and badge exclusion, 13px near/far, one static object, no idle DOM scan, occlusion/tool and cleanup gates.');
+
+// Phaser scroll is centered at viewport/2. A native pinch must preserve
+// the selected world point under the moving finger midpoint, not jump
+// toward the upper left as zoom changes.
+{
+  const s=new C.PhaserCityScene(),cam={zoom:.55,scrollX:104,scrollY:74,width:320,height:287,setZoom(z){this.zoom=z;}};
+  s.cameras={main:cam};s.world={world:{camera:{}}};
+  const world=(x,y)=>[cam.scrollX+cam.width/2+(x-cam.width/2)/cam.zoom,cam.scrollY+cam.height/2+(y-cam.height/2)/cam.zoom];
+  const a={x:88,y:95},b={x:132,y:95},anchor=world(110,95);
+  s.beginPinch(a,b);s.updatePinch({x:72,y:112},{x:168,y:112});
+  const landed=world(120,112);
+  assert.ok(landed.every((v,i)=>Math.abs(v-anchor[i])<1e-8),JSON.stringify({anchor,landed,zoom:cam.zoom}));
+  assert.equal(s.world.world.camera.panX,-cam.scrollX);
+}
+console.log('Native pinch: translated midpoint preserves the exact centered world anchor during zoom.');
