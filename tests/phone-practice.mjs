@@ -517,6 +517,51 @@ assert.equal(mergeListsBrief.correct,'compare-current');
 const mergeListsOps=approach.mergeListsOps;
 assert.deepEqual(Array.from(mergeListsOps.steps,s=>s.correct),['shared-sentinel','both-heads','take-left','take-right','advance-tail','attach-chain','return-head']);
 const mergeListsParts=mergeListsOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const mergeListDiagrams=Array.from(mergeListsOps.steps,step=>({id:step.id,code:step.choices.find(c=>c[0]===step.correct)[1],diagram:step.listTrace}));
+assert.ok(mergeListDiagrams.every(s=>s.diagram),'every existing merge card needs a concrete pointer diagram');
+const mergeDiagramOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,textwrap
+steps=json.loads(sys.argv[1])
+class ListNode:
+    def __init__(self,val=0,next=None):self.val=val;self.next=next
+for step in steps:
+    d=step['diagram']; before=d['before']; expected=d['after']
+    original={k:ListNode(v if v is not None else 0) for k,v,_ in before['nodes']}
+    for k,v,n in before['nodes']:original[k].next=original[n] if n else None
+    env={'ListNode':ListNode}
+    for k,n in before['refs'].items():env[k]=original[n] if n else None
+    code=textwrap.dedent(step['code'])
+    if step['id']=='guard':
+        # Execute the exact loop guard, one iteration at most.
+        env['condition']=False
+        exec(code+'\n    condition=True\n    break',env)
+        assert env['condition']==expected['condition']
+    elif step['id']=='right':
+        exec('if list1.val<=list2.val:\n    pass\n'+code,env)
+    elif step['id']=='finish':
+        exec('def result():\n    '+code,env)
+        returned=env['result']()
+        assert returned is (original[expected['returned']] if expected['returned'] else None)
+    else:exec(code,env)
+    byid={v:k for k,v in original.items()}
+    if step['id']=='dummy':
+        fresh=env['dummy'];assert fresh is env['tail'] and fresh not in byid
+        byid[fresh]='S';original['S']=fresh
+    assert sorted(original)==sorted(k for k,_,_ in expected['nodes'])
+    for k,val,n in expected['nodes']:
+        assert original[k].val==(0 if val is None else val)
+        assert original[k].next is (original[n] if n else None),(step['id'],k,n)
+    for k,n in expected['refs'].items():assert env[k] is (original[n] if n else None),(step['id'],k,n)
+    assert len(set(original.values()))==len(original)
+    assert all(obj is original[k] for obj,k in byid.items())
+# The two equal-valued nodes remain distinct, and the left splice retains
+# A.next=C until a later append overwrites that link.
+left=next(s for s in steps if s['id']=='left')['diagram']['after']
+assert ['A',1,'C'] in left['nodes'] and ['B',1,'D'] in left['nodes']
+assert left['refs']=={'dummy':'S','tail':'S','list1':'C','list2':'B'}
+print('Seven independent CPython merge diagram states: exact original node identities, all next edges and variable references.')
+`,JSON.stringify(mergeListDiagrams)],{encoding:'utf8'});
+assert.equal(mergeDiagramOracle.status,0,mergeDiagramOracle.stderr);console.log(mergeDiagramOracle.stdout.trim());
 const mergeListsOracle=spawnSync('python3',['-c',String.raw`
 import json,sys
 from itertools import combinations_with_replacement

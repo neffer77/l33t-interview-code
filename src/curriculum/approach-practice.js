@@ -3781,8 +3781,27 @@
       ['drop-equals', 'Keep one node for each distinct value, then sort the unique values', 'Equal shipment values are still distinct nodes. Deduplication loses required nodes, and sorting copied values is not the constant-extra-space pointer approach.'],
     ],
   };
+  // Identity-labelled examples for the seven existing operations. No
+  // replacement nodes are introduced except the single dummy sentinel.
+  // The canonical after-state is shown only after a response.
+  function mergeListTrace(nodes,refs,operation) {
+    const before={nodes,refs},after={nodes:nodes.map(n=>[...n]),refs:{...refs}};
+    const link=(node,next)=>{after.nodes.find(n=>n[0]===node)[2]=next};
+    const next=node=>after.nodes.find(n=>n[0]===node)?.[2]??null;
+    switch(operation){
+      case 'dummy':after.nodes.unshift(['S',null,null]);after.refs.dummy=after.refs.tail='S';break;
+      case 'guard':after.condition=!!(refs.list1&&refs.list2);break;
+      case 'left':link(refs.tail,refs.list1);after.refs.list1=next(refs.list1);break;
+      case 'right':link(refs.tail,refs.list2);after.refs.list2=next(refs.list2);break;
+      case 'tail':after.refs.tail=next(refs.tail);break;
+      case 'remaining':link(refs.tail,refs.list1||refs.list2);break;
+      case 'finish':after.returned=next(refs.dummy);break;
+    }
+    return {before,after};
+  }
   const mergeListsOps = operations([
     {
+      listTrace: mergeListTrace([['A',1,'C'],['C',4,null],['B',2,'D'],['D',3,null]],{list1:'A',list2:'B'},'dummy'),
       id: 'dummy', title: 'Create one dummy node and share it with the tail',
       question: 'The output chain is initially empty. Which declaration creates a single sentinel so tail can append the first genuine node without a special head case?',
       before: 'list1: A(1) → C(4) → None\nlist2: B(2) → D(3) → None', correct: 'shared-sentinel',
@@ -3793,6 +3812,7 @@
       ],
     },
     {
+      listTrace: mergeListTrace([['B',2,'D'],['D',3,null]],{list1:null,list2:'B'},'guard'),
       id: 'guard', title: 'Compare values only while both current nodes exist',
       question: 'The left list is exhausted but the right still has B(2) → D(3). The comparison body reads both .val attributes. Which loop guard safely stops comparing when either reference is None?',
       before: 'list1 = None; list2 → B(2) → D(3) → None', correct: 'both-heads',
@@ -3803,6 +3823,7 @@
       ],
     },
     {
+      listTrace: mergeListTrace([['S',null,null],['A',1,'C'],['C',4,null],['B',1,'D'],['D',3,null]],{dummy:'S',tail:'S',list1:'A',list2:'B'},'left'),
       id: 'left', title: 'Attach the actual left node and advance its pointer',
       question: 'The current heads both have value 1, but are different node objects A and B. For the exact Assemble approach, ties choose the left list first. Which block uses the actual A node and preserves its next reference for the next comparison?',
       before: 'tail → dummy; list1 → A(1) → C(4); list2 → B(1) → D(3)', correct: 'take-left',
@@ -3813,6 +3834,7 @@
       ],
     },
     {
+      listTrace: mergeListTrace([['S',null,'A'],['A',1,'C'],['C',4,null],['B',1,'D'],['D',3,null]],{dummy:'S',tail:'A',list1:'C',list2:'B'},'right'),
       id: 'right', title: 'Otherwise attach the right node and advance only the right',
       question: 'The output tail is A(1). Current left C has value 4 and current right B has value 1. Which else block attaches B without skipping C or losing D behind B?',
       before: 'tail → A; list1 → C(4); list2 → B(1) → D(3)', correct: 'take-right',
@@ -3823,6 +3845,7 @@
       ],
     },
     {
+      listTrace: mergeListTrace([['S',null,'A'],['A',1,'C'],['C',4,null],['B',1,'D'],['D',3,null]],{dummy:'S',tail:'S',list1:'C',list2:'B'},'tail'),
       id: 'tail', title: 'Move the output tail to the node just attached',
       question: 'We just set dummy.next to A and advanced the left input to C. The output tail variable still points to the dummy. Which line prepares it to append the next smallest node after A?',
       before: 'dummy.next → A; tail → dummy; list1 → C; list2 → B', correct: 'advance-tail',
@@ -3833,6 +3856,7 @@
       ],
     },
     {
+      listTrace: mergeListTrace([['B',2,null],['D',3,'E'],['E',5,null]],{tail:'B',list1:null,list2:'D'},'remaining'),
       id: 'remaining', title: 'Attach the entire remaining sorted chain',
       question: 'The merged prefix ends at B(2). The left input is None, and the right input points to D(3) → E(5) → None. Which line attaches the rest in constant extra space, including both nodes?',
       before: 'tail → B(2); list1 = None; list2 → D(3) → E(5) → None', correct: 'attach-chain',
@@ -3843,6 +3867,7 @@
       ],
     },
     {
+      listTrace: mergeListTrace([['S',null,'A'],['A',1,'B'],['B',1,'D'],['D',3,'C'],['C',4,null]],{dummy:'S',tail:'D',list1:'C',list2:null},'finish'),
       id: 'finish', title: 'Return the actual merged head, not the sentinel or tail',
       question: 'The dummy now points to the beginning of the merged chain. If both inputs were empty, dummy.next would still be None. Which return works for both cases?',
       before: 'dummy → A(1) → B(1) → D(3) → C(4) → None', correct: 'return-head',

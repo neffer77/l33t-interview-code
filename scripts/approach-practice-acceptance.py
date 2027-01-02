@@ -4146,7 +4146,7 @@ def verify_merge_lists_operations(browser,args):
             def boundary():
                 return page.evaluate("""()=>({current:state.current,money:state.money,research:state.research,hints:state.hints,
                   daily:state.daily.progress,rewards:state.codingRewards?.history||[],resources:Codeopolis.ConceptResources?.balances(state)||{},
-                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1')})""")
+                  scratch:localStorage.getItem('codeopolis.unaidedPython.v1'),dispatch:localStorage.getItem('codeopolis.dispatchTransfer.v1'),due:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('codeopolis.missedOperation.v1.')).map(k=>[k,localStorage.getItem(k)]))})""")
             before=progress(page); ledger=boundary()
             entry.tap()
             panel.get_by_role('button',name='Show choices',exact=True).tap()
@@ -4161,6 +4161,27 @@ def verify_merge_lists_operations(browser,args):
             choices=panel.locator('[data-merge-lists-choice]')
             trace=panel.locator('[data-merge-lists-trace]')
             reveal=panel.get_by_role('button',name='Show choices',exact=True)
+            after=panel.locator('[data-merge-list-figure="after"]')
+            def diagram(phase,refs,links,values=None):
+                figure=panel.locator(f'[data-merge-list-figure="{phase}"]')
+                expect(figure).to_be_visible()
+                figure.scroll_into_view_if_needed()
+                info=figure.evaluate("""f=>{const r=f.getBoundingClientRect(),s=document.querySelector('#challengeTab'),sr=s.getBoundingClientRect();
+                  const check=n=>{const b=n.getBoundingClientRect();return b.width>25&&b.height>16&&n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1&&b.left>=r.left&&b.right<=r.right;};
+                  const ns=[...f.querySelectorAll('[data-merge-list-node]')],ps=[...f.querySelectorAll('[data-merge-list-ref]')];
+                  return {links:Object.fromEntries(ns.map(n=>[n.dataset.mergeListNode,n.dataset.mergeListNext])),values:Object.fromEntries(ns.map(n=>[n.dataset.mergeListNode,n.dataset.mergeListValue])),
+                    refs:Object.fromEntries(ps.map(n=>[n.dataset.mergeListRef,n.dataset.mergeListTarget])),unique:new Set(ns.map(n=>n.dataset.mergeListNode)).size===ns.length,
+                    fit:ns.every(check)&&ps.every(check)&&r.left>=Math.max(0,sr.left)-1&&r.right<=Math.min(innerWidth,sr.right)+1,
+                    overflow:s.scrollWidth>s.clientWidth+1||f.scrollWidth>f.clientWidth+1,controls:!!f.querySelector('button,input,select,a'),text:f.textContent};}""")
+                assert info['refs']==refs and info['links']==links and info['unique'] and info['fit'] and not info['overflow'] and not info['controls'],info
+                if values is not None:assert info['values']==values,info
+                if phase=='before':
+                    assert 'Correct operation' not in info['text'],info
+                    expect(after).to_have_count(0)
+                return info
+            chain={'A':'C','C':'None','B':'D','D':'None'}
+            left_values={'S':'sentinel','A':'1','C':'4','B':'1','D':'3'}
+            diagram('before',{'list1':'A','list2':'B'},chain,{'A':'1','C':'4','B':'2','D':'3'})
             def choose(key):
                 b=panel.locator(f'[data-merge-lists-choice="{key}"]')
                 b.scroll_into_view_if_needed()
@@ -4174,8 +4195,11 @@ def verify_merge_lists_operations(browser,args):
                 assert page.evaluate('()=>window.__mergeListsChoiceTouch')=={'trusted':True,'key':key}
             expect(choices).to_have_count(0); reveal.tap(); choose('two-sentinels')
             expect(trace).to_contain_text('wrong: two disconnected sentinel nodes')
+            diagram('after',{'list1':'A','list2':'B','dummy':'S','tail':'S'},{'S':'None',**chain})
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('shared-sentinel');expect(trace).to_contain_text('dummy = tail → sentinel → None')
+            diagram('after',{'list1':'A','list2':'B','dummy':'S','tail':'S'},{'S':'None',**chain})
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('either-head')
             expect(trace).to_contain_text('wrong: tries to read None.val')
@@ -4184,34 +4208,49 @@ def verify_merge_lists_operations(browser,args):
             PHONE.show_challenge(page)
             expect(trace).to_contain_text('wrong: tries to read None.val')
             expect(panel.get_by_role('status')).to_contain_text('raises AttributeError')
+            diagram('after',{'list1':'None','list2':'B'},{'B':'D','D':'None'})
+            expect(after.locator('[data-merge-list-condition]')).to_have_attribute('data-merge-list-condition','false')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('both-heads');expect(trace).to_contain_text('loop stops; right chain remains intact')
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            diagram('before',{'dummy':'S','tail':'S','list1':'A','list2':'B'},{'S':'None',**chain},left_values)
             expect(choices).to_have_count(0); reveal.tap(); choose('advance-before-link')
             expect(trace).to_contain_text('wrong: attaches C(4); loses A(1)')
+            diagram('after',{'dummy':'S','tail':'S','list1':'C','list2':'B'},{'S':'A',**chain},left_values)
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
+            expect(after).to_have_count(0)
             choose('take-left');expect(trace).to_contain_text('dummy.next → A; list1 → C; list2 → B')
+            diagram('after',{'dummy':'S','tail':'S','list1':'C','list2':'B'},{'S':'A',**chain},left_values)
+            if args.out:
+                args.out.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(args.out/f'merge-linked-nodes-{width}-splice.png'))
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('advance-both')
             expect(trace).to_contain_text('wrong: C is skipped')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('take-right');expect(trace).to_contain_text('A.next → B; list1 → C; list2 → D')
+            diagram('after',{'dummy':'S','tail':'A','list1':'C','list2':'D'},{'S':'A',**chain,'A':'B'},left_values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
+            diagram('before',{'dummy':'S','tail':'S','list1':'C','list2':'B'},{'S':'A',**chain},left_values)
             expect(choices).to_have_count(0); reveal.tap(); choose('tail-stays')
             expect(trace).to_contain_text('wrong: tail stays at dummy')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('advance-tail');expect(trace).to_contain_text('tail → A')
+            diagram('after',{'dummy':'S','tail':'A','list1':'C','list2':'B'},{'S':'A',**chain},left_values)
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('remaining-and')
             expect(trace).to_contain_text('wrong: tail.next = None')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('attach-chain');expect(trace).to_contain_text('B.next → D → E → None')
+            diagram('after',{'tail':'B','list1':'None','list2':'D'},{'B':'D','D':'E','E':'None'})
             panel.get_by_role('button',name='Next operation',exact=True).tap()
             expect(choices).to_have_count(0); reveal.tap(); choose('return-dummy')
             expect(trace).to_contain_text('wrong: returns sentinel then real nodes')
             panel.get_by_role('button',name='Try this step again',exact=True).tap()
             choose('return-head');expect(trace).to_contain_text('empty inputs return None')
             expect(panel.get_by_role('status')).to_contain_text('O(n+m) time, O(1) extra space')
+            diagram('after',{'dummy':'S','tail':'D','list1':'C','list2':'None'},{'S':'A','A':'B','B':'D','D':'C','C':'None'},left_values)
+            expect(after.locator('[data-merge-list-returned]')).to_have_attribute('data-merge-list-returned','A')
             if args.out:
                 args.out.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(args.out/f'merge-two-lists-{width}-trace.png'))
