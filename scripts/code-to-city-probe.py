@@ -3512,7 +3512,7 @@ def check_road_planner(page, plot, out, reduced):
         sample="requireVisible=>{const rows=("+residents+")();"+"""if(rows.length!==1)return null;
           const r=rows[0];
           if(r.generation!==r.spriteGeneration||!Number.isFinite(r.energy)
-            ||Math.abs(r.alpha-(.72+r.energy*.0028))>=1e-8||Math.abs(r.scale[0]-(.9+r.energy/250))>=1e-8)return null;
+            ||Math.abs(r.alpha-Math.max(.95,.72+r.energy*.0028))>=1e-8||Math.abs(r.scale[0]-Math.max(1.2,.9+r.energy/250))>=1e-8)return null;
           if(requireVisible&&(!r.submitted||!r.canvasOwn||!r.inCanvas||!r.inViewport))return null;
           return structuredClone(r);}"""
         try:r=page.wait_for_function(sample,arg=visible,timeout=6000).json_value()
@@ -3521,8 +3521,8 @@ def check_road_planner(page, plot, out, reduced):
             raise
         assert r['home']['id']=='house' and r['home']['x']==plot['x'] and r['home']['y']==plot['y'] and r['home']['placedAt']==page.evaluate('p=>Codeopolis.game.world.tile(p.x,p.y).placedAt',plot),r
         # Exact intentional profile values, independently of renderer setters.
-        # Quiet begins at 0.72 opacity and 0.9 scale, not an invisible sprite.
-        assert 0<=r['energy']<=100 and abs(r['alpha']-(.72+r['energy']*.0028))<1e-8 and all(abs(z-(.9+r['energy']/250))<1e-8 for z in r['scale']),r
+        # Real street residents have a legible quiet-state floor; the legacy NPC profile is unchanged.
+        assert 0<=r['energy']<=100 and abs(r['alpha']-max(.95,.72+r['energy']*.0028))<1e-8 and all(abs(z-max(1.2,.9+r['energy']/250))<1e-8 for z in r['scale']),r
         assert r['visible'] and r['flags']==r['mask']==15 and r['willRender'] and min(r['size'])>0 and r['owned'] and r['trueRoad'] and r['frame'].startswith('cit-') and r['count']<=min(10,r['population']),r
         assert len(r['path'])==path_len and r['step']==(path_len>1 and not reduced),r
         assert r['generation']==r['spriteGeneration'],r
@@ -3595,7 +3595,7 @@ def check_road_planner(page, plot, out, reduced):
           return {invalidated:true};
         }''')
         assert proof.get('changed',0)>=6 and not proof['hiddenSubmitted'] and proof['renderedAgain'] and proof['visible'] and proof['flags']==15,proof
-        assert abs(proof['alpha']-(.72+proof['energy']*.0028))<1e-8 and abs(proof['scale']-(.9+proof['energy']/250))<1e-8 and proof['initialAlpha']==proof['alpha'] and proof['initialScale']==proof['scale'],proof
+        assert abs(proof['alpha']-max(.95,.72+proof['energy']*.0028))<1e-8 and abs(proof['scale']-max(1.2,.9+proof['energy']/250))<1e-8 and proof['initialAlpha']==proof['alpha'] and proof['initialScale']==proof['scale'],proof
         return proof
     def no_resident():
         page.wait_for_function('''() => {
@@ -3669,17 +3669,19 @@ def check_road_planner(page, plot, out, reduced):
         expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
         resident_ready(visible=False)
         length=1
-        if page.viewport_size=={'width':390,'height':500}:
+        if phone_art:
             # A second real street cell enables a gentle stroll along the
             # painted edge, not through the house or unrelated road stubs.
             neighbor=page.wait_for_function('''p=>{
               const C=Codeopolis,s=C.phaserCity.roads.scene,w=C.game.world,cam=s.cameras.main,box=s.game.canvas.getBoundingClientRect(),v=cam.worldView;
               for(const n of w.neighbors(p.x,p.y)){
                 if(!w.canSetRoad(n.x,n.y,true).ok||w.tile(n.x,n.y)?.road)continue;
-                const z=s.toWorld(n.x,n.y),px=Math.round(box.left+(z.x-v.x)/v.width*box.width),py=Math.round(box.top+(z.y-v.y)/v.height*box.height);
-                if(document.elementFromPoint(px,py)!==s.game.canvas)continue;
-                const mapped=cam.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY)),t=s.fromWorld(mapped.x,mapped.y);
-                if(t.x===n.x&&t.y===n.y)return {...n,px,py};
+                for(const [dx,dy] of [[0,0],[-.24,0],[.24,0],[0,-.24],[0,.24],[-.24,-.24],[.24,.24]]){
+                  const z=s.toWorld(n.x+dx,n.y+dy),px=Math.round(box.left+(z.x-v.x)/v.width*box.width),py=Math.round(box.top+(z.y-v.y)/v.height*box.height);
+                  if(document.elementFromPoint(px,py)!==s.game.canvas)continue;
+                  const mapped=cam.getWorldPoint(s.scale.transformX(px+scrollX),s.scale.transformY(py+scrollY)),t=s.fromWorld(mapped.x,mapped.y);
+                  if(t.x===n.x&&t.y===n.y)return {...n,px,py};
+                }
               }return null;
             }''',arg=first,timeout=6000).json_value()
             map_tap_road(page,neighbor['px'],neighbor['py'],True)

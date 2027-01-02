@@ -50,11 +50,11 @@ assert.equal(locals.length,1);assert.ok(locals[0].neighborhood);
 assert.equal(tweens.length,1);assert.equal(tweens[0].repeat,-1);
 tweens[0].targets.t=.5;tweens[0].onUpdate();assert.equal(locals[0].sprite.x,80);
 assert.equal(locals[0].sprite.input,undefined);
-assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);assert.equal(locals[0].sprite.scaleX,.9);
+assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.95);assert.equal(locals[0].sprite.scaleX,1.2);
 const old=locals[0].sprite;reduced=true;
 locals=L.spawn(scene,streets);
 assert.ok(!old.active);assert.equal(tweens.length,0);assert.equal(locals[0].sprite.x,64);
-assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.72);
+assert.equal(locals[0].step,undefined);assert.equal(locals[0].sprite.visible,true);assert.equal(locals[0].sprite.alpha,.95);
 // Renderer-generation counterexample: the former browser split sample
 // could pass on generation A and fail on the newly constructed B before B's
 // next real render. Actual spawn owns the recreation; the mock camera roster
@@ -112,7 +112,15 @@ assert.equal(parkLocals.length,1);assert.ok(parkLocals[0].parkVisitor&&!parkLoca
 assert.equal(parkLocals[0].activity,'resting');assert.equal(parkLocals[0].step,undefined);
 assert.equal(parkLocals[0].sprite.input,undefined);assert.equal(tweens.length,0);
 const one={...shared,populationSummary:{population:1}};
-const onePlan=L.localPlans(one);assert.equal(onePlan.length,1);assert.equal(onePlan[0].park.placedAt,2,'A single real decorative visitor may spend the day at accessible recreation rather than display a second person');
+const onePlan=L.localPlans(one);assert.equal(onePlan.length,1);
+assert.equal(onePlan[0].home?.placedAt,1,'A valid two-road walker must not lose the sole decorative share to a Park');
+assert.equal(onePlan[0].path.length,2);
+const staticCity={...one,roads:[{x:3,y:2},{x:7,y:2}]};
+assert.equal(L.localPlans(staticCity)[0].park?.placedAt,2,'Park can still share stationary-only budget');
+const alternate={populationSummary:{population:1},roads:[{x:3,y:2},{x:1,y:2},{x:0,y:2}],buildings:[home(2,2)]};
+assert.deepEqual(L.neighborhoodPlans(alternate)[0].path.map(k).join(';'),'1,2;0,2','Prefer real walking access over isolated foreground doorway');
+const laterWalk={populationSummary:{population:1},roads:[{x:2,y:1},{x:4,y:4},{x:5,y:4}],buildings:[home(1,1,1),home(3,4,2)]};
+assert.equal(L.neighborhoodPlans(laterWalk)[0].home.placedAt,2,'A static early home must not consume the sole budget of a valid walker');
 const moved={...parkCity,buildings:[park(5,2,73)]};
 assert.equal(L.parkVisitorPlans(moved)[0].park.x,5);assert.equal(L.parkVisitorPlans(moved)[0].park.placedAt,73);assert.equal(L.parkVisitorPlans({...moved,roads:[{x:3,y:2}]}).length,0);
 const oldVisitor=parkLocals[0].sprite;

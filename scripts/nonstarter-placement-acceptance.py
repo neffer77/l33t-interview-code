@@ -516,6 +516,27 @@ def check_park_visitor(page,out,mode):
     }"""
     def roads():
         return page.evaluate(aim,park)
+    # The farm recipe fixture can leave a real House walker eligible.
+    # Isolate the original Park-only visual test with genuine visible road
+    # erases, not an artificial population/budget. After proving Park, add
+    # a real two-cell House walk back with the same city's Park still connected.
+    house=page.evaluate("""()=>{const w=Codeopolis.game.world,b=w.placedBuildings().find(b=>b.id==='house');
+      return {id:b.id,x:b.x,y:b.y,placedAt:b.tile.placedAt}}""")
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True))
+    def locate_house():
+        panel=open_directory(page)
+        directory_touch(page,panel.get_by_role('button',name=f'Locate Housing Block at plot {house["x"]}, {house["y"]}',exact=True))
+        close_manager(page)
+    locate_house();directory_touch(page,road)
+    for _ in range(4):
+        occupied=[e for e in page.evaluate(aim,house) if e['road']]
+        if not occupied:break
+        point=next((e for e in occupied if e['point']),None)
+        assert point,('House fixture road must be reachable after Locate',house,occupied)
+        tap_road(page,point['point']['px'],point['point']['py'])
+        page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=point,timeout=6000)
+    assert not any(e['road'] for e in page.evaluate(aim,house))
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True));locate_park();directory_touch(page,road)
     # Native exact erase of any already adjacent road (from the prior farm
     # recipe fixture), then choose a physically owned adjoining cell.
     for _ in range(4):
@@ -630,6 +651,39 @@ def check_park_visitor(page,out,mode):
     now=stable_state()
     assert now==stable,(stable,now)
     print('Actual earned commissioned Park, native road connection/erase/Undo, cold and moved/restored exact visitor, real population and visible pixels (existing farm fixture disclosed):',page.viewport_size,mode,entered,pixels,saved,flush=True)
+    # Both genuine venues now coexist. The House gets a road segment by
+    # deliberate trusted edits, and no Park visitor can displace its walker.
+    locate_house();directory_touch(page,road)
+    points=page.evaluate(aim,house)
+    first=next((e for e in sorted(points,key=lambda r:(-(r['x']+r['y']),r['x'])) if e['point'] and not e['road']),None)
+    assert first,('No visible real House doorstep',house,points)
+    tap_road(page,first['point']['px'],first['point']['py'])
+    page.wait_for_function("p=>!!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=first,timeout=6000)
+    adjacent=page.evaluate(aim,first)
+    second=next((e for e in adjacent if e['road']),None)
+    if not second:
+        second=next((e for e in adjacent if e['point'] and not e['road']),None)
+        assert second,('No visible second road adjacent to real House doorstep',first,adjacent)
+        tap_road(page,second['point']['px'],second['point']['py'])
+        page.wait_for_function("p=>!!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=second,timeout=6000)
+    directory_touch(page,hud.get_by_role('button',name='Done',exact=True))
+    mixed=page.wait_for_function("""p=>{const C=Codeopolis,s=C.phaserCity.roads.scene,w=C.game.world,cam=s.cameras.main,box=s.game.canvas.getBoundingClientRect();
+      const c=s.livingCitizens?.find(c=>c.neighborhood&&c.home?.placedAt===p.house.placedAt&&c.route.length===2),v=c?.sprite;
+      if(!v?.active||!v.visible||!cam.renderList.includes(v))return null;
+      const r=cam.worldView,px=box.left+(v.x-r.x)/r.width*box.width,py=box.top+(v.y-r.y)/r.height*box.height;
+      if(document.elementFromPoint(px,py)!==s.game.canvas)return null;
+      return {home:c.home,path:c.route,road:c.route.every(r=>w.tile(r.x,r.y)?.road),parkRoad:w.buildingServiceStatus(p.park.x,p.park.y).roadConnected,
+        walking:!!c.step&&s.tweens.isTweening(c.step),xy:[v.x,v.y],alpha:v.alpha,scale:v.scaleX,canvas:document.elementFromPoint(px,py)===s.game.canvas,
+        input:!!v.input,population:C.PopulationSimulation.summary(state,w).population,count:s.livingCitizens.length,budget:C.LivingCityCitizens.populationFor(s.snapshot)};}""",arg={'house':house,'park':park},timeout=10000).json_value()
+    assert mixed['home']==house and mixed['road'] and mixed['parkRoad'] and mixed['canvas'] and not mixed['input'] and mixed['alpha']>=.95 and mixed['scale']>=1.2 and mixed['count']<=mixed['budget']<=mixed['population'],mixed
+    assert mixed['walking']==(mode=='normal'),mixed
+    assert abs(mixed['path'][0]['x']-mixed['path'][1]['x'])+abs(mixed['path'][0]['y']-mixed['path'][1]['y'])==1,mixed
+    if mode=='normal':
+        page.wait_for_function("""p=>{const c=Codeopolis.phaserCity.roads.scene.livingCitizens.find(c=>c.neighborhood&&c.home?.placedAt===p.house.placedAt);
+          return c&&Math.hypot(c.sprite.x-p.xy[0],c.sprite.y-p.xy[1])>1}""",arg={'house':house,'xy':mixed['xy']},timeout=7000)
+    assert stable_state()==stable
+    print('Actual earned House and Park coexist, trusted connected roads, exact prioritized visible resident and shared population budget:',page.viewport_size,mode,mixed,flush=True)
+    snap(page,out,f'house-park-walker-{page.viewport_size["width"]}-{mode}.png')
 
 def check_offscreen_completion_journal(page,paid,out,mode):
     # Actual earned paid inventory, no timer manipulation, synthetic
