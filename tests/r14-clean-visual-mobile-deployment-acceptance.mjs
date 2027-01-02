@@ -61,6 +61,12 @@ assert.match(acceptance,/Non-city panels consume City viewport/,'external interv
 assert.match(acceptance,/Economy status renders an object instead of a numeric warning count/,'object-string economy regressions must fail player acceptance');
 assert.match(acceptance,/r14-empty-land > :not\(canvas\)/,'empty-land City must suppress every non-renderer Phaser overlay');
 assert.match(acceptance,/r14-build-ready > :not\(canvas\):not\(\.p1-catalog\)/,'build-ready City must keep only the renderer and Build catalog');
+// An ordinary paid inventory tool can legitimately coexist with the first
+// build-ready shell (e.g. a legacy save or the explicit R14 geometry fixture).
+// Never hide its only confirmation action or falsely classify it as a
+// judged starter. The empty land and unrelated HUD guards stay unchanged.
+assert.match(acceptance,/r14-build-ready > :not\(canvas\):not\(\.p1-catalog\):not\(\.p1-placement-hud--starter\):not\(\.p1-placement-hud--paid\)\s*\{display:none!important\}/,'build-ready must allow the active paid placement HUD');
+assert.match(acceptance,/r14-first-run \[class\*="-hud"\]:not\(\.p1-placement-hud--starter\):not\(\.p1-placement-hud--paid\)/,'first-run guard must not override paid placement visibility');
 assert.match(acceptance,/r14-first-run-state/,'first-run state must suppress migrated legacy City chrome');
 assert.match(acceptance,/codingViewportHealthy/,'coding viewport acceptance must be explicit and reusable');
 assert.match(acceptance,/Coding surface is too small for/,'undersized code/editor surfaces must fail acceptance');
