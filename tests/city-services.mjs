@@ -246,11 +246,42 @@ powerWorld.placeBuilding('house',1,1,{construction:false});powerWorld.placeBuild
 const statusAt=()=>C.PlotServiceStatus.describe(powerWorld.buildingServiceStatus(1,1),true);
 let service=statusAt();
 if(service.power.label!=='No powered road'||service.road.label!=='No road access'||service.action!=='road')throw Error('disconnected plot must not show nominal city power');
+if(!service.breakdown||service.breakdown.road!==.58||service.breakdown.power!==.35||
+   service.breakdown.raw!==.58*.35||service.breakdown.minimum!==.25||service.breakdown.efficiency!==.25)
+  throw Error('The actual disconnected service floor needs exact explanatory factors');
+if(!service.breakdown.text.includes('Road 58%')||!service.breakdown.text.includes('Power 35%')||
+   !service.breakdown.text.includes('minimum 25%')||service.capacityReview)
+  throw Error('Explain the minimum without inventing another shortage');
 powerWorld.setRoad(1,2,true);service=statusAt();
 if(service.road.label!=='Road connected'||service.power.label!=='No powered road'||service.action!=='power')throw Error('road alone does not deliver power');
 for(let x=2;x<=5;x++)powerWorld.setRoad(x,2,true);
 service=statusAt();if(service.power.label!=='Powered road · 100%'||service.action)throw Error('actual connected local generator must clear warning');
+if(service.breakdown||service.capacityReview)throw Error('Healthy commissioned plots should not show a redundant service breakdown');
+const priorPower=JSON.stringify(powerState);
+powerState.population=120;const crowdedPlot=statusAt();
+if(crowdedPlot.capacityReview?.kind!=='housing'||crowdedPlot.capacityReview.rows[0].demand!==120||
+   crowdedPlot.capacityReview.rows[0].available!==powerWorld.cityServiceSummary().housingCapacity||
+   !crowdedPlot.breakdown.text.includes('Housing'))
+  throw Error('Actual city housing pressure must explain the plot factor and direct review');
+powerState.population=12;if(JSON.stringify(powerState)!==priorPower)throw Error('Service review projection changed the live fixture');
 if(C.PlotServiceStatus.describe(powerWorld.buildingServiceStatus(1,1),false)!==null)throw Error('do not advertise finished service during construction');
+// A deliberately small real connected generator and multiple real
+// placed consumer fixtures exercise both capacity kinds without fake UI.
+BUILDINGS.push({id:'tiny-grid',name:'Fixture Grid',district:'infrastructure',cost:100,powerSupply:1});
+const capacityState={money:1000,population:1,buildings:['house','tiny-grid',...Array(8).fill('lab')],world:{width:10,height:6,migrated:true}};
+const capacityWorld=new(C.get('WorldSystem'))(capacityState);C.game={state:capacityState,world:capacityWorld};
+capacityWorld.placeBuilding('house',1,1,{construction:false});
+capacityWorld.placeBuilding('tiny-grid',3,1,{construction:false});
+for(let x=0;x<8;x++)capacityWorld.placeBuilding('lab',x,4,{construction:false});
+for(let x=0;x<8;x++)capacityWorld.setRoad(x,3,true);
+for(let x=1;x<3;x++)capacityWorld.setRoad(x,2,true);
+const constrained=C.PlotServiceStatus.describe(capacityWorld.buildingServiceStatus(1,1),true);
+if(constrained.capacityReview?.kind!=='power'||!constrained.capacityReview.rows.some(r=>r.kind==='workforce')||
+   constrained.capacityReview.rows[0].demand!==capacityWorld.infrastructureNetwork().powerDemand||
+   !constrained.capacityReview.text.includes('including minimum'))
+  throw Error('Real connected grid/workforce shortfall needs exact quantities: '+JSON.stringify(constrained));
+C.game={state:powerState,world:powerWorld};
+console.log('Actual service factor products and capacity review: minimum, healthy/unfinished exclusions, exact connected grid, workforce floor and housing gap.');
 const source=fs.readFileSync('src/civilization/building-management-ui.js','utf8');
 if(!source.includes('C.PlotServiceStatus')||!source.includes('data-plot-service-action'))throw Error('actual inspector must use exact plot status and action');
 console.log('Exact finished plot road and distributed power status: OK');

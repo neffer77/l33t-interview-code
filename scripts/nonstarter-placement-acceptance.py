@@ -1303,6 +1303,12 @@ def check_crew_queue(page,paid,out,mode):
     # marker is noninteractive over its real sprite and owns actual Canvas.
     panel=open_directory(page);target_lamp=lots[1]
     directory_touch(page,panel.get_by_role('button',name=f'Locate Wind Farm at plot {target_lamp["x"]}, {target_lamp["y"]}',exact=True))
+    service=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,m=document.querySelector('#p1BuildingManager'),st=w.buildingServiceStatus(p.x,p.y),v=C.PlotServiceStatus.describe(st,true);
+      return {at:w.tile(p.x,p.y).placedAt,city:st.city,view:v,hidden:{
+        breakdown:m.querySelector('[data-plot-service-breakdown]').hidden,
+        capacity:m.querySelector('[data-plot-capacity-copy]').hidden,review:m.querySelector('[data-plot-capacity-review]').hidden}};}""",target_lamp)
+    assert service['at']==target_lamp['placedAt'] and service['hidden']=={'breakdown':not bool(service['view']['breakdown']),'capacity':not bool(service['view']['capacityReview']),'review':not bool(service['view']['capacityReview'])},service
+    print('Real early paid city: explanation and review present only for actual service/capacity constraint:',service,flush=True)
     close_manager(page)
     workshop_pixels(page,target_lamp,mode,out)
     def open_economy():
@@ -1458,7 +1464,80 @@ def check_crew_queue(page,paid,out,mode):
     print('Actual two paid commissioned Wind Farms, trusted local pause/reload/inspector resume, isolated real funded recipe proof (not learning credit):',page.viewport_size,proof,resumed,flush=True)
 
     check_park_visitor(page,out,mode)
+    check_paid_plot_capacity_review(page,lots[1],out,mode)
     print(f'{page.viewport_size} {mode}: two actual paid Wind Farms, same-name exact queued plot review, stable countdown controls, actual builder release, no premature upkeep/wear or repair, cold identity and commissioned upkeep: OK',flush=True)
+
+
+def check_paid_plot_capacity_review(page,target_lamp,out,mode):
+    # Isolated test city, after all genuine paid/crew/park routes. Additional
+    # completed research labs use real placement/footprint and service rules,
+    # not synthetic population, economy, a completed judge, or fake mastery.
+    # The selected Farm remains the same previously earned, paid, cold lot.
+    close_manager(page)
+    setup=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,s=C.game.state;
+      const evidence=()=>JSON.stringify({solved:s.solved,current:s.current,attempts:s.attempts,reward:s.codingRewards.history,money:s.money,resources:C.ConceptResources.balances(s)});
+      const before=evidence(),original=w.cityServiceSummary(),added=[];
+      for(let i=0;i<8&&w.cityServiceSummary().workerDemand-w.cityServiceSummary().workers<8;i++){
+        s.buildings.push('lab');let site=null;
+        for(let y=0;y<w.world.height&&!site;y++)for(let x=0;x<w.world.width&&!site;x++)
+          if(w.canPlaceBuilding('lab',x,y).ok&&!w.decorationAt?.(x,y))site={x,y};
+        if(!site){s.buildings.pop();break}
+        const result=w.placeBuilding('lab',site.x,site.y,{construction:false});
+        if(!result.ok){s.buildings.pop();return {error:result,site,added}}
+        added.push({...site,id:'lab',at:w.tile(site.x,site.y).placedAt,profile:w.serviceProfile(site.x,site.y)});
+      }
+      const st=w.buildingServiceStatus(p.x,p.y),view=C.PlotServiceStatus.describe(st,true);
+      return {original,city:st.city,added,view,at:w.tile(p.x,p.y).placedAt,unchanged:before===evidence()};}""",target_lamp)
+    assert setup.get('unchanged') and setup['at']==target_lamp['placedAt'] and setup['added'] and setup['city']['workerDemand']>setup['city']['workers'],setup
+    assert any(row['kind']=='workforce' for row in setup['view']['capacityReview']['rows']),setup
+    print('Disclosed extra model-placed labs (not earned) on real paid Farm test save; true workforce shortfall with no ledger or population assignment:',setup,flush=True)
+    close_manager(page)
+    panel=open_directory(page)
+    directory_touch(page,panel.get_by_role('button',name=f'Locate Wind Farm at plot {target_lamp["x"]}, {target_lamp["y"]}',exact=True))
+    manager=page.locator('#p1BuildingManager');expect(manager).to_be_visible()
+    # Compare the live DOM and live model in one generation (population
+    # ticks legitimately refresh percentages while the player scrolls).
+    details=manager.get_by_role('button',name='Details',exact=True)
+    if details.is_visible():directory_touch(page,details)
+    line=manager.locator('[data-plot-service-breakdown]')
+    cap=manager.locator('[data-plot-capacity-copy]')
+    review=manager.locator('[data-plot-capacity-review]')
+    # Verify a genuine shortage before attempting to scroll a hidden line.
+    model=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),st=w.buildingServiceStatus(p.x,p.y);return {at:t.placedAt,city:st.city,view:C.PlotServiceStatus.describe(st,true)};}""",target_lamp)
+    assert model['at']==target_lamp['placedAt'] and model['view']['breakdown'] and model['view']['capacityReview'],model
+    print('Actual capacity fixture before scrolling: ' ,model,flush=True)
+    expect(line).to_be_visible();expect(cap).to_be_visible()
+    for explanation in (line,cap):
+        explanation.scroll_into_view_if_needed();expect(explanation).to_be_in_viewport(ratio=1)
+        assert explanation.evaluate("""e=>{const r=e.getBoundingClientRect(),d=e.closest('.p1-plot-details').getBoundingClientRect();
+           return e.scrollWidth<=e.clientWidth+1&&r.left>=d.left-1&&r.right<=d.right+1&&r.top>=d.top-1&&r.bottom<=d.bottom+1;}""")
+    expect(review).to_be_visible();review.scroll_into_view_if_needed()
+    expected=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,t=w.tile(p.x,p.y),st=C.PlotServiceStatus.describe(w.buildingServiceStatus(p.x,p.y),true),
+      m=document.querySelector('#p1BuildingManager'),b=m.querySelector('[data-plot-capacity-review]');
+      return {id:t.buildingId,at:t.placedAt,breakdown:st.breakdown,review:st.capacityReview,
+        actual:{breakdown:m.querySelector('[data-plot-service-breakdown]').textContent,capacity:m.querySelector('[data-plot-capacity-copy]').textContent,kind:b.dataset.capacityKind}};}""",target_lamp)
+    assert expected['id']=='solar' and expected['at']==target_lamp['placedAt'] and expected['review'] and expected['breakdown'],expected
+    assert expected['actual']=={'breakdown':expected['breakdown']['text'],'capacity':expected['review']['text'],'kind':expected['review']['kind']},expected
+    # Forward the real action while recording the exact synchronous state.
+    page.evaluate("""()=>{const C=Codeopolis,ui=C.phaserCity.services,w=C.game.world,scene=C.phaserCity.roads.scene,raw=ui.openCapacity;
+      const read=()=>JSON.stringify({money:state.money,resources:C.ConceptResources.balances(state),solved:state.solved,current:state.current,attempts:state.attempts,
+        owned:state.buildings,reward:state.codingRewards.history,tiles:w.world.tiles,selected:w.world.selected,tool:w.world.tool,camera:[scene.cameras.main.scrollX,scene.cameras.main.scrollY,scene.cameras.main.zoom]});
+      window.__plotCapacityReview=null;window.__plotCapacityTap=null;
+      document.addEventListener('pointerdown',e=>{const button=e.target.closest?.('[data-plot-capacity-review]');if(button)window.__plotCapacityTap={trusted:e.isTrusted,type:e.pointerType,kind:button.dataset.capacityKind};},{capture:true,once:true});
+      ui.openCapacity=function(kind){const before=read();try{const ok=raw.call(this,kind);
+        window.__plotCapacityReview={kind,ok,unchanged:before===read(),selected:w.world.selected};return ok;}finally{ui.openCapacity=raw}};}""")
+    directory_touch(page,review)
+    services=page.locator('#p1ServicesPanel');expect(services).to_be_visible();expect(manager).to_be_hidden()
+    evidence=page.evaluate('()=>window.__plotCapacityReview')
+    native=page.evaluate('()=>window.__plotCapacityTap');assert native=={'trusted':True,'type':'touch','kind':expected['review']['kind']},native
+    assert evidence=={'kind':expected['review']['kind'],'ok':True,'unchanged':True,'selected':{'x':target_lamp['x'],'y':target_lamp['y']}},evidence
+    card=services.locator({'power':'[data-service-power]','workforce':'[data-service-card="workforce"]','housing':'[data-service-card="housing"]'}[expected['review']['kind']])
+    expect(card).to_be_visible()
+    assert card.evaluate("""e=>{const r=e.getBoundingClientRect(),p=e.closest('#p1ServicesPanel').getBoundingClientRect(),head=e.closest('#p1ServicesPanel').querySelector('.p1-services-head').getBoundingClientRect();
+      return r.top>=head.bottom-1&&r.top<p.bottom&&r.left>=p.left&&r.right<=p.right;}"""),evidence
+    snap(page,out,f'plot-capacity-review-{page.viewport_size["width"]}-{mode}.png')
+    directory_touch(page,services.get_by_role('button',name='Close services',exact=True));expect(services).to_be_hidden()
+    print('Actual paid commissioned plot service multiplier and capacity review, cold-earned city, native exact plot and unchanged wallet/drafts/model/camera:',page.viewport_size,mode,expected,evidence,flush=True)
 
 def check_dry_paid_preview(page,paid,mode,out):
     hud=page.locator('.p1-placement-hud')

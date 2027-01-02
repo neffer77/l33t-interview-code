@@ -196,6 +196,16 @@
       return true;
     }
     toggle(){if(this.panel?.classList.contains('hidden')){this.panel.classList.remove('hidden');this.fab.setAttribute('aria-expanded','true');this.render();this.panel.scrollTop=0;this.panel.querySelector('.p1-services-close')?.focus({preventScroll:true})}else this.close(true)}
+    openCapacity(kind){
+      const selector={power:'[data-service-power]',workforce:'[data-service-card="workforce"]',housing:'[data-service-card="housing"]'}[kind];
+      if(!selector||!this.panel||this.world.world.tool?.mode!=='inspect')return false;
+      this.collapseDock();this.needInvoker=null;
+      if(this.panel.classList.contains('hidden'))this.toggle();else this.render();
+      const card=this.panel.querySelector(selector),head=this.panel.querySelector('.p1-services-head');
+      if(card){const top=card.getBoundingClientRect().top,edge=head?.getBoundingClientRect().bottom||this.panel.getBoundingClientRect().top;
+        this.panel.scrollTop+=top-edge-6;}
+      return !!card;
+    }
     close(restore=false){this.panel?.classList.add('hidden');this.fab?.setAttribute('aria-expanded','false');if(restore){const opener=this.needInvoker||this.fab;this.needInvoker=null;opener?.focus({preventScroll:true})}else this.needInvoker=null}
     collapseDock(){const more=this.host.querySelector('.hud-dock-open .hud-dock-more');if(more)more.click()}
     meter(r){return Math.max(0,Math.min(100,Math.round((r||0)*100)))}
@@ -225,7 +235,7 @@
       const o=C.CityPowerGuide?.overview(this.world);
       if(!o?.net)return {html:'<h3>Powered roads</h3><p>Grid data is loading.</p>',action:null};
       const connected=o.consumers.length-o.unpowered.length;
-      const text=`<h3>Powered road connection ${connected}/${o.consumers.length}</h3><p>Nominal city supply ${Math.round(s.powerSupply)} is not distributed power. Connected generators supply ${Math.round(o.net.powerSupply)} to their road network.</p>`;
+      const text=`<h3>Powered road connection ${connected}/${o.consumers.length}</h3><p>Nominal city supply ${Math.round(s.powerSupply)} is not distributed power. Connected generators supply ${Math.round(o.net.powerSupply)} in the current road-network model. Modeled connected grid demand ${Math.round(o.net.powerDemand)}${o.net.powerDemand>o.net.powerSupply?' · '+Math.round(o.net.powerDemand-o.net.powerSupply)+' short':''}.</p>`;
       if(!o.unpowered.length)return {html:text+'<small>Every current power-consuming plot is connected. Capacity can still be limited.</small>',action:null};
       const rows=o.unpowered.map(b=>`${esc(b.name)} (tile ${b.x}, ${b.y})`).join(' · ');
       const target=o.unpowered.find(b=>!(b.profile?.powerSupply>0))||o.unpowered[0];

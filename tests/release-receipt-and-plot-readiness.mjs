@@ -317,7 +317,7 @@ if(process.argv[2]!=='camera'){
 // live inside the existing fixed ordinary header, not that clipped region.
 {
  const m=Object.create(C.BuildingManagementUI.prototype),oldCreate=doc.createElement,oldStatus=C.PlotServiceStatus;
- const mk=()=>({children:[],dataset:{},setAttribute(){},append(...v){this.children.push(...v)},insertBefore(v,next){this.children.splice(this.children.indexOf(next),0,v)}});
+ const mk=()=>({children:[],dataset:{},setAttribute(){},addEventListener(){},append(...v){this.children.push(...v)},insertBefore(v,next){this.children.splice(this.children.indexOf(next),0,v)}});
  doc.createElement=()=>mk();
  const pane=mk(),actions=mk(),close=mk();actions.append(close);
  let peek=false,paused=true;
@@ -347,7 +347,7 @@ console.log('Exact plot recipe toggle fixed ordinary header, existing peek detai
 // same DOM line, not replace the manager or invent a second road action.
 {
  const m=Object.create(C.BuildingManagementUI.prototype),oldCreate=doc.createElement,oldLiving=C.LivingCityCitizens,oldStatus=C.PlotServiceStatus,oldPhaser=C.phaserCity;
- const mk=()=>({children:[],dataset:{},setAttribute(){},append(...v){this.children.push(...v)}});
+ const mk=()=>({children:[],dataset:{},setAttribute(){},addEventListener(){},append(...v){this.children.push(...v)}});
  doc.createElement=()=>mk();const pane=mk();
  pane.querySelector=s=>pane.children.find(n=>s==='[data-street-activity]'&&Object.hasOwn(n.dataset,'streetActivity'));
  const exact={x:2,y:3,tile:{buildingId:'house',placedAt:42,constructionMs:0}};
@@ -369,6 +369,30 @@ console.log('Exact plot recipe toggle fixed ordinary header, existing peek detai
  doc.createElement=oldCreate;C.LivingCityCitizens=oldLiving;C.PlotServiceStatus=oldStatus;C.phaserCity=oldPhaser;
 }
 console.log('Exact housing street explanation renders once, refreshes same line, preserves inspector controls: OK');
+
+// The capacity action is a read-only route and must not retarget when
+// the exact selected plot or the actual capacity need changes mid-press.
+{
+ const m=Object.create(C.BuildingManagementUI.prototype),oldCreate=doc.createElement,oldStatus=C.PlotServiceStatus,oldPhaser=C.phaserCity;
+ const mk=()=>({children:[],dataset:{},isConnected:true,handlers:{},setAttribute(){},addEventListener(k,f){this.handlers[k]=f},append(...v){this.children.push(...v)}});
+ doc.createElement=()=>mk();const pane=mk();let lot={x:2,y:3,tile:{buildingId:'house',placedAt:42}},open=true,kind='workforce',calls=[];
+ m.selected=()=>lot;m.isOpen=()=>open;m.close=()=>{open=false};m.render=()=>{};
+ m.world={world:{tool:{mode:'inspect'}},constructionProgress:()=>1,tile:()=>lot.tile,buildingServiceStatus:()=>({}),buildingSupplyStatus:()=>null};
+ m.el={querySelector:()=>pane};C.phaserCity={services:{openCapacity(k){calls.push(k);return true}}};
+ C.PlotServiceStatus={describe:()=>({road:{label:'Road connected'},power:{label:'Powered'},workers:65,service:65,issues:[],
+   breakdown:{text:'actual factors'},capacityReview:kind?{kind,text:'actual demand / availability'}:null})};
+ m.describePlotService({id:'house',x:2,y:3,placedAt:42});
+ const review=pane.children.find(n=>Object.hasOwn(n.dataset,'plotCapacityReview'));
+ assert.equal(review.textContent,'Review workforce');
+ review.handlers.pointerdown();kind='housing';review.onclick({detail:1,pointerType:'touch'});
+ assert.deepEqual(calls,[],'changed capacity kind must not redirect stale press');
+ kind='workforce';review.handlers.pointerdown();lot={...lot,tile:{...lot.tile,placedAt:43}};review.onclick({detail:1,pointerType:'touch'});
+ assert.deepEqual(calls,[],'replacement instance must not inherit review action');
+ lot={...lot,tile:{...lot.tile,placedAt:42}};review.handlers.pointerdown();review.onclick({detail:1,pointerType:'touch'});
+ assert.deepEqual(calls,['workforce']);assert.equal(open,false);
+ doc.createElement=oldCreate;C.PlotServiceStatus=oldStatus;C.phaserCity=oldPhaser;
+}
+console.log('Exact plot capacity review rejects stale need/instance press, only deliberate current route allowed: OK');
 
 // The visible quote owner must be immutable through a press. A stale
 // action is not permission to upgrade whatever happens to be selected.

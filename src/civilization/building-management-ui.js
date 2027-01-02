@@ -182,6 +182,18 @@
         .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-upgrade-quote,
         .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-manager-actions{display:none}
         .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-street-activity])>.p1-plot-details{flex:1 1 auto;min-height:44px;overflow:auto;overscroll-behavior:contain}
+        /* A real capacity review also needs the existing scrollable Details
+           lane on a short phone. Keep an expanded lane when the live gap
+           resolves; no new permanent action row over the fixed quote. */
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-plot-capacity-review]:not([hidden])) .p1-manager-head>div:first-child{min-width:0;flex:1}
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-plot-capacity-review]:not([hidden])) .p1-plot-actions,
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-plot-capacity-review]) .p1-plot-actions{display:flex;gap:5px;align-items:flex-start;flex:none}
+        .p1-manager-has-preview:not(.p1-plot-peek):has(>.p1-upgrade-quote):has([data-plot-capacity-review]:not([hidden])) .p1-plot-details-toggle,
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-plot-capacity-review]) .p1-plot-details-toggle{
+          display:block;min-width:44px;min-height:44px;padding:0 9px;border:1px solid #496474;border-radius:9px;background:#263845;color:#eef5f3;touch-action:manipulation}
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-plot-capacity-review])>.p1-upgrade-quote,
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-plot-capacity-review])>.p1-manager-actions{display:none}
+        .p1-manager-has-preview:not(.p1-plot-peek).p1-plot-expanded:has(>.p1-upgrade-quote):has([data-plot-capacity-review])>.p1-plot-details{flex:1 1 auto;min-height:44px;overflow:auto;overscroll-behavior:contain}
         /* Keep the optional briefing and action side by side while the
            starter progress row is present. This also leaves room for a plot
            near the map edge, where the camera cannot pan any farther. */
@@ -207,7 +219,7 @@
       this.el?.addEventListener('pointerdown',e=>{
         const action=e.target?.closest?.('.p1-upgrade,.p1-move,.p1-remove,.p1-earned-buy');
         if(action){this.beginPlotPress(action,e.pointerId);this.beginClosePress(e.pointerId)}
-        else if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action],[data-plot-repair-action],[data-plot-production-toggle]'))this.beginClosePress(e.pointerId);
+        else if(e.target?.closest?.('.p1-manager-close,[data-upgrade-funding],[data-plot-service-action],[data-plot-capacity-review],[data-plot-repair-action],[data-plot-production-toggle]'))this.beginClosePress(e.pointerId);
       },true);
       window.addEventListener('pointerup',e=>this.endClosePress(e.pointerId),true);
       window.addEventListener('pointercancel',e=>{this.invalidatePlotPress(e.pointerId);this.endClosePress(e.pointerId)},true);
@@ -785,10 +797,10 @@
       if(node.textContent!==text)node.textContent=text;
     }
     updatePlotServiceText(){
-      if(this._plotPress&&!this._plotPress.invalid&&this.deferCloseRedraw())return;
+      if(this._closePress&&this.deferCloseRedraw())return;
       const pane=this.el?.querySelector('[data-plot-service]'),b=this.selected();
       if(!this.isOpen()||!pane||pane.hidden||!b)return;
-      const service=this.world.buildingServiceStatus?.(b.x,b.y),completed=this.world.constructionProgress(b.tile)>=1;
+      const service=this.world.buildingServiceStatus?.(b.x,b.y),completed=this.world.constructionProgress(b.tile)>=1&&!this.world.constructionJobAt?.(b.x,b.y);
       const st=C.PlotServiceStatus?.describe(service,completed);
       if(!st)return;
       for(const [key,text,warn] of [['road',st.road.label,st.road.warn],['power',st.power.label,st.power.warn],
@@ -796,6 +808,7 @@
         const chip=pane.querySelector('[data-plot-service-chip="'+key+'"]');
         if(chip){if(chip.textContent!==text)chip.textContent=text;chip.classList.toggle('warn',warn);chip.classList.toggle('on',!warn)}
       }
+      this.paintPlotServiceBreakdown(pane,st);
       const issues=pane.querySelector('[data-plot-service-issues]'),text=st.issues.join(' · ');
       if(issues){issues.hidden=!text;if(issues.textContent!==text)issues.textContent=text}
       const supply=pane.querySelector('[data-plot-service-supply]'),label=this.supplyStateLabel(this.world.buildingSupplyStatus?.(b.x,b.y));
@@ -803,12 +816,21 @@
       const activity=pane.querySelector('[data-street-activity]'),model=activity&&this.streetActivityFor(b,service,completed);
       if(activity&&model)this.paintStreetActivity(activity,model);
     }
+    paintPlotServiceBreakdown(pane,st,nodes){
+      const {detail,capacity,button}=nodes||{detail:pane.querySelector('[data-plot-service-breakdown]'),capacity:pane.querySelector('[data-plot-capacity-copy]'),button:pane.querySelector('[data-plot-capacity-review]')};
+      if(detail){detail.hidden=!st.breakdown;const text=st.breakdown?.text||'';if(detail.textContent!==text)detail.textContent=text}
+      if(capacity){capacity.hidden=!st.capacityReview;const text=st.capacityReview?.text||'';if(capacity.textContent!==text)capacity.textContent=text}
+      if(button){const kind=st.capacityReview?.kind||'';button.hidden=!kind;button.dataset.capacityKind=kind;
+        const label={power:'Review grid capacity',workforce:'Review workforce',housing:'Review housing pressure'}[kind]||'';
+        if(button.textContent!==label)button.textContent=label;
+      }
+    }
     describePlotService(plot){
       const pane=this.el.querySelector('[data-plot-service]'),b=this.selected();
       if(!pane||!b)return;
       const same=()=>{const selected=this.selected();return this.isOpen()&&selected?.x===plot.x&&selected?.y===plot.y
         &&selected.tile.buildingId===plot.id&&selected.tile.placedAt===plot.placedAt};
-      const service=this.world.buildingServiceStatus?.(b.x,b.y),completed=this.world.constructionProgress(b.tile)>=1;
+      const service=this.world.buildingServiceStatus?.(b.x,b.y),completed=this.world.constructionProgress(b.tile)>=1&&!this.world.constructionJobAt?.(b.x,b.y);
       const st=C.PlotServiceStatus?.describe(service,completed);
       if(!st){pane.hidden=true;return}
       pane.hidden=false;
@@ -818,6 +840,21 @@
       const title=document.createElement('strong');title.textContent='Plot services · Tile '+plot.x+', '+plot.y;
       pane.append(title,row);
       const issues=document.createElement('p');issues.dataset.plotServiceIssues='';issues.hidden=!st.issues.length;issues.textContent=st.issues.join(' · ');pane.append(issues);
+      const breakdown=document.createElement('p');breakdown.dataset.plotServiceBreakdown='';
+      const capacity=document.createElement('p');capacity.id='p1PlotCapacityCopy';capacity.dataset.plotCapacityCopy='';
+      const review=document.createElement('button');review.type='button';review.dataset.plotCapacityReview='';review.setAttribute('aria-describedby',capacity.id);
+      let pressedKind=null;
+      review.addEventListener('pointerdown',()=>{pressedKind=review.dataset.capacityKind});
+      review.addEventListener('pointercancel',()=>{pressedKind=null});
+      review.onclick=e=>{
+        const expected=e.pointerType||e.detail>0?pressedKind:review.dataset.capacityKind;pressedKind=null;
+        if(!expected||!review.isConnected||!same()||this.world.world.tool?.mode!=='inspect')return;
+        const current=C.PlotServiceStatus.describe(this.world.buildingServiceStatus(b.x,b.y),this.world.constructionProgress(this.world.tile(b.x,b.y))>=1&&!this.world.constructionJobAt?.(b.x,b.y));
+        if(current?.capacityReview?.kind!==expected){this.render();return}
+        const panel=C.phaserCity?.services;if(!panel?.openCapacity)return;
+        this.close();panel.openCapacity(expected);
+      };
+      const appendBreakdown=()=>{pane.append(breakdown,capacity,review);this.paintPlotServiceBreakdown(pane,st,{detail:breakdown,capacity,button:review})};
       const activity=this.streetActivityFor(b,service,completed);
       if(activity){const line=document.createElement('p');this.paintStreetActivity(line,activity);pane.append(line)}
       const supply=this.world.buildingSupplyStatus?.(b.x,b.y);
@@ -843,19 +880,19 @@
       const roads=C.phaserCity?.roads,plan=st.action==='power'?C.CityPowerGuide?.plan(this.world,plot):null;
       const kind=st.action==='road'&&roads?.canStartServiceLot?.(plot)?'road'
         :plan?.kind==='connect'?'power':plan?.kind==='review-generator'?'generator':null;
-      if(!kind)return;
+      if(!kind){appendBreakdown();return}
       const button=document.createElement('button');button.type='button';button.dataset.plotServiceAction=kind;
       button.textContent=kind==='road'?'Plan road for this plot':kind==='power'?'Plan powered roads':'Review Wind Farm';
       button.onclick=()=>{
         if(!same()||this.world.world.tool?.mode!=='inspect')return;
-        const current=C.PlotServiceStatus.describe(this.world.buildingServiceStatus(b.x,b.y),this.world.constructionProgress(this.world.tile(b.x,b.y))>=1);
+        const current=C.PlotServiceStatus.describe(this.world.buildingServiceStatus(b.x,b.y),this.world.constructionProgress(this.world.tile(b.x,b.y))>=1&&!this.world.constructionJobAt?.(b.x,b.y));
         const keyboard=document.activeElement===button;
         if(kind==='road'&&current?.action==='road')roads.startServiceLot(plot,{keyboard,locate:false});
         else if(kind==='power'&&current?.action==='power')roads.startPowerConnection(plot,{keyboard,locate:false});
         else if(kind==='generator'&&current?.action==='power'&&C.CityPowerGuide.plan(this.world,plot).kind==='review-generator'){
           this.close();C.phaserCity?.catalog?.open?.(null,{reviewId:'solar'});
         }
-      };pane.append(button);
+      };pane.append(button);appendBreakdown();
     }
     render(){if(this.deferCloseRedraw())return;const b=this.selected();if(!b||!this.el)return;
       const flow=C.ManualConstructionLoop,plot={id:b.tile.buildingId,x:b.x,y:b.y,placedAt:b.tile.placedAt};
