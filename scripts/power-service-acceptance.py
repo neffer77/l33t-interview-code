@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Actual earned Wind Farm, optional powered road guidance and real connection."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse,importlib.util,re
 from pathlib import Path
 from playwright.sync_api import expect,sync_playwright
@@ -43,7 +44,7 @@ def route(browser,args):
         paid=farm.buy_ready_farm(page);farm.R14.wait_city(page)
         hud=page.locator('.p1-placement-hud');points=farm.R14.aimed_map_points(page);assert points
         desired=initial['consumers'][0];site=min(points,key=lambda p:abs(p['x']-desired['x'])+abs(p['y']-desired['y']))
-        page.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+        tap_build(page,site);expect(hud).to_be_hidden()
         page.wait_for_function("()=>Codeopolis.CityPowerGuide.overview(Codeopolis.game.world).generators.some(b=>b.id==='solar')",timeout=45000)
         # Commissioned supply, not just a placed future generator, is the
         # positive visual condition. Wait for the actual builder receipt.
@@ -196,7 +197,7 @@ def route(browser,args):
             if current['kind']=='connected':break
             if i==1:page.set_viewport_size({'width':320,'height':390})
             hint=ready_guide();step=[hint['x'],hint['y']]
-            box=hint['box'];page.touchscreen.tap(hint['px'],hint['py'])
+            box=hint['box'];tap_road(page,hint['px'],hint['py'],True)
             try:
                 page.wait_for_function("p=>Codeopolis.game.world.tile(...p)?.road===true",arg=step,timeout=10000)
             except Exception:
@@ -215,7 +216,7 @@ def route(browser,args):
         assert not connected(),'Undo must remove actual power connection'
         light_absent()
         expect(road).not_to_contain_text(target['name']+' powered')
-        hint=ready_guide();page.touchscreen.tap(hint['px'],hint['py'])
+        hint=ready_guide();tap_road(page,hint['px'],hint['py'],True)
         expect(road).to_contain_text(target['name']+' powered');road.get_by_role('button',name='Done').tap()
         if not getattr(args,'hold_story',False):
             page.set_viewport_size({'width':390,'height':500});page.emulate_media(reduced_motion='no-preference')

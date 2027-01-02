@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A real typed Two Sum pass while the City renderer request is held."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 import re
@@ -96,7 +97,7 @@ def run(browser, url, mode):
                 aim=next((p for p in CITY.R14.aimed_map_points(page) if (p['px'],p['py']) not in tried),None)
                 assert aim, 'no uncovered ground'
                 tried.add((aim['px'],aim['py']))
-                page.touchscreen.tap(aim['px'],aim['py'])
+                tap_build(page,aim,allow_rejection=True)
                 if page.evaluate(LEDGER)['placed']:
                     break
             placed=page.evaluate(LEDGER)

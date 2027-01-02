@@ -5,6 +5,7 @@ Separate from seeded R14 coverage on purpose. No reward grant, money injection,
 inventory seeding or direct placement. Fails with a state snapshot if a valid
 submission cannot fund or place anything.
 """
+from map_confirmation import tap_build, tap_road as map_tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 import json
@@ -2447,7 +2448,7 @@ def starter_next_move(page, placed, viewport, out):
           }
           return null;
         }""",arg=placed,timeout=6500).json_value()
-        page.touchscreen.tap(road['px'],road['py'])
+        map_tap_road(page,road['px'],road['py'],True)
         page.wait_for_function("p=>Codeopolis.game.world.tile(p.x,p.y)?.road",arg=road)
         done.tap()
         expect(hud).not_to_be_visible()
@@ -3042,6 +3043,9 @@ def check_road_planner(page, plot, out, reduced):
                 hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
             device.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
             page.evaluate(frame)
+            if not cancel:
+                assert page.evaluate(preview_boundary)==dry,'Released selection is still dry until Build roads'
+                confirm_road(page)
             expect(hud).to_be_visible()
             expect(preview_copy).to_have_text('')
             expect(preview_copy).to_have_attribute('aria-hidden','true')
@@ -3115,7 +3119,7 @@ def check_road_planner(page, plot, out, reduced):
                 hit=owned(b);assert hit['owned'] and hit['size']>=44,hit
         def tap_road(pt):
             assert page.evaluate("p=>document.elementFromPoint(p.px,p.py)===Codeopolis.phaserCity.game.canvas",pt),pt
-            page.touchscreen.tap(pt['px'],pt['py'])
+            map_tap_road(page,pt['px'],pt['py'])
             page.evaluate(frame)
         undo.tap()
         loss()
@@ -3307,7 +3311,7 @@ def check_road_planner(page, plot, out, reduced):
         print('Active road Pan/Resume exact state, trusted native drag and no brush reward:',page.viewport_size,before_pan,touches,flush=True)
         point=aim['point']
         print('Cold earned Undo exact edge trusted target:',edge,point,flush=True)
-        page.touchscreen.tap(point['px'],point['py'])
+        map_tap_road(page,point['px'],point['py'],False)
         expect(status).to_have_text('Road access lost: Recovery Park')
         assert_contextual_undo(page,'Remove road','Remove road')
         assert not model()['road']
@@ -3603,7 +3607,7 @@ def check_road_planner(page, plot, out, reduced):
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
     assert abs(hint['x']-plot['x'])+abs(hint['y']-plot['y']) == 1, hint
     start_camera = page.evaluate('() => {const c=Codeopolis.phaserCity.game.scene.getScene("CodeopolisCity").cameras.main;return [c.scrollX,c.scrollY,c.zoom];}')
-    page.touchscreen.tap(hint['px'],hint['py'])
+    map_tap_road(page,hint['px'],hint['py'],True)
     expect(guide).not_to_be_visible()
     expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
     connected = page.evaluate('p=>Codeopolis.game.world.adjacencyStatus(p.x,p.y).roadConnected',plot)
@@ -3634,14 +3638,14 @@ def check_road_planner(page, plot, out, reduced):
     if phone_art:street_gone(hint)
     connect.tap()
     hint=page.wait_for_function(sample_touch,timeout=6000).json_value()
-    page.touchscreen.tap(hint['px'],hint['py'])
+    map_tap_road(page,hint['px'],hint['py'],True)
     expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
     if page.viewport_size=={'width':740,'height':390}:
         again=resident_ready()
         assert again['path']==[{'x':hint['x'],'y':hint['y']}],again
         print('Actual landscape native reconnect rendered exact resident',again,proof_actual_pixels(),flush=True)
     print(f'City receipt Connect your house {page.viewport_size}: exact normal Road access, unchanged camera and city before touch, job remains after connection, Undo restores action: OK',flush=True)
-    page.touchscreen.tap(hint['px'],hint['py'])
+    map_tap_road(page,hint['px'],hint['py'],False)
     expect(guide).to_be_visible()
     assert not page.evaluate(road_state)['roads']
     no_resident()
@@ -3661,7 +3665,7 @@ def check_road_planner(page, plot, out, reduced):
         ready=page.wait_for_function(sample_ready,arg=True,timeout=6000).json_value()
         if ready['kind']=='locate':page.touchscreen.tap(ready['px'],ready['py'])
         first=page.wait_for_function(sample_touch,timeout=6000).json_value()
-        page.touchscreen.tap(first['px'],first['py'])
+        map_tap_road(page,first['px'],first['py'],True)
         expect(hud.get_by_text('Housing Block connected',exact=True)).to_be_visible()
         resident_ready(visible=False)
         length=1
@@ -3678,7 +3682,7 @@ def check_road_planner(page, plot, out, reduced):
                 if(t.x===n.x&&t.y===n.y)return {...n,px,py};
               }return null;
             }''',arg=first,timeout=6000).json_value()
-            page.touchscreen.tap(neighbor['px'],neighbor['py'])
+            map_tap_road(page,neighbor['px'],neighbor['py'],True)
             length=2
             page.wait_for_function('''()=>{const s=Codeopolis.phaserCity.roads.scene;return s.livingCitizens?.some(c=>c.neighborhood&&c.route.length===2)}''',timeout=6000)
             r=resident_ready(length,visible=False)
@@ -3825,10 +3829,10 @@ def check_road_planner(page, plot, out, reduced):
     }"""
     points = page.wait_for_function(map_points).json_value()
     first=points[0]
-    page.touchscreen.tap(first['px'],first['py'])
+    map_tap_road(page,first['px'],first['py'],True)
     expect(fab).to_have_text('✓ Road mode')
     page.wait_for_function("p=>Codeopolis.game.world.tile(p.x,p.y)?.road",arg=first)
-    page.touchscreen.tap(first['px'],first['py'])
+    map_tap_road(page,first['px'],first['py'],False)
     page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=first)
     before_stroke=page.evaluate(road_state)
     assert {k:v for k,v in before_stroke.items() if k!='edits'} == {k:v for k,v in baseline.items() if k!='edits'}
@@ -3875,6 +3879,8 @@ def check_road_planner(page, plot, out, reduced):
     expect(cue).to_be_visible()
     assert page.evaluate(road_state)==before_stroke and cash()==initial_cash
     road_gesture([inner,middle,rim,outside])
+    assert page.evaluate(road_state)==before_stroke
+    confirm_road(page,True)
     expect(cue).not_to_be_visible()
     assert page.evaluate(camera)==initial_camera and cash()==initial_cash
     at_edge=page.evaluate(road_state)
@@ -3929,7 +3935,9 @@ def check_road_planner(page, plot, out, reduced):
         samples.append(page.evaluate(camera))
     expect_held_roads(points,held_boundary)
     device.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
-    page.evaluate(frame);expect_preview_retired()
+    page.evaluate(frame)
+    assert page.evaluate(road_state)==before_stroke and page.evaluate(dry_boundary)==held_boundary and not page.evaluate(saved_roads)
+    confirm_road(page,True);expect_preview_retired()
     samples.append(page.evaluate(camera))
     assert all(sample==anchor for sample in samples), ('Road paint must not move the camera',anchor,samples)
     expect(undo).to_have_attribute('title','Undo Paint road stroke')
@@ -3957,7 +3965,7 @@ def check_road_planner(page, plot, out, reduced):
     if page.viewport_size=={'width':390,'height':500}:
         # A mouse drag on the same playable canvas must not reclaim the camera.
         fab.tap()
-        expect(hud).to_contain_text('Pan moves the map; Done exits.')
+        expect(hud).to_contain_text('Tap or drag to plan. Build or Erase roads confirms.')
         expect(fab).to_have_text('✓ Road mode')
         points=page.wait_for_function(map_points).json_value()
         a,b,c=points
@@ -3970,7 +3978,9 @@ def check_road_planner(page, plot, out, reduced):
         expect_held_roads(points,held_boundary)
         assert page.evaluate(camera)==anchor, 'Mouse paint moved the camera'
         page.mouse.up()
-        page.evaluate(frame);expect_preview_retired()
+        page.evaluate(frame)
+        assert page.evaluate(road_state)==before_stroke and page.evaluate(dry_boundary)==held_boundary and not page.evaluate(saved_roads)
+        confirm_road(page,True,mouse=True);expect_preview_retired()
         assert {tuple(x) for x in page.evaluate(road_state)['roads']}=={(pt['x'],pt['y']) for pt in points}
         done.tap()
         undo.tap()
@@ -4486,11 +4496,11 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
     instruction = placement_prompt.get_by_text(f'Tap an empty tile to place {building_name}', exact=True)
     expect(instruction).to_be_visible(timeout=5000)
     assert placement_prompt.evaluate("""hud => {
-      const r = hud.getBoundingClientRect(), b = hud.querySelector('button').getBoundingClientRect();
+      const r = hud.getBoundingClientRect(), b = hud.querySelector('[data-placement-cancel]').getBoundingClientRect();
       const t = hud.querySelector('[data-placement-title]').getBoundingClientRect();
       return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
         && b.width >= 44 && b.height >= 44
-        && hud.querySelector('button').contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2))
+        && hud.querySelector('[data-placement-cancel]').contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2))
         && document.elementFromPoint(t.x + t.width/2, t.y + t.height/2)?.tagName === 'CANVAS';
     }"""), 'Starter instruction must stay in view and allow map taps through the label'
     if check_reopen and not starter_resume:
@@ -4522,7 +4532,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         other = 'park' if building == 'house' else 'house'
         paid = snapshot(page)
         starter_price_matches_purchase(page, building, starter_prices, viewport)
-        expect(placement_prompt.locator('[data-placement-status]')).to_have_text('Cancel saves this building for later.')
+        expect(placement_prompt.locator('[data-placement-status]')).to_have_text('Select a tile, then Build. Cancel saves this building for later.')
         placement_prompt.get_by_role('button', name='Cancel', exact=True).tap()
         expect(placement_prompt).not_to_be_visible()
         for reloading in (False, True):
@@ -4684,7 +4694,7 @@ def run(browser, url, cache, out, building, entry='map', reduced_motion='no-pref
         assert target, f'No fresh uncovered map target after {len(tried)} attempts: {R14.diagnostics(page)}'
         tried.add((round(target['px']), round(target['py'])))
         after_index = page.evaluate('() => window.__placementTrace.length')
-        page.touchscreen.tap(target['px'], target['py'])
+        tap_build(page,target,allow_rejection=True)
         try:
             receipt = page.wait_for_function("""({index,id}) => window.__placementTrace.slice(index).find(row =>
               row.id === id && (row.event === 'placement:confirmed' || row.event === 'placement:rejected'))

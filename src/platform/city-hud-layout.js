@@ -124,9 +124,11 @@
         z-index:130!important;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;
         pointer-events:none!important
       }
-      .phaser-city-host.p1-moving-building>.p1-placement-hud--move{bottom:calc(env(safe-area-inset-bottom,0px) + 10px + var(--city-move-clipped-bottom,0px))!important}
+      .phaser-city-host.p1-moving-building>.p1-placement-hud--move,
+      .phaser-city-host.p1-placing-paid-building>.p1-placement-hud--paid{bottom:calc(env(safe-area-inset-bottom,0px) + 10px + var(--city-move-clipped-bottom,0px))!important}
       .p1-placement-hud--move [data-placement-cancel],
-      .p1-placement-hud--paid [data-placement-cancel]{
+      .p1-placement-hud--paid [data-placement-cancel],
+      .p1-placement-hud--paid [data-placement-confirm]{
         min-height:44px!important;flex:none;pointer-events:auto;touch-action:manipulation
       }
       /* Move owns the canvas and its own Cancel strip, including after a

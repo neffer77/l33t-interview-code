@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A paid starter must be cancellable on the real desktop map."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 import re
@@ -75,7 +76,7 @@ def run(browser, url, width, height, building, name):
         resume()
         starter.R14.wait_city(page)
         target=starter.R14.aimed_map_points(page)[0]
-        page.mouse.click(target['px'],target['py'])
+        tap_build(page,target,mouse=True)
         expect(cancel).to_be_hidden()
         placement=starter.snapshot(page)
         assert placement['structures']==[{'id':building,'x':target['x'],'y':target['y']}], placement

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Actual earned city: readable service needs and voluntary exact road plan."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse, importlib.util, re
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
@@ -474,13 +475,13 @@ def route(browser,args):
         if guide.is_hidden() and locate.is_visible():locate.tap()
         expect(guide).to_be_visible(timeout=10000)
         gx,gy=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
-        box=guide.bounding_box();p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        box=guide.bounding_box();tap_road(p,box['x']+box['width']/2,box['y']+box['height']/2,True)
         expect(hud).to_contain_text(lot['name']+' connected')
         connected=model(p)
         assert any(r['x']==gx and r['y']==gy for r in connected['roads'])
         assert not any(x['x']==lot['x'] and x['y']==lot['y'] for x in connected['summary']['disconnectedBuildings'])
         # same visible tile erases, then Undo restores real connection
-        p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        tap_road(p,box['x']+box['width']/2,box['y']+box['height']/2,False)
         expect(guide).to_be_visible(timeout=10000)
         assert any(x['x']==lot['x'] and x['y']==lot['y'] for x in model(p)['summary']['disconnectedBuildings'])
         p.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
@@ -508,10 +509,10 @@ def route(browser,args):
         if guide.is_hidden() and locate.is_visible():locate.tap()
         expect(guide).to_be_visible(timeout=10000)
         qx,qy=[int(guide.get_attribute('data-'+k)) for k in ('x','y')]
-        pos=guide.bounding_box();p.touchscreen.tap(pos['x']+pos['width']/2,pos['y']+pos['height']/2)
+        pos=guide.bounding_box();tap_road(p,pos['x']+pos['width']/2,pos['y']+pos['height']/2,True)
         expect(hud).to_contain_text(next_lot['name']+' connected')
         assert any(r['x']==qx and r['y']==qy for r in model(p)['roads'])
-        p.touchscreen.tap(pos['x']+pos['width']/2,pos['y']+pos['height']/2)
+        tap_road(p,pos['x']+pos['width']/2,pos['y']+pos['height']/2,False)
         expect(guide).to_be_visible(timeout=10000)
         assert any(x['x']==next_lot['x'] and x['y']==next_lot['y'] for x in model(p)['summary']['disconnectedBuildings'])
         p.get_by_role('button',name=re.compile('Undo')).filter(visible=True).first.tap()
@@ -581,7 +582,7 @@ def housing_route(browser,args):
         point=points[0]
         quote=p.evaluate("lot=>Codeopolis.MultiResourceEconomy.previewHousing(Codeopolis.game.world,lot).build",{'x':point['x'],'y':point['y']})
         assert quote['paid'] and quote['x']==point['x'] and quote['y']==point['y'] and quote['delta']>0,quote
-        p.touchscreen.tap(point['px'],point['py']);expect(hud).to_be_hidden()
+        tap_build(p,point);expect(hud).to_be_hidden()
         p.wait_for_function("lot=>!Codeopolis.game.world.constructionJobAt(lot.x,lot.y)",arg=point,timeout=50000)
         after=state();print('Real completed Housing Block / projected current-condition capacity',after,quote,flush=True)
         assert after['resources']==paid['resources'] and len(after['placed'])==len(before['placed'])+1

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse, json, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
@@ -182,7 +183,7 @@ def manual_first_build(page, evidence):
             if not pt:
                 break
             attempted[(round(pt['px']),round(pt['py']))]=pt
-            page.mouse.click(pt['px'],pt['py'])
+            tap_build(page,pt,mouse=True,allow_rejection=True)
             try:
                 page.wait_for_function("()=>Codeopolis.game.world.placedBuildings().length===1",
                                        polling=50,timeout=1500)

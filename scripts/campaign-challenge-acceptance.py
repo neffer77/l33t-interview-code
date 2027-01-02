@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Use real City/Campaign buttons, real Python judging and the original paid plot."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import importlib.util
 import re
@@ -261,7 +262,7 @@ def check(page, _placed, editor, out, bonus_route=False):
       const label=labels[0],v=s.toWorld(p.x,p.y);
       return label.text==='Road connected'&&label.x===v.x&&label.y<v.y&&label.alpha===1&&!s.tweens.isTweening(label);
     }"""
-    page.touchscreen.tap(road['px'],road['py'])
+    tap_road(page,road['px'],road['py'])
     page.wait_for_function('p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected',arg=house)
     page.wait_for_function(road_cue,arg=house,timeout=1100)
     assert page.evaluate("()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;return [c.scrollX,c.scrollY,c.zoom]}")==camera
@@ -434,7 +435,7 @@ def check(page, _placed, editor, out, bonus_route=False):
             }
           }return null;
         }''',arg=road,timeout=12000).json_value()
-        page.touchscreen.tap(place['farm']['px'],place['farm']['py'])
+        tap_build(page,place['farm'])
         page.wait_for_function("p=>Codeopolis.game.world.tile(p.x,p.y)?.buildingId==='solar'",arg=place['farm'])
         page.wait_for_function("()=>!Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main.panEffect?.isRunning")
         assert utilities(house)=={'road':True,'power':False,'roads':[[road['x'],road['y']]]}
@@ -455,7 +456,7 @@ def check(page, _placed, editor, out, bonus_route=False):
         }''',arg=place['bridge'],timeout=12000).json_value()
         camera_fn="()=>{const c=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').cameras.main;return [c.scrollX,c.scrollY,c.zoom]}"
         camera=page.evaluate(camera_fn)
-        page.touchscreen.tap(bridge_point['x'],bridge_point['y'])
+        tap_road(page,bridge_point['x'],bridge_point['y'])
         page.wait_for_function('''p=>{
           const s=Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity');
           const labels=s.children.list.filter(o=>o.name==='power-access-cue'),v=s.toWorld(p.x,p.y);
@@ -465,9 +466,9 @@ def check(page, _placed, editor, out, bonus_route=False):
         assert utilities(house)['power'] is True
         assert page.evaluate(camera_fn)==camera
         assert score()['grants']==final['grants'] and score()['history']==final['history']
-        page.touchscreen.tap(bridge_point['x'],bridge_point['y'])
+        tap_road(page,bridge_point['x'],bridge_point['y'])
         assert not utilities(house)['power'] and page.evaluate(no_cue)
-        page.touchscreen.tap(bridge_point['x'],bridge_point['y'])
+        tap_road(page,bridge_point['x'],bridge_point['y'])
         assert utilities(house)['power'] and page.evaluate(no_cue)
         hud.get_by_role('button',name='Done',exact=True).tap()
         page.reload(wait_until='domcontentloaded')
@@ -821,7 +822,7 @@ def check_wind_training(page, _card, editor, out, ready=False):
         expect(hud).to_contain_text('Place Wind Farm')
         CITY.R14.wait_city(page)
         aims=CITY.R14.aimed_map_points(page);assert aims
-        site=aims[0];page.touchscreen.tap(site['px'],site['py'])
+        site=aims[0];tap_build(page,site)
         expect(hud).to_be_hidden()
         actual=paid_boundary()
         assert len(actual['placed'])==len(paid['placed'])+1 and all(p in actual['placed'] for p in paid['placed']),(actual,paid)
@@ -986,7 +987,7 @@ def check_supply(page, _placed, editor, out):
       return tile.x===x&&tile.y===y?{x,y,px,py}:null;
     }""",timeout=12000).json_value()
     assert abs(plot['x']-target['x'])+abs(plot['y']-target['y'])==1, target
-    page.touchscreen.tap(target['px'],target['py'])
+    tap_road(page,target['px'],target['py'],True)
     page.wait_for_function('p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected',arg=plot)
     hud.get_by_role('button',name='Done',exact=True).tap()
     open_campaign()

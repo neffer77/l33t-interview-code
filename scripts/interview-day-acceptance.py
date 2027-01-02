@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real Interview Day coding round, optional city reward and same-session resume."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse, importlib.util, re
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright, TimeoutError as PlaywrightTimeout
@@ -67,7 +68,7 @@ def route(browser,args,width,height,place=False):
             catalog.locator('[data-build-id="park"]').tap()
             hud=page.locator('.p1-placement-hud');expect(hud).to_contain_text('Tap an empty tile to place Recovery Park')
             R14.wait_city(page);points=R14.aimed_map_points(page);assert points
-            site=points[0];page.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+            site=points[0];tap_build(page,site);expect(hud).to_be_hidden()
             page.wait_for_function("({x,y})=>Codeopolis.game.world.tile(x,y)?.buildingId==='park'",arg=site,timeout=40000)
             after=read_city(page);assert after['buildings'].count('park')==1,after
         else:

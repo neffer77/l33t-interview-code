@@ -79,7 +79,11 @@ for(const shot of ['01-empty-land.png','02-coding-mission.png','03-build-ready.p
 assert.match(harness,/manual_first_build/,'browser acceptance must exercise a manual first placement');
 assert.match(harness,/placedBuildings\(\)\.length===1/);
 assert.match(harness,/visible_map_points/,'pointer acceptance must drive real visible map screen points');
-assert.match(harness,/page\.mouse\.click\(pt\['px'\],pt\['py'\]\)/,'first construction must still be pointer-driven');
+assert.match(harness,/tap_build\(page,pt,mouse=True,allow_rejection=True\)/,'first construction must still be pointer-driven and explicitly confirmed');
+const mapConfirm=readFileSync('scripts/map_confirmation.py','utf8');
+assert.match(mapConfirm,/page\.mouse\.click\(point\['px'\],point\['py'\]\)/);
+assert.match(mapConfirm,/owned_confirm\(page,'\[data-placement-confirm\]',mouse\)/);
+assert.match(mapConfirm,/unchanged_selection\(before,durable\(page\)\)/);
 assert.match(harness,/expandCity/);
 assert.match(harness,/camera bounds stale after expansion/);
 assert.match(harness,/service_workers='block'/,'acceptance must not pass because of a stale service-worker cache');

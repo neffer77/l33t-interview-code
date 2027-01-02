@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify the reachable Town Center, real Age II transition and map interactions."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse
 import base64
 import importlib.util
@@ -190,7 +191,7 @@ def tap_map(page,x,y):
     FRAME.wait_for_map_frame(page)
     hit=page.evaluate(PROJECT,[x,y,False])
     assert hit["visible"],hit
-    page.touchscreen.tap(hit["x"],hit["y"])
+    tap_road(page,hit["x"],hit["y"])
 
 
 def more(page,show,touch=True):
@@ -407,7 +408,7 @@ def run(browser,url,out,width,height):
         spots=CITY.aimed_map_points(page)
         assert spots,"paid house has no reachable lots"
         spot=spots[0]
-        page.touchscreen.tap(spot["px"],spot["py"])
+        tap_build(page,spot)
         page.wait_for_function("n => Codeopolis.game.world.placedBuildings().length===n",arg=len(before["buildings"])+1)
         placed=snapshot(page)
         assert placed["roads"]==before["roads"] and placed["fixtures"]==after["fixtures"] and placed["route"]=="city",placed
@@ -572,14 +573,14 @@ def run_age_three(browser,url,out,width,height,touch=True):
                 tap_map(page,*tile)
             else:
                 hit=page.evaluate(PROJECT,[*tile,False])
-                page.mouse.click(hit["x"],hit["y"])
+                tap_road(page,hit["x"],hit["y"],mouse=True)
             page.wait_for_function("([x,y]) => !Codeopolis.game.world.tile(x,y).road",arg=tile)
             page.wait_for_function("n => Codeopolis.phaserCity.game.scene.getScene('CodeopolisCity').__r10AgeObjects.filter(o=>o.name==='age-three-wayfinder').length===n",arg=len(age["fixtures"])-1)
             if touch:
                 tap_map(page,*tile)
             else:
                 hit=page.evaluate(PROJECT,[*tile,False])
-                page.mouse.click(hit["x"],hit["y"])
+                tap_road(page,hit["x"],hit["y"],mouse=True)
             page.wait_for_function("([x,y]) => Codeopolis.game.world.tile(x,y).road",arg=tile)
             page.locator("#p1RoadFab").click()
         expect(page.locator(".p1-build-fab")).to_be_visible()

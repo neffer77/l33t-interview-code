@@ -31,10 +31,11 @@
     /* During the first paid placement, restore just the existing placement UI.
        The caption is over the map without intercepting taps; Cancel is actionable. */
     .phaser-city-host.r14-build-ready .p1-placement-hud--starter{
-      bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;pointer-events:none!important;
+      bottom:calc(env(safe-area-inset-bottom,0px) + 10px + var(--city-move-clipped-bottom,0px))!important;pointer-events:none!important;
       font-size:14px!important;border-color:#68b985!important}
     .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-status]:empty{display:none}
-    .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-cancel]{
+    .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-cancel],
+    .phaser-city-host.r14-build-ready .p1-placement-hud--starter [data-placement-confirm]{
       min-height:44px!important;flex:none;pointer-events:auto;touch-action:manipulation}
     /* The desktop toolbar is outside the isolated Phaser host. Reserve its
        52px row, 10px inset and 8px gap instead of fighting stacking order. */

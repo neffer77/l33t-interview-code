@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real earned nonstarter purchase, cancellation, paid inventory and reload."""
+from map_confirmation import tap_build, tap_road, confirm_build, confirm_road
 import argparse, importlib.util, re
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright, TimeoutError as PlaywrightTimeout
@@ -522,7 +523,7 @@ def check_park_visitor(page,out,mode):
         if not occupied:break
         point=next((e for e in occupied if e['point']),None)
         assert point,('Adjacent prior road must be truly reachable after Locate',park,edges)
-        page.touchscreen.tap(point['point']['px'],point['point']['py'])
+        tap_road(page,point['point']['px'],point['point']['py'])
         page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=point,timeout=6000)
     assert not any(e['road'] for e in roads()),roads()
     def no_visitor():
@@ -539,7 +540,7 @@ def check_park_visitor(page,out,mode):
       w.setRoad=function(...args){const before=JSON.stringify(read());const result=raw.apply(this,args);
         window.__parkRoadBoundary.push({args,before,after:JSON.stringify(read()),ok:result.ok});return result};
     }""")
-    page.touchscreen.tap(edge['point']['px'],edge['point']['py'])
+    tap_road(page,edge['point']['px'],edge['point']['py'])
     page.wait_for_function("p=>!!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=edge,timeout=6000)
     assert page.evaluate("p=>Codeopolis.game.world.buildingServiceStatus(p.x,p.y).roadConnected",park)
     proof=page.evaluate("()=>({touch:window.__parkRoadPress,rows:window.__parkRoadBoundary})")
@@ -591,7 +592,7 @@ def check_park_visitor(page,out,mode):
     directory_touch(page,road)
     actual=next(e for e in roads() if e['x']==edge['x'] and e['y']==edge['y'])
     assert actual['road'] and actual['point'],actual
-    page.touchscreen.tap(actual['point']['px'],actual['point']['py'])
+    tap_road(page,actual['point']['px'],actual['point']['py'])
     page.wait_for_function("p=>!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=edge,timeout=6000);no_visitor()
     directory_touch(page,page.locator('#p1UndoFab'))
     page.wait_for_function("p=>!!Codeopolis.game.world.tile(p.x,p.y)?.road",arg=edge,timeout=6000);ready()
@@ -635,7 +636,7 @@ def check_offscreen_completion_journal(page,paid,out,mode):
     # completion, or fabricated resources. Place and leave City immediately.
     no_charge(page,paid);resume(page);R14.wait_city(page)
     points=R14.aimed_map_points(page);assert points
-    site=points[0];page.touchscreen.tap(site['px'],site['py'])
+    site=points[0];tap_build(page,site)
     expect(page.locator('.p1-placement-hud')).to_be_hidden();close_manager(page)
     target=page.evaluate("""p=>{const w=Codeopolis.game.world,t=w.tile(p.x,p.y),j=w.constructionJobAt(p.x,p.y);
       return {id:t?.buildingId,x:p.x,y:p.y,placedAt:t?.placedAt,duration:j?.durationMs,job:j?.status}}""",site)
@@ -849,7 +850,7 @@ def check_crew_queue(page,paid,out,mode):
     # purchases in the cloned earned save; no fabricated queue/timing.
     resume(page);R14.wait_city(page)
     points=R14.aimed_map_points(page);assert points
-    first=points[0];page.touchscreen.tap(first['px'],first['py'])
+    first=points[0];tap_build(page,first)
     hud=page.locator('.p1-placement-hud');expect(hud).to_be_hidden()
     close_manager(page)
     build=page.get_by_role('button',name=re.compile('^🏗️ Build$'));build.tap()
@@ -863,7 +864,7 @@ def check_crew_queue(page,paid,out,mode):
     assert all(second_paid['resources'][k]==before['resources'][k]-v for k,v in quote['resources'].items()),(before,second_paid,quote)
     assert abs((before['money']-second_paid['money'])-quote['money'])<3,(before,second_paid,quote)
     points=R14.aimed_map_points(page);assert points
-    second=points[0];page.touchscreen.tap(second['px'],second['py']);expect(hud).to_be_hidden()
+    second=points[0];tap_build(page,second);expect(hud).to_be_hidden()
     assert (first['x'],first['y'])!=(second['x'],second['y'])
     close_manager(page)
     active_art=construction_art(page,first,'active');queued_art=construction_art(page,second,'queued')
@@ -1230,7 +1231,7 @@ def check_dry_paid_preview(page,paid,mode,out):
     assert trace['receipts']==[{'kind':'placement:rejected','id':'solar','x':blocked['x'],'y':blocked['y'],'reason':rejected['target']['reason'],'at':trace['receipts'][0]['at']}],trace
     valid=R14.aimed_map_points(page)[0]
     touch('touchStart',valid);preview(valid,True)
-    expect(status).to_contain_text('Ready · Release to place')
+    expect(status).to_contain_text('Select this tile · 0 extra cost')
     expect(impact).to_be_visible()
     forecast=page.evaluate("""p=>{const C=Codeopolis,w=C.game.world,forecast=C.phaserCity.placement.impactPreview;
       const road=w.neighbors(p.x,p.y).some(n=>w.tile(n.x,n.y)?.road);
@@ -1245,10 +1246,20 @@ def check_dry_paid_preview(page,paid,mode,out):
     assert boundary()==prior
     snap(page,out,f'placement-ready-{page.viewport_size["width"]}-{mode}.png')
     touch('touchCancel')
-    expect(status).to_contain_text('Touch a tile to preview')
+    expect(status).to_contain_text('Select a tile, then Build')
     expect(impact).to_be_hidden()
     assert page.evaluate('()=>!Codeopolis.phaserCity.placement.preview&&!Codeopolis.phaserCity.placement.down&&!Codeopolis.phaserCity.placement.impactPreview')
     assert boundary()==prior and page.evaluate('()=>window.__r14Placement.receipts.length')==1
+    # A completed tap is now still a ghost: no placement or receipt until
+    # a separate deliberate Build. Cancel that selected target with an
+    # actual owned control and resume the exact paid inventory.
+    touch('touchStart',valid);touch('touchEnd')
+    expect(hud.locator('[data-placement-confirm]')).to_be_enabled()
+    assert boundary()==prior and page.evaluate('()=>window.__r14Placement.receipts.length')==1
+    assert page.evaluate("p=>{const s=Codeopolis.phaserCity.placement.stagedPlacement;return s?.x===p.x&&s?.y===p.y&&s?.id==='solar'}",valid)
+    cancel_touch(page,hud,out,f'placement-staged-cancel-{page.viewport_size["width"]}-{mode}.png')
+    no_charge(page,paid);resume(page);R14.wait_city(page)
+    assert page.evaluate('()=>!Codeopolis.phaserCity.placement.stagedPlacement')
     no_charge(page,paid)
     print('Trusted held occupied rejection and valid dry touch cancellation, exact static impact/footprint and nine owned Cancel points',page.viewport_size,mode,rejected,forecast,flush=True)
     return valid
@@ -1433,7 +1444,7 @@ def main(browser,args):
         saved=ctx.storage_state()
         resume(page);no_charge(page,paid);R14.wait_city(page)
         points=R14.aimed_map_points(page);assert points,'Placement must leave a usable visible tile'
-        site=points[0];page.touchscreen.tap(site['px'],site['py']);expect(hud).to_be_hidden()
+        site=points[0];tap_build(page,site);expect(hud).to_be_hidden()
         new=snapshot(page);assert new['resources']==paid['resources'] and new['owned']==paid['owned'] and len(new['placed'])==len(paid['placed'])+1
         assert any(p['id']=='solar' and p['x']==site['x'] and p['y']==site['y'] for p in new['placed'])
         cold(page);assert snapshot(page)['placed']==new['placed']
@@ -1459,7 +1470,7 @@ def main(browser,args):
             R14.observe_placement(page);observe_inventory_payoff(page);observe_exact_impact(page)
             points=R14.aimed_map_points(page)
             site=next(p for p in points if (p['x'],p['y'])==(site['x'],site['y']))
-            page.touchscreen.tap(site['px'],site['py']);expect(page.locator('.p1-placement-hud')).to_be_hidden()
+            tap_build(page,site);expect(page.locator('.p1-placement-hud')).to_be_hidden()
             exact=page.evaluate('()=>window.__exactPlacementImpact')
             assert exact['press'] and exact['press']['impact'] and exact['actual'],exact
             assert all(exact['press']['impact'][k]==v for k,v in exact['actual'].items()),exact
