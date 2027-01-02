@@ -415,6 +415,47 @@ assert.equal(middleListBrief.correct,'fast-slow');
 const middleListOps=approach.middleListOps;
 assert.deepEqual(Array.from(middleListOps.steps,s=>s.correct),['both-head','safe-two-step','slow-one','fast-two','return-node']);
 const middleListParts=middleListOps.steps.map(step=>step.choices.find(c=>c[0]===step.correct)[1]);
+const middleDiagrams=Array.from(middleListOps.steps,step=>({id:step.id,code:step.choices.find(c=>c[0]===step.correct)[1],diagram:step.listTrace}));
+assert.ok(middleDiagrams.every(s=>s.diagram),'all five middle-node operation cards need original-node pointer diagrams');
+const middleDiagramOracle=spawnSync('python3',['-c',String.raw`
+import json,sys,textwrap
+steps=json.loads(sys.argv[1])
+class ListNode:
+    count=0
+    def __init__(self,val):self.val=val;self.next=None;ListNode.count+=1
+checks=0
+for step in steps:
+    d=step['diagram']
+    for example in [d]+([d['alternate']] if d.get('alternate') else []):
+        before,after=example['before'],example['after']
+        original={k:ListNode(v) for k,v,n in before['nodes']}
+        for k,v,n in before['nodes']:original[k].next=original[n] if n else None
+        env={k:original[n] if n else None for k,n in before['refs'].items()}
+        count=ListNode.count;code=textwrap.dedent(step['code'])
+        if step['id']=='guard':
+            env['condition']=False
+            exec(code+'\n    condition=True\n    break',env)
+            assert env['condition']==after['condition']==False
+        elif step['id']=='finish':
+            exec('def result():\n    '+code,env)
+            assert env['result']() is original[after['returned']]
+        else:exec(code,env)
+        assert before['nodes']==after['nodes'] and ListNode.count==count
+        for k,v,n in after['nodes']:
+            assert original[k].val==v and original[k].next is (original[n] if n else None),(step['id'],k)
+        for k,n in after['refs'].items():assert env[k] is (original[n] if n else None),(step['id'],k)
+        assert len(set(original.values()))==len(original)
+        checks+=1
+guard=steps[1]['diagram']
+assert guard['before']['nodes']==[] and guard['before']['refs']['fast'] is None
+assert guard['alternate']['before']['nodes']==[['A',0,None]] and guard['alternate']['before']['refs']['fast']=='A'
+assert steps[0]['diagram']['after']['refs']['fast']==steps[0]['diagram']['after']['refs']['slow']=='A'
+assert steps[2]['diagram']['after']['refs']['slow']=='B' and steps[2]['diagram']['after']['refs']['fast']=='A'
+assert steps[3]['diagram']['after']['refs']['fast']=='C' and steps[3]['diagram']['after']['refs']['slow']=='B'
+assert steps[4]['diagram']['after']['returned']=='C' and ['C',0,'D'] in steps[4]['diagram']['after']['nodes']
+print(f'{checks} independent CPython middle-node pointer states: equal-valued original nodes, no altered links or allocations, empty and singleton short-circuit, second middle reference.')
+`,JSON.stringify(middleDiagrams)],{encoding:'utf8'});
+assert.equal(middleDiagramOracle.status,0,middleDiagramOracle.stderr);console.log(middleDiagramOracle.stdout.trim());
 const middleListOracle=spawnSync('python3',['-c',String.raw`
 import json,sys,itertools
 parts=json.loads(sys.argv[1]);body='def middle_node(head):\n'+'\n'.join('    '+line for part in parts for line in part.splitlines())
