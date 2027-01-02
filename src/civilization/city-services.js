@@ -28,7 +28,7 @@
       const issues=[];if(disconnected)issues.push(`${disconnected} disconnected`);if(powerRatio<.999)issues.push('power shortage');if(workerRatio<.999)issues.push('worker shortage');if(housingRatio<.999)issues.push('housing pressure');
       return{powerSupply,powerDemand,powerRatio,workers,workerDemand,workerRatio,workforceFloor,workforceFloorContribution:Math.max(0,workers-population),housingCapacity,population,housingRatio,disconnected,disconnectedBuildings,roadRequiredTotal:roadRequired.length,total:profiles.length,healthy:issues.length===0,issues};
     };
-    p.buildingServiceStatus=function(x,y){const profile=this.serviceProfile(x,y);if(!profile)return null;const city=this.cityServiceSummary(),adj=this.adjacencyStatus?.(profile.x,profile.y),road=profile.roadRequired?!!adj?.roadConnected:true,roadFactor=road?1:.72,powerFactor=Math.max(.45,city.powerRatio),workerFactor=Math.max(.65,city.workerRatio),housingFactor=Math.max(.85,city.housingRatio),efficiency=Math.max(.35,Math.min(1,roadFactor*powerFactor*workerFactor*housingFactor));const issues=[];if(!road)issues.push('No road access');if(city.powerRatio<.999&&profile.powerDemand)issues.push('Power constrained');if(city.workerRatio<.999&&profile.workerDemand)issues.push('Worker constrained');if(city.housingRatio<.999)issues.push('Housing pressure');return{...profile,roadConnected:road,efficiency,issues,city};};
+    p.buildingServiceStatus=function(x,y){const profile=this.serviceProfile(x,y);if(!profile)return null;const city=this.cityServiceSummary(),adj=this.adjacencyStatus?.(profile.x,profile.y),road=profile.roadRequired?!!adj?.roadConnected:true,roadFactor=road?1:.72,powerFactor=Math.max(.45,city.powerRatio),workerFactor=Math.max(.65,city.workerRatio),housingFactor=Math.max(.85,city.housingRatio),raw=roadFactor*powerFactor*workerFactor*housingFactor,efficiency=Math.max(.35,Math.min(1,raw));const issues=[];if(!road)issues.push('No road access');if(city.powerRatio<.999&&profile.powerDemand)issues.push('Power constrained');if(city.workerRatio<.999&&profile.workerDemand)issues.push('Worker constrained');if(city.housingRatio<.999)issues.push('Housing pressure');return{...profile,roadConnected:road,efficiency,serviceFactors:{road:roadFactor,power:powerFactor,workforce:workerFactor,housing:housingFactor,raw,minimum:.35,efficiency},issues,city};};
     p.buildingEffects=function(x,y){const fx=previousEffects?.call(this,x,y);if(!fx)return fx;const service=this.buildingServiceStatus(x,y),m=service?.efficiency||1;return{...fx,service,serviceMultiplier:m,happiness:Math.round((fx.happiness||0)*m),moneyRate:Number(((fx.moneyRate||0)*m).toFixed(1)),researchRate:Number(((fx.researchRate||0)*m).toFixed(1))};};
     return true;
   }
@@ -93,8 +93,26 @@
       : !known?{label:'Local power unknown',warn:false}
       : !st.powerConnected?{label:'No powered road',warn:true}
       : {label:'Powered road · '+pct(ratio)+'%',warn:ratio<.999};
+    // Explain the actual installed product and minimum; do not infer
+    // factors from rounded status chips or promise total building output.
+    const f=st.serviceFactors;
+    const breakdown=f&&st.efficiency<.999&&[f.road,f.power,f.workforce,f.housing,f.raw,f.minimum,f.efficiency].every(Number.isFinite)
+      ? {...f,text:'Service: Road '+pct(f.road)+'% × Power '+pct(f.power)+'% × Workforce '+pct(f.workforce)+'% × Housing '+pct(f.housing)+'% ≈ '+pct(f.raw)+'%'+
+        (f.raw<f.minimum?' · minimum '+pct(f.minimum)+'% applied.':'.')+' Other operating and supply effects are separate.'}
+      : null;
+    const rows=[],city=st.city,net=st.infrastructure?.network;
+    if(known&&st.powerDemand>0&&st.powerConnected&&ratio<.999&&Number.isFinite(net?.powerSupply)&&net.powerDemand>net.powerSupply)
+      rows.push({kind:'power',demand:net.powerDemand,available:net.powerSupply});
+    if(st.workerDemand>0&&city.workerDemand>city.workers)
+      rows.push({kind:'workforce',demand:city.workerDemand,available:city.workers,plotDemand:st.workerDemand,floor:city.workforceFloorContribution||0});
+    if(st.roadRequired&&city.population>city.housingCapacity)
+      rows.push({kind:'housing',demand:city.population,available:city.housingCapacity});
+    const display=n=>String(Math.round(n*10)/10);
+    const capacityReview=rows.length?{kind:rows[0].kind,rows,text:rows.map(r=>r.kind==='power'?'Modeled powered-grid demand '+display(r.demand)+' / '+display(r.available)+' supply':
+      r.kind==='workforce'?'City workers needed '+display(r.demand)+' / '+display(r.available)+' available'+(r.floor?', including minimum':'')+' (this plot needs '+display(r.plotDemand)+')':
+      'City residents '+display(r.demand)+' / '+display(r.available)+' housing places').join(' · ')}:null;
     return {road,power,action:road.warn?'road':known&&st.powerDemand&&!st.powerConnected?'power':null,
-      service:pct(st.efficiency),workers:pct(st.city.workerRatio),
+      service:pct(st.efficiency),workers:pct(st.city.workerRatio),breakdown,capacityReview,
       issues:st.issues||[],warn:road.warn||power.warn||st.efficiency<.999};
   }
   C.PlotServiceStatus={describe:describePlotService};
