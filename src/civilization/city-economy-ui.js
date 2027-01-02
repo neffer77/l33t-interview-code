@@ -48,6 +48,8 @@
         .r9row button{justify-self:start;background:#f2d292;color:#2b2418;min-width:44px}
         .r9row [data-r9-earn]{background:#f0c95a;color:#17222a}
         .r9row [data-r9-inspect],.r9row [data-r9-pause]{background:#30433c;color:#eef6ed}
+        .r9source{font-size:12px;line-height:1.35;color:#d6e9df;overflow-wrap:anywhere}
+        .r9row [data-r9-source]{background:#30433c;color:#eef6ed;max-width:100%;white-space:normal;overflow-wrap:anywhere}
         .r9job{font-size:13px;line-height:1.35;color:#d6e9df}
         .r9actions{display:flex;gap:6px;flex-wrap:wrap}
         .r9message{margin:6px 0;color:#ffd4a1;font-size:13px}
@@ -67,7 +69,7 @@
       this.panel.querySelector('[data-x]').onclick=()=>this.closePanel();
       this.panel.querySelector('[data-run]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setEnabled(this.state,!d.enabled);this.render()};
       this.panel.querySelector('[data-flow]').onclick=()=>{const d=C.CitySupplyModel.ensure(this.state);C.CitySupplyRuntime.setOverlay(this.state,!d.overlay);C.phaserCity?.game?.scene?.getScene?.('CodeopolisCity')?.refresh?.();this.render()};
-      this.panel.addEventListener('pointerdown',e=>{if(e.target.closest?.('[data-r9-pause]'))this.pausePress={id:e.pointerId}},true);
+      this.panel.addEventListener('pointerdown',e=>{if(e.target.closest?.('[data-r9-pause],[data-r9-source]'))this.pausePress={id:e.pointerId}},true);
       const release=e=>{const press=this.pausePress;if(press?.id!==e.pointerId)return;setTimeout(()=>{if(this.pausePress!==press)return;this.pausePress=null;if(this.pauseRenderPending){this.pauseRenderPending=false;this.render()}},250)};
       window.addEventListener('pointerup',release,true);window.addEventListener('pointercancel',release,true);
       window.addEventListener('blur',()=>{this.pausePress=null;if(this.pauseRenderPending){this.pauseRenderPending=false;this.render()}});
@@ -78,11 +80,13 @@
       if(this.open)return;this.reviewKey=reviewKey;
       C.phaserCity?.manager?.close?.();this.open=true;this.message='';this.render();
       this.panel.querySelector('.r9body').scrollTop=0;
-      const body=this.panel.querySelector('.r9body'),row=reviewKey&&[...body.querySelectorAll('[data-r9-plot]')].find(r=>r.dataset.r9Plot===reviewKey);
-      if(row){
-        body.scrollTop+=row.getBoundingClientRect().top-body.getBoundingClientRect().top;
-        row.querySelector('strong')?.focus({preventScroll:true});
-      }else this.panel.querySelector('[data-x]').focus({preventScroll:true});
+      if(!this.focusReview(reviewKey))this.panel.querySelector('[data-x]').focus({preventScroll:true});
+    }
+    focusReview(key){
+      const body=this.panel.querySelector('.r9body'),row=key&&[...body.querySelectorAll('[data-r9-plot]')].find(r=>r.dataset.r9Plot===key);
+      if(!row)return false;
+      body.scrollTop+=row.getBoundingClientRect().top-body.getBoundingClientRect().top;
+      row.querySelector('strong')?.focus({preventScroll:true});return true;
     }
     closePanel(restoreFocus=true){
       this.open=false;this.reviewKey=null;this.render();
@@ -113,6 +117,57 @@
       if(this.open||!this.currentShortage(issue))return false;
       this.openPanel({reviewKey:this.issueKey(issue)});
       return true;
+    }
+    // The shortage row already supplies an eligible coding route. This
+    // independent production route exposes the actual local recipe chain.
+    // No inference from district labels, and no promise of a full grant.
+    sourceFor(row,model){
+      if(row?.state!=='shortage'||!Number.isFinite(row.placedAt))return null;
+      const recipes=C.CitySupplyModel.RECIPES,order=C.CitySupplyModel.ORDER,
+        resource=Object.keys(row.missing||{}).find(id=>row.missing[id]>0&&order.some(k=>(recipes[k]?.outputs?.[id]||0)>0));
+      if(!resource)return null;
+      const ids=order.filter(id=>(recipes[id]?.outputs?.[resource]||0)>0);
+      const rank=r=>r.state==='running'||r.state==='waiting'?(r.outputStorage||[]).some(v=>v.id===resource&&v.fits<=0)?2:0:
+        r.state==='construction'?3:1;
+      const candidates=model.filter(r=>ids.includes(r.id)&&Number.isFinite(r.placedAt)).sort((a,b)=>rank(a)-rank(b)||order.indexOf(a.id)-order.indexOf(b.id)||a.y-b.y||a.x-b.x);
+      const r=candidates[0];
+      if(r)return {kind:'plot',resource,id:r.id,name:r.name,x:r.x,y:r.y,placedAt:r.placedAt,state:r.state,
+        quantity:recipes[r.id].outputs[resource],storage:C.CitySupplyModel.outputStorageWarning(r)||null};
+      // A legacy row without a provable identity is still a placed source.
+      // Never claim it is unbuilt or route a click to an unverified plot.
+      if(model.some(r=>ids.includes(r.id)))return null;
+      const id=ids[0],name=this.world.buildingDef?.(id)?.name||id;
+      return {kind:'catalog',resource,id,name,quantity:recipes[id].outputs[resource]};
+    }
+    sourceOffer(issue){
+      if(!this.open)return null;
+      const row=this.currentShortage(issue);if(!row)return null;
+      const plots=this.world.placedBuildings?.()||[],model=(C.CitySupplyRuntime.summary(this.state,this.world).rows||[]).map(r=>({...r,
+        placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
+      return this.sourceFor(row,model);
+    }
+    sourceKey(source){return source&&JSON.stringify([source.kind,source.resource,source.id,source.x,source.y,source.placedAt])}
+    sourceText(source){
+      const resource=C.ConceptResources?.RESOURCE_DEFS?.[source.resource]?.name||source.resource;
+      if(source.kind==='catalog')return 'Local '+resource+' source: '+source.name+' · not placed. Recipe up to '+source.quantity+' '+resource+' per eligible cycle.';
+      const status={running:'Ready for recipe cycle',waiting:'Waiting for next cycle',shortage:'Needs recipe inputs',disconnected:'No road connection',
+        budget:'Needs Coins',paused:'Economy paused','plot-paused':'Recipe paused',construction:'Not commissioned'}[source.state]||'Review current production';
+      return 'Local '+resource+' source: '+source.name+' · tile '+source.x+', '+source.y+' · '+status+(source.storage?' · '+source.storage:'')+'. Recipe up to '+source.quantity+' '+resource+' per eligible cycle.';
+    }
+    reviewSource(issue,expected){
+      const current=this.sourceOffer(issue);
+      if(!current||this.sourceKey(current)!==this.sourceKey(expected)){this.message='Supply needs or source changed. Review this row again.';this.render();return false}
+      if(current.kind==='plot'){
+        // Intentional own-panel review occurs after the native press is
+        // validated. Do not leave a deferred row redraw behind this action.
+        this.pausePress=null;this.pauseRenderPending=false;
+        this.message='';this.reviewKey=this.issueKey(current);this.render();
+        return this.focusReview(this.reviewKey);
+      }
+      const catalog=C.phaserCity?.catalog;if(!catalog?.open)return false;
+      this.pausePress=null;this.pauseRenderPending=false;
+      this.closePanel(false);this.host?.querySelector('.hud-dock-open > .hud-dock-more')?.click();
+      catalog.open(null,{reviewId:current.id});return true;
     }
     supplyOffer(issue){
       const w=this.world;
@@ -175,14 +230,15 @@
       const plots=this.world.placedBuildings?.()||[],model=rows.map(r=>({...r,
         placedAt:plots.find(b=>b.id===r.id&&b.x===r.x&&b.y===r.y)?.tile?.placedAt??null}));
       const offers=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.supplyOffer(r)]));
+      const sources=new Map(model.filter(r=>r.state==='shortage').map(r=>[this.issueKey(r),this.sourceFor(r,model)]));
       const key=JSON.stringify([this.reviewKey,model.map(r=>{const offer=offers.get(this.issueKey(r));return [r.id,r.x,r.y,r.placedAt,r.name,r.state,r.constructionStatus,r.canPause,r.plotPaused,r.recipe,r.missing,r.budgetShort,C.CitySupplyModel.outputStorageWarning(r),
-        offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active]})]);
+        offer?.challenge?.id,offer?.resource,offer?.blockedByActive,!!this.state.interviewCityCampaign?.active,sources.get(this.issueKey(r))]})]);
       const chain=this.panel.querySelector('.r9chain');
       if(key!==this._rowKey&&this.pausePress!=null)this.pauseRenderPending=true;
       else if(key!==this._rowKey){
         const active=chain.contains(document.activeElement)?document.activeElement:null;
-        const focused=active?.dataset?.r9Inspect||active?.dataset?.r9Earn||active?.dataset?.r9Pause||null,
-          focusKind=active?.dataset?.r9Earn?'r9Earn':active?.dataset?.r9Pause?'r9Pause':'r9Inspect';
+        const focused=active?.dataset?.r9Inspect||active?.dataset?.r9Earn||active?.dataset?.r9Pause||active?.dataset?.r9Source||null,
+          focusKind=active?.dataset?.r9Earn?'r9Earn':active?.dataset?.r9Pause?'r9Pause':active?.dataset?.r9Source?'r9Source':'r9Inspect';
         this._rowKey=key;const children=model.map(r=>{
           const row=document.createElement('div'),title=document.createElement('strong'),recipe=document.createElement('div'),status=document.createElement('div');
           const alert=ALERTS.has(r.state);
@@ -226,12 +282,22 @@
             actions.append(toggle);
           }
           if(actions.childElementCount)row.append(actions);
+          const source=sources.get(this.issueKey(r));
+          if(source){
+            const info=document.createElement('div'),review=document.createElement('button');
+            info.className='r9source';info.textContent=this.sourceText(source);row.append(info);
+            review.type='button';review.dataset.r9Source=this.issueKey(r);review.dataset.r9SourceKind=source.kind;
+            review.dataset.r9SourceId=source.id;if(source.kind==='plot')review.dataset.r9SourcePlot=this.issueKey(source);
+            review.textContent=source.kind==='plot'?'Review '+source.name+' source':'Review '+source.name;
+            review.setAttribute('aria-label',review.textContent+' for '+(defs[source.resource]?.name||source.resource));
+            review.onclick=()=>this.reviewSource(r,source);row.append(review);
+          }
           return row;
         });
         if(!children.length){const row=document.createElement('div');row.className='r9row';row.textContent='Build production facilities to create a supply network.';children.push(row)}
         chain.replaceChildren(...children);
         if(focused&&document.activeElement===document.body){
-          const button=[...chain.querySelectorAll('[data-r9-inspect],[data-r9-earn],[data-r9-pause]')].find(b=>b.dataset[focusKind]===focused);
+          const button=[...chain.querySelectorAll('[data-r9-inspect],[data-r9-earn],[data-r9-pause],[data-r9-source]')].find(b=>b.dataset[focusKind]===focused);
           (button||this.panel.querySelector('[data-x]'))?.focus({preventScroll:true});
         }
       }
